@@ -1,0 +1,143 @@
+version: 1
+
+project:
+  id: tutor-net-backend
+  name: Tutor Net Backend
+  kind: backend
+  description: >
+    REST API backend for Tutor Net. The product is a modular monolith
+    organized around bounded contexts. Current implementation scope is
+    platform foundation plus Identity & Access only.
+
+repository:
+  expectedFolderName: tutor-net-backend
+  baseBranch: main
+  taskBranchPrefix: task/
+  remoteRequiredForLocalWork: false
+
+technology:
+  language: java
+  framework: spring-boot
+  buildTool: maven
+  architecture:
+    - modular-monolith
+    - ddd
+    - clean-architecture
+  primaryDatabase: postgresql
+  supportingDataStore:
+    - redis
+
+boundaries:
+  production:
+    - src/main/java
+    - src/main/resources
+  tests:
+    - src/test/java
+    - src/test/resources
+  migration:
+    - src/main/resources/db/migration
+  buildConfig:
+    - pom.xml
+    - mvnw
+    - mvnw.cmd
+    - .mvn
+  infra:
+    - Dockerfile
+    - compose.yaml
+
+productDocsAllowed:
+  - README.md
+  - docs/**
+  - LICENSE
+  - DCO
+  - CONTRIBUTING.md
+  - COPYRIGHT
+
+aiArtifactsForbiddenInRepository:
+  - AGENTS.md
+  - CLAUDE.md
+  - .serena/**
+  - .dev-team/**
+  - .ai/**
+  - prompts/**
+  - agent-memory/**
+  - agent-reports/**
+  - openspec/**
+  - "**/*-ai-prompt.md"
+  - "**/*-agent-instructions.md"
+
+contexts:
+  - context/PROJECT.md
+  - context/ARCHITECTURE.md
+  - context/DOMAIN-MAP.md
+  - context/API-CONVENTIONS.md
+  - context/DATABASE-CONVENTIONS.md
+  - context/SECURITY-CONVENTIONS.md
+
+skills:
+  - tutor-net-architecture@2
+  - tutor-net-rest-api@1
+  - tutor-net-persistence@1
+  - tutor-net-security@1
+  - tutor-net-testing@1
+
+semantic:
+  engine: serena
+  requiredBeforeProductionMutation: true
+  requiredChecks:
+    - target-symbols
+    - existing-equivalents
+    - references
+    - owning-module
+    - related-tests
+
+workflow:
+  requirementsMustClarifyUnknowns: true
+  architectRequiredBeforeImplementation: true
+  coderOwnsProductionMutation: true
+  testEngineerOwnsTestMutation: true
+  debuggerDiagnosisOnly: true
+  qaReadOnly: true
+  securityReadOnly: true
+  finalReviewerReadOnly: true
+  humanMergeRequired: true
+  humanDeployRequired: true
+
+currentScope:
+  implement:
+    - platform-foundation
+    - identity-access-foundation
+    - rest-api-foundation
+    - postgresql
+    - redis-security-support
+    - flyway
+    - rbac
+    - authentication-session-model
+    - jwt-access-token
+    - refresh-token-rotation
+    - logout
+    - logout-all
+    - change-password
+    - rfc9457-errors
+    - optimistic-concurrency
+    - etag-if-match
+    - audit-foundation
+    - observability-foundation
+    - architecture-tests
+  defer:
+    - tutor-profile
+    - learner-profile
+    - posts
+    - comments
+    - follows
+    - feed
+    - booking
+    - payments
+    - notifications
+    - neo4j
+    - recommendation
+    - ai-implementation
+    - moderation
+    - i18n
+    - microservices
+    - kubernetes

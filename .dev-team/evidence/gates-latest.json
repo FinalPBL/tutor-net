@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "controller": "trusted-global",
+  "policyPath": "C:\\Users\\ASUS-PRO\\.ai-dev-stack\\dsh-dev-team-v2\\trusted\\gates-policy.json",
+  "repository": "D:\\tutor-net",
+  "branch": "master",
+  "startedAt": "2026-09-07T06:14:56.493Z",
+  "finishedAt": "2026-09-07T06:14:56.494Z",
+  "result": "FAIL",
+  "gates": [
+    {
+      "gate": "release_smoke",
+      "mode": "required",
+      "status": "FAIL",
+      "steps": [],
+      "error": "Required path missing: tests/e2e"
+    }
+  ]
+}
