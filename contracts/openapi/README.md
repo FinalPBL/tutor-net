@@ -19,3 +19,7 @@ This directory holds OpenAPI (Swagger) specifications for TutorNET services wher
 
 No OpenAPI contracts have been published yet.
 Populate this directory when the first stable service API is ready for publication.
+
+## Profile Service conversion
+
+The current service-owned draft is [Profile OpenAPI](../../services/profile-service/docs/openapi.json). It describes the converted service, not the original v2 error envelope. Acceptance is tracked in [verification](../../services/profile-service/docs/profile/verification.md).

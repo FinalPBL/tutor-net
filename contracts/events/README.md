@@ -31,3 +31,7 @@ lives here as the shared source of truth.
 
 No integration events are currently published across service boundaries.
 Populate this directory when the first cross-service event contract is established.
+
+## Profile integration proposal
+
+[Profile/Identity EventEnvelope proposal](../../services/profile-service/docs/profile/integration-contract.proposal.md) describes the implemented local producer/consumer contracts. Identity and Search team agreement is still pending. [ADR](../../docs/adr/0001-profile-template-conversion.md) records the breaking change from v2.
