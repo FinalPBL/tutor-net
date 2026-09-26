@@ -1,0 +1,20 @@
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: tutornet-flux
+  namespace: flux-system
+
+spec:
+  interval: 1m
+
+  sourceRef:
+    kind: GitRepository
+    name: tutornet
+
+  path: ./infrastructure/kubernetes/flux
+
+  prune: false
+
+  wait: true
+
+  timeout: 2m
