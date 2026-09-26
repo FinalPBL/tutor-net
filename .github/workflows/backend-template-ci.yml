@@ -39,5 +39,5 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: backend-template-sbom
-          path: spring-backend-microservice-template/target/bom.*
+          path: spring-backend-microservice-template/target/classes/META-INF/sbom/application.cdx.json
           if-no-files-found: error
