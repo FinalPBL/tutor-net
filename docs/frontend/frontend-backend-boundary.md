@@ -11,8 +11,8 @@ implementation easier.
 
 This boundary applies to both:
 
-- `fe/web/**`
-- `fe/app/**`
+- `frontend/web/**`
+- `frontend/app/**`
 
 and to all AI coding agents working in those directories.
 
@@ -45,7 +45,7 @@ It exists to preserve:
 During a frontend task, the following paths are normally writable:
 
 ```text
-fe/**
+frontend/**
 docs/frontend/**
 ````
 
@@ -55,11 +55,11 @@ frontend workspace may also be writable.
 Examples:
 
 ```text
-fe/web/package.json
-fe/web/src/**
-fe/app/app/**
-fe/app/build.gradle*
-fe/app/gradle/**
+frontend/web/package.json
+frontend/web/src/**
+frontend/app/app/**
+frontend/app/build.gradle*
+frontend/app/gradle/**
 ```
 
 provided the task is actually related to those files.

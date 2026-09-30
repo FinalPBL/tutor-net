@@ -7,8 +7,8 @@ for TutorNET frontend applications.
 
 TutorNET currently has two frontend clients:
 
-- `fe/web/` — Web application
-- `fe/app/` — Mobile application
+- `frontend/web/` — Web application
+- `frontend/app/` — Mobile application
 
 The purpose of these documents is to ensure that humans and AI coding agents
 implement frontend features using the same architectural boundaries,
@@ -26,7 +26,7 @@ They define the intended frontend architecture of TutorNET.
 TutorNET frontend source is organized as:
 
 ```text
-fe/
+frontend/
 ├── AGENTS.md
 │
 ├── web/
@@ -213,7 +213,7 @@ or authoritative service documentation.
 The repository has distinct ownership boundaries.
 
 ```text
-fe/**
+frontend/**
     Frontend implementation
 
 docs/frontend/**
@@ -238,7 +238,7 @@ spring-backend-microservice-template/**
 A frontend task normally owns:
 
 ```text
-fe/**
+frontend/**
 docs/frontend/**
 ```
 
@@ -760,11 +760,11 @@ Expected hierarchy:
 ```text
 TutorNET root AGENTS.md
         ↓
-fe/AGENTS.md
+frontend/AGENTS.md
         ↓
-fe/web/AGENTS.md
+frontend/web/AGENTS.md
 or
-fe/app/AGENTS.md
+frontend/app/AGENTS.md
         ↓
 docs/frontend/*
 ```
@@ -776,7 +776,7 @@ A local architecture rule must not weaken a workspace-level safety boundary.
 For example:
 
 ```text
-fe/web/AGENTS.md
+frontend/web/AGENTS.md
 ```
 
 cannot grant permission to modify:

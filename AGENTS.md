@@ -157,7 +157,7 @@ When the active task is a frontend task, AI MUST NOT modify backend source.
 
 Frontend-owned paths:
 
-- fe/**
+- frontend/**
 - docs/frontend/**
 
 Conditionally writable:

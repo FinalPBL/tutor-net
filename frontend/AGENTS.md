@@ -6,8 +6,8 @@ This directory contains all TutorNET client applications.
 
 Current clients:
 
-- fe/web
-- fe/app
+- frontend/web
+- frontend/app
 
 Frontend code consumes backend contracts.
 Frontend code does not own backend behavior.

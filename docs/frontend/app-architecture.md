@@ -69,7 +69,7 @@ Where should business rules live?
 The intended conceptual structure is:
 
 ```text
-fe/app/
+frontend/app/
 │
 ├── AGENTS.md
 ├── README.md
