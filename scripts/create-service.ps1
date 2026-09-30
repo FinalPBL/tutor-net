@@ -465,7 +465,7 @@ For every feature request:
 4. PLAN  → identify affected files and layer placement
 5. CODE  → minimum justified change
 6. TEST  → add/update tests covering new behavior
-7. VERIFY → .\mvnw.cmd -B -ntp clean verify (must pass, 0 failures)
+7. VERIFY → Maven Wrapper -U -B -ntp clean verify (must pass, 0 failures)
 ``````
 
 CREATE is the last option. REUSE is the first.
