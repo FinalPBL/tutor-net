@@ -265,6 +265,12 @@ jobs:
           print("DatabaseMigrationIT execution confirmed.")
           PY
 
+      - name: Build Docker image
+        shell: bash
+        run: |
+          docker build \
+            -t tutor-net/${{ matrix.service }}:${{ github.sha }} .
+
       - name: Upload service SBOM
         uses: actions/upload-artifact@v7
         with:
