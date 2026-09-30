@@ -24,7 +24,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up JDK 21
-        uses: actions/setup-java@f9f2a31c75c4fcd7d5c96cc4f8b31e7cba81d3d3 # v4.7.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: '21'
@@ -32,7 +32,7 @@ jobs:
       - name: Generate SBOM (CycloneDX)
         run: ./mvnw -B -ntp cyclonedx:makeAggregateBom
       - name: Trivy Vulnerability Scan (SBOM)
-        uses: aquasecurity/trivy-action@b6644f9b41c070e34f2c1aa8cbcb9158062e83c3 # v0.28.0
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
         with:
           scan-type: sbom
           scan-ref: target/bom.json
@@ -41,7 +41,7 @@ jobs:
           severity: HIGH,CRITICAL
           ignore-unfixed: true
       - name: Secret Detection (Gitleaks)
-        uses: gitleaks/gitleaks-action@b2fbe3e2c0a2c1efc2a3e5b5ac2e071ac96a920c # v2.3.9
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -55,16 +55,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Set up JDK 21
-        uses: actions/setup-java@f9f2a31c75c4fcd7d5c96cc4f8b31e7cba81d3d3 # v4.7.1
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@e6a54e81f0d20b16f6776d99be7bc7a2e0646fe6 # v3.28.17
+        uses: github/codeql-action/init@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
         with:
           languages: java-kotlin
       - name: CodeQL Autobuild
-        uses: github/codeql-action/autobuild@e6a54e81f0d20b16f6776d99be7bc7a2e0646fe6 # v3.28.17
+        uses: github/codeql-action/autobuild@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@e6a54e81f0d20b16f6776d99be7bc7a2e0646fe6 # v3.28.17
+        uses: github/codeql-action/analyze@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
