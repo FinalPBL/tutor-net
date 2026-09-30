@@ -71,7 +71,7 @@ Is this an application feature or an Atomic Design component?
 The intended conceptual structure is:
 
 ```text
-fe/web/
+frontend/web/
 │
 ├── AGENTS.md
 ├── README.md

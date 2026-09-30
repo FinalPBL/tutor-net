@@ -4,8 +4,8 @@
 
 This document defines coding conventions shared by:
 
-- `fe/web/**`
-- `fe/app/**`
+- `frontend/web/**`
+- `frontend/app/**`
 
 The purpose is not to impose cosmetic uniformity.
 
