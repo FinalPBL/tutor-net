@@ -88,7 +88,7 @@ class ProfileApiIT {
 
     @Container
     static org.testcontainers.containers.GenericContainer<?> minio =
-            new org.testcontainers.containers.GenericContainer<>("minio/minio:RELEASE.2025-09-07T16-13-09Z")
+            new org.testcontainers.containers.GenericContainer<>("quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z")
                     .withEnv("MINIO_ROOT_USER", "profile-test")
                     .withEnv("MINIO_ROOT_PASSWORD", "profile-test-password")
                     .withCommand("server /data")
