@@ -187,7 +187,7 @@ function Copy-TemplateDir {
 
     New-Item -ItemType Directory -Force -Path $Destination | Out-Null
 
-    Get-ChildItem -LiteralPath $Source | ForEach-Object {
+    Get-ChildItem -LiteralPath $Source -Force | ForEach-Object {
         $ItemName = $_.Name
 
         # Skip build output, runtime log artifacts, and nested template artifacts
