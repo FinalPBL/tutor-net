@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 concurrency:
   group: tutornet-ci-${{ github.event.pull_request.number || github.ref }}
@@ -270,6 +271,34 @@ jobs:
         run: |
           docker build \
             -t tutor-net/${{ matrix.service }}:${{ github.sha }} .
+
+      - name: Scan Docker image with Trivy
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: tutor-net/${{ matrix.service }}:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Login to GHCR
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set lowercase image owner
+        run: echo "IMAGE_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> $GITHUB_ENV
+
+      - name: Push Docker image
+        run: |
+          docker tag \
+            tutor-net/${{ matrix.service }}:${{ github.sha }} \
+            ghcr.io/${IMAGE_OWNER}/tutor-net/${{ matrix.service }}:${{ github.sha }}
+            
+          docker push \
+            ghcr.io/${IMAGE_OWNER}/tutor-net/${{ matrix.service }}:${{ github.sha }}
 
       - name: Upload service SBOM
         uses: actions/upload-artifact@v7
