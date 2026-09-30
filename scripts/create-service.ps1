@@ -219,16 +219,44 @@ Write-Success "Template files copied."
 
 Write-Step "Relocating Java sources from '$TemplatePackagePath' to '$PackagePath' ..."
 
-$SrcMainJava = Join-Path $TargetDir "src\main\java"
-$SrcTestJava = Join-Path $TargetDir "src\test\java"
+function Join-PathSegments {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$BasePath,
+
+        [Parameter(Mandatory = $true)]
+        [string[]]$Segments
+    )
+
+    $Result = $BasePath
+
+    foreach ($Segment in $Segments) {
+        $Result = Join-Path -Path $Result -ChildPath $Segment
+    }
+
+    return $Result
+}
+
+$SrcMainJava = Join-PathSegments `
+    -BasePath $TargetDir `
+    -Segments @('src', 'main', 'java')
+
+$SrcTestJava = Join-PathSegments `
+    -BasePath $TargetDir `
+    -Segments @('src', 'test', 'java')
 
 function Relocate-JavaPackage {
     param([string]$Root)
 
     if (-not (Test-Path $Root)) { return }
 
-    $OldPkgDir = Join-Path $Root ($TemplatePackagePath -replace '/', '\')
-    $NewPkgDir = Join-Path $Root ($PackagePath -replace '/', '\')
+    $OldPkgDir = Join-PathSegments `
+    -BasePath $Root `
+    -Segments ($TemplatePackagePath -split '/')
+
+    $NewPkgDir = Join-PathSegments `
+    -BasePath $Root `
+    -Segments ($PackagePath -split '/')
 
     if (Test-Path $OldPkgDir) {
         # Create parent of new package path
@@ -260,8 +288,17 @@ Write-Success "Java source directories relocated."
 
 Write-Step "Renaming main application class file: $TemplateClassName.java -> $ServiceClassName.java ..."
 
-$MainClassOldPath = Join-Path (Join-Path $SrcMainJava ($PackagePath -replace '/', '\')) "$TemplateClassName.java"
-$MainClassNewPath = Join-Path (Join-Path $SrcMainJava ($PackagePath -replace '/', '\')) "$ServiceClassName.java"
+$MainClassPackageDir = Join-PathSegments `
+    -BasePath $SrcMainJava `
+    -Segments ($PackagePath -split '/')
+
+$MainClassOldPath = Join-Path `
+    $MainClassPackageDir `
+    "$TemplateClassName.java"
+
+$MainClassNewPath = Join-Path `
+    $MainClassPackageDir `
+    "$ServiceClassName.java"
 
 if (Test-Path $MainClassOldPath) {
     Rename-Item -LiteralPath $MainClassOldPath -NewName "$ServiceClassName.java"
@@ -412,7 +449,7 @@ Before writing a single line of code, read these files IN ORDER:
 - **Never claim exactly-once Kafka delivery** without 2PC or Kafka Transactions configuration.
 
 ### Verification
-- **Never claim the build passes** without running ``.\mvnw.cmd -B -ntp clean verify``.
+- **Never claim the build passes** without running the Maven Wrapper clean verify command for the current OS.
 - **Never commit or push** without explicit authorization.
 
 ---
@@ -538,7 +575,18 @@ Write-Step "Running Spotless formatting normalization (mvn spotless:apply) ..."
 
 Push-Location -LiteralPath $TargetDir
 try {
-    & .\mvnw.cmd -B -ntp spotless:apply
+    if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+        & .\mvnw.cmd -B -ntp spotless:apply
+    } else {
+        & chmod +x ./mvnw
+
+        if ($LASTEXITCODE -ne 0) {
+            Write-Fail "Unable to make Maven Wrapper executable."
+        }
+
+        & ./mvnw -B -ntp spotless:apply
+    }
+
     if ($LASTEXITCODE -ne 0) {
         Write-Fail "Spotless normalization failed with exit code $LASTEXITCODE. The generated source was not created."
     }
@@ -562,12 +610,12 @@ Write-Success "Spotless build output removed — generated service starts withou
 Write-Step "Verifying minimum viable structure ..."
 
 $RequiredPaths = @(
-    'pom.xml',
-    'mvnw',
-    'mvnw.cmd',
-    "src\main\java\$($PackagePath -replace '/', '\')"
-    "src\main\resources\application.yml",
-    "src\main\resources\db\migration\core\V1__init_core.sql"
+    'pom.xml'
+    'mvnw'
+    'mvnw.cmd'
+    "src/main/java/$PackagePath"
+    'src/main/resources/application.yml'
+    'src/main/resources/db/migration/core/V1__init_core.sql'
 )
 
 $Missing = @()
@@ -611,7 +659,12 @@ Write-Host "       platform.messaging.kafka.enabled=true"
 Write-Host "  6. Add tests"
 Write-Host "  7. Verify the build:"
 Write-Host "       cd $TargetDir"
-Write-Host "       .\mvnw.cmd -U -B -ntp clean verify"
+
+if ([System.IO.Path]::DirectorySeparatorChar -eq '\') {
+    Write-Host "       .\mvnw.cmd -U -B -ntp clean verify"
+} else {
+    Write-Host "       ./mvnw -U -B -ntp clean verify"
+}
 Write-Host ""
 Write-Host "  Do NOT add production business schema to the golden template."
 Write-Host "  Do NOT enable optional capabilities unless explicitly required."
