@@ -16,7 +16,7 @@ The repository follows a GitOps-oriented structure:
 - Argo CD is the intended CD controller for synchronizing Git state to the cluster.
 
 ## Structure
-
+```
 kubernetes/
 ├── cluster/
 │   └── namespaces/
@@ -34,6 +34,7 @@ kubernetes/
     └── staging/
         ├── kustomization.yaml
         └── resource-policy.yaml
+```
 
 ## Cluster namespaces
 
