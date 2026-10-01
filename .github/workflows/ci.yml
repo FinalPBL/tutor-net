@@ -16,6 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+
   changes:
     name: Detect Changed Paths
     runs-on: ubuntu-24.04
@@ -112,6 +113,7 @@ jobs:
           echo "CI changed: $ci"
           echo "Services: $services_json"
 
+
   template-verify:
     name: Golden Template Verify
     needs: changes
@@ -191,9 +193,11 @@ jobs:
           path: spring-backend-microservice-template/target/classes/META-INF/sbom/application.cdx.json
           if-no-files-found: error
 
+
   service-verify:
     name: Verify ${{ matrix.service }}
     needs: changes
+
     permissions:
       contents: read
       packages: write
@@ -268,16 +272,14 @@ jobs:
           print("DatabaseMigrationIT execution confirmed.")
           PY
 
-      - name: Log in to GHCR
-        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+      # ------------------------------------------------------------
+      # Docker image build
+      # ------------------------------------------------------------
 
-      - name: Build and push Docker image
+      - name: Build Docker image
+        shell: bash
         run: |
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}:${GITHUB_SHA}"
+          IMAGE="tutor-net/${{ matrix.service }}:${GITHUB_SHA}"
 
           echo "Building image: ${IMAGE}"
 
@@ -285,12 +287,14 @@ jobs:
             -t "${IMAGE}" \
             .
 
-          docker push "${IMAGE}"
+          echo "Built image: ${IMAGE}"
 
-          echo "Published image: ${IMAGE}"
+      # ------------------------------------------------------------
+      # Security gate
+      # ------------------------------------------------------------
 
       - name: Scan Docker image with Trivy
-        uses: aquasecurity/trivy-action@master
+        uses: aquasecurity/trivy-action@b6643a29fecd7f34b3597bc6acb0a98b03d33ff8
         with:
           image-ref: tutor-net/${{ matrix.service }}:${{ github.sha }}
           format: table
@@ -298,24 +302,37 @@ jobs:
           ignore-unfixed: true
           severity: CRITICAL,HIGH
 
-      - name: Login to GHCR
-        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772
+      # ------------------------------------------------------------
+      # Publish image to GHCR
+      #
+      # Pull requests still build and scan the image, but do not
+      # publish it to GHCR.
+      # ------------------------------------------------------------
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Set lowercase image owner
-        run: echo "IMAGE_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> $GITHUB_ENV
-
       - name: Push Docker image
+        if: github.event_name != 'pull_request'
+        shell: bash
         run: |
+          IMAGE_LOCAL="tutor-net/${{ matrix.service }}:${GITHUB_SHA}"
+          IMAGE_GHCR="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}:${GITHUB_SHA}"
+
+          echo "Publishing image: ${IMAGE_GHCR}"
+
           docker tag \
-            tutor-net/${{ matrix.service }}:${{ github.sha }} \
-            ghcr.io/${IMAGE_OWNER}/tutor-net/${{ matrix.service }}:${{ github.sha }}
-            
-          docker push \
-            ghcr.io/${IMAGE_OWNER}/tutor-net/${{ matrix.service }}:${{ github.sha }}
+            "${IMAGE_LOCAL}" \
+            "${IMAGE_GHCR}"
+
+          docker push "${IMAGE_GHCR}"
+
+          echo "Published image: ${IMAGE_GHCR}"
 
       - name: Upload service SBOM
         uses: actions/upload-artifact@v7
@@ -323,6 +340,7 @@ jobs:
           name: ${{ matrix.service }}-sbom
           path: services/${{ matrix.service }}/target/classes/META-INF/sbom/application.cdx.json
           if-no-files-found: error
+
 
   generator-smoke:
     name: Generator Smoke Verify
