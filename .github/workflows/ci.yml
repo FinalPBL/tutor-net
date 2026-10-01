@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: tutornet-ci-${{ github.event.pull_request.number || github.ref }}
@@ -195,6 +194,9 @@ jobs:
   service-verify:
     name: Verify ${{ matrix.service }}
     needs: changes
+    permissions:
+      contents: read
+      packages: write
 
     if: needs.changes.outputs.services != '[]'
 
@@ -266,11 +268,26 @@ jobs:
           print("DatabaseMigrationIT execution confirmed.")
           PY
 
-      - name: Build Docker image
-        shell: bash
+      - name: Log in to GHCR
+        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
         run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.service }}:${GITHUB_SHA}"
+
+          echo "Building image: ${IMAGE}"
+
           docker build \
-            -t tutor-net/${{ matrix.service }}:${{ github.sha }} .
+            -t "${IMAGE}" \
+            .
+
+          docker push "${IMAGE}"
+
+          echo "Published image: ${IMAGE}"
 
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@master
