@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-data
+  namespace: tutornet-infra
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: ""
+
+  volumeName: tutornet-minio-data
+
+  resources:
+    requests:
+      storage: 10Gi
