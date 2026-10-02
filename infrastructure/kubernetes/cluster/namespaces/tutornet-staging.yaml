@@ -3,6 +3,5 @@ kind: Namespace
 metadata:
   name: tutornet-staging
   labels:
-    app.kubernetes.io/part-of: tutornet
-    app.kubernetes.io/managed-by: gitops
-    environment: staging
+    tutornet.io/zone: app
+    tutornet.io/env: staging
