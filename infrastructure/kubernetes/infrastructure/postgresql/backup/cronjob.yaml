@@ -7,11 +7,13 @@ metadata:
     app.kubernetes.io/name: postgresql-backup
     app.kubernetes.io/component: backup
     app.kubernetes.io/part-of: tutornet
+
 spec:
   schedule: "0 2 * * *"
   timeZone: "Asia/Ho_Chi_Minh"
 
   concurrencyPolicy: Forbid
+
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
 
@@ -21,8 +23,10 @@ spec:
         app.kubernetes.io/name: postgresql-backup
         app.kubernetes.io/component: backup
         app.kubernetes.io/part-of: tutornet
+
     spec:
       backoffLimit: 2
+      activeDeadlineSeconds: 900
 
       template:
         metadata:
@@ -30,6 +34,7 @@ spec:
             app.kubernetes.io/name: postgresql-backup
             app.kubernetes.io/component: backup
             app.kubernetes.io/part-of: tutornet
+
         spec:
           restartPolicy: Never
 
@@ -69,34 +74,92 @@ spec:
 
               args:
                 - |
+                  echo "Waiting for PostgreSQL connectivity..."
+
+                  ATTEMPT=1
+                  MAX_ATTEMPTS=18
+
+                  until pg_isready \
+                    -h "${PGHOST}" \
+                    -p "${PGPORT}" \
+                    -U "${PGUSER}" \
+                    -d "${PGDATABASE}" \
+                    -t 5
+                  do
+                    if [ "${ATTEMPT}" -ge "${MAX_ATTEMPTS}" ]; then
+                      echo "ERROR: PostgreSQL did not become reachable in time."
+                      exit 1
+                    fi
+
+                    echo "PostgreSQL not ready; retry ${ATTEMPT}/${MAX_ATTEMPTS} in 5 seconds..."
+
+                    ATTEMPT=$((ATTEMPT + 1))
+                    sleep 5
+                  done
+
+                  echo "PostgreSQL is reachable."
+
                   TIMESTAMP="$(date -u '+%Y%m%dT%H%M%SZ')"
+
                   BACKUP="/backup/postgresql-${TIMESTAMP}.dump"
                   TMP="${BACKUP}.tmp"
+                  CHECKSUM="${BACKUP}.sha256"
+
+                  cleanup() {
+                    rm -f "${TMP}"
+                  }
+
+                  trap cleanup EXIT INT TERM
 
                   echo "Starting PostgreSQL backup: ${TIMESTAMP}"
 
                   pg_dump \
+                    --host="${PGHOST}" \
+                    --port="${PGPORT}" \
+                    --username="${PGUSER}" \
+                    --dbname="${PGDATABASE}" \
                     --format=custom \
                     --compress=6 \
                     --no-owner \
                     --no-acl \
                     --file="${TMP}"
 
+                  echo "PostgreSQL dump completed."
+
                   mv "${TMP}" "${BACKUP}"
 
-                  sha256sum "${BACKUP}" > "${BACKUP}.sha256"
+                  echo "Generating SHA256 checksum..."
 
-                  echo "Verifying backup archive..."
-                  pg_restore --list "${BACKUP}" >/dev/null
+                  sha256sum "${BACKUP}" > "${CHECKSUM}"
 
-                  echo "Removing backups older than 14 days..."
+                  echo "Verifying SHA256 checksum..."
+
+                  sha256sum -c "${CHECKSUM}"
+
+                  echo "Verifying PostgreSQL archive..."
+
+                  pg_restore \
+                    --list \
+                    "${BACKUP}" \
+                    >/dev/null
+
+                  echo "Removing backup files older than 14 days..."
+
                   find /backup \
                     -type f \
-                    \( -name 'postgresql-*.dump' -o -name 'postgresql-*.dump.sha256' \) \
+                    \( \
+                      -name 'postgresql-*.dump' \
+                      -o \
+                      -name 'postgresql-*.dump.sha256' \
+                    \) \
                     -mmin +20160 \
                     -delete
 
-                  echo "Backup completed: ${BACKUP}"
+                  trap - EXIT INT TERM
+
+                  echo "Backup completed successfully."
+                  echo "Backup file: ${BACKUP}"
+                  echo "Checksum file: ${CHECKSUM}"
 
               volumeMounts:
                 - name: backup
