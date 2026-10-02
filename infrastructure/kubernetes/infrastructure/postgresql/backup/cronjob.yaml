@@ -174,4 +174,4 @@ spec:
           volumes:
             - name: backup
               persistentVolumeClaim:
-                claimName: postgresql-backup
+                claimName: postgresql-backup-data
