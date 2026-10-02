@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tutornet-root
+  namespace: argocd
+
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/FinalPBL/tutor-net.git
+    targetRevision: dev
+    path: infrastructure/kubernetes
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: true
+      allowEmpty: false
+
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - PruneLast=true
