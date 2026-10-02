@@ -74,6 +74,7 @@ spec:
 
               args:
                 - |
+                  umask 027
                   echo "Waiting for PostgreSQL connectivity..."
 
                   ATTEMPT=1
