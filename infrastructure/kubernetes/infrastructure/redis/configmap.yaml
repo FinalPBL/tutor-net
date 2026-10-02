@@ -1,0 +1,76 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: redis-config
+  namespace: tutornet-infra
+data:
+  redis.conf: |
+    bind 0.0.0.0
+    port 6379
+    protected-mode no
+
+    dir /data
+
+    # AOF persistence
+    appendonly yes
+    appendfsync everysec
+    aof-use-rdb-preamble yes
+
+    # RDB persistence
+    save 900 1
+    save 300 10
+    save 60 10000
+    rdbcompression yes
+    rdbchecksum yes
+    dbfilename dump.rdb
+
+    # Replication
+    replica-read-only yes
+    repl-diskless-sync yes
+    repl-diskless-sync-delay 5
+
+    # Memory safety
+    maxmemory 160mb
+    maxmemory-policy noeviction
+
+  start-redis.sh: |
+    #!/bin/sh
+    set -eu
+
+    HOST="$(hostname)"
+    DEFAULT_MASTER="redis-0.redis-headless.tutornet-infra.svc.cluster.local"
+    SENTINEL="redis-sentinel.tutornet-infra.svc.cluster.local"
+
+    MASTER=""
+
+    MASTER="$(redis-cli \
+      -h "${SENTINEL}" \
+      -p 26379 \
+      --raw \
+      SENTINEL get-master-addr-by-name tutornet-master \
+      2>/dev/null \
+      | sed -n '1p' || true)"
+
+    if [ -n "${MASTER}" ]; then
+      echo "Sentinel reports current master: ${MASTER}"
+
+      exec redis-server /etc/redis/redis.conf \
+        --requirepass "${REDIS_PASSWORD}" \
+        --masterauth "${REDIS_PASSWORD}" \
+        --replicaof "${MASTER}" 6379
+    fi
+
+    if [ "${HOST}" = "redis-0" ]; then
+      echo "Bootstrapping redis-0 as initial primary"
+
+      exec redis-server /etc/redis/redis.conf \
+        --requirepass "${REDIS_PASSWORD}" \
+        --masterauth "${REDIS_PASSWORD}"
+    fi
+
+    echo "Bootstrapping ${HOST} as replica of ${DEFAULT_MASTER}"
+
+    exec redis-server /etc/redis/redis.conf \
+      --requirepass "${REDIS_PASSWORD}" \
+      --masterauth "${REDIS_PASSWORD}" \
+      --replicaof "${DEFAULT_MASTER}" 6379
