@@ -9,6 +9,7 @@ resources:
   # Shared infrastructure
   - infrastructure/postgresql
   - infrastructure/pgbouncer
+  - infrastructure/redis
 
   # Staging policies
   - environments/staging
