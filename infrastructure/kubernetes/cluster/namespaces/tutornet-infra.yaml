@@ -3,4 +3,6 @@ kind: Namespace
 metadata:
   name: tutornet-infra
   labels:
+    app.kubernetes.io/managed-by: gitops
+    app.kubernetes.io/part-of: tutornet
     tutornet.io/zone: infra
