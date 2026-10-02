@@ -11,6 +11,7 @@ resources:
   - infrastructure/pgbouncer
   - infrastructure/redis
   - infrastructure/kafka
+  - infrastructure/minio
 
   # Staging policies
   - environments/staging
