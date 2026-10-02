@@ -12,3 +12,5 @@ resources:
 
   # Staging policies
   - environments/staging
+
+  - cluster/network-zones
