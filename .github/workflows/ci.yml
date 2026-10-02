@@ -25,6 +25,7 @@ jobs:
       template: ${{ steps.changes.outputs.template }}
       generator: ${{ steps.changes.outputs.generator }}
       ci: ${{ steps.changes.outputs.ci }}
+      minio_image: ${{ steps.changes.outputs.minio_image }}
       services: ${{ steps.changes.outputs.services }}
 
     steps:
@@ -62,6 +63,7 @@ jobs:
           template=false
           generator=false
           ci=false
+          minio_image=false
 
           if grep -Eq '^spring-backend-microservice-template/' changed-files.txt; then
             template=true
@@ -73,6 +75,10 @@ jobs:
 
           if grep -Eq '^\.github/workflows/|^tooling/' changed-files.txt; then
             ci=true
+          fi
+
+          if grep -Eq '^infrastructure/images/minio/' changed-files.txt; then
+            minio_image=true
           fi
 
           mapfile -t changed_services < <(
@@ -106,11 +112,13 @@ jobs:
           echo "template=$template" >> "$GITHUB_OUTPUT"
           echo "generator=$generator" >> "$GITHUB_OUTPUT"
           echo "ci=$ci" >> "$GITHUB_OUTPUT"
+          echo "minio_image=$minio_image" >> "$GITHUB_OUTPUT"
           echo "services=$services_json" >> "$GITHUB_OUTPUT"
 
           echo "Template changed: $template"
           echo "Generator changed: $generator"
           echo "CI changed: $ci"
+          echo "MinIO image changed: $minio_image"
           echo "Services: $services_json"
 
 
@@ -192,6 +200,95 @@ jobs:
           name: backend-template-sbom
           path: spring-backend-microservice-template/target/classes/META-INF/sbom/application.cdx.json
           if-no-files-found: error
+
+
+  minio-image:
+    name: Verify MinIO Infrastructure Image
+    needs: changes
+
+    permissions:
+      contents: read
+      packages: write
+
+    if: >
+      needs.changes.outputs.minio_image == 'true' ||
+      needs.changes.outputs.ci == 'true'
+
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build MinIO image
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE="tutor-net/minio:${GITHUB_SHA}"
+
+          docker build \
+            --file infrastructure/images/minio/Dockerfile \
+            --tag "${IMAGE}" \
+            infrastructure/images/minio
+
+          echo "Built image: ${IMAGE}"
+
+      - name: Verify MinIO server binary
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run \
+            --rm \
+            --entrypoint minio \
+            "tutor-net/minio:${GITHUB_SHA}" \
+            --version
+
+      - name: Verify MinIO client binary
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          docker run \
+            --rm \
+            --entrypoint mc \
+            "tutor-net/minio:${GITHUB_SHA}" \
+            --version
+
+      - name: Scan MinIO image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: tutor-net/minio:${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push MinIO image
+        if: github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          IMAGE_LOCAL="tutor-net/minio:${GITHUB_SHA}"
+          IMAGE_GHCR="ghcr.io/${GITHUB_REPOSITORY,,}/minio:${GITHUB_SHA}"
+
+          docker tag \
+            "${IMAGE_LOCAL}" \
+            "${IMAGE_GHCR}"
+
+          docker push "${IMAGE_GHCR}"
+
+          echo "Published image: ${IMAGE_GHCR}"
 
 
   service-verify:
