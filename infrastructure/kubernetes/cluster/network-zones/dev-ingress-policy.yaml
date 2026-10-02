@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tutornet-dev-ingress-baseline
+  namespace: tutornet-dev
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+
+  ingress:
+    # Communication between pods inside tutornet-dev.
+    - from:
+        - podSelector: {}
+
+    # Traffic entering through Traefik.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress
