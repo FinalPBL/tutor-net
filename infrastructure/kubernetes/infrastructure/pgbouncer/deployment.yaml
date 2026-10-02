@@ -63,18 +63,14 @@ spec:
 
               printf '"%s" "%s"\n' "$user" "$password" > /auth/userlist.txt
 
-              chown 1001:1001 /auth/userlist.txt
               chmod 0400 /auth/userlist.txt
 
           securityContext:
-            runAsUser: 0
-            runAsGroup: 0
-            runAsNonRoot: false
+            runAsUser: 1001
+            runAsGroup: 1001
+            runAsNonRoot: true
             allowPrivilegeEscalation: false
             capabilities:
-              add:
-                - CHOWN
-                - FOWNER
               drop:
                 - ALL
 
