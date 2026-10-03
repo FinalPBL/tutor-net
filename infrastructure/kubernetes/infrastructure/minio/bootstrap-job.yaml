@@ -23,11 +23,15 @@ spec:
         app.kubernetes.io/part-of: tutornet
 
     spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+
       restartPolicy: Never
 
       containers:
         - name: bootstrap
-          image: minio/mc:RELEASE.2025-08-13T08-35-41Z
+          image: ghcr.io/finalpbl/tutor-net/minio:6d192ccdbac12685f8bbfbf0defe2a2a60e398c7
+          imagePullPolicy: IfNotPresent
 
           command:
             - /bin/sh

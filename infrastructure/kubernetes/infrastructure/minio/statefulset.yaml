@@ -20,6 +20,9 @@ spec:
         app.kubernetes.io/part-of: tutornet
 
     spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+
       terminationGracePeriodSeconds: 60
 
       securityContext:
@@ -29,7 +32,7 @@ spec:
 
       containers:
         - name: minio
-          image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+          image: ghcr.io/finalpbl/tutor-net/minio:6d192ccdbac12685f8bbfbf0defe2a2a60e398c7
           imagePullPolicy: IfNotPresent
 
           args:
