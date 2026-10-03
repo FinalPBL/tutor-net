@@ -38,7 +38,7 @@ RUN cd /src/minio \
       golang.org/x/net@v0.58.0 \
       golang.org/x/text@v0.41.0 \
       google.golang.org/grpc@v1.83.2 \
-    && make build
+    && GOFLAGS="-mod=mod" make build
 
 RUN cd /src/mc \
     && go get \
@@ -47,7 +47,7 @@ RUN cd /src/mc \
       golang.org/x/net@v0.58.0 \
       golang.org/x/text@v0.41.0 \
       google.golang.org/grpc@v1.83.2 \
-    && make build
+    && GOFLAGS="-mod=mod" make build
 
 FROM alpine:3.22
 
