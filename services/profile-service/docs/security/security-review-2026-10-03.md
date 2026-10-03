@@ -24,7 +24,7 @@ SDK fixes from dev retained; Tomcat 11.0.26 and runtime digest pin retained.
   storage. No image switch or deployment performed. Existing production MinIO/mc
   images are NOT approved as clean by this change.
 
-## Findings that remain ? not waived
+## Findings at the initial review - not waived
 
 Trivy 0.74.0 scan without ignore file and without ignore-unfixed:
 
@@ -44,7 +44,8 @@ Scanner severity and actual exploit prerequisites differ: findings are not a pen
 proof, but they must not be silently filtered from release decisions.
 
 Profile OS findings remain in expat/libuuid. Debian 12 runtime was also tested as
-an alternative and rejected because it added findings; Debian 13 pin is retained.
+an alternative and rejected because it added findings; Debian 13 pin was retained at that review. The subsequent runtime change is
+documented in [runtime verification](profile-runtime-2026-10-03.md).
 CVE-2026-76957 remains detected; removing its ignore does not patch the library.
 
 Do not deploy these changes as a 'clean security scan' release. Strict gates are
@@ -87,3 +88,15 @@ Actual local runs:
 
 Remaining decision: keep MinIO for local per user; DevOps selects patched production
 storage. Bootstrap manifest image references remain unchanged pending that decision.
+
+## Subsequent runtime work and rebase
+
+The initial results above are historical. The branch has since been rebased onto
+dev `870c85c` (2 local commits ahead at the start of the runtime work). Dev now
+uses a GHCR MinIO image and `ghcr-pull` in the server/bootstrap manifests; the
+rebase preserves those references. No production deployment was performed.
+
+The current Profile Dockerfile replaces the Debian runtime with a pinned Temurin
+Java 21 Alpine runtime. See [runtime verification](profile-runtime-2026-10-03.md)
+for current test/scan results. The MinIO storage decision and unresolved findings
+are unchanged; a Profile scan PASS must not be presented as a full CI PASS.

@@ -54,3 +54,19 @@ Local bootstrap/replay and actionlint passed. Strict image gates correctly fail:
 Profile OS 8 HIGH (JAR 0 HIGH/CRITICAL); MinIO 2 CRITICAL/4 HIGH.
 No waiver, no production deploy, no GitHub CI rerun. See
 [security follow-up](../security/security-review-2026-10-03.md).
+
+## Runtime follow-up - 2026-10-03
+
+After rebase onto dev `870c85c`, the final `spotless:apply clean verify` run
+succeeded: 162 unit/application/architecture + 34 integration tests, with zero
+failures/errors/skips. Coverage checks passed. The two added integration tests
+exercise the packaged Java image: PNG/JPEG/PDF validation, non-root execution,
+PostgreSQL/Kafka startup, health 200 and unauthenticated /me 401.
+
+The final Profile image now uses digest-pinned Temurin Java 21 on Alpine. Trivy
+0.74.0 without ignores/unfixed filtering exited 0: OS and Java each have zero
+HIGH/CRITICAL findings. This supersedes the earlier Profile 8 HIGH result above.
+MinIO's earlier 2 CRITICAL/4 HIGH remain unresolved; full CI is not claimed PASS.
+No production deployment or Postman run occurred in this follow-up.
+
+See [runtime scan and test evidence](../security/profile-runtime-2026-10-03.md).

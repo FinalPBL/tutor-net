@@ -1,9 +1,9 @@
-FROM gcr.io/distroless/java21-debian13:nonroot@sha256:0a1f5a75661918de9c0813f287f651c3bf2d6dd752eada5f084eb0c1f14ced9e
+# Temurin 21.0.12.1+1 on Alpine 3.24.2; pin the scanned multi-platform manifest.
+FROM eclipse-temurin:21-jre-alpine@sha256:51ab5e3302e7141ce665ca3ea85e8b5cd648eafbc3c0c90dd79d6537684e4555
 
+RUN addgroup -S -g 65532 profile && adduser -S -D -H -u 65532 -G profile profile
 WORKDIR /app
-
-COPY target/profile-service-0.1.0-SNAPSHOT.jar app.jar
-
+COPY --chown=65532:65532 target/profile-service-0.1.0-SNAPSHOT.jar app.jar
+USER 65532:65532
 EXPOSE 8080
-
-ENTRYPOINT ["java","-jar","/app/app.jar"]
+ENTRYPOINT ["java","-Djava.awt.headless=true","-jar","/app/app.jar"]

@@ -82,19 +82,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-restart.ps1
 
 Lệnh restart yêu cầu app đang chạy trong Compose (profile app); giữ dữ liệu và phát lại fixture để kiểm tra chống trùng. Hợp đồng với các service khác: [đề xuất tích hợp](docs/profile/integration-contract.proposal.md).
 
-## Security review ? 03/10/2026
+## Security review - 03/10/2026
 
-Nh?nh s?a ?? rebase tr?n dev `6d192cc`. Gate Trivy bao g?m l?i ch?a c? b?n v?,
-kh?ng d?ng danh s?ch ignore chung, tr? exit 1 khi c?n HIGH/CRITICAL v? l?u JSON
-artifact c? khi scan th?t b?i. CI xanh theo c?u h?nh c? kh?ng ch?ng minh image h?t CVE.
+The branch is rebased onto dev `870c85c`. Trivy gates include unfixed findings,
+do not use the shared ignore list, fail on HIGH/CRITICAL and retain JSON artifacts
+on failure. The service image gate pins Trivy 0.74.0, matching local verification.
 
-Bucket m?c ??nh: `profile-assets`. Bucket v? policy ph?i ???c bootstrap tr??c khi app
-nh?n file; Profile ch? d?ng credential gi?i h?n Get/Put/Delete/List, kh?ng t?o bucket.
-Local Compose bootstrap bucket private b?ng credential th? ri?ng. Production d?ng
-`MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
-`MINIO_BUCKET` ?? th?ng nh?t v?i DevOps; kh?ng d?ng credential local.
+Default bucket: `profile-assets`. Bootstrap a private bucket and least-privilege
+policy before uploads. Profile uses Get/Put/Delete/List permissions; it does not
+create buckets. Production storage credentials and endpoints belong to DevOps.
 
-**Ch?a ?? ?i?u ki?n deploy:** image MinIO build hi?n t?i c?n 2 CRITICAL/4 HIGH
-trong scan kh?ng l?c; base Profile Debian 13 c?n 8 HIGH. Gi? MinIO cho local; DevOps ch?n storage production. Bootstrap ch? ???c s?a ??
-review, ch?a ?p d?ng l?n cluster; image production ch?a ??i. C?n nh?m quy?t ??nh storage ?? v? ho?c x? l?
-r?i ro theo t?ng CVE tr??c khi tri?n khai. Xem [security review](docs/security/security-review-2026-10-03.md).
+The Profile runtime now uses a digest-pinned Temurin Java 21 Alpine image,
+non-root UID/GID 65532 and headless mode. See the
+[runtime verification](docs/security/profile-runtime-2026-10-03.md) for actual
+scan results and packaged-image tests.
+
+**Production release remains blocked:** the locally built MinIO image still has
+2 CRITICAL/4 HIGH findings in the earlier unfiltered scan. MinIO remains a local
+storage option; DevOps selects production storage. No deployment was performed.
+The rebase preserves dev's GHCR MinIO manifest references and pull secret.
+See the [earlier security review](docs/security/security-review-2026-10-03.md).
