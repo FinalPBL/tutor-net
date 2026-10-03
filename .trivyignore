@@ -1,7 +1,2 @@
-# Accepted risk:
-# CVE exists in Debian distroless runtime dependency.
-# Application does not process untrusted ZIP archives.
-
-CVE-2023-45853
-CVE-2026-76957
-CVE-2026-41254
+# No blanket CVE exclusions. CI scans HIGH/CRITICAL, including unfixed findings.
+# Any future exception needs a scoped assessment and explicit risk-owner approval.

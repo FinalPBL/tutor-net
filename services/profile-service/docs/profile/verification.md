@@ -44,3 +44,13 @@ Report `.local` có thể chứa token/request đầy đủ và không được 
 ## Giới hạn
 
 Identity là WireMock; Search là phía đọc projection giả lập, chưa tích hợp dịch vụ thật. Không có bước chuyển dữ liệu database v2, triển khai production hoặc chính sách vận hành tự động cho outbox DEAD. Dữ liệu và source v2 giữ riêng. Chưa commit/push thay đổi.
+
+
+## 03/10/2026 ? Rebased security follow-up
+
+`spotless:apply clean verify`: 162 unit/architecture + 32 integration tests;
+0 failures/errors/skips. Integration now uses real MinIO and restricted credentials.
+Local bootstrap/replay and actionlint passed. Strict image gates correctly fail:
+Profile OS 8 HIGH (JAR 0 HIGH/CRITICAL); MinIO 2 CRITICAL/4 HIGH.
+No waiver, no production deploy, no GitHub CI rerun. See
+[security follow-up](../security/security-review-2026-10-03.md).

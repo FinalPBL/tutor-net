@@ -15,8 +15,8 @@ identity:
 profile:
   storage:
     endpoint: http://localhost:59100
-    access-key: profile-template-local
-    secret-key: local-only-minio-password
+    access-key: profile-local
+    secret-key: local-profile-secret
 
 server:
   port: 8083

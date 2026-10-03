@@ -50,7 +50,10 @@ services:
     ports: ["127.0.0.1:58083:8080"]
     volumes: ["./.local/wiremock:/home/wiremock:ro"]
   minio:
-    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    image: tutor-net/minio:security-review
+    build:
+      context: ../../infrastructure/images/minio
+      dockerfile: Dockerfile
     command: server /data --console-address :9001
     environment:
       MINIO_ROOT_USER: profile-template-local
@@ -58,10 +61,27 @@ services:
     ports: ["127.0.0.1:59100:9000", "127.0.0.1:59101:9001"]
     volumes: ["minio-template-data:/data"]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:9000/minio/health/live"]
       interval: 5s
       timeout: 3s
       retries: 20
+  minio-bootstrap:
+    image: tutor-net/minio:security-review
+    depends_on:
+      minio:
+        condition: service_healthy
+    volumes:
+      - ../../infrastructure/kubernetes/infrastructure/minio/bootstrap-configmap.yaml:/config/bootstrap.yaml:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mc alias set local http://minio:9000 profile-template-local local-only-minio-password >/dev/null
+        mc mb --ignore-existing local/profile-assets
+        mc anonymous set private local/profile-assets
+        mc admin user info local profile-local >/dev/null 2>&1 || mc admin user add local profile-local local-profile-secret
+        sed -n '/^    {/,$$p' /config/bootstrap.yaml > /tmp/profile-policy.json
+        mc admin policy create local profile-service-policy /tmp/profile-policy.json
+        mc admin policy attach local profile-service-policy --user profile-local
   app:
     profiles: ["app"]
     build: .
@@ -74,6 +94,8 @@ services:
         condition: service_healthy
       minio:
         condition: service_healthy
+      minio-bootstrap:
+        condition: service_completed_successfully
       identity:
         condition: service_started
     environment:

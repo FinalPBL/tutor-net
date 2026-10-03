@@ -152,5 +152,5 @@ profile:
     public-endpoint: ${MINIO_PUBLIC_ENDPOINT:${profile.storage.endpoint}}
     access-key: ${MINIO_ACCESS_KEY}
     secret-key: ${MINIO_SECRET_KEY}
-    bucket: ${MINIO_BUCKET:profile-template}
+    bucket: ${MINIO_BUCKET:profile-assets}
     url-seconds: ${FILE_URL_SECONDS:300}

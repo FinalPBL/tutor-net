@@ -27,12 +27,20 @@ spec:
         - name: ghcr-pull
 
       restartPolicy: Never
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
 
       containers:
         - name: bootstrap
           image: ghcr.io/finalpbl/tutor-net/minio:6d192ccdbac12685f8bbfbf0defe2a2a60e398c7
           imagePullPolicy: IfNotPresent
 
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
           command:
             - /bin/sh
             - -ec
@@ -55,14 +63,14 @@ spec:
 
               echo "Creating profile-assets bucket..."
               mc mb --ignore-existing tutornet/profile-assets
+              mc anonymous set private tutornet/profile-assets
 
               echo "Creating profile-service user..."
               mc admin user info tutornet "$PROFILE_ACCESS_KEY" >/dev/null 2>&1 || \
                 mc admin user add tutornet "$PROFILE_ACCESS_KEY" "$PROFILE_SECRET_KEY"
 
               echo "Creating profile-service policy..."
-              mc admin policy info tutornet profile-service-policy >/dev/null 2>&1 || \
-                mc admin policy create tutornet profile-service-policy /config/profile-policy.json
+              mc admin policy create tutornet profile-service-policy /config/profile-policy.json
 
               mc admin policy attach tutornet profile-service-policy \
                 --user "$PROFILE_ACCESS_KEY"
@@ -71,6 +79,9 @@ spec:
               mc ls tutornet
 
           env:
+            - name: MC_CONFIG_DIR
+              value: /tmp/.mc
+
             - name: MINIO_ROOT_USER
               valueFrom:
                 secretKeyRef:

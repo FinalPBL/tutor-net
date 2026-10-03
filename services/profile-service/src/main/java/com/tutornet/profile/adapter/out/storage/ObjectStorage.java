@@ -23,7 +23,7 @@ public class ObjectStorage {
             @Value("${profile.storage.public-endpoint:${profile.storage.endpoint}}") String publicEndpoint,
             @Value("${profile.storage.access-key}") String key,
             @Value("${profile.storage.secret-key}") String secret,
-            @Value("${profile.storage.bucket:profile-v2}") String bucket,
+            @Value("${profile.storage.bucket:profile-assets}") String bucket,
             @Value("${profile.storage.url-seconds:300}") int expiry,
             java.time.Clock clock) {
         this.clock = clock;
@@ -41,19 +41,8 @@ public class ObjectStorage {
         if (expiry < 1 || expiry > 604800) throw new IllegalArgumentException("Invalid URL expiry");
     }
 
-    private void ensure() throws Exception {
-        if (!client.bucketExists(BucketExistsArgs.builder().bucket(bucket).build()))
-            try {
-                client.makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
-            } catch (Exception e) {
-                if (!client.bucketExists(
-                        BucketExistsArgs.builder().bucket(bucket).build())) throw e;
-            }
-    }
-
     public void put(String key, byte[] bytes, String type) {
         try {
-            ensure();
             client.putObject(PutObjectArgs.builder().bucket(bucket).object(key).stream(
                             new ByteArrayInputStream(bytes), bytes.length, -1)
                     .contentType(type)
@@ -95,7 +84,6 @@ public class ObjectStorage {
 
     public List<String> olderThan(Instant cutoff) {
         try {
-            ensure();
             List<String> keys = new ArrayList<>();
             for (var item : client.listObjects(ListObjectsArgs.builder()
                     .bucket(bucket)

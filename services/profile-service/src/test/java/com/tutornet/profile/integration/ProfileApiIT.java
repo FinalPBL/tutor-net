@@ -97,9 +97,34 @@ class ProfileApiIT {
     static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.0");
 
     @Container
-    static GenericContainer<?> s3mock = new GenericContainer<>("adobe/s3mock:latest")
-            .withEnv("COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS", "profile-v2")
-            .withExposedPorts(9090);
+    static GenericContainer<?> minio = new GenericContainer<>(
+                    System.getenv().getOrDefault("PROFILE_TEST_MINIO_IMAGE", "tutor-net/minio:security-review"))
+            .withEnv("MINIO_ROOT_USER", "test-root")
+            .withEnv("MINIO_ROOT_PASSWORD", "test-root-password")
+            .withCommand("server", "/data")
+            .withExposedPorts(9000)
+            .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forHttp("/minio/health/ready")
+                    .forPort(9000));
+
+    static void bootstrapStorage() throws Exception {
+        var policy = java.nio.file.Files.readString(
+                java.nio.file.Path.of("../../infrastructure/kubernetes/infrastructure/minio/bootstrap-configmap.yaml"));
+        policy = policy.substring(policy.indexOf("    {"));
+        minio.copyFileToContainer(
+                org.testcontainers.images.builder.Transferable.of(policy.getBytes(StandardCharsets.UTF_8)),
+                "/tmp/profile-policy.json");
+        for (String[] command : List.of(
+                new String[] {"mc", "alias", "set", "test", "http://127.0.0.1:9000", "test-root", "test-root-password"},
+                new String[] {"mc", "mb", "test/profile-assets"},
+                new String[] {"mc", "admin", "user", "add", "test", "profile-test", "profile-test-secret"},
+                new String[] {
+                    "mc", "admin", "policy", "create", "test", "profile-test-policy", "/tmp/profile-policy.json"
+                },
+                new String[] {"mc", "admin", "policy", "attach", "test", "profile-test-policy", "--user", "profile-test"
+                })) {
+            assertThat(minio.execInContainer(command).getExitCode()).isZero();
+        }
+    }
 
     @Autowired
     jakarta.persistence.EntityManager store;
@@ -169,6 +194,7 @@ class ProfileApiIT {
 
     @DynamicPropertySource
     static void configure(DynamicPropertyRegistry r) throws Exception {
+        bootstrapStorage();
         identity = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         identityThreads = Executors.newCachedThreadPool();
         identity.setExecutor(identityThreads);
@@ -220,9 +246,10 @@ class ProfileApiIT {
         r.add("spring.datasource.url", () -> postgres.getJdbcUrl() + "?options=-c%20TimeZone=Asia/Ho_Chi_Minh");
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
-        r.add("profile.storage.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
-        r.add("profile.storage.access-key", () -> "accessKey");
-        r.add("profile.storage.secret-key", () -> "secretKey");
+        r.add("profile.storage.endpoint", () -> "http://" + minio.getHost() + ":" + minio.getMappedPort(9000));
+        r.add("profile.storage.access-key", () -> "profile-test");
+        r.add("profile.storage.secret-key", () -> "profile-test-secret");
+        r.add("profile.storage.bucket", () -> "profile-assets");
         r.add("profile.storage.cleanup-age-seconds", () -> 60);
         r.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         r.add("identity.base-url", () -> issuer);
@@ -700,6 +727,50 @@ class ProfileApiIT {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+    }
+
+    @Test
+    void minioUsesPrivateBucketAndRestrictedCredential() throws Exception {
+        String key = "profiles/" + UUID.randomUUID() + "/" + UUID.randomUUID();
+        storage.put(key, png(), "image/png");
+        String endpoint = "http://" + minio.getHost() + ":" + minio.getMappedPort(9000);
+        var anonymous = http.send(
+                HttpRequest.newBuilder(URI.create(endpoint + "/profile-assets/" + key))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(anonymous.statusCode()).isEqualTo(403);
+        var signed = storage.url(key);
+        var downloaded = http.send(
+                HttpRequest.newBuilder(URI.create((String) signed.get("url")))
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(downloaded.statusCode()).isEqualTo(200);
+        assertThat(downloaded.body()).isEqualTo(png());
+        var restricted = io.minio.MinioClient.builder()
+                .endpoint(endpoint)
+                .credentials("profile-test", "profile-test-secret")
+                .build();
+        assertThatThrownBy(() -> restricted.makeBucket(io.minio.MakeBucketArgs.builder()
+                        .bucket("unauthorized-bucket")
+                        .build()))
+                .isInstanceOf(io.minio.errors.ErrorResponseException.class);
+        var missingBucket = new com.tutornet.profile.adapter.out.storage.ObjectStorage(
+                endpoint,
+                endpoint,
+                "profile-test",
+                "profile-test-secret",
+                "missing-bucket",
+                300,
+                java.time.Clock.systemUTC());
+        assertThatThrownBy(() -> missingBucket.put(key, png(), "image/png"))
+                .isInstanceOf(com.tutornet.profile.application.error.ApiException.class);
+        assertThat(minio.execInContainer("mc", "stat", "test/missing-bucket").getExitCode())
+                .isNotZero();
+        storage.remove(key);
+        assertThatThrownBy(() -> storage.url(key))
+                .isInstanceOf(com.tutornet.profile.application.error.ApiException.class);
     }
 
     @Test

@@ -4,7 +4,7 @@ Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở s
 
 ## Technology Stack
 
-Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
+Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, WireMock 3.13.1, MinIO build t? Dockerfile infrastructure/images/minio tr?n dev. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
 
 ## Project Structure
 
@@ -24,7 +24,8 @@ Chạy trong services/profile-service, cần JDK 21 và Docker Desktop Linux con
 
 ```powershell
 java scripts/LocalFixtures.java
-docker compose up -d --wait
+docker compose up -d --build --wait
+docker build -f ../../infrastructure/images/minio/Dockerfile -t tutor-net/minio:security-review ../../infrastructure/images/minio
 .\mvnw.cmd -B -ntp clean verify
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=local'
 ```
@@ -80,3 +81,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify-restart.ps1
 ```
 
 Lệnh restart yêu cầu app đang chạy trong Compose (profile app); giữ dữ liệu và phát lại fixture để kiểm tra chống trùng. Hợp đồng với các service khác: [đề xuất tích hợp](docs/profile/integration-contract.proposal.md).
+
+## Security review ? 03/10/2026
+
+Nh?nh s?a ?? rebase tr?n dev `6d192cc`. Gate Trivy bao g?m l?i ch?a c? b?n v?,
+kh?ng d?ng danh s?ch ignore chung, tr? exit 1 khi c?n HIGH/CRITICAL v? l?u JSON
+artifact c? khi scan th?t b?i. CI xanh theo c?u h?nh c? kh?ng ch?ng minh image h?t CVE.
+
+Bucket m?c ??nh: `profile-assets`. Bucket v? policy ph?i ???c bootstrap tr??c khi app
+nh?n file; Profile ch? d?ng credential gi?i h?n Get/Put/Delete/List, kh?ng t?o bucket.
+Local Compose bootstrap bucket private b?ng credential th? ri?ng. Production d?ng
+`MINIO_ENDPOINT`, `MINIO_PUBLIC_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`,
+`MINIO_BUCKET` ?? th?ng nh?t v?i DevOps; kh?ng d?ng credential local.
+
+**Ch?a ?? ?i?u ki?n deploy:** image MinIO build hi?n t?i c?n 2 CRITICAL/4 HIGH
+trong scan kh?ng l?c; base Profile Debian 13 c?n 8 HIGH. Gi? MinIO cho local; DevOps ch?n storage production. Bootstrap ch? ???c s?a ??
+review, ch?a ?p d?ng l?n cluster; image production ch?a ??i. C?n nh?m quy?t ??nh storage ?? v? ho?c x? l?
+r?i ro theo t?ng CVE tr??c khi tri?n khai. Xem [security review](docs/security/security-review-2026-10-03.md).
