@@ -276,14 +276,27 @@ jobs:
           test -f .trivyignore-ci-empty
           test ! -s .trivyignore-ci-empty
 
-      - name: Scan MinIO image with Trivy
+      # Retain every finding, including those excluded by dev's MinIO gate policy.
+      - name: Report all MinIO vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: tutor-net/minio:${{ github.sha }}
           format: json
           output: trivy-image.json
-          exit-code: '1'
+          exit-code: '0'
           ignore-unfixed: false
+          trivyignores: .trivyignore-ci-empty
+          severity: CRITICAL,HIGH
+
+      # Match DevOps on dev: unfixed CVEs are reported above but do not block this gate.
+      - name: Scan MinIO image with Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: tutor-net/minio:${{ github.sha }}
+          format: json
+          output: trivy-gate.json
+          exit-code: '1'
+          ignore-unfixed: true
           trivyignores: .trivyignore-ci-empty
           severity: CRITICAL,HIGH
 
@@ -292,7 +305,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: minio-image-vulnerabilities
-          path: trivy-image.json
+          path: |
+            trivy-image.json
+            trivy-gate.json
           if-no-files-found: error
 
       - name: Log in to GHCR

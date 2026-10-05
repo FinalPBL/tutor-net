@@ -128,3 +128,27 @@ Actual local verification of this workflow-only correction:
 Raw logs/probes are in ignored `.local/ci-pr14-7668295/` and
 `.local/trivy-action-regression/`. A new GitHub CI run is needed to establish the
 actual scanner result. No MinIO vulnerability is claimed fixed by this change.
+
+## MinIO gate aligned with dev - 2026-10-05
+
+Following the user's request to keep DevOps' approach, only the MinIO blocking
+gate now uses `ignore-unfixed: true`, matching the current `origin/dev` workflow
+at `870c85c`. The MinIO source/image/manifests are unchanged; Profile still uses
+`ignore-unfixed: false`. The regular empty ignore file fix remains in place.
+
+To avoid hiding the residual risk, MinIO runs two scans:
+
+- `Report all MinIO vulnerabilities`: unfiltered HIGH/CRITICAL report, scanner
+  exit code 0 for findings. Scanner/runtime errors still fail the step.
+- `Scan MinIO image with Trivy`: blocking HIGH/CRITICAL gate, exit code 1 for
+  findings with fixes, excluding unfixed findings as dev currently does.
+
+Both `trivy-image.json` (unfiltered) and `trivy-gate.json` (filtered gate) are
+uploaded in the MinIO artifact. The previous 2 CRITICAL/4 HIGH findings have no
+FixedVersion and may no longer block the gate. They are not patched or resolved;
+this policy alignment is not approval to deploy vulnerable production storage.
+No blanket CVE entries, source changes or server operations are introduced.
+
+A green result under this policy must be reported as a policy-gate PASS, not as
+zero HIGH/CRITICAL in MinIO. The earlier unfiltered gate behavior described above
+is historical; the unfiltered findings remain visible in the new report step.

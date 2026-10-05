@@ -84,9 +84,10 @@ Lệnh restart yêu cầu app đang chạy trong Compose (profile app); giữ d�
 
 ## Security review - 03/10/2026
 
-The branch is rebased onto dev `870c85c`. Trivy gates include unfixed findings,
+The branch is rebased onto dev `870c85c`. Profile Trivy gates include unfixed findings,
 do not use the shared ignore list, fail on HIGH/CRITICAL and retain JSON artifacts
-on failure. The service image gate pins Trivy 0.74.0, matching local verification.
+on failure. The MinIO gate matches dev: it excludes unfixed findings from blocking,
+while a separate unfiltered scan retains them in the JSON artifact. The service image gate pins Trivy 0.74.0, matching local verification.
 
 Default bucket: `profile-assets`. Bootstrap a private bucket and least-privilege
 policy before uploads. Profile uses Get/Put/Delete/List permissions; it does not
@@ -97,7 +98,7 @@ non-root UID/GID 65532 and headless mode. See the
 [runtime verification](docs/security/profile-runtime-2026-10-03.md) for actual
 scan results and packaged-image tests.
 
-**Production release remains blocked:** the locally built MinIO image still has
+**MinIO remains vulnerable:** the locally built MinIO image still has
 2 CRITICAL/4 HIGH findings in the earlier unfiltered scan. MinIO remains a local
 storage option; DevOps selects production storage. No deployment was performed.
 The rebase preserves dev's GHCR MinIO manifest references and pull secret.
