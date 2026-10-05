@@ -101,3 +101,30 @@ A Profile image PASS does not mean all repository CI jobs pass. The separate
 strict MinIO gate continues to block on those unresolved findings. No risk
 exception, ignore entry or security-gate bypass was added. Postman and production
 E2E were not rerun in this runtime task.
+
+## CI configuration correction - 2026-10-05
+
+PR #14 run `37325566814` verified the Maven build and image build successfully,
+but both image scan steps stopped before scanning: Trivy Action v0.36.0 rejects
+`trivyignores: /dev/null` because its entrypoint requires a regular file. The CLI
+accepting `/dev/null` locally did not validate the Action's input handling. The
+missing JSON artifact errors were downstream effects of this pre-scan failure.
+
+Both jobs now create a zero-byte `.trivyignore-ci-empty` at the repository root
+and explicitly pass that file to the Action. The preparation step overrides the
+service job's default working directory. No CVE exclusions are added and the
+HIGH/CRITICAL gate, exit code 1 and inclusion of unfixed findings are unchanged.
+
+Actual local verification of this workflow-only correction:
+
+- actionlint 1.7.7 passed for ci.yml and security.yml.
+- The downloaded upstream v0.36.0 entrypoint reproduced the `/dev/null` failure.
+- Using the new empty file reached a scanner test double, created JSON, ignored
+  no entries even with a populated default `.trivyignore`, and preserved scanner
+  exit codes 0 and 1. This verifies Action wiring, not a vulnerability scan.
+- Application source/runtime is unchanged; the existing CI Maven build passed.
+  Full Maven was not repeated locally for this workflow-only correction.
+
+Raw logs/probes are in ignored `.local/ci-pr14-7668295/` and
+`.local/trivy-action-regression/`. A new GitHub CI run is needed to establish the
+actual scanner result. No MinIO vulnerability is claimed fixed by this change.
