@@ -1,8 +1,8 @@
 package com.tutornet.skill.adapter.in.web.clientlog;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.platform.configuration.ObservabilityProperties;
 import com.tutornet.skill.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;

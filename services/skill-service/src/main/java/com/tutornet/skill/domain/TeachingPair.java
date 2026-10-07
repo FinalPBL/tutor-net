@@ -1,10 +1,9 @@
 package com.tutornet.skill.domain;
 
+import java.util.UUID;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.ToString;
-
-import java.util.UUID;
 
 /**
  * Value Object representing a teaching pair of Subject and Grade.

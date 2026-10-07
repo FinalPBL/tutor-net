@@ -15,16 +15,14 @@ public class CapabilityJpaConfiguration {
             @Value("${platform.messaging.inbox.enabled:false}") boolean inboxEnabled) {
         return builder -> builder.setPersistenceUnitPostProcessors(pui -> {
             if (!idempotencyEnabled) {
-                pui.getManagedClassNames()
-                        .remove("com.tutornet.skill.platform.idempotency.IdempotencyRecordJpaEntity");
+                pui.getManagedClassNames().remove("com.tutornet.skill.platform.idempotency.IdempotencyRecordJpaEntity");
             }
             if (!outboxEnabled) {
                 pui.getManagedClassNames()
                         .remove("com.tutornet.skill.platform.persistence.outbox.OutboxEventJpaEntity");
             }
             if (!inboxEnabled) {
-                pui.getManagedClassNames()
-                        .remove("com.tutornet.skill.platform.persistence.inbox.InboxEventJpaEntity");
+                pui.getManagedClassNames().remove("com.tutornet.skill.platform.persistence.inbox.InboxEventJpaEntity");
             }
         });
     }

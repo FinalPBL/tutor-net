@@ -1,8 +1,8 @@
 package com.tutornet.skill.platform.httpclient;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.platform.configuration.HttpClientProperties;
 import com.tutornet.skill.platform.context.RequestContextHolder;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

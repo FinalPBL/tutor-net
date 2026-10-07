@@ -2,8 +2,8 @@ package com.tutornet.skill.platform.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tutornet.skill.platform.web.error.ApiProblemFactory;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tutornet.skill.platform.web.error.ApiProblemFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;

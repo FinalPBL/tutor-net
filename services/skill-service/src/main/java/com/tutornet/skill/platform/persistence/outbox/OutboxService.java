@@ -1,7 +1,7 @@
 package com.tutornet.skill.platform.persistence.outbox;
 
-import com.tutornet.skill.platform.messaging.EventEnvelope;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tutornet.skill.platform.messaging.EventEnvelope;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;

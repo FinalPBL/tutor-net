@@ -2,9 +2,9 @@ package com.tutornet.skill.adapter.in.web.clientlog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.platform.configuration.ObservabilityProperties;
 import com.tutornet.skill.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
