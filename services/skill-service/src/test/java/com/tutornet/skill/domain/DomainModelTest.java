@@ -80,26 +80,30 @@ class DomainModelTest {
     }
 
     @Nested
-    @DisplayName("Skill Invariant Tests (1-N with Subject)")
+    @DisplayName("Skill Invariant Tests (Independent Competency)")
     class SkillTests {
 
         @Test
-        @DisplayName("Valid Skill creation strictly belongs to a Subject")
+        @DisplayName("Valid Skill creation can link to multiple subjects")
         void validSkill() {
-            UUID subjectId = UUID.randomUUID();
-            Skill skill = Skill.create(UUID.randomUUID(), subjectId, "IELTS 7.5+", "Chứng chỉ IELTS", now);
+            UUID subjectId1 = UUID.randomUUID();
+            UUID subjectId2 = UUID.randomUUID();
+            Skill skill = Skill.create(
+                    UUID.randomUUID(), "Python Programming", "Lập trình Python", Set.of(subjectId1, subjectId2), now);
 
-            assertThat(skill.getSubjectId()).isEqualTo(subjectId);
-            assertThat(skill.getName()).isEqualTo("IELTS 7.5+");
+            assertThat(skill.getName()).isEqualTo("Python Programming");
+            assertThat(skill.getSubjectIds()).containsExactlyInAnyOrder(subjectId1, subjectId2);
             assertThat(skill.getStatus()).isEqualTo(EntityStatus.ACTIVE);
         }
 
         @Test
-        @DisplayName("Skill without subjectId throws exception")
-        void skillWithoutSubjectThrows() {
-            assertThatThrownBy(() -> Skill.create(UUID.randomUUID(), null, "IELTS", "Desc", now))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining("Subject ID cannot be null");
+        @DisplayName("Valid Skill creation with no subjects (independent badge)")
+        void standaloneSkill() {
+            Skill skill = Skill.create(UUID.randomUUID(), "Dạy học sinh mất gốc", "Phương pháp sư phạm", Set.of(), now);
+
+            assertThat(skill.getName()).isEqualTo("Dạy học sinh mất gốc");
+            assertThat(skill.getSubjectIds()).isEmpty();
+            assertThat(skill.getStatus()).isEqualTo(EntityStatus.ACTIVE);
         }
     }
 
