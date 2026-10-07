@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -262,6 +263,30 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         "Authentication required",
                         "Authentication is required to access this resource.",
                         "UNAUTHORIZED",
+                        request));
+    }
+
+    @ExceptionHandler(NoSuchElementException.class)
+    ResponseEntity<ProblemDetail> notFound(NoSuchElementException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(problems.create(
+                        HttpStatus.NOT_FOUND,
+                        "resource-not-found",
+                        "Resource not found",
+                        ex.getMessage() != null ? ex.getMessage() : "The requested resource was not found.",
+                        "RESOURCE_NOT_FOUND",
+                        request));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ProblemDetail> badRequest(IllegalArgumentException ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(problems.create(
+                        HttpStatus.BAD_REQUEST,
+                        "bad-request",
+                        "Invalid request",
+                        ex.getMessage() != null ? ex.getMessage() : "The request contains invalid parameters.",
+                        "BAD_REQUEST",
                         request));
     }
 
