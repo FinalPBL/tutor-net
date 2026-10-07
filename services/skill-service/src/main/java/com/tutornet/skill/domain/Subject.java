@@ -1,10 +1,9 @@
 package com.tutornet.skill.domain;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-
 import java.time.Instant;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 
 /**
  * Subject domain entity representing a standardized teaching subject.
@@ -15,6 +14,7 @@ public class Subject {
 
     @EqualsAndHashCode.Include
     private final UUID id;
+
     private final String code;
     private String name;
     private String description;
@@ -22,7 +22,14 @@ public class Subject {
     private final Instant createdAt;
     private Instant updatedAt;
 
-    public Subject(UUID id, String code, String name, String description, EntityStatus status, Instant createdAt, Instant updatedAt) {
+    public Subject(
+            UUID id,
+            String code,
+            String name,
+            String description,
+            EntityStatus status,
+            Instant createdAt,
+            Instant updatedAt) {
         if (id == null) {
             throw new IllegalArgumentException("Subject ID cannot be null");
         }

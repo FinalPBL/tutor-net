@@ -1,10 +1,9 @@
 package com.tutornet.skill.domain;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-
 import java.time.Instant;
 import java.util.*;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 
 /**
  * Aggregate Root representing a Tutor's verified teaching capability and skill set.
@@ -16,6 +15,7 @@ public class TutorCapability {
 
     @EqualsAndHashCode.Include
     private final UUID tutorUserId;
+
     private final Set<TeachingPair> teachingPairs;
     private final Set<UUID> skillIds;
     private Instant updatedAt;

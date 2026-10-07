@@ -1,10 +1,9 @@
 package com.tutornet.skill.domain;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-
 import java.time.Instant;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 
 /**
  * Skill domain entity representing a topic, concept, or certification skill.
@@ -16,6 +15,7 @@ public class Skill {
 
     @EqualsAndHashCode.Include
     private final UUID id;
+
     private final UUID subjectId;
     private String name;
     private String description;
@@ -23,7 +23,14 @@ public class Skill {
     private final Instant createdAt;
     private Instant updatedAt;
 
-    public Skill(UUID id, UUID subjectId, String name, String description, EntityStatus status, Instant createdAt, Instant updatedAt) {
+    public Skill(
+            UUID id,
+            UUID subjectId,
+            String name,
+            String description,
+            EntityStatus status,
+            Instant createdAt,
+            Instant updatedAt) {
         if (id == null) {
             throw new IllegalArgumentException("Skill ID cannot be null");
         }

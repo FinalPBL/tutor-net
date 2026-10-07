@@ -1,15 +1,14 @@
 package com.tutornet.skill.domain;
 
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 
 @DisplayName("Domain Model Unit Tests")
 class DomainModelTest {
@@ -23,7 +22,8 @@ class DomainModelTest {
         @Test
         @DisplayName("Valid Subject creation passes and normalizes code")
         void validSubjectCreation() {
-            Subject subject = Subject.create(UUID.randomUUID(), "math_advanced", "Toán học nâng cao", "Môn toán cho học sinh giỏi", now);
+            Subject subject = Subject.create(
+                    UUID.randomUUID(), "math_advanced", "Toán học nâng cao", "Môn toán cho học sinh giỏi", now);
             assertThat(subject.getCode()).isEqualTo("MATH_ADVANCED");
             assertThat(subject.getName()).isEqualTo("Toán học nâng cao");
             assertThat(subject.getStatus()).isEqualTo(EntityStatus.ACTIVE);

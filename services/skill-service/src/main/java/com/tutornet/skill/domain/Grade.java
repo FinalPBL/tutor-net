@@ -1,10 +1,9 @@
 package com.tutornet.skill.domain;
 
-import lombok.EqualsAndHashCode;
-import lombok.Getter;
-
 import java.time.Instant;
 import java.util.UUID;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 
 /**
  * Grade domain entity representing a grade or level.
@@ -15,6 +14,7 @@ public class Grade {
 
     @EqualsAndHashCode.Include
     private final UUID id;
+
     private final String code;
     private String name;
     private EntityStatus status;
