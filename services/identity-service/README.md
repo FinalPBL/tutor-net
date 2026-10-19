@@ -1,104 +1,70 @@
 # TutorNET Identity Service
 
-Identity implements the **24 selected TARGET operations**: LOCAL authentication,
-account security, sessions, admin account management, fixed-role assignments and
-Profile access-context. All 24 were exercised locally on 2026-10-19. The full
-45-operation scope, reliable provision publishing and production hardening remain
-incomplete. See [implemented APIs](docs/identity/api-identify.md),
-[local runbook](docs/identity/local-runtime.md) and
-[account/integration ADR](../../docs/adr/0003-identity-account-management-and-profile-access.md).
+Identity Service đã triển khai **24 API** cho xác thực tài khoản LOCAL, bảo mật tài khoản,
+quản lý phiên, quản trị người dùng, phân quyền và cung cấp access-context cho Profile.
 
-| Phase | State |
-| --- | --- |
-| 1 — Project Foundation | Instantiated from the workspace script; platform facilities reused |
-| 2 — Identity Data Model | Service-owned users, accounts, identifiers and password credentials |
-| 3 — Role & Permission | Fixed-role admin APIs, audited assignment/revocation and last-admin guard; registration LEARNER only |
-| 4 — Authentication | Register/login, BCrypt, RS256, public JWKS and protected `/me` |
-| 5 — Refresh Token | Persistent hashed tokens, atomic rotation, reuse detection and logout |
-| 6 — Verification / Password Reset | SMTP delivery, expiring one-time tokens, reset revocation |
-| 7 — Outbox | Not enabled or implemented for Identity |
-| 8 — Testing & Hardening | Functional/security regression tests included; production hardening remains |
+## Chức năng đã thực hiện
 
-## API scope and next steps
-
-See [phân tích 45 API và lộ trình đề xuất](../../../Identify-Service/docs/api-scope-and-roadmap.md) for
-service ownership, per-API recommendations, implementation structure and remaining phases.
-The scope recommendation is a proposal; it does not change runtime behavior.
-
-## Run
-
-Requires Java 21+, PostgreSQL and an SMTP server. Authentication defaults to disabled
-(DENY_ALL outside health); activate it only with the configuration below. No secrets
-or signing keys are generated automatically at application startup.
-
-```bash
-cd services/identity-service
-./scripts/generate-local-keys.sh
-cp .env.example .env
-# Edit .env with this service's PostgreSQL database, SMTP and client URLs.
-set -a
-source .env
-set +a
-./mvnw spring-boot:run
-```
-
-`.env` is a shell file: quote values appropriately and source only your own local file.
-Use a fresh database owned exclusively by Identity. The standalone project's V1–V3
-history is **not** compatible with these migration numbers. Do not reset, baseline,
-repair or point this service at an existing database to bypass validation.
-
-SMTP must be reachable. For a local mail sink use `SMTP_AUTH=false` and loopback;
-for an authenticated SMTP server configure credentials and `SMTP_STARTTLS=true`.
-The client URLs must be HTTPS outside loopback. Verification/reset email links carry
-`#token=...`; the client reads the fragment and submits it in the JSON confirm request.
-This backend change does not implement frontend verification/reset screens.
-
-## API
-
-[OpenAPI](docs/identity/openapi.yaml) · [Behavior and security](docs/identity/authentication.md)
-
-Base: `/api/v1/auth`. JSON requests, camelCase fields, RFC 9457 error responses.
-
-| Method / path | Input | Success |
+| Nhóm | API | Chức năng |
 | --- | --- | --- |
-| POST `/register` | `email`, `password` | 201 `userId`, `accountId`; sends verification mail |
-| POST `/login` | `email`, `password` | 200 `accessToken`, `refreshToken`, `tokenType`, `expiresIn` |
-| POST `/refresh` | `refreshToken` | 200 replacement access/refresh pair |
-| POST `/logout` | `refreshToken` | 204; revokes its session family |
-| POST `/verification/request` | `email` | 202, generic empty response |
-| POST `/verification/confirm` | `token` | 204 |
-| POST `/password/reset/request` | `email` | 202, generic empty response |
-| POST `/password/reset/confirm` | `token`, `password` | 204; invalidates all prior sessions |
-| GET `/me` | Bearer access JWT | 200 `userId`, `email`, `roles` |
-| GET `/.well-known/jwks.json` (root path) | None | Public RSA signing key only |
+| Authentication Core | 01, 02, 03, 04, 05, 07, 08, 11 | Health check, đăng ký, xác minh/gửi lại email xác minh, đăng nhập, refresh token, đăng xuất và lấy thông tin người dùng hiện tại |
+| Account Security | 09, 10, 12 | Yêu cầu đặt lại mật khẩu, xác nhận đặt lại và đổi mật khẩu khi đang đăng nhập |
+| Session Management | 21, 23, 25 | Liệt kê phiên đang hoạt động, thu hồi một phiên hoặc toàn bộ phiên của bản thân |
+| Service Integration | 45 | API nội bộ trả userId, roles, accountEnabled và version; xác thực bằng credential riêng của Profile |
+| Admin Management | 27, 28, 29, 30, 35 | Danh sách/chi tiết người dùng, khóa/mở khóa và thu hồi toàn bộ phiên của người dùng |
+| RBAC Management | 36, 39, 40, 41 | Xem danh mục role, xem role của người dùng, gán và thu hồi role |
 
-Email verification is required before login. Default registration role is LEARNER;
-clients cannot self-assign ADMIN/TUTOR. Passwords retain the standalone policy:
-NFC normalization, at least 15 Unicode code points, at most 72 UTF-8 bytes, no control
-characters or blank values; significant whitespace is preserved. BCrypt cost is 12.
+Danh sách method/path, request, response và quyền truy cập được mô tả trong
+[API đã triển khai](docs/identity/api-identify.md) và [OpenAPI](docs/identity/openapi.yaml).
+Các route auth cũ được giữ làm alias tương thích. Endpoint `/.well-known/jwks.json`
+cung cấp khóa RSA công khai, nằm ngoài danh sách 24 API.
 
-## Verification
+## Bảo mật và xử lý nghiệp vụ đã có
 
-```bash
-./mvnw -B -ntp clean verify
-```
+- Đăng ký mặc định gán LEARNER; đăng nhập yêu cầu email đã xác minh và tài khoản ACTIVE.
+- Mật khẩu được chuẩn hóa NFC, kiểm tra chính sách và băm bằng BCrypt cost 12.
+- Access JWT ký RS256, thời hạn mặc định 10 phút; refresh token lưu dưới dạng hash.
+- Refresh token được xoay vòng và phát hiện sử dụng lại; reuse thu hồi cả session family.
+- Email xác minh và reset dùng token một lần, có thời hạn và cooldown gửi lại.
+- Đổi/reset mật khẩu vô hiệu các phiên cũ; Identity kiểm tra phiên và auth_version khi xác thực request.
+- Quản lý phiên kiểm tra quyền sở hữu, không trả token hoặc hash cho client.
+- Admin được kiểm tra theo quyền hiện hành trong DB; thao tác quản trị có lý do và audit.
+- Role cố định ADMIN/TUTOR/LEARNER; bảo vệ admin hoạt động cuối cùng cả khi thao tác đồng thời.
+- Thay đổi role/trạng thái vô hiệu token cũ; mở khóa không khôi phục phiên đã thu hồi.
+- Có script bootstrap admin đầu tiên từ tài khoản LOCAL đã xác minh, không có mật khẩu admin mặc định.
+- API access-context dùng Basic credential riêng `profile-service`; user JWT không được phép gọi API này.
+- Response lỗi dùng ProblemDetail; token response có header chống cache.
 
-Docker is required for PostgreSQL integration tests. Tests cover migrations, HTTP
-flows, concurrency, token replay/revocation, invalid JWT claims/signatures, SMTP
-transport to a local test server, domain policy and inherited platform behavior.
-No production mailbox is used. Coverage remains at least 60%; ArchUnit is unchanged.
-See [verification evidence](docs/identity/verification.md) for the last executed gate.
+## Kiến trúc và dữ liệu đã triển khai
 
-## Boundaries
+- Controller gọi application port/use case; domain thuần Java; JDBC adapter truy cập PostgreSQL riêng của Identity.
+- Các thay đổi nghiệp vụ và audit dùng transaction cục bộ.
+- Tái sử dụng Clock, IdGenerator, DataSource và cơ chế xử lý lỗi của nền tảng.
+- Flyway quản lý schema tài khoản, role, refresh/action token và audit trong service.
+- Gửi email xác minh/reset qua SMTP; có Mailpit và PostgreSQL riêng cho môi trường local.
 
-Domain is pure Java; the transactional application proxy wraps use cases, and the
-JDBC adapter uses the inherited DataSource and transaction manager. IDs come from
-`IdGenerator`, timestamps from the shared Clock, errors from `ApiProblemFactory`.
-Business Flyway files live in `db/migration/identity`; core/optional platform migrations
-retain their existing ownership. Authentication tokens are business state, not the
-platform REST idempotency capability.
+## Đóng gói và kiểm chứng đã đạt
 
-The standalone Identify-Service remains a reference only. No data import, production
-deployment, Profile/Gateway integration, Kafka or optional capability enablement is
-part of Phases 4–6. Phase 8 still needs distributed request limits, expired-token
-retention cleanup, key rotation operations and capacity/security review before rollout.
+- Maven `clean verify`: **205 unit/architecture tests + 30 integration tests**, không failure/error/skipped.
+- Smoke test trên Identity thật: **24/24 API, 47 HTTP checks**, sử dụng PostgreSQL và SMTP Mailpit.
+- Test bao phủ authentication, JWT, refresh/replay, thu hồi phiên, quyền admin, ownership,
+  bảo vệ admin cuối cùng khi đồng thời, migration và lỗi SMTP.
+- Spotless, ArchUnit và JaCoCo gate đạt.
+- Docker image build thành công, dùng Java 21 distroless và chạy bằng user non-root.
+- Ảnh Identity đã qua Trivy local với gate HIGH/CRITICAL, `ignore-unfixed` và danh sách
+  ngoại lệ hiện có của repository.
+
+Các kết quả trên xác nhận Identity độc lập; API-45 đã được kiểm thử tại provider,
+không phải bằng chứng hoàn tất luồng end-to-end Identity–Profile.
+Chi tiết bằng chứng nằm trong [verification.md](docs/identity/verification.md).
+
+## Chạy và sử dụng
+
+- [Hướng dẫn chạy local, cấu hình và smoke test](docs/identity/local-runtime.md).
+- [Hành vi xác thực](docs/identity/authentication.md).
+- [Quyết định quản lý tài khoản và contract access-context](../../docs/adr/0003-identity-account-management-and-profile-access.md).
+
+Yêu cầu Java 21+, PostgreSQL riêng và SMTP. Authentication mặc định tắt;
+bật bằng `IDENTITY_AUTH_ENABLED=true` và cấu hình khóa RSA, issuer/audience.
+API nội bộ được bật riêng bằng `IDENTITY_INTEGRATION_ENABLED=true`.
+Không đưa credential, private key hoặc thư mục `.local` vào Git.
