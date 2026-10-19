@@ -82,3 +82,20 @@ Reports: `target/surefire-reports/`, `target/failsafe-reports/`,
 Not executed: production deployment, external SMTP delivery, frontend screens,
 Profile/Gateway integration, standalone database data migration, load testing or a
 production security audit. Phase 7/8 remain as described in the service README.
+
+## Sửa CI Docker/Trivy — 20/10/2026
+
+- Thay Dockerfile placeholder bằng runtime Java 21 distroless non-root; cho phép
+  jar đã build qua .dockerignore, loại .local và private key khỏi build context.
+- Cập nhật LZ4 1.11.4 cho Identity/Profile. Identity dùng Tomcat 11.0.25,
+  Jackson 2 BOM 2.21.7 và Jackson 3 BOM 3.1.7 như Profile đã dùng.
+- MinIO build với Go 1.26.9, x/net 0.60.0, crypto 0.57.0, text 0.42.0.
+- Clean verify trên checkout đã đồng bộ dev: Identity 205 + 30 tests;
+  Profile 162 + 31 tests; không failures/errors/skipped. Profile ở đây là bản
+  trên Git, không gồm các thay đổi integration chưa commit ở workspace gốc.
+- Cả ba ảnh Docker build thành công. MinIO server/client chạy --version đạt;
+  Identity runtime Java 21, user 65532.
+- Trivy 0.70.0 local trên cả ba ảnh trả exit 0 với HIGH/CRITICAL,
+  ignore-unfixed và .trivyignore sẵn có như CI. Không thêm exception hay tắt gate.
+  Đây không phải tuyên bố không có mọi lỗ hổng ở mọi mức độ.
+- Kết quả này không bổ sung bằng chứng end-to-end Identity–Profile hoặc production.
