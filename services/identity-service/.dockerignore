@@ -1,4 +1,5 @@
-target/
+target/*
+!target/identity-service-0.1.0-SNAPSHOT.jar
 .git/
 .idea/
 .vscode/
@@ -8,3 +9,6 @@ logs/
 *.log
 *.log.gz
 Backend Microservice Template - Usage Guide.docx
+
+.local/
+*.pem
