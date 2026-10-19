@@ -1,0 +1,79 @@
+# ============================================================
+# Argo CD
+# Chart: argo/argo-cd
+# Chart Version: 10.9.4
+# App Version: v3.5.3
+# Environment: single-node K3s
+# ============================================================
+
+global:
+  # Future external hostname.
+  # DNS/Traefik exposure will be configured in a later step.
+  domain: argocd.tutornet.duckdns.org
+
+  logging:
+    format: json
+    level: info
+
+# ------------------------------------------------------------
+# Argo CD configuration
+# ------------------------------------------------------------
+
+configs:
+
+  params:
+    # TLS is terminated by Traefik at the edge.
+    # Argo CD therefore serves HTTP/gRPC internally.
+    server.insecure: "true"
+
+  cm:
+    create: true
+
+    # Keep local admin account enabled during initial bootstrap.
+    admin.enabled: true
+
+# ------------------------------------------------------------
+# Server
+# ------------------------------------------------------------
+
+server:
+  replicas: 1
+
+  ingress:
+    enabled: false
+
+  service:
+    type: ClusterIP
+
+# ------------------------------------------------------------
+# Controller
+# ------------------------------------------------------------
+
+controller:
+  replicas: 1
+
+# ------------------------------------------------------------
+# Repo Server
+# ------------------------------------------------------------
+
+repoServer:
+  replicas: 1
+
+# ------------------------------------------------------------
+# ApplicationSet
+# ------------------------------------------------------------
+
+applicationSet:
+  replicas: 1
+
+# ------------------------------------------------------------
+# Redis
+# ------------------------------------------------------------
+
+redis:
+  enabled: true
+
+# Single-node cluster:
+# do NOT enable redis-ha here.
+redis-ha:
+  enabled: false

@@ -1,0 +1,18 @@
+[Unit]
+Description=Argo CD local port-forward
+After=network-online.target k3s.service
+Wants=network-online.target
+Requires=k3s.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/k3s kubectl port-forward \
+  -n argocd \
+  svc/argo-cd-argocd-server \
+  8081:80 \
+  --address 127.0.0.1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
