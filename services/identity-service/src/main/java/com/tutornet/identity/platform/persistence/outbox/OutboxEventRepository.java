@@ -61,5 +61,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEventJpaEntit
             @Param("lastError") String lastError,
             @Param("maxAttempts") int maxAttempts);
 
-    List<OutboxEventJpaEntity> findByStatusAndLeaseUntilBefore(OutboxStatus status, Instant cutoff);
+    @Query(value = """
+        SELECT * FROM platform_outbox_event
+        WHERE status = 'PROCESSING' AND lease_until < :cutoff
+        ORDER BY lease_until, id
+        FOR UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    List<OutboxEventJpaEntity> findAbandonedEvents(@Param("cutoff") Instant cutoff);
 }

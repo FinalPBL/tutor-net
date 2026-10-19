@@ -1,8 +1,16 @@
 target/
-logs/
-.env
-.env.*
-!.env.example
-*.log
 .idea/
+.vscode/
 *.iml
+.env
+logs/
+*.log
+*.log.gz
+.DS_Store
+
+.local/
+*.pem
+
+# Personal API inventories: keep local, do not publish.
+docs/identity/api-identify-local.md
+docs/identity/api-identify-du-kien-local.md

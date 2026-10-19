@@ -6,7 +6,8 @@ The template **provisions** reusable idempotency infrastructure: `IdempotencyFil
 `IdempotencyStore`, `IdempotencySupport`, `IdempotencyKey`, `IdempotencyScope`,
 `IdempotencyRecordJpaEntity`, and `IdempotencyRecordRepository`.
 
-It is **enabled** when the platform is running. It is **used** only by an MVC operation
+It is disabled by default and enabled explicitly with `platform.idempotency.enabled=true`.
+It is **used** only by an MVC operation
 explicitly annotated with `@IdempotentOperation("stable-operation-scope")`.
 
 A client merely sending `Idempotency-Key` to an arbitrary `POST`, `PUT`, or `PATCH` does
@@ -25,7 +26,8 @@ operation_scope + caller_scope + idempotency_key
 from the trusted `CurrentActorProvider` (`actor:<id>` for authenticated callers). `@IdempotentOperation`
 requires an authenticated caller scope; unauthenticated requests to an idempotent endpoint return
 RFC 9457 `401` `UNAUTHENTICATED_IDEMPOTENT_OPERATION`. Caller scope is never taken from request JSON,
-source IP, Authorization token, or client-supplied header identity. Two callers can reuse the same
+source IP, Authorization token, or client-supplied header identity. The servlet filter runs
+after Spring Security authentication; anonymous security tokens are not authenticated callers. Two callers can reuse the same
 opaque client key safely, and one caller can reuse a key for different operations.
 
 The fingerprint is a length-prefixed SHA-256 encoding of the stable operation scope, HTTP
@@ -54,13 +56,22 @@ DB uniqueness `UNIQUE(operation_scope, caller_scope, idempotency_key)` is the co
 authority. Do not add Redis or distributed locks. The response contract intentionally does
 not promise arbitrary response-header replay and does not add an `Idempotency-Replayed` header.
 
+## Response storage limit
+
+`max-response-bytes` limits the replay buffer, not the live HTTP response. If the response
+exceeds this limit, the buffered prefix and all subsequent bytes pass through intact.
+The result is not stored for replay; the claim remains in progress until its TTL expires,
+so a retry cannot immediately repeat a mutation whose outcome was already committed.
+Choose a limit that covers the complete response of each annotated operation. Streaming
+responses remain outside this filter's supported contract.
+
 ## Configuration and migration
 
 - `platform.idempotency.enabled` (default `false`)
 - `platform.idempotency.ttl` (default `24h`)
 - `platform.idempotency.max-body-bytes` (default `262144`)
 - `platform.idempotency.max-response-bytes` (default `262144`)
-- `db/migration/optional/idempotency/V1__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
+- `db/migration/optional/idempotency/V100__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
 
 ## Idempotency is not optimistic concurrency
 

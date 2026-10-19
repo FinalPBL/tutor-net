@@ -129,8 +129,7 @@ class OutboxPersistenceServiceTest {
         event.setClaimToken(UUID.randomUUID());
         event.setLeaseUntil(now.minusSeconds(1));
         event.setAttempts(1);
-        when(repository.findByStatusAndLeaseUntilBefore(OutboxStatus.PROCESSING, now))
-                .thenReturn(List.of(event));
+        when(repository.findAbandonedEvents(now)).thenReturn(List.of(event));
 
         assertThat(service.recoverAbandoned(Duration.ofMinutes(5))).isEqualTo(1);
         assertThat(event.getStatus()).isEqualTo(OutboxStatus.PENDING);
@@ -146,8 +145,7 @@ class OutboxPersistenceServiceTest {
         event.setStatus(OutboxStatus.PROCESSING);
         event.setLeaseUntil(now.minusSeconds(1));
         event.setAttempts(2);
-        when(repository.findByStatusAndLeaseUntilBefore(OutboxStatus.PROCESSING, now))
-                .thenReturn(List.of(event));
+        when(repository.findAbandonedEvents(now)).thenReturn(List.of(event));
 
         assertThat(service.recoverAbandoned(Duration.ofMinutes(5))).isEqualTo(1);
         assertThat(event.getStatus()).isEqualTo(OutboxStatus.DEAD);
@@ -157,7 +155,7 @@ class OutboxPersistenceServiceTest {
     @Test
     void invalidLeaseRecoveryTimeoutDoesNotQueryOrRecover() {
         assertThat(service.recoverAbandoned(Duration.ZERO)).isZero();
-        verify(repository, never()).findByStatusAndLeaseUntilBefore(any(), any());
+        verify(repository, never()).findAbandonedEvents(any());
     }
 
     private OutboxEventJpaEntity event(int maxAttempts) {

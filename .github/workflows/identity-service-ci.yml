@@ -28,31 +28,12 @@ concurrency:
 
 jobs:
   verify:
-    name: Java 21 / PostgreSQL 17
+    name: Java 21 / PostgreSQL Testcontainers
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: services/identity-service
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_DB: identity_test
-          POSTGRES_USER: identity_ci
-          POSTGRES_PASSWORD: identity_ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U identity_ci -d identity_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-    env:
-      # These credentials exist only in this job's disposable database.
-      IDENTITY_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/identity_test
-      IDENTITY_TEST_DATABASE_USERNAME: identity_ci
-      IDENTITY_TEST_DATABASE_PASSWORD: identity_ci
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,15 +58,16 @@ jobs:
           from pathlib import Path
           import xml.etree.ElementTree as ET
 
-          expected = {"IdentityPersistenceTests", "AuthorizationPersistenceTests"}
+          expected = {"AuthenticationFlowIT", "DatabaseMigrationIT", "PlatformPersistenceIT", "TemplateRuntimeIT"}
           found = set()
-          for report in Path("target/surefire-reports").glob("TEST-*PersistenceTests.xml"):
+          for report in Path("target/failsafe-reports").glob("TEST-*.xml"):
               suite = ET.parse(report).getroot()
               name = suite.attrib["name"].rsplit(".", 1)[-1]
               if name in expected:
                   tests = int(suite.attrib["tests"])
                   skipped = int(suite.attrib.get("skipped", "0"))
-                  if tests == 0 or skipped != 0:
+                  failures = int(suite.attrib.get("failures", "0")) + int(suite.attrib.get("errors", "0"))
+                  if tests == 0 or skipped != 0 or failures != 0:
                       raise SystemExit(f"{name}: tests={tests}, skipped={skipped}; PostgreSQL tests must run")
                   found.add(name)
                   print(f"{name}: {tests} tests executed, none skipped")

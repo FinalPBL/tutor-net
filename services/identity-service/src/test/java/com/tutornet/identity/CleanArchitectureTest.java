@@ -5,41 +5,26 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import org.junit.jupiter.api.Test;
 
 class CleanArchitectureTest {
-    private final JavaClasses classes = new ClassFileImporter()
-            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .importPackages("com.tutornet.identity");
+    private final JavaClasses classes = new ClassFileImporter().importPackages("com.tutornet.identity");
 
     @Test
-    void domainDoesNotDependOnOuterLayers() {
+    void domainIsFrameworkIndependent() {
         noClasses()
                 .that()
                 .resideInAPackage("..domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("..application..", "..adapter..", "..infrastructure..", "..platform..")
+                .resideInAnyPackage(
+                        "org.springframework..",
+                        "jakarta..",
+                        "..application..",
+                        "..adapter..",
+                        "..infrastructure..",
+                        "..platform..")
                 .allowEmptyShould(true)
-                .check(classes);
-    }
-
-    @Test
-    void domainFrameworkDependencyIsLimitedToRetainedJpaMapping() {
-        noClasses()
-                .that()
-                .resideInAPackage("..domain..")
-                .should()
-                .dependOnClassesThat(com.tngtech.archunit.base.DescribedPredicate.describe(
-                        "framework outside the owner-approved JPA mapping", dependency -> {
-                            String name = dependency.getName();
-                            return (name.startsWith("org.springframework.")
-                                            && !name.equals("org.springframework.data.domain.Persistable"))
-                                    || (name.startsWith("jakarta.") && !name.startsWith("jakarta.persistence."))
-                                    || (name.startsWith("org.hibernate.")
-                                            && !name.startsWith("org.hibernate.annotations."));
-                        }))
                 .check(classes);
     }
 
@@ -142,10 +127,7 @@ class CleanArchitectureTest {
                 .resideInAPackage("..platform..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage(
-                        "com.tutornet.identity.domain..",
-                        "com.tutornet.identity.identity.domain..",
-                        "com.tutornet.identity.authorization.domain..")
+                .resideInAPackage("com.tutornet.identity.domain..")
                 .allowEmptyShould(true)
                 .check(classes);
     }

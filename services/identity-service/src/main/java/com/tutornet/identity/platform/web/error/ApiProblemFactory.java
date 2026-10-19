@@ -17,7 +17,6 @@ public class ApiProblemFactory {
 
     private final Clock clock;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public ApiProblemFactory(Clock clock) {
         this.clock = clock;
     }

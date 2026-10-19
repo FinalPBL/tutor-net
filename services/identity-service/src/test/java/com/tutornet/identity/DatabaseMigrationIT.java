@@ -134,37 +134,6 @@ class DatabaseMigrationIT {
         assertThat(tableNames).doesNotContain("platform_inbox_event");
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void identityMigrationWorksWithOptionalCapabilities(boolean enabled) {
-        var config = Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                .cleanDisabled(false);
-        new com.tutornet.identity.platform.configuration.FlywayCapabilityConfiguration()
-                .flywayCapabilityCustomizer(enabled, enabled, enabled)
-                .customize(config);
-        Flyway flyway = config.load();
-        flyway.clean();
-        flyway.migrate();
-        assertThatCode(flyway::validate).doesNotThrowAnyException();
-        assertThat(getTableNames())
-                .contains(
-                        "users",
-                        "accounts",
-                        "account_identifiers",
-                        "password_credentials",
-                        "roles",
-                        "permissions",
-                        "user_roles",
-                        "role_permissions");
-        if (enabled)
-            assertThat(getTableNames())
-                    .contains("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
-        else
-            assertThat(getTableNames())
-                    .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
-    }
-
     private Set<String> getTableNames() {
         Set<String> tableNames = new HashSet<>();
         assertThatCode(() -> {

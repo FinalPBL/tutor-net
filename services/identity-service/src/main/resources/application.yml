@@ -2,9 +2,9 @@ spring:
   application:
     name: ${SERVICE_NAME:identity-service}
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/tutornet_identity}
-    username: ${DB_USERNAME:tutornet}
-    password: ${DB_PASSWORD}
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/identity_db}
+    username: ${DB_USERNAME:identity_user}
+    password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
       minimum-idle: ${DB_POOL_MIN_IDLE:2}
@@ -21,7 +21,7 @@ spring:
   flyway:
     enabled: true
     locations:
-      - classpath:db/migration/identity
+      - classpath:db/migration/core
     validate-on-migrate: true
     clean-disabled: true
   data:
@@ -42,6 +42,18 @@ spring:
     time-zone: UTC
     serialization:
       write-dates-as-timestamps: false
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.starttls.required]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
@@ -67,6 +79,8 @@ management:
         enabled: true
       show-details: never
   health:
+    mail:
+      enabled: ${IDENTITY_AUTH_ENABLED:false}
     redis:
       enabled: ${REDIS_HEALTH_ENABLED:false}
   tracing:
@@ -125,3 +139,23 @@ platform:
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}
+
+identity:
+  integration:
+    enabled: ${IDENTITY_INTEGRATION_ENABLED:false}
+    client-id: ${IDENTITY_INTEGRATION_CLIENT_ID:profile-service}
+    secret-hash: ${IDENTITY_INTEGRATION_SECRET_HASH:}
+  auth:
+    enabled: ${IDENTITY_AUTH_ENABLED:false}
+    issuer: ${IDENTITY_ISSUER:}
+    audience: ${IDENTITY_AUDIENCE:tutornet-api}
+    key-id: ${IDENTITY_KEY_ID:}
+    private-key: ${IDENTITY_PRIVATE_KEY:}
+    public-key: ${IDENTITY_PUBLIC_KEY:}
+    mail-from: ${IDENTITY_MAIL_FROM:}
+    verification-url: ${IDENTITY_VERIFICATION_URL:}
+    reset-url: ${IDENTITY_RESET_URL:}
+    access-ttl: 10m
+    refresh-ttl: 30d
+    verification-ttl: 24h
+    reset-ttl: 15m

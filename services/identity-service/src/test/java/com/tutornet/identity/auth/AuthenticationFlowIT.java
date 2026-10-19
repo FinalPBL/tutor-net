@@ -1,0 +1,679 @@
+package com.tutornet.identity.auth;
+
+import static org.assertj.core.api.Assertions.*;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tutornet.identity.application.port.in.AuthOperations;
+import com.tutornet.identity.application.port.out.IdentityMail;
+import com.tutornet.identity.application.usecase.AuthFailure;
+import com.tutornet.identity.application.usecase.RefreshReuseException;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.file.*;
+import java.security.KeyPairGenerator;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+@Testcontainers
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+            "identity.auth.enabled=true",
+            "identity.integration.enabled=true",
+            "identity.integration.client-id=profile-service",
+            "identity.auth.issuer=http://localhost:8080",
+            "identity.auth.audience=tutornet-api",
+            "identity.auth.key-id=test-key",
+            "identity.auth.mail-from=identity@example.test",
+            "identity.auth.verification-url=http://localhost:3000/verify-email",
+            "identity.auth.reset-url=http://localhost:3000/reset-password",
+            "logging.file.name=target/test-logs/auth-flow.log",
+            "platform.observability.client-logging.enabled=false"
+        })
+@Import(AuthenticationFlowIT.MailConfiguration.class)
+class AuthenticationFlowIT {
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
+
+    private static final Path KEY_DIR = keys();
+    private static final String PASSWORD = "A strong passphrase 2026!";
+    private static final String NEW_PASSWORD = "A different passphrase 2026!";
+    private final ObjectMapper json = new ObjectMapper();
+    private final HttpClient client =
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+
+    @Value("${local.server.port}")
+    int port;
+
+    @Autowired
+    AuthOperations auth;
+
+    @Autowired
+    CapturingMail mail;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry p) {
+        p.add(
+                "identity.integration.secret-hash",
+                () -> new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12)
+                        .encode("integration-test-only-secret"));
+        p.add("spring.datasource.url", postgres::getJdbcUrl);
+        p.add("spring.datasource.username", postgres::getUsername);
+        p.add("spring.datasource.password", postgres::getPassword);
+        p.add("identity.auth.private-key", () -> KEY_DIR.resolve("private.pem").toString());
+        p.add("identity.auth.public-key", () -> KEY_DIR.resolve("public.pem").toString());
+    }
+
+    private static Path keys() {
+        try {
+            var gen = KeyPairGenerator.getInstance("RSA");
+            gen.initialize(2048);
+            var key = gen.generateKeyPair();
+            Path dir = Files.createTempDirectory("identity-test-keys");
+            Files.writeString(
+                    dir.resolve("private.pem"),
+                    pem("PRIVATE KEY", key.getPrivate().getEncoded()));
+            Files.writeString(
+                    dir.resolve("public.pem"), pem("PUBLIC KEY", key.getPublic().getEncoded()));
+            dir.toFile().deleteOnExit();
+            dir.resolve("private.pem").toFile().deleteOnExit();
+            dir.resolve("public.pem").toFile().deleteOnExit();
+            return dir;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String pem(String type, byte[] bytes) {
+        return "-----BEGIN " + type + "-----\n"
+                + Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(bytes) + "\n-----END " + type + "-----\n";
+    }
+
+    @Test
+    void registerVerifyLoginRefreshLogoutAndResetOverHttp() throws Exception {
+        String email = email();
+        var registration = post("register", Map.of("email", email, "password", PASSWORD));
+        assertThat(registration.statusCode()).isEqualTo(201);
+        String user = json.readTree(registration.body()).get("userId").asText();
+        assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
+                .isEqualTo(401);
+        String verification = mail.token(email, "VERIFY_EMAIL");
+        assertThat(registration.body()).doesNotContain(verification, PASSWORD);
+        assertThat(post("verification/confirm", Map.of("token", verification)).statusCode())
+                .isEqualTo(204);
+        assertThat(post("verification/confirm", Map.of("token", verification)).statusCode())
+                .isEqualTo(400);
+        var login = post("login", Map.of("email", email, "password", PASSWORD));
+        assertThat(login.statusCode()).isEqualTo(200);
+        assertThat(login.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        JsonNode first = json.readTree(login.body());
+        var me = get("/api/v1/auth/me", first.get("accessToken").asText());
+        assertThat(me.statusCode()).isEqualTo(200);
+        assertThat(me.body()).contains(user, "LEARNER").doesNotContain("ADMIN", PASSWORD);
+        var refresh =
+                post("refresh", Map.of("refreshToken", first.get("refreshToken").asText()));
+        assertThat(refresh.statusCode()).isEqualTo(200);
+        JsonNode rotated = json.readTree(refresh.body());
+        assertThat(rotated.get("refreshToken").asText())
+                .isNotEqualTo(first.get("refreshToken").asText());
+        assertThat(post(
+                                "logout",
+                                Map.of(
+                                        "refreshToken",
+                                        rotated.get("refreshToken").asText()))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/auth/me", rotated.get("accessToken").asText()).statusCode())
+                .isEqualTo(401);
+        assertThat(post(
+                                "refresh",
+                                Map.of(
+                                        "refreshToken",
+                                        rotated.get("refreshToken").asText()))
+                        .statusCode())
+                .isEqualTo(401);
+        var beforeReset = auth.login(email, PASSWORD);
+        assertThat(post("password/reset/request", Map.of("email", email)).statusCode())
+                .isEqualTo(202);
+        String reset = mail.token(email, "RESET_PASSWORD");
+        assertThat(post("password/reset/confirm", Map.of("token", reset, "password", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(post("password/reset/confirm", Map.of("token", reset, "password", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
+                .isEqualTo(401);
+        assertThat(post("login", Map.of("email", email, "password", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(get("/api/v1/auth/me", beforeReset.accessToken()).statusCode())
+                .isEqualTo(401);
+        assertThatThrownBy(() -> auth.refresh(beforeReset.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT auth_version FROM users WHERE id=?", Integer.class, UUID.fromString(user)))
+                .isEqualTo(2);
+    }
+
+    @Test
+    void replayRevocationCommitsEvenThoughRefreshThrows() throws Exception {
+        String email = verifiedUser();
+        var first = auth.login(email, PASSWORD);
+        var next = auth.refresh(first.refreshToken());
+        assertThatThrownBy(() -> auth.refresh(first.refreshToken())).isInstanceOf(RefreshReuseException.class);
+        assertThatThrownBy(() -> auth.refresh(next.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThat(get("/api/v1/auth/me", next.accessToken()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void simultaneousRefreshHasOneWinnerAndRevokesFamilyOnReuse() throws Exception {
+        var session = auth.login(verifiedUser(), PASSWORD);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Object> refresh = () -> {
+                start.await();
+                try {
+                    return auth.refresh(session.refreshToken());
+                } catch (AuthFailure e) {
+                    return e;
+                }
+            };
+            var a = executor.submit(refresh);
+            var b = executor.submit(refresh);
+            start.countDown();
+            List<Object> results = List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS));
+            assertThat(results.stream()
+                            .filter(AuthOperations.Tokens.class::isInstance)
+                            .count())
+                    .isEqualTo(1);
+            assertThat(results.stream()
+                            .filter(RefreshReuseException.class::isInstance)
+                            .count())
+                    .isEqualTo(1);
+            var winner = (AuthOperations.Tokens) results.stream()
+                    .filter(AuthOperations.Tokens.class::isInstance)
+                    .findFirst()
+                    .orElseThrow();
+            assertThatThrownBy(() -> auth.refresh(winner.refreshToken())).isInstanceOf(AuthFailure.class);
+        }
+    }
+
+    @Test
+    void tokensAreHashedPurposeBoundExpiringAndSingleUse() {
+        String email = email();
+        auth.register(email, PASSWORD);
+        String verify = mail.token(email, "VERIFY_EMAIL");
+        auth.requestReset(email);
+        String reset = mail.token(email, "RESET_PASSWORD");
+        assertThatThrownBy(() -> auth.verify(reset)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.reset(verify, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForList("SELECT token_hash FROM identity_action_tokens", String.class))
+                .allMatch(h -> h.matches("[a-f0-9]{64}"))
+                .doesNotContain(verify, reset);
+        jdbc.update(
+                "UPDATE identity_action_tokens SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
+                email);
+        assertThatThrownBy(() -> auth.verify(verify)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.reset(reset, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void resetDoesNotVerifyEmailOrAcceptWeakPassword() {
+        String email = email();
+        auth.register(email, PASSWORD);
+        auth.requestReset(email);
+        String reset = mail.token(email, "RESET_PASSWORD");
+        assertThatThrownBy(() -> auth.reset(reset, "weak"))
+                .isInstanceOf(com.tutornet.identity.domain.InvalidPasswordException.class);
+        auth.reset(reset, NEW_PASSWORD);
+        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void duplicateRegistrationAndMailFailureRollbackWholeMutation() {
+        String email = email();
+        var registered = auth.register(email, PASSWORD);
+        long users = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
+        assertThatThrownBy(() -> auth.register(email.toUpperCase(Locale.ROOT), PASSWORD))
+                .isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
+                .isEqualTo(users);
+        String failed = "fail-" + email();
+        mail.failFor.add(failed);
+        assertThatThrownBy(() -> auth.register(failed, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
+                .isEqualTo(users);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, failed))
+                .isZero();
+        assertThat(registered.userId()).isNotNull();
+    }
+
+    @Test
+    void resendIsThrottledAndReplacesOldToken() {
+        String email = email();
+        auth.register(email, PASSWORD);
+        String old = mail.token(email, "VERIFY_EMAIL");
+        auth.requestVerification(email);
+        assertThat(mail.token(email, "VERIFY_EMAIL")).isEqualTo(old);
+        jdbc.update(
+                "UPDATE identity_action_tokens SET created_at=now()-interval '2 minutes' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
+                email);
+        auth.requestVerification(email);
+        String newer = mail.token(email, "VERIFY_EMAIL");
+        assertThat(newer).isNotEqualTo(old);
+        assertThatThrownBy(() -> auth.verify(old)).isInstanceOf(AuthFailure.class);
+        auth.verify(newer);
+    }
+
+    @Test
+    void unknownEmailHasSameRequestResponseAndNoTokenInBody() throws Exception {
+        String known = verifiedUser();
+        for (String path : List.of("verification/request", "password/reset/request")) {
+            var a = post(path, Map.of("email", known));
+            var b = post(path, Map.of("email", email()));
+            assertThat(a.statusCode()).isEqualTo(202);
+            assertThat(b.statusCode()).isEqualTo(a.statusCode());
+            assertThat(b.body()).isEqualTo(a.body()).isEmpty();
+        }
+    }
+
+    @Test
+    void expiredAndDisabledSessionsCannotRefreshOrAccess() throws Exception {
+        String email = verifiedUser();
+        var session = auth.login(email, PASSWORD);
+        jdbc.update(
+                "UPDATE users SET status='DISABLED' WHERE id=(SELECT user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
+                email);
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.refresh(session.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThat(get("/api/v1/auth/me", session.accessToken()).statusCode()).isEqualTo(401);
+        String other = verifiedUser();
+        var expired = auth.login(other, PASSWORD);
+        jdbc.update(
+                "UPDATE identity_refresh_tokens SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
+                other);
+        assertThatThrownBy(() -> auth.refresh(expired.refreshToken())).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void publicJwksNeverExposesPrivateMaterialAndUnlistedEndpointsStayDenied() throws Exception {
+        var jwks = get("/.well-known/jwks.json", null);
+        assertThat(jwks.statusCode()).isEqualTo(200);
+        JsonNode key = json.readTree(jwks.body()).get("keys").get(0);
+        assertThat(key.get("kid").asText()).isEqualTo("test-key");
+        assertThat(key.has("d")).isFalse();
+        assertThat(key.has("p")).isFalse();
+        assertThat(key.has("q")).isFalse();
+        assertThat(get("/api/v1/auth/me", null).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/auth/me", "forged.token.value").statusCode()).isEqualTo(401);
+        assertThat(post("admin", Map.of()).statusCode()).isIn(401, 403);
+        assertThat(post("login", Map.of("email", "bad", "password", "secret")).statusCode())
+                .isEqualTo(400);
+        assertThat(post("register", Map.of("email", email(), "password", "short"))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success", String.class))
+                .contains("1", "10", "11", "12", "13");
+        assertThat(jdbc.queryForObject("SELECT to_regclass('platform_outbox_event')", String.class))
+                .isNull();
+    }
+
+    @Test
+    void smtpFailureOnRequestDoesNotRevealAccountAndRollsBackToken() throws Exception {
+        String email = verifiedUser();
+        mail.failFor.add(email);
+        var response = post("password/reset/request", Map.of("email", email));
+        assertThat(response.statusCode()).isEqualTo(202);
+        assertThat(response.body()).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_action_tokens t JOIN accounts a ON a.user_id=t.user_id JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=? AND t.purpose='RESET_PASSWORD'",
+                        Long.class,
+                        email))
+                .isZero();
+    }
+
+    @Test
+    void simultaneousVerificationConsumesTokenOnce() throws Exception {
+        String email = email();
+        auth.register(email, PASSWORD);
+        String token = mail.token(email, "VERIFY_EMAIL");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            CountDownLatch start = new CountDownLatch(1);
+            Callable<Boolean> verify = () -> {
+                start.await();
+                try {
+                    auth.verify(token);
+                    return true;
+                } catch (AuthFailure e) {
+                    return false;
+                }
+            };
+            var a = executor.submit(verify);
+            var b = executor.submit(verify);
+            start.countDown();
+            assertThat(List.of(a.get(15, TimeUnit.SECONDS), b.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+    }
+
+    @Test
+    void refreshPreservesAbsoluteExpiryAndStoresOnlyHashes() {
+        var first = auth.login(verifiedUser(), PASSWORD);
+        var before =
+                jdbc.queryForObject("SELECT max(expires_at) FROM identity_refresh_tokens", java.sql.Timestamp.class);
+        var next = auth.refresh(first.refreshToken());
+        assertThat(jdbc.queryForObject("SELECT max(expires_at) FROM identity_refresh_tokens", java.sql.Timestamp.class))
+                .isEqualTo(before);
+        assertThat(jdbc.queryForList("SELECT token_hash FROM identity_refresh_tokens", String.class))
+                .allMatch(h -> h.matches("[a-f0-9]{64}"))
+                .doesNotContain(first.refreshToken(), next.refreshToken());
+    }
+
+    @Test
+    void targetAliasesAndAccountSecurity() throws Exception {
+        String email = email();
+        assertThat(post("register", Map.of("email", email, "password", PASSWORD))
+                        .statusCode())
+                .isEqualTo(201);
+        assertThat(post("email-verifications/resend", Map.of("email", email)).statusCode())
+                .isEqualTo(202);
+        assertThat(post("email-verifications/confirm", Map.of("token", mail.token(email, "VERIFY_EMAIL")))
+                        .statusCode())
+                .isEqualTo(204);
+        var tokens = auth.login(email, PASSWORD);
+        assertThat(get("/api/v1/users/me", tokens.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(post("token/refresh", Map.of("refreshToken", tokens.refreshToken()))
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/password",
+                                tokens.accessToken(),
+                                Map.of("currentPassword", "wrong password", "newPassword", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/password",
+                                tokens.accessToken(),
+                                Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", tokens.accessToken()).statusCode()).isEqualTo(401);
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+        assertThat(post("password-reset-requests", Map.of("email", email)).statusCode())
+                .isEqualTo(202);
+        assertThat(post(
+                                "password-resets/confirm",
+                                Map.of("token", mail.token(email, "RESET_PASSWORD"), "password", PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(post(
+                                "password-resets/confirm",
+                                Map.of("token", mail.token(email, "RESET_PASSWORD"), "password", PASSWORD))
+                        .statusCode())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void sessionsAreFamiliesAndOwnershipIsEnforced() throws Exception {
+        String email = verifiedUser();
+        var first = auth.login(email, PASSWORD);
+        var second = auth.login(email, PASSWORD);
+        var rotated = auth.refresh(second.refreshToken());
+        JsonNode sessions = json.readTree(
+                get("/api/v1/users/me/sessions", first.accessToken()).body());
+        assertThat(sessions.size()).isEqualTo(2);
+        String other = null;
+        for (JsonNode row : sessions)
+            if (!row.get("current").asBoolean()) other = row.get("sessionId").asText();
+        assertThat(other).isNotNull();
+        var stranger = auth.login(verifiedUser(), PASSWORD);
+        assertThat(call("DELETE", "/api/v1/users/me/sessions/" + other, stranger.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(call("DELETE", "/api/v1/users/me/sessions/" + other, first.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(call("DELETE", "/api/v1/users/me/sessions/" + other, first.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", rotated.accessToken()).statusCode()).isEqualTo(401);
+        assertThat(call("DELETE", "/api/v1/users/me/sessions", first.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", first.accessToken()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void concurrentAdminDemotionsCannotRemoveBothAdministrators() throws Exception {
+        jdbc.update("DELETE FROM user_roles WHERE role_id IN (SELECT id FROM roles WHERE code='ADMIN')");
+        String first = adminEmail(), second = adminEmail();
+        var one = auth.login(first, PASSWORD);
+        var two = auth.login(second, PASSWORD);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> {
+                start.await();
+                return call(
+                                "DELETE",
+                                "/api/v1/admin/users/" + userId(first) + "/roles/ADMIN",
+                                one.accessToken(),
+                                Map.of("reason", "concurrent self demotion"))
+                        .statusCode();
+            });
+            var b = pool.submit(() -> {
+                start.await();
+                return call(
+                                "DELETE",
+                                "/api/v1/admin/users/" + userId(second) + "/roles/ADMIN",
+                                two.accessToken(),
+                                Map.of("reason", "concurrent self demotion"))
+                        .statusCode();
+            });
+            start.countDown();
+            assertThat(List.of(a.get(30, TimeUnit.SECONDS), b.get(30, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 409);
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.code='ADMIN'",
+                        Long.class))
+                .isEqualTo(1L);
+    }
+
+    private UUID userId(String email) {
+        return jdbc.queryForObject(
+                "SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?",
+                UUID.class,
+                email);
+    }
+
+    private String adminEmail() {
+        String email = verifiedUser();
+        jdbc.update(
+                "INSERT INTO user_roles(user_id,role_id,assigned_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='ADMIN'",
+                userId(email));
+        return email;
+    }
+
+    @Test
+    void adminAndRoleOperationsRevokeOldTokensAndAuditChanges() throws Exception {
+        String admin = adminEmail();
+        var token = auth.login(admin, PASSWORD);
+        String email = verifiedUser();
+        UUID id = userId(email);
+        var user = auth.login(email, PASSWORD);
+        String path = "/api/v1/admin/users/" + id;
+        assertThat(get("/api/v1/admin/users", user.accessToken()).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/admin/users?size=101", token.accessToken()).statusCode())
+                .isEqualTo(400);
+        assertThat(get("/api/v1/admin/users", token.accessToken()).statusCode()).isEqualTo(200);
+        String details = get(path, token.accessToken()).body();
+        assertThat(details).contains(email).doesNotContain("passwordHash", "token_hash");
+        assertThat(get("/api/v1/admin/roles", token.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", path + "/roles/TUTOR", token.accessToken(), Map.of("reason", "approved application"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", user.accessToken()).statusCode()).isEqualTo(401);
+        assertThat(get(path + "/roles", token.accessToken()).body()).contains("TUTOR");
+        assertThat(call("DELETE", path + "/roles/TUTOR", token.accessToken(), Map.of("reason", "assignment withdrawn"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(call("PUT", path + "/roles/ROOT", token.accessToken(), Map.of("reason", "invalid"))
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(call("POST", path + "/lock", token.accessToken(), Map.of("reason", "security incident"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(call("POST", path + "/unlock", token.accessToken(), Map.of("reason", "resolved incident"))
+                        .statusCode())
+                .isEqualTo(204);
+        var newSession = auth.login(email, PASSWORD);
+        assertThat(call("DELETE", path + "/sessions", token.accessToken(), Map.of("reason", "support request"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", newSession.accessToken()).statusCode())
+                .isEqualTo(401);
+        assertThat(jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM identity_security_audit WHERE target_user_id=?", Long.class, id))
+                .isEqualTo(5L);
+    }
+
+    @Test
+    void finalAdminCannotBeLockedOrDemoted() throws Exception {
+        // Isolate this invariant from admins created by other test methods.
+        jdbc.update("DELETE FROM user_roles WHERE role_id IN (SELECT id FROM roles WHERE code='ADMIN')");
+        String email = adminEmail();
+        UUID id = userId(email);
+        var token = auth.login(email, PASSWORD);
+        String path = "/api/v1/admin/users/" + id;
+        assertThat(call("POST", path + "/lock", token.accessToken(), Map.of("reason", "test last admin"))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(call("DELETE", path + "/roles/ADMIN", token.accessToken(), Map.of("reason", "test last admin"))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(get("/api/v1/admin/roles", token.accessToken()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void internalAccessContextRequiresSeparateServiceCredential() throws Exception {
+        String email = verifiedUser();
+        UUID id = userId(email);
+        var token = auth.login(email, PASSWORD);
+        String path = "/internal/v1/users/" + id + "/access-context";
+        assertThat(get(path, null).statusCode()).isEqualTo(401);
+        assertThat(get(path, token.accessToken()).statusCode()).isEqualTo(401);
+        var response = internal(path, "integration-test-only-secret");
+        assertThat(response.statusCode()).isEqualTo(200);
+        JsonNode body = json.readTree(response.body());
+        assertThat(body.get("userId").asText()).isEqualTo(id.toString());
+        assertThat(body.get("accountEnabled").asBoolean()).isTrue();
+        assertThat(body.get("version").asLong()).isGreaterThan(0);
+        assertThat(internal(path, "wrong").statusCode()).isEqualTo(401);
+        assertThat(internal(
+                                "/internal/v1/users/" + UUID.randomUUID() + "/access-context",
+                                "integration-test-only-secret")
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(get("/actuator/health", null).statusCode()).isEqualTo(200);
+    }
+
+    private HttpResponse<String> internal(String path, String secret) throws Exception {
+        String basic = Base64.getEncoder()
+                .encodeToString(("profile-service:" + secret).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return client.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .header("Authorization", "Basic " + basic)
+                        .GET()
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> call(String method, String path, String token, Map<String, String> body)
+            throws Exception {
+        var r = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .timeout(Duration.ofSeconds(20))
+                .header("Authorization", "Bearer " + token)
+                .header("Content-Type", "application/json");
+        r.method(
+                method,
+                body == null
+                        ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        return client.send(r.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private String verifiedUser() {
+        String email = email();
+        auth.register(email, PASSWORD);
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+        return email;
+    }
+
+    private String email() {
+        return "test-" + UUID.randomUUID() + "@example.test";
+    }
+
+    private HttpResponse<String> post(String path, Map<String, String> body) throws Exception {
+        return client.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/auth/" + path))
+                        .timeout(Duration.ofSeconds(20))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String path, String token) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .timeout(Duration.ofSeconds(20));
+        if (token != null) request.header("Authorization", "Bearer " + token);
+        return client.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class MailConfiguration {
+        @Bean
+        @org.springframework.context.annotation.Primary
+        CapturingMail capturingMail() {
+            return new CapturingMail();
+        }
+    }
+
+    static class CapturingMail implements IdentityMail {
+        private final Map<String, String> messages = new ConcurrentHashMap<>();
+        final Set<String> failFor = ConcurrentHashMap.newKeySet();
+
+        @Override
+        public void send(String email, String purpose, String token) {
+            if (failFor.contains(email)) throw new AuthFailure(AuthFailure.Code.MAIL_UNAVAILABLE);
+            messages.put(email + ":" + purpose, token);
+        }
+
+        String token(String email, String purpose) {
+            return Objects.requireNonNull(messages.get(email + ":" + purpose));
+        }
+    }
+}

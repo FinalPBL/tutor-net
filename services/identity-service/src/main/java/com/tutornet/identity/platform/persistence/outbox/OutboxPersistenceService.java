@@ -82,7 +82,7 @@ public class OutboxPersistenceService {
             return 0;
         }
         Instant now = clock.instant();
-        List<OutboxEventJpaEntity> abandoned = repository.findByStatusAndLeaseUntilBefore(OutboxStatus.PROCESSING, now);
+        List<OutboxEventJpaEntity> abandoned = repository.findAbandonedEvents(now);
         for (OutboxEventJpaEntity event : abandoned) {
             event.setClaimToken(null);
             event.setLeaseUntil(null);

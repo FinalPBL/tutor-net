@@ -11,6 +11,18 @@ import org.springframework.data.repository.query.Param;
 public interface InboxEventRepository extends JpaRepository<InboxEventJpaEntity, String> {
 
     @Modifying
+    @Query(value = """
+        INSERT INTO platform_inbox_event (id, consumer, event_id, processed_at)
+        VALUES (:id, :consumer, :eventId, :processedAt)
+        ON CONFLICT (consumer, event_id) DO NOTHING
+        """, nativeQuery = true)
+    int insertIfAbsent(
+            @Param("id") String id,
+            @Param("consumer") String consumer,
+            @Param("eventId") String eventId,
+            @Param("processedAt") Instant processedAt);
+
+    @Modifying
     @Query("DELETE FROM InboxEventJpaEntity e WHERE e.processedAt < :cutoff")
     int deleteByProcessedAtBefore(@Param("cutoff") Instant cutoff);
 }

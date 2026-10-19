@@ -253,7 +253,7 @@ class IdempotencyFilterTest {
     }
 
     @Test
-    void limitsResponseStreamSizeAndDoesNotStoreWhenOverLimit() throws Exception {
+    void preservesFullResponseAndDoesNotStoreWhenOverLimit() throws Exception {
         MockHttpServletRequest request = request("/annotated", "{}", "key-1");
         MockHttpServletResponse response = new MockHttpServletResponse();
         setAnnotatedHandler(request);
@@ -267,7 +267,27 @@ class IdempotencyFilterTest {
         });
 
         verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
-        assertThat(response.getContentAsString().length()).isLessThanOrEqualTo(32);
+        assertThat(response.getContentAsString()).isEqualTo("x".repeat(100));
+        assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void preservesPrefixAndSubsequentWritesWhenResponseExceedsReplayLimit() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            var output = res.getOutputStream();
+            output.write("prefix".getBytes(StandardCharsets.UTF_8));
+            for (int i = 0; i < 40; i++) output.write('x');
+            output.write("suffix".getBytes(StandardCharsets.UTF_8));
+        });
+
+        assertThat(response.getContentAsString()).isEqualTo("prefix" + "x".repeat(40) + "suffix");
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
     }
 
     private void setAnnotatedHandler(MockHttpServletRequest request) throws NoSuchMethodException, Exception {

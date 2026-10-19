@@ -11,13 +11,14 @@ import org.springframework.context.annotation.Configuration;
 public class FlywayCapabilityConfiguration {
 
     @Bean
+    @org.springframework.core.annotation.Order(0)
     public FlywayConfigurationCustomizer flywayCapabilityCustomizer(
             @Value("${platform.idempotency.enabled:false}") boolean idempotencyEnabled,
             @Value("${platform.messaging.outbox.enabled:false}") boolean outboxEnabled,
             @Value("${platform.messaging.inbox.enabled:false}") boolean inboxEnabled) {
         return configuration -> {
             List<String> locations = new ArrayList<>();
-            locations.add("classpath:db/migration/identity");
+            locations.add("classpath:db/migration/core");
             if (idempotencyEnabled) {
                 locations.add("classpath:db/migration/optional/idempotency");
             }

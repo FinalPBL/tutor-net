@@ -1,0 +1,988 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Identity API
+  version: 1.1.0
+  description: Selected 24 TARGET operations plus legacy auth aliases, JWKS. Optional
+    auth and S2S must be explicitly activated. Does not implement Google, dynamic
+    permissions or OAuth authorization server.
+servers:
+- url: http://localhost:8081
+  description: Local development
+paths:
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an unverified LEARNER account and send email.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '201':
+          description: Create an unverified LEARNER account and send email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registration'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Require correct password, verified email and active user.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Credentials'
+      responses:
+        '200':
+          description: Require correct password, verified email and active user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Rotate once; replay revokes the entire family. Serialize client refresh
+        requests.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      responses:
+        '200':
+          description: Rotate once; replay revokes the entire family. Serialize client
+            refresh requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Revoke refresh family; unknown well-formed token is a no-op.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      responses:
+        '204':
+          description: Revoke refresh family; unknown well-formed token is a no-op.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/verification/request:
+    post:
+      operationId: requestVerification
+      summary: Generic response; 60-second resend cooldown; mail delivery is not guaranteed
+        by 202.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+      responses:
+        '202':
+          description: Generic response; 60-second resend cooldown; mail delivery
+            is not guaranteed by 202.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/verification/confirm:
+    post:
+      operationId: verifyEmail
+      summary: Consume one-time email verification token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Token'
+      responses:
+        '204':
+          description: Consume one-time email verification token.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password/reset/request:
+    post:
+      operationId: requestPasswordReset
+      summary: Generic response even for unknown email or SMTP failure.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+      responses:
+        '202':
+          description: Generic response even for unknown email or SMTP failure.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password/reset/confirm:
+    post:
+      operationId: resetPassword
+      summary: Consume reset token, change password and revoke all previous sessions.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reset'
+      responses:
+        '204':
+          description: Consume reset token, change password and revoke all previous
+            sessions.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/me:
+    get:
+      operationId: currentUser
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /.well-known/jwks.json:
+    get:
+      operationId: publicSigningKeys
+      security: []
+      responses:
+        '200':
+          description: Only public RSA key material
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Jwks'
+  /api/v1/auth/email-verifications/confirm:
+    post:
+      operationId: verifyEmailTarget
+      summary: Consume one-time email verification token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Token'
+      responses:
+        '204':
+          description: Consume one-time email verification token.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/email-verifications/resend:
+    post:
+      operationId: requestVerificationTarget
+      summary: Generic response; 60-second resend cooldown; mail delivery is not guaranteed
+        by 202.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+      responses:
+        '202':
+          description: Generic response; 60-second resend cooldown; mail delivery
+            is not guaranteed by 202.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/token/refresh:
+    post:
+      operationId: refreshTarget
+      summary: Rotate once; replay revokes the entire family. Serialize client refresh
+        requests.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Refresh'
+      responses:
+        '200':
+          description: Rotate once; replay revokes the entire family. Serialize client
+            refresh requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password-reset-requests:
+    post:
+      operationId: requestPasswordResetTarget
+      summary: Generic response even for unknown email or SMTP failure.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Email'
+      responses:
+        '202':
+          description: Generic response even for unknown email or SMTP failure.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/auth/password-resets/confirm:
+    post:
+      operationId: resetPasswordTarget
+      summary: Consume reset token, change password and revoke all previous sessions.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reset'
+      responses:
+        '204':
+          description: Consume reset token, change password and revoke all previous
+            sessions.
+        '400':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me:
+    get:
+      operationId: currentUserTarget
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me/password:
+    post:
+      operationId: changePassword
+      summary: Verify current password, change it and revoke all sessions.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Verify current password, change it and revoke all sessions.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+  /api/v1/users/me/sessions:
+    get:
+      operationId: listSessions
+      summary: List active session families; lastUsedAt is last token issuance, not
+        last HTTP request.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: List active session families; lastUsedAt is last token issuance,
+            not last HTTP request.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+    delete:
+      operationId: revokeAllSessions
+      summary: Revoke all caller sessions, including current session.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Revoke all caller sessions, including current session.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me/sessions/{sessionId}:
+    delete:
+      operationId: revokeSession
+      summary: Revoke an owned family; 404 for unknown or foreign family.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Revoke an owned family; 404 for unknown or foreign family.
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+  /api/v1/admin/users:
+    get:
+      operationId: listUsers
+      summary: 'ADMIN only: bounded page of LOCAL identities; exact normalized email
+        filter.'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 'ADMIN only: bounded page of LOCAL identities; exact normalized
+            email filter.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: email
+        in: query
+        schema: &id002
+          type: string
+      - name: page
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+      - name: size
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+  /api/v1/admin/users/{userId}:
+    get:
+      operationId: getUser
+      summary: 'ADMIN only: identity details without credentials.'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 'ADMIN only: identity details without credentials.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetails'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/admin/users/{userId}/lock:
+    post:
+      operationId: lockUser
+      summary: 'ADMIN only: lock account and invalidate prior tokens. Protect final
+        active verified ADMIN; DISABLED is not transitioned.'
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'ADMIN only: lock account and invalidate prior tokens. Protect
+            final active verified ADMIN; DISABLED is not transitioned.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/admin/users/{userId}/unlock:
+    post:
+      operationId: unlockUser
+      summary: 'ADMIN only: unlock account and invalidate prior tokens. Protect final
+        active verified ADMIN; DISABLED is not transitioned.'
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'ADMIN only: unlock account and invalidate prior tokens. Protect
+            final active verified ADMIN; DISABLED is not transitioned.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/admin/users/{userId}/sessions:
+    delete:
+      operationId: adminRevokeSessions
+      summary: 'ADMIN only: revoke all target sessions with audit.'
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'ADMIN only: revoke all target sessions with audit.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/admin/roles:
+    get:
+      operationId: listRoles
+      summary: 'ADMIN only: fixed role catalog.'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 'ADMIN only: fixed role catalog.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+  /api/v1/admin/users/{userId}/roles:
+    get:
+      operationId: listUserRoles
+      summary: 'ADMIN only: stored role assignments.'
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: 'ADMIN only: stored role assignments.'
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *id002
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/admin/users/{userId}/roles/{roleCode}:
+    put:
+      operationId: grantRole
+      summary: 'ADMIN only: change assignment, audit and invalidate target tokens.
+        TUTOR role does not verify Profile certificates.'
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'ADMIN only: change assignment, audit and invalidate target
+            tokens. TUTOR role does not verify Profile certificates.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - ADMIN
+          - TUTOR
+          - LEARNER
+    delete:
+      operationId: revokeRole
+      summary: 'ADMIN only: change assignment, audit and invalidate target tokens.
+        TUTOR role does not verify Profile certificates.'
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: 'ADMIN only: change assignment, audit and invalidate target
+            tokens. TUTOR role does not verify Profile certificates.'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - ADMIN
+          - TUTOR
+          - LEARNER
+  /internal/v1/users/{userId}/access-context:
+    get:
+      operationId: accessContext
+      summary: Profile credential only. accountEnabled requires ACTIVE plus verified
+        email. Not a session introspection endpoint.
+      security:
+      - serviceBasic: []
+      responses:
+        '200':
+          description: Profile credential only. accountEnabled requires ACTIVE plus
+            verified email. Not a session introspection endpoint.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessContext'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: *id001
+  /actuator/health:
+    get:
+      operationId: health
+      security: []
+      responses:
+        '200':
+          description: UP
+        '503':
+          description: Not healthy
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    serviceBasic:
+      type: http
+      scheme: basic
+      description: Dedicated profile-service credential; TLS required except loopback
+        local development.
+  responses:
+    Problem:
+      description: RFC 9457 problem; submitted passwords/tokens are never echoed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    Credentials:
+      type: object
+      required:
+      - email
+      - password
+      properties:
+        email: &id003
+          type: string
+          maxLength: 320
+          description: ASCII email; normalized by trim and lowercase.
+        password: &id005
+          type: string
+          maxLength: 256
+          writeOnly: true
+          description: NFC; minimum 15 code points; maximum 72 UTF-8 bytes; no control
+            or blank characters.
+    Email:
+      type: object
+      required:
+      - email
+      properties:
+        email: *id003
+    Refresh:
+      type: object
+      required:
+      - refreshToken
+      properties:
+        refreshToken: &id004
+          type: string
+          pattern: ^[A-Za-z0-9_-]{43}$
+          writeOnly: true
+    Token:
+      type: object
+      required:
+      - token
+      properties:
+        token: *id004
+    Reset:
+      type: object
+      required:
+      - token
+      - password
+      properties:
+        token: *id004
+        password: *id005
+    Registration:
+      type: object
+      required:
+      - userId
+      - accountId
+      properties:
+        userId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+    Tokens:
+      type: object
+      required:
+      - accessToken
+      - refreshToken
+      - tokenType
+      - expiresIn
+      properties:
+        accessToken: &id006
+          type: string
+        refreshToken: *id006
+        tokenType:
+          type: string
+          enum:
+          - Bearer
+        expiresIn:
+          type: integer
+          example: 600
+    User:
+      type: object
+      required:
+      - userId
+      - email
+      - roles
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email: *id003
+        roles:
+          type: array
+          items: *id006
+    Problem:
+      type: object
+      properties:
+        type: *id006
+        title: *id006
+        status:
+          type: integer
+        detail: *id006
+        instance: *id006
+        code: *id006
+        requestId: *id006
+        correlationId: *id006
+        timestamp:
+          type: string
+          format: date-time
+    Jwks:
+      type: object
+      required:
+      - keys
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            required:
+            - kty
+            - use
+            - kid
+            - alg
+            - n
+            - e
+            properties:
+              kty: *id006
+              use: *id006
+              kid: *id006
+              alg: *id006
+              n: *id006
+              e: *id006
+    PasswordChange:
+      type: object
+      required:
+      - currentPassword
+      - newPassword
+      properties:
+        currentPassword:
+          type: string
+          writeOnly: true
+          maxLength: 256
+        newPassword:
+          type: string
+          writeOnly: true
+          maxLength: 256
+          description: NFC; at least 15 code points, at most 72 UTF-8 bytes.
+    Reason:
+      type: object
+      required:
+      - reason
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    Session:
+      type: object
+      required:
+      - sessionId
+      - createdAt
+      - lastUsedAt
+      - expiresAt
+      - current
+      properties:
+        sessionId: *id001
+        createdAt: &id007
+          type: string
+          format: date-time
+        lastUsedAt: *id007
+        expiresAt: *id007
+        current:
+          type: boolean
+    UserDetails:
+      type: object
+      required:
+      - userId
+      - email
+      - status
+      - emailVerified
+      - roles
+      - version
+      properties:
+        userId: *id001
+        email: *id002
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - LOCKED
+          - DISABLED
+        emailVerified:
+          type: boolean
+        roles:
+          type: array
+          items: *id002
+        version:
+          type: integer
+          format: int64
+    UserPage:
+      type: object
+      required:
+      - items
+      - page
+      - size
+      - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDetails'
+        page:
+          type: integer
+        size:
+          type: integer
+        total:
+          type: integer
+          format: int64
+    Role:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code: *id002
+        name: *id002
+    AccessContext:
+      type: object
+      required:
+      - userId
+      - roles
+      - accountEnabled
+      - version
+      properties:
+        userId: *id001
+        roles:
+          type: array
+          items: *id002
+        accountEnabled:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          description: Monotonic user row version, not auth_version.

@@ -47,7 +47,8 @@ import org.springframework.web.servlet.HandlerMapping;
  */
 @Component("platformIdempotencyFilter")
 @ConditionalOnProperty(prefix = "platform.idempotency", name = "enabled", havingValue = "true")
-@Order(Ordered.HIGHEST_PRECEDENCE + 20)
+// Run inside the authenticated servlet chain, after Spring Security has established the caller.
+@Order(Ordered.LOWEST_PRECEDENCE - 10)
 public class IdempotencyFilter extends OncePerRequestFilter {
     private static final Set<String> IDEMPOTENT_METHODS = Set.of("POST", "PUT", "PATCH");
     private static final String FINGERPRINT_VERSION = "v1";
@@ -393,6 +394,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
         @Override
         public PrintWriter getWriter() throws IOException {
+            if (writer != null) {
+                return writer;
+            }
             if (outputStream != null) {
                 throw new IllegalStateException("getOutputStream() has already been called for this response");
             }
@@ -434,6 +438,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             if (content.size() > 0) {
                 ServletOutputStream out = getResponse().getOutputStream();
                 content.writeTo(out);
+                content.reset();
                 out.flush();
             }
         }
@@ -451,8 +456,15 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void write(int b) throws IOException {
+                if (overLimit) {
+                    getResponse().getOutputStream().write(b);
+                    return;
+                }
                 if (content.size() + 1 > maxBytes) {
                     overLimit = true;
+                    content.writeTo(getResponse().getOutputStream());
+                    content.reset();
+                    getResponse().getOutputStream().write(b);
                     return;
                 }
                 content.write(b);
@@ -463,13 +475,17 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 if (len <= 0) {
                     return;
                 }
+                if (overLimit) {
+                    getResponse().getOutputStream().write(b, off, len);
+                    return;
+                }
                 long currentSize = content.size();
                 if (currentSize + (long) len > maxBytes) {
                     overLimit = true;
-                    int allowed = (int) Math.max(0, maxBytes - currentSize);
-                    if (allowed > 0) {
-                        content.write(b, off, allowed);
-                    }
+                    // Limit replay storage, never truncate the live response.
+                    content.writeTo(getResponse().getOutputStream());
+                    content.reset();
+                    getResponse().getOutputStream().write(b, off, len);
                     return;
                 }
                 content.write(b, off, len);

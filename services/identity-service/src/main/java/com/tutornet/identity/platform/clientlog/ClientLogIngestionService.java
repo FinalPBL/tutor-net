@@ -104,7 +104,7 @@ public class ClientLogIngestionService {
                     null,
                     null,
                     null,
-                    Map.copyOf(enrichedMetadata)));
+                    java.util.Collections.unmodifiableMap(enrichedMetadata)));
         }
     }
 

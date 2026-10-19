@@ -22,6 +22,49 @@ import org.mockito.Mockito;
 
 class ClientLogIngestionServiceTest {
     @Test
+    void springCreatesIngestionServiceWithConfiguredIdentity() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        new org.springframework.boot.test.context.runner.ApplicationContextRunner()
+                .withPropertyValues(
+                        "platform.observability.client-logging.enabled=true",
+                        "spring.application.name=configured-service",
+                        "platform.environment=test")
+                .withBean(PlatformEventLogger.class, () -> logger)
+                .withBean(LogSanitizer.class, LogSanitizer::new)
+                .withBean(Clock.class, Clock::systemUTC)
+                .withBean(ObservabilityProperties.class, () -> new ObservabilityProperties(null, null, null))
+                .withBean(CurrentActorProvider.class, () -> () -> new CurrentActor(null, Set.of(), false))
+                .withUserConfiguration(ClientLogIngestionService.class)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    context.getBean(ClientLogIngestionService.class)
+                            .ingest(List.of(new ClientLogEntryRequest(null, "info", "message", "action", Map.of())));
+                    ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+                    verify(logger).log(captor.capture());
+                    assertThat(captor.getValue().metadata()).containsEntry("serviceName", "configured-service");
+                });
+    }
+
+    @Test
+    void nullMetadataValueDoesNotDiscardRemainingBatch() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        ClientLogIngestionService service = new ClientLogIngestionService(
+                logger, new LogSanitizer(), Clock.systemUTC(), new ObservabilityProperties(null, null, null), null);
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("optional", null);
+        metadata.put("password", "do-not-log");
+        service.ingest(List.of(
+                new ClientLogEntryRequest(null, "info", "first", "action", metadata),
+                new ClientLogEntryRequest(null, "info", "second", "action", Map.of())));
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger, Mockito.times(2)).log(captor.capture());
+        assertThat(captor.getAllValues().get(0).metadata())
+                .containsEntry("optional", null)
+                .containsEntry("password", "***");
+        assertThat(captor.getAllValues().get(1).message()).isEqualTo("second");
+    }
+
+    @Test
     void ingestsAndSanitizesClientLogsWithActorAndServerIdentityEnrichment() {
         PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
         LogSanitizer sanitizer = new LogSanitizer();

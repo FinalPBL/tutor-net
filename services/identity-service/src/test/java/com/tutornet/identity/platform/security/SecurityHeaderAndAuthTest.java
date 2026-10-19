@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.identity.platform.configuration.SecurityProperties;
 import com.tutornet.identity.platform.web.error.ApiProblemFactory;
-import java.time.Clock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,11 +47,6 @@ class SecurityHeaderAndAuthTest {
     @EnableWebSecurity
     @EnableConfigurationProperties(SecurityProperties.class)
     static class TestConfig {
-        @Bean
-        Clock clock() {
-            return Clock.systemUTC();
-        }
-
         @Bean
         @SuppressWarnings("removal")
         public ObjectMapper objectMapper() {

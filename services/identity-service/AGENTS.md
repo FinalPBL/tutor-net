@@ -63,7 +63,7 @@ Before writing a single line of code, read these files IN ORDER:
 - **Never claim exactly-once Kafka delivery** without 2PC or Kafka Transactions configuration.
 
 ### Verification
-- **Never claim the build passes** without running `.\mvnw.cmd -B -ntp clean verify`.
+- **Never claim the build passes** without running the Maven Wrapper clean verify command for the current OS.
 - **Never commit or push** without explicit authorization.
 
 ---
@@ -79,7 +79,7 @@ For every feature request:
 4. PLAN  → identify affected files and layer placement
 5. CODE  → minimum justified change
 6. TEST  → add/update tests covering new behavior
-7. VERIFY → .\mvnw.cmd -B -ntp clean verify (must pass, 0 failures)
+7. VERIFY → Maven Wrapper -U -B -ntp clean verify (must pass, 0 failures)
 ```
 
 CREATE is the last option. REUSE is the first.
