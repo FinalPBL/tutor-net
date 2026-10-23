@@ -1,0 +1,1 @@
+export { VerifyOtpForm } from '@/features/auth-verify/ui/VerifyOtpForm'

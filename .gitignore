@@ -1,0 +1,7 @@
+node_modules/
+frontend/web/node_modules/
+frontend/web/.env
+frontend/web/.env.*
+dist/
+frontend/web/dist/
+.DS_Store

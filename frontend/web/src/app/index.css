@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #6a1b15;
+  --color-primary-dark: #521510;
+  --color-surface: #f5f8fc;
+  --color-field: #f4f4f4;
+  --font-sans: Inter, system-ui, -apple-system, sans-serif;
+}
+
+body {
+  @apply bg-surface text-neutral-900 font-sans;
+}
