@@ -48,6 +48,19 @@ class TemplateRuntimeIT {
     IdempotencyProperties idempotency;
 
     @Test
+    void documentationRemainsDisabledByDefault() throws Exception {
+        var client = java.net.http.HttpClient.newHttpClient();
+        for (String path : java.util.List.of("/v3/api-docs", "/swagger-ui/index.html")) {
+            var response = client.send(
+                    java.net.http.HttpRequest.newBuilder(java.net.URI.create("http://localhost:" + port + path))
+                            .GET()
+                            .build(),
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isIn(401, 403, 404);
+        }
+    }
+
+    @Test
     void defaultTemplateStartsWithRealPlatformWiringAndHealthyDatabase() {
         assertThat(clientLogs).isNotNull();
         assertThat(objectMapper).isNotNull();

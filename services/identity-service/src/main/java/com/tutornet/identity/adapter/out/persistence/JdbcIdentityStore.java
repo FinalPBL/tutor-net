@@ -33,11 +33,12 @@ public final class JdbcIdentityStore implements IdentityStore {
                 at);
         try {
             jdbc.update(
-                    "INSERT INTO account_identifiers(id,account_id,identifier_type,identifier_value,identifier_normalized,created_at) VALUES (?,?,'EMAIL',?,?,?)",
+                    "INSERT INTO account_identifiers(id,account_id,identifier_type,identifier_value,identifier_normalized,created_at,updated_at) VALUES (?,?,'EMAIL',?,?,?,?)",
                     ids.nextId(),
                     account,
                     email,
                     email,
+                    at,
                     at);
         } catch (DuplicateKeyException e) {
             throw new AuthFailure(AuthFailure.Code.EMAIL_EXISTS);
@@ -50,7 +51,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                 at,
                 at);
         jdbc.update(
-                "INSERT INTO user_roles(user_id,role_id,assigned_at) SELECT ?,id,? FROM roles WHERE code='LEARNER'",
+                "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,? FROM roles WHERE code='LEARNER'",
                 user,
                 at);
         return new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER"));
@@ -59,10 +60,17 @@ public final class JdbcIdentityStore implements IdentityStore {
     @Override
     public Optional<IdentityAccount> lockByEmail(String email) {
         List<UUID> users = jdbc.query(
-                "SELECT a.user_id FROM account_identifiers i JOIN accounts a ON a.id=i.account_id WHERE i.identifier_type='EMAIL' AND i.identifier_normalized=? AND a.provider='LOCAL'",
+                "SELECT a.user_id FROM account_identifiers i JOIN accounts a ON a.id=i.account_id WHERE i.identifier_type IN ('EMAIL','USERNAME') AND i.identifier_normalized=? ",
                 (rs, n) -> rs.getObject(1, UUID.class),
                 email);
-        return users.stream().findFirst().flatMap(this::lockUser);
+        return users.stream()
+                .findFirst()
+                .flatMap(this::lockUser)
+                .filter(account -> Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM account_identifiers i JOIN accounts a ON a.id=i.account_id WHERE a.user_id=? AND i.identifier_type IN ('EMAIL','USERNAME') AND i.identifier_normalized=?)",
+                        Boolean.class,
+                        account.userId(),
+                        email)));
     }
 
     @Override
@@ -79,9 +87,9 @@ public final class JdbcIdentityStore implements IdentityStore {
                         """
             SELECT u.id,u.status,u.auth_version,a.id AS account_id,i.identifier_normalized,
                    i.verified_at,p.password_hash
-            FROM users u JOIN accounts a ON a.user_id=u.id AND a.provider='LOCAL'
+            FROM users u JOIN accounts a ON a.user_id=u.id
             JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL'
-            JOIN password_credentials p ON p.account_id=a.id WHERE u.id=?
+            LEFT JOIN password_credentials p ON p.account_id=a.id WHERE u.id=? ORDER BY CASE WHEN a.provider='LOCAL' THEN 0 ELSE 1 END
             """,
                         (rs, n) -> new IdentityAccount(
                                 user,
@@ -90,11 +98,21 @@ public final class JdbcIdentityStore implements IdentityStore {
                                 rs.getString("password_hash"),
                                 rs.getTimestamp("verified_at") != null,
                                 rs.getString("status"),
-                                rs.getInt("auth_version"),
+                                rs.getLong("auth_version"),
                                 roles),
                         user)
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public void recordLogin(UUID user, String provider, Instant now) {
+        jdbc.update(
+                "UPDATE accounts SET last_login_at=?,updated_at=?,row_version=row_version+1 WHERE user_id=? AND provider=?",
+                Timestamp.from(now),
+                Timestamp.from(now),
+                user,
+                provider);
     }
 
     @Override
@@ -106,7 +124,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                                 hash,
                                 rs.getObject("user_id", UUID.class),
                                 rs.getObject("family_id", UUID.class),
-                                rs.getInt("auth_version"),
+                                rs.getLong("auth_version"),
                                 rs.getTimestamp("expires_at").toInstant(),
                                 rs.getBoolean("consumed"),
                                 rs.getBoolean("revoked")),
@@ -146,7 +164,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                                 hash,
                                 rs.getObject("user_id", UUID.class),
                                 rs.getString("purpose"),
-                                rs.getInt("auth_version"),
+                                rs.getLong("auth_version"),
                                 rs.getTimestamp("expires_at").toInstant(),
                                 rs.getBoolean("consumed")),
                         hash)
@@ -189,7 +207,8 @@ public final class JdbcIdentityStore implements IdentityStore {
     public void verifyEmail(UUID user, Instant now) {
         jdbc.update("UPDATE users SET row_version=row_version+1,updated_at=? WHERE id=?", Timestamp.from(now), user);
         jdbc.update(
-                "UPDATE account_identifiers SET verified_at=? WHERE identifier_type='EMAIL' AND account_id IN (SELECT id FROM accounts WHERE user_id=? AND provider='LOCAL')",
+                "UPDATE account_identifiers SET verified_at=?,updated_at=? WHERE identifier_type='EMAIL' AND account_id IN (SELECT id FROM accounts WHERE user_id=? AND provider='LOCAL')",
+                Timestamp.from(now),
                 Timestamp.from(now),
                 user);
     }
@@ -211,7 +230,7 @@ public final class JdbcIdentityStore implements IdentityStore {
     }
 
     @Override
-    public boolean sessionActive(UUID user, UUID family, int version, Instant now) {
+    public boolean sessionActive(UUID user, UUID family, long version, Instant now) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM identity_refresh_tokens t JOIN users u ON u.id=t.user_id
               WHERE u.id=? AND u.status='ACTIVE' AND u.auth_version=? AND t.auth_version=u.auth_version

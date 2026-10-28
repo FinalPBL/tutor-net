@@ -173,7 +173,7 @@ public class IdentityAuthenticationConfiguration {
                         && store.sessionActive(
                                 UUID.fromString(jwt.getSubject()),
                                 UUID.fromString(jwt.getClaimAsString("sid")),
-                                version.intValue(),
+                                version.longValue(),
                                 clock.instant());
                 if (valid) return OAuth2TokenValidatorResult.success();
             } catch (IllegalArgumentException | NullPointerException | ClassCastException e) {
@@ -196,6 +196,7 @@ public class IdentityAuthenticationConfiguration {
             throws Exception {
         return http.securityMatcher(
                         "/api/v1/auth/**",
+                        "/api/v1/usernames/**",
                         "/.well-known/jwks.json",
                         "/api/v1/users/me",
                         "/api/v1/users/me/**",
@@ -207,8 +208,11 @@ public class IdentityAuthenticationConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/.well-known/jwks.json")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/usernames/*/availability")
+                        .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
+                                "/api/v1/auth/google",
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/refresh",

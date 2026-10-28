@@ -1,4 +1,87 @@
+# Kiểm chứng hiện hành — 2026-10-27, sau migration V16/V17
+
+## Kết quả kiểm tra lại
+
+- `./mvnw -U -B -ntp clean verify`: BUILD SUCCESS; **207 unit/architecture + 42
+  integration tests**, 0 failures/errors/skipped. Spotless, ArchUnit, JaCoCo đạt.
+- Khởi động lại JAR vừa build trên PostgreSQL local schema V17 và SMTP Mailpit.
+- `python3 scripts/smoke-remaining-local.py`: **42 API, 73 HTTP checks đạt**.
+  Report runtime: `.local/smoke-remaining-report.json`; log `.local/api-review-smoke.log`.
+- Google 06/19/20 chỉ kiểm chứng bằng test key trong integration tests; không
+  tính là smoke với Google thật. Không có tuyên bố 45/45 live provider verification.
+
+## Ảnh hưởng của thay đổi DB
+
+Không phát hiện hồi quy trong các kịch bản đã chạy. HTTP method/path và JSON
+không bị thay đổi bởi V16/V17. Các SQL writer đã đổi assigned_at sang granted_at,
+ghi timestamp NOT NULL, cập nhật last_login_at và dùng advisory lock thay guard table.
+
+| Phần ảnh hưởng | Bằng chứng |
+|---|---|
+| Đăng ký/verify/login | HTTP smoke; integration test timestamp, BCrypt/hash, yêu cầu verified |
+| Username/đổi email | HTTP smoke và test cạnh tranh/token/ownership |
+| Refresh/logout/đổi-reset mật khẩu | HTTP smoke và integration replay/parallel refresh/invalidation |
+| Role/permission | HTTP smoke grant/revoke và kiểm tra authorization |
+| Bảo vệ admin cuối cùng | Integration test cạnh tranh giữ nguyên |
+| Migration | Nâng V15 có dữ liệu lên V17; so sánh cột chín bảng theo reference; giữ metadata bốn bảng và dữ liệu refresh |
+| Outbox | Kiểm tra schema tạo được; chưa có publisher/enqueue nghiệp vụ để kiểm tra delivery |
+
+App cũ không tương thích schema mới (granted_at và guard table đã thay đổi);
+cần dừng bản cũ trước khi khởi động bản mới. Bằng chứng này không xác nhận các
+writer ngoài service hoặc consumer chưa được kiểm thử.
+
+## Sự cố trong lượt kiểm tra
+
+Lần smoke đầu gặp 503 MAIL_UNAVAILABLE tại register trong lúc build clean diễn
+ra trên đường dẫn JAR của ứng dụng đang chạy. Mailpit healthy, SMTP NOOP trả 250.
+Sau khi build hoàn tất và khởi động lại JAR, toàn bộ 73 HTTP checks đạt.
+Chưa có bằng chứng exception SMTP gốc để khẳng định nguyên nhân chính xác; không
+quy kết đây là lỗi migration. Runbook/README hướng dẫn dừng app trước khi clean/build.
+
+## Giới hạn
+
+Chưa kiểm chứng Google thật, SMTP bên ngoài, frontend, E2E Identity–Profile,
+production, load test hoặc Docker image/Trivy mới. Không chạy kiểm thử gửi email
+thật; Mailpit là SMTP sink local. Report và credential chứa dữ liệu thử chỉ lưu
+.local. Không dùng số lượt HTTP checks để tuyên bố bao phủ mọi nhánh lỗi.
+
+---
+
+## Lịch sử kiểm chứng (không thay thế kết quả hiện hành)
+
+# Kiểm chứng Identity: 45 API trong code
+
+- `./mvnw -B -ntp spotless:apply clean verify`: **BUILD SUCCESS**, 207 unit/architecture
+  tests và 40 integration tests, 0 failure/error/skipped. Spotless, ArchUnit, JaCoCo đạt.
+- `python3 scripts/smoke-remaining-local.py`: **42 API, 73 HTTP checks** trên jar
+  local thật, PostgreSQL và Mailpit. Report `.local/smoke-remaining-report.json`.
+- Google API-06/19/20: kiểm thử HTTP với ID token RS256 ký bằng test key, qua
+  verifier thật với public key test. Không mock kết quả xác minh chữ ký. Sai chữ ký,
+  issuer/audience, hết hạn, email chưa xác minh và thiếu Client ID có test từ chối.
+  **Chưa xác minh Google thật**, không ghi nhận 45/45 smoke với provider thật.
+- Kiểm thử mới bao phủ ownership phiên, giữ phiên hiện tại, disable/enable,
+  last-admin, permission grant/revoke và session invalidation, username cạnh tranh,
+  email token hết hạn/thay thế/khác owner, rollback SMTP, Google-only và chống merge
+  theo email. Bộ test cũ vẫn chạy.
+- Outbox/provision Profile, E2E hai service, rate limiting/key rotation production
+  không được bổ sung hoặc xác nhận trong đợt này. Không build/scan lại Docker image;
+  bằng chứng image bên dưới thuộc phiên bản trước.
+
+## Bằng chứng các đợt trước (không đại diện bản 45 API)
+
 # Kiểm chứng 24 API Identity — 19/10/2026
+
+## Bổ sung Swagger local
+
+- Bật tài liệu bằng profile `local-docs` trong `scripts/run-local.sh`.
+- Gate sau bổ sung: 205 unit/architecture + 32 integration tests đạt, không
+  failure/error/skipped. Hai test mới kiểm tra tài liệu tắt mặc định và Swagger
+  local khai báo JWT/Basic đúng, không mở quyền truy cập API được bảo vệ.
+- HTTP local: Swagger UI, JavaScript và OpenAPI trả 200; health UP;
+  `/api/v1/users/me` không có token trả 401.
+- Phần này không bổ sung kết quả smoke 24 API hay end-to-end Identity–Profile.
+
+## Bằng chứng trước khi bổ sung Swagger
 
 Lệnh đã chạy trong workspace gốc: `./mvnw -B -ntp spotless:apply clean verify`.
 

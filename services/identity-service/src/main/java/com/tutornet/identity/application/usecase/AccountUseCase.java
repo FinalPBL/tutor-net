@@ -37,6 +37,107 @@ public final class AccountUseCase implements AccountOperations {
         if (!caller(c).roles().contains("ADMIN")) throw new AccountFailure(FORBIDDEN);
     }
 
+    private void authorize(Caller c, String permission) {
+        store.lockAdministration();
+        IdentityAccount a = caller(c);
+        if (!a.roles().contains("ADMIN") && !store.hasPermission(c.userId(), permission))
+            throw new AccountFailure(FORBIDDEN);
+    }
+
+    public SessionView session(Caller c, UUID id) {
+        return sessions(c).stream()
+                .filter(s -> s.sessionId().equals(id))
+                .findFirst()
+                .orElseThrow(() -> new AccountFailure(NOT_FOUND));
+    }
+
+    public void revokeOthers(Caller c) {
+        caller(c);
+        store.revokeOthers(c.userId(), c.sessionId());
+        store.audit(c.userId(), c.userId(), "OTHER_SESSIONS_REVOKED", null, clock.instant());
+    }
+
+    public List<SessionView> userSessions(Caller c, UUID id) {
+        authorize(c, "identity.sessions.read");
+        target(id);
+        return store.sessions(id, c.sessionId(), clock.instant());
+    }
+
+    public void revokeUserSession(Caller c, UUID id, UUID session, String why) {
+        why = reason(why);
+        authorize(c, "identity.sessions.revoke");
+        target(id);
+        if (!store.ownsSession(id, session)) throw new AccountFailure(NOT_FOUND);
+        identity.revokeFamily(session);
+        store.audit(c.userId(), id, "ADMIN_SESSION_REVOKED", why, clock.instant());
+    }
+
+    public void disableSelf(Caller c, String password) {
+        store.lockAdministration();
+        IdentityAccount a = caller(c);
+        if (a.passwordHash() == null
+                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(password), a.passwordHash()))
+            throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
+        if (a.roles().contains("ADMIN") && store.activeAdmins() <= 1) throw new AccountFailure(LAST_ADMIN);
+        store.setStatus(c.userId(), "DISABLED", clock.instant());
+        store.invalidate(c.userId(), clock.instant());
+        store.audit(c.userId(), c.userId(), "SELF_DISABLED", null, clock.instant());
+    }
+
+    public void setDisabled(Caller c, UUID id, boolean disabled, String why) {
+        why = reason(why);
+        authorize(c, "identity.users.status");
+        UserDetails u = target(id);
+        if (disabled && u.status().equals("DISABLED")) return;
+        if (!disabled && !u.status().equals("DISABLED")) throw new AccountFailure(STATE_CONFLICT);
+        if (disabled
+                && u.status().equals("ACTIVE")
+                && u.emailVerified()
+                && u.roles().contains("ADMIN")
+                && store.activeAdmins() <= 1) throw new AccountFailure(LAST_ADMIN);
+        store.setStatus(id, disabled ? "DISABLED" : "ACTIVE", clock.instant());
+        store.invalidate(id, clock.instant());
+        store.audit(c.userId(), id, disabled ? "USER_DISABLED" : "USER_ENABLED", why, clock.instant());
+    }
+
+    public RoleView role(Caller c, String role) {
+        return roles(c).stream()
+                .filter(r -> r.code().equals(role))
+                .findFirst()
+                .orElseThrow(() -> new AccountFailure(NOT_FOUND));
+    }
+
+    public List<PermissionView> permissions(Caller c) {
+        admin(c);
+        return store.permissions();
+    }
+
+    public List<PermissionView> rolePermissions(Caller c, String role) {
+        role(c, role);
+        return store.rolePermissions(role);
+    }
+
+    public void assignPermission(Caller c, String role, String permission, boolean assigned, String why) {
+        why = reason(why);
+        role(c, role);
+        if (store.permissions().stream().noneMatch(p -> p.code().equals(permission)))
+            throw new AccountFailure(NOT_FOUND);
+        // ADMIN is a fixed recovery role; only operational permissions are delegable.
+        if (role.equals("ADMIN")) throw new AccountFailure(STATE_CONFLICT);
+        if (store.rolePermissions(role).stream().anyMatch(p -> p.code().equals(permission)) == assigned) return;
+        store.setPermission(role, permission, assigned, clock.instant());
+        for (UUID id : store.roleUsers(role)) {
+            identity.lockUser(id);
+            store.invalidate(id, clock.instant());
+        }
+        store.audit(
+                c.userId(),
+                c.userId(),
+                (assigned ? "PERMISSION_GRANTED:" : "PERMISSION_REVOKED:") + role + ":" + permission,
+                why,
+                clock.instant());
+    }
+
     private UserDetails target(UUID id) {
         identity.lockUser(id).orElseThrow(() -> new AccountFailure(NOT_FOUND));
         return store.user(id).orElseThrow(() -> new AccountFailure(NOT_FOUND));
@@ -49,7 +150,8 @@ public final class AccountUseCase implements AccountOperations {
 
     public void changePassword(Caller c, String current, String next) {
         IdentityAccount a = caller(c);
-        if (!passwords.matches(PasswordPolicy.prepareVerificationCandidate(current), a.passwordHash()))
+        if (a.passwordHash() == null
+                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(current), a.passwordHash()))
             throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
         identity.resetPassword(c.userId(), passwords.encode(PasswordPolicy.validateNewPassword(next)), clock.instant());
         store.audit(c.userId(), c.userId(), "PASSWORD_CHANGED", null, clock.instant());
@@ -74,7 +176,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public UserPage users(Caller c, String email, int page, int size) {
-        admin(c);
+        authorize(c, "identity.users.read");
         if (page < 0 || size < 1 || size > 100 || page > 1000000) throw new AccountFailure(INVALID_INPUT);
         return store.users(
                 email == null
@@ -85,13 +187,13 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public UserDetails user(Caller c, UUID id) {
-        admin(c);
+        authorize(c, "identity.users.read");
         return target(id);
     }
 
     public void setLocked(Caller c, UUID id, boolean locked, String why) {
         why = reason(why);
-        admin(c);
+        authorize(c, "identity.users.status");
         UserDetails u = target(id);
         if (u.status().equals("DISABLED")) throw new AccountFailure(STATE_CONFLICT);
         String status = locked ? "LOCKED" : "ACTIVE";
@@ -105,7 +207,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void revokeUserSessions(Caller c, UUID id, String why) {
         why = reason(why);
-        admin(c);
+        authorize(c, "identity.sessions.revoke");
         target(id);
         store.revokeAll(id);
         store.audit(c.userId(), id, "ADMIN_SESSIONS_REVOKED", why, clock.instant());

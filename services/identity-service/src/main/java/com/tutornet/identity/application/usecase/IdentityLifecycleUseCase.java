@@ -1,0 +1,189 @@
+package com.tutornet.identity.application.usecase;
+
+import static com.tutornet.identity.application.usecase.AccountFailure.Code.*;
+
+import com.tutornet.identity.application.port.in.*;
+import com.tutornet.identity.application.port.in.AccountOperations.Caller;
+import com.tutornet.identity.application.port.out.*;
+import com.tutornet.identity.application.port.out.IdentityLifecycleStore.EmailChange;
+import com.tutornet.identity.domain.*;
+import java.time.*;
+import java.util.*;
+
+public final class IdentityLifecycleUseCase implements IdentityLifecycleOperations {
+    private final IdentityStore identity;
+    private final AccountStore accounts;
+    private final IdentityLifecycleStore store;
+    private final PasswordHasher passwords;
+    private final AuthTokens tokens;
+    private final IdentityMail mail;
+    private final GoogleIdentity google;
+    private final Clock clock;
+    private final Duration accessTtl, refreshTtl;
+
+    public IdentityLifecycleUseCase(
+            IdentityStore identity,
+            AccountStore accounts,
+            IdentityLifecycleStore store,
+            PasswordHasher passwords,
+            AuthTokens tokens,
+            IdentityMail mail,
+            GoogleIdentity google,
+            Clock clock,
+            Duration accessTtl,
+            Duration refreshTtl) {
+        this.identity = identity;
+        this.accounts = accounts;
+        this.store = store;
+        this.passwords = passwords;
+        this.tokens = tokens;
+        this.mail = mail;
+        this.google = google;
+        this.clock = clock;
+        this.accessTtl = accessTtl;
+        this.refreshTtl = refreshTtl;
+    }
+
+    private IdentityAccount caller(Caller c) {
+        IdentityAccount a = identity.lockUser(c.userId()).orElseThrow(() -> new AccountFailure(FORBIDDEN));
+        if (!a.active()
+                || !a.verified()
+                || !identity.sessionActive(c.userId(), c.sessionId(), c.authVersion(), clock.instant()))
+            throw new AccountFailure(FORBIDDEN);
+        return a;
+    }
+
+    private void proof(IdentityAccount a, String password) {
+        if (a.passwordHash() == null
+                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(password), a.passwordHash()))
+            throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
+    }
+
+    private String usernameValue(String raw) {
+        try {
+            return Username.normalize(raw);
+        } catch (IllegalArgumentException e) {
+            throw new AccountFailure(INVALID_INPUT);
+        }
+    }
+
+    public Availability availability(String raw) {
+        String name = usernameValue(raw);
+        return new Availability(name, !store.identifierExists("USERNAME", name));
+    }
+
+    public void username(Caller c, String raw, String password) {
+        IdentityAccount a = caller(c);
+        proof(a, password);
+        store.username(a.accountId(), usernameValue(raw), clock.instant());
+        accounts.invalidate(c.userId(), clock.instant());
+        accounts.audit(c.userId(), c.userId(), "USERNAME_CHANGED", null, clock.instant());
+    }
+
+    public void requestEmail(Caller c, String email, String password) {
+        IdentityAccount a = caller(c);
+        proof(a, password);
+        String normalized = EmailIdentifierNormalizer.normalize(email).normalized();
+        if (normalized.equals(a.email()) || store.identifierExists("EMAIL", normalized))
+            throw new AccountFailure(STATE_CONFLICT);
+        sendEmail(a, normalized);
+    }
+
+    private void sendEmail(IdentityAccount a, String email) {
+        var previous = store.emailChange(a.userId());
+        if (previous.isPresent()
+                && previous.get().createdAt().isAfter(clock.instant().minusSeconds(60))) return;
+        String raw = tokens.opaque();
+        store.saveEmailChange(
+                a.userId(),
+                new EmailChange(
+                        email,
+                        tokens.hash(raw),
+                        a.authVersion(),
+                        clock.instant(),
+                        clock.instant().plusSeconds(1800),
+                        false));
+        mail.send(email, "CHANGE_EMAIL", raw);
+    }
+
+    public void resendEmail(Caller c) {
+        IdentityAccount a = caller(c);
+        EmailChange change = store.emailChange(c.userId()).orElseThrow(() -> new AccountFailure(NOT_FOUND));
+        if (change.consumed() || change.version() != a.authVersion()) throw new AccountFailure(STATE_CONFLICT);
+        sendEmail(a, change.email());
+    }
+
+    public void confirmEmail(Caller c, String raw) {
+        IdentityAccount a = caller(c);
+        EmailChange change =
+                store.emailChange(c.userId()).orElseThrow(() -> new AuthFailure(AuthFailure.Code.INVALID_TOKEN));
+        if (change.consumed()
+                || change.version() != a.authVersion()
+                || !change.expiresAt().isAfter(clock.instant())
+                || !change.hash().equals(tokens.hash(raw))) throw new AuthFailure(AuthFailure.Code.INVALID_TOKEN);
+        store.changeEmail(c.userId(), a.accountId(), change.email(), clock.instant());
+        accounts.invalidate(c.userId(), clock.instant());
+        accounts.audit(c.userId(), c.userId(), "EMAIL_CHANGED", null, clock.instant());
+    }
+
+    public List<LoginAccount> accounts(Caller c) {
+        caller(c);
+        return store.accounts(c.userId());
+    }
+
+    public AuthOperations.Tokens googleLogin(String raw) {
+        GoogleIdentity.Proof p = google.verify(raw);
+        // Serialize subject creation/linking with administrative account mutations.
+        accounts.lockAdministration();
+        UUID id = store.googleUser(p.subject()).orElseGet(() -> {
+            if (!p.authoritativeEmail() || store.identifierExists("EMAIL", p.email()))
+                throw new AccountFailure(STATE_CONFLICT);
+            return store.createGoogle(p.subject(), p.email(), clock.instant());
+        });
+        IdentityAccount a =
+                identity.lockUser(id).orElseThrow(() -> new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED));
+        if (!a.active() || !a.verified()) throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
+        identity.recordLogin(id, "GOOGLE", clock.instant());
+        UUID family = tokens.familyId();
+        String refresh = tokens.opaque();
+        identity.addSession(
+                new SessionToken(
+                        tokens.hash(refresh),
+                        id,
+                        family,
+                        a.authVersion(),
+                        clock.instant().plus(refreshTtl),
+                        false,
+                        false),
+                clock.instant());
+        return new AuthOperations.Tokens(
+                tokens.access(a, family, clock.instant()), refresh, "Bearer", accessTtl.toSeconds());
+    }
+
+    public void linkGoogle(Caller c, String raw, String password) {
+        GoogleIdentity.Proof p = google.verify(raw);
+        accounts.lockAdministration();
+        IdentityAccount a = caller(c);
+        proof(a, password);
+        Optional<UUID> owner = store.googleUser(p.subject());
+        if (owner.isPresent()) {
+            if (owner.get().equals(c.userId())) return;
+            throw new AccountFailure(STATE_CONFLICT);
+        }
+        if (store.accounts(c.userId()).stream().anyMatch(v -> v.provider().equals("GOOGLE")))
+            throw new AccountFailure(STATE_CONFLICT);
+        store.linkGoogle(c.userId(), p.subject(), clock.instant());
+        accounts.invalidate(c.userId(), clock.instant());
+        accounts.audit(c.userId(), c.userId(), "GOOGLE_LINKED", null, clock.instant());
+    }
+
+    public void unlinkGoogle(Caller c, String password) {
+        accounts.lockAdministration();
+        IdentityAccount a = caller(c);
+        if (a.passwordHash() == null) throw new AccountFailure(STATE_CONFLICT);
+        proof(a, password);
+        store.unlinkGoogle(c.userId());
+        accounts.invalidate(c.userId(), clock.instant());
+        accounts.audit(c.userId(), c.userId(), "GOOGLE_UNLINKED", null, clock.instant());
+    }
+}

@@ -1,5 +1,15 @@
 # Authentication behavior
 
+## Extended Identity operations
+
+Username login, email changes, Google login/link/unlink, DISABLED transitions and
+dynamic operational permissions are implemented by the service. The detailed
+request contract, recovery-role restrictions and Google-only limitations are in
+[remaining-api-contract.md](remaining-api-contract.md). Migration V15 adds email
+change challenges, identifier/provider uniqueness and the permission catalog.
+Google ID tokens are validated through Nimbus; allowed client IDs are required.
+Live Google account verification remains unverified without those client IDs.
+
 ## Transactions and concurrency
 
 `AuthenticationUseCase` implements `AuthOperations` without framework dependencies.

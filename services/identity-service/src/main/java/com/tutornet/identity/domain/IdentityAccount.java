@@ -10,7 +10,7 @@ public record IdentityAccount(
         String passwordHash,
         boolean verified,
         String status,
-        int authVersion,
+        long authVersion,
         List<String> roles) {
     public IdentityAccount {
         roles = List.copyOf(roles);

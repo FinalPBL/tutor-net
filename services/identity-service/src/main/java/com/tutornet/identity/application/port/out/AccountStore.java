@@ -17,6 +17,18 @@ public interface AccountStore {
 
     void revokeAll(UUID user);
 
+    void revokeOthers(UUID user, UUID current);
+
+    boolean hasPermission(UUID user, String permission);
+
+    List<PermissionView> permissions();
+
+    List<PermissionView> rolePermissions(String role);
+
+    void setPermission(String role, String permission, boolean assigned, Instant now);
+
+    List<UUID> roleUsers(String role);
+
     List<RoleView> roles();
 
     long activeAdmins();

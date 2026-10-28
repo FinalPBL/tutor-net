@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.*;
 
 public interface AccountOperations {
-    record Caller(UUID userId, UUID sessionId, int authVersion) {}
+    record Caller(UUID userId, UUID sessionId, long authVersion) {}
 
     record SessionView(UUID sessionId, Instant createdAt, Instant lastUsedAt, Instant expiresAt, boolean current) {}
 
@@ -14,6 +14,28 @@ public interface AccountOperations {
     record UserPage(List<UserDetails> items, int page, int size, long total) {}
 
     record RoleView(String code, String name) {}
+
+    record PermissionView(String code, String resource, String action, String description) {}
+
+    SessionView session(Caller caller, UUID sessionId);
+
+    void revokeOthers(Caller caller);
+
+    List<SessionView> userSessions(Caller caller, UUID userId);
+
+    void revokeUserSession(Caller caller, UUID userId, UUID sessionId, String reason);
+
+    void disableSelf(Caller caller, String password);
+
+    void setDisabled(Caller caller, UUID userId, boolean disabled, String reason);
+
+    RoleView role(Caller caller, String role);
+
+    List<PermissionView> permissions(Caller caller);
+
+    List<PermissionView> rolePermissions(Caller caller, String role);
+
+    void assignPermission(Caller caller, String role, String permission, boolean assigned, String reason);
 
     record AccessContext(UUID userId, List<String> roles, boolean accountEnabled, long version) {}
 

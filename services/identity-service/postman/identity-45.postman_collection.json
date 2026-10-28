@@ -1,0 +1,1227 @@
+{
+  "info": {
+    "name": "TutorNET Identity — 45 APIs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "emailChangeToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "googleIdToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "serviceSecret",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "roleCode",
+      "value": "TUTOR",
+      "type": "string"
+    },
+    {
+      "key": "permissionCode",
+      "value": "identity.users.read",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "learner_example",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "API-01 GET /actuator/health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/actuator/health",
+        "header": [],
+        "description": "Kiểm tra tình trạng hoạt động của service.",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "API-02 POST /api/v1/auth/register",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đăng ký tài khoản LOCAL, mặc định gán LEARNER.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"learner@example.test\",\n  \"password\": \"A strong passphrase 2026!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-03 POST /api/v1/auth/email-verifications/confirm",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/email-verifications/confirm",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Xác minh email bằng token một lần.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{emailToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-04 POST /api/v1/auth/email-verifications/resend",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/email-verifications/resend",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Gửi lại email xác minh, có cooldown.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"learner@example.test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-05 POST /api/v1/auth/login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đăng nhập tài khoản ACTIVE đã xác minh email, cấp access và refresh token.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"learner@example.test\",\n  \"password\": \"A strong passphrase 2026!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-06 POST /api/v1/auth/google",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/google",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đăng nhập bằng Google.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idToken\": \"{{googleIdToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-07 POST /api/v1/auth/token/refresh",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/token/refresh",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Xoay vòng refresh token và cấp cặp token mới.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-08 POST /api/v1/auth/logout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/logout",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đăng xuất và thu hồi phiên tương ứng với refresh token.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-09 POST /api/v1/auth/password-reset-requests",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/password-reset-requests",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Yêu cầu gửi email đặt lại mật khẩu.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"learner@example.test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-10 POST /api/v1/auth/password-resets/confirm",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/auth/password-resets/confirm",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đặt lại mật khẩu bằng token và vô hiệu các phiên cũ.",
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"A strong passphrase 2026!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-11 GET /api/v1/users/me",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/users/me",
+        "header": [],
+        "description": "Lấy thông tin người dùng đang đăng nhập.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-12 POST /api/v1/users/me/password",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/password",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đổi mật khẩu bằng mật khẩu hiện tại và thu hồi mọi phiên.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{password}}\",\n  \"newPassword\": \"A different passphrase 2026!\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-13 GET /api/v1/usernames/{username}/availability",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/usernames/{{username}}/availability",
+        "header": [],
+        "description": "Kiểm tra username có thể sử dụng; cần chốt quyền sở hữu username.",
+        "auth": {
+          "type": "noauth"
+        }
+      }
+    },
+    {
+      "name": "API-14 PUT /api/v1/users/me/username",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/users/me/username",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Đổi username của người dùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"username\": \"learner_example\",\n  \"currentPassword\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-15 POST /api/v1/users/me/email-change-requests",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/email-change-requests",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Yêu cầu đổi email đăng nhập.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"learner@example.test\",\n  \"currentPassword\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-16 POST /api/v1/users/me/email-changes/confirm",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/email-changes/confirm",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Xác minh và hoàn tất đổi email.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"token\": \"{{emailChangeToken}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-17 POST /api/v1/users/me/email-change-requests/resend",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/email-change-requests/resend",
+        "header": [],
+        "description": "Gửi lại email xác nhận đổi địa chỉ email.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-18 GET /api/v1/users/me/auth-accounts",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/users/me/auth-accounts",
+        "header": [],
+        "description": "Xem các phương thức đăng nhập đã liên kết.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-19 POST /api/v1/users/me/auth-accounts/google",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/auth-accounts/google",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Liên kết tài khoản Google với người dùng hiện tại.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"currentPassword\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-20 DELETE /api/v1/users/me/auth-accounts/google",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/users/me/auth-accounts/google",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Gỡ liên kết Google, bảo đảm còn phương thức đăng nhập hoặc khôi phục.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-21 GET /api/v1/users/me/sessions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/users/me/sessions",
+        "header": [],
+        "description": "Liệt kê các phiên đăng nhập đang hoạt động của bản thân.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-22 GET /api/v1/users/me/sessions/{sessionId}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/users/me/sessions/{{sessionId}}",
+        "header": [],
+        "description": "Xem chi tiết một phiên của bản thân.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-23 DELETE /api/v1/users/me/sessions/{sessionId}",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/users/me/sessions/{{sessionId}}",
+        "header": [],
+        "description": "Thu hồi một phiên thuộc sở hữu của người dùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-24 DELETE /api/v1/users/me/sessions/others",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/users/me/sessions/others",
+        "header": [],
+        "description": "Thu hồi các phiên khác, giữ lại phiên hiện tại.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-25 DELETE /api/v1/users/me/sessions",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/users/me/sessions",
+        "header": [],
+        "description": "Thu hồi toàn bộ phiên của bản thân, gồm phiên hiện tại.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-26 POST /api/v1/users/me/disable",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/users/me/disable",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Người dùng tự vô hiệu hóa tài khoản; cần chốt vòng đời và xử lý liên dịch vụ.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"currentPassword\": \"{{password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-27 GET /api/v1/admin/users",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/users",
+        "header": [],
+        "description": "Admin xem danh sách người dùng có phân trang và lọc email chính xác sau chuẩn hóa.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-28 GET /api/v1/admin/users/{userId}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+        "header": [],
+        "description": "Admin xem chi tiết tài khoản, trạng thái xác minh và role.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-29 POST /api/v1/admin/users/{userId}/lock",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/lock",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin khóa tài khoản có lý do và vô hiệu token cũ.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-30 POST /api/v1/admin/users/{userId}/unlock",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/unlock",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin mở khóa tài khoản, không khôi phục các phiên đã thu hồi.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-31 POST /api/v1/admin/users/{userId}/disable",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/disable",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin vô hiệu hóa tài khoản theo trạng thái DISABLED; cần phân biệt với khóa.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-32 POST /api/v1/admin/users/{userId}/enable",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/enable",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin kích hoạt lại tài khoản DISABLED theo chính sách khôi phục.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-33 GET /api/v1/admin/users/{userId}/sessions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/sessions",
+        "header": [],
+        "description": "Admin xem các phiên của một người dùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-34 DELETE /api/v1/admin/users/{userId}/sessions/{sessionId}",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/sessions/{{sessionId}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin thu hồi một phiên cụ thể của người dùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-35 DELETE /api/v1/admin/users/{userId}/sessions",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/sessions",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Admin thu hồi toàn bộ phiên của người dùng, có lý do và audit.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-36 GET /api/v1/admin/roles",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/roles",
+        "header": [],
+        "description": "Xem danh mục role cố định ADMIN, TUTOR, LEARNER.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-37 GET /api/v1/admin/roles/{roleCode}",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/roles/{{roleCode}}",
+        "header": [],
+        "description": "Xem chi tiết một role.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-38 GET /api/v1/admin/permissions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/permissions",
+        "header": [],
+        "description": "Xem danh mục permission khi triển khai phân quyền động.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-39 GET /api/v1/admin/users/{userId}/roles",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/roles",
+        "header": [],
+        "description": "Xem các role đang gán cho người dùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-40 PUT /api/v1/admin/users/{userId}/roles/{roleCode}",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/roles/{{roleCode}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Gán role có sẵn cho người dùng và vô hiệu token cũ.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-41 DELETE /api/v1/admin/users/{userId}/roles/{roleCode}",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/users/{{userId}}/roles/{{roleCode}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Thu hồi role, vô hiệu token cũ và bảo vệ admin hoạt động cuối cùng.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-42 GET /api/v1/admin/roles/{roleCode}/permissions",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/v1/admin/roles/{{roleCode}}/permissions",
+        "header": [],
+        "description": "Xem các permission của role khi có phân quyền động.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "API-43 PUT /api/v1/admin/roles/{roleCode}/permissions/{permissionCode}",
+      "request": {
+        "method": "PUT",
+        "url": "{{baseUrl}}/api/v1/admin/roles/{{roleCode}}/permissions/{{permissionCode}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Gán permission cho role khi có chính sách quản lý quyền động.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-44 DELETE /api/v1/admin/roles/{roleCode}/permissions/{permissionCode}",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/v1/admin/roles/{{roleCode}}/permissions/{{permissionCode}}",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "Thu hồi permission khỏi role và xử lý hiệu lực quyền hiện có.",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"reason\": \"Local API test\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "API-45 GET /internal/v1/users/{userId}/access-context",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/internal/v1/users/{{userId}}/access-context",
+        "header": [],
+        "description": "Cung cấp userId, roles, accountEnabled và version cho Profile qua Basic credential riêng; không provision Profile.",
+        "auth": {
+          "type": "basic",
+          "basic": [
+            {
+              "key": "username",
+              "value": "profile-service",
+              "type": "string"
+            },
+            {
+              "key": "password",
+              "value": "{{serviceSecret}}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

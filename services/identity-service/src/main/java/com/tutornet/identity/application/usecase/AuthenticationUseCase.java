@@ -50,7 +50,16 @@ public final class AuthenticationUseCase implements AuthOperations {
 
     @Override
     public Tokens login(String email, String password) {
-        String normalized = EmailIdentifierNormalizer.normalize(email).normalized();
+        String normalized;
+        try {
+            normalized = email != null && email.contains("@")
+                    ? EmailIdentifierNormalizer.normalize(email).normalized()
+                    : Username.normalize(email);
+        } catch (InvalidEmailIdentifierException e) {
+            throw e;
+        } catch (IllegalArgumentException e) {
+            throw new AuthFailure(AUTHENTICATION_FAILED);
+        }
         String candidate;
         try {
             candidate = PasswordPolicy.prepareVerificationCandidate(password);
@@ -58,12 +67,13 @@ public final class AuthenticationUseCase implements AuthOperations {
             throw new AuthFailure(AUTHENTICATION_FAILED);
         }
         IdentityAccount account = store.lockByEmail(normalized).orElse(null);
-        if (account == null) {
+        if (account == null || account.passwordHash() == null) {
             passwords.dummyCheck(candidate);
             throw new AuthFailure(AUTHENTICATION_FAILED);
         }
         boolean matches = passwords.matches(candidate, account.passwordHash());
         if (!matches || !account.active() || !account.verified()) throw new AuthFailure(AUTHENTICATION_FAILED);
+        store.recordLogin(account.userId(), "LOCAL", clock.instant());
         return issue(account, tokens.familyId(), clock.instant().plus(refreshTtl));
     }
 
@@ -107,7 +117,9 @@ public final class AuthenticationUseCase implements AuthOperations {
     private void request(String email, String purpose, Duration ttl) {
         store.lockByEmail(EmailIdentifierNormalizer.normalize(email).normalized())
                 .ifPresent(account -> {
-                    if (!account.active() || (purpose.equals("VERIFY_EMAIL") && account.verified())) return;
+                    if (!account.active()
+                            || account.passwordHash() == null
+                            || (purpose.equals("VERIFY_EMAIL") && account.verified())) return;
                     if (store.actionRecentlySent(
                             account.userId(), purpose, clock.instant().minusSeconds(60))) return;
                     sendAction(account, purpose, ttl);

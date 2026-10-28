@@ -33,6 +33,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "spring.profiles.active=local-docs",
+            "springdoc.packages-to-scan=com.tutornet.identity.adapter.in.web.auth",
+            "springdoc.api-docs.enabled=true",
+            "springdoc.swagger-ui.enabled=true",
+            "springdoc.swagger-ui.persist-authorization=false",
             "identity.auth.enabled=true",
             "identity.integration.enabled=true",
             "identity.integration.client-id=profile-service",
@@ -53,6 +58,61 @@ class AuthenticationFlowIT {
     private static final Path KEY_DIR = keys();
     private static final String PASSWORD = "A strong passphrase 2026!";
     private static final String NEW_PASSWORD = "A different passphrase 2026!";
+
+    @Test
+    void identityTimestampsFollowVerificationAndSuccessfulLogin() {
+        String email = email();
+        var registered = auth.register(email, PASSWORD);
+        jdbc.update(
+                "UPDATE account_identifiers SET updated_at='2020-01-01Z' WHERE account_id=?", registered.accountId());
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT last_login_at IS NULL FROM accounts WHERE id=?", Boolean.class, registered.accountId()))
+                .isTrue();
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+        assertThat(jdbc.queryForObject(
+                        "SELECT updated_at=verified_at AND updated_at>'2020-01-01Z'::timestamptz FROM account_identifiers WHERE account_id=?",
+                        Boolean.class,
+                        registered.accountId()))
+                .isTrue();
+        var session = auth.login(email, PASSWORD);
+        var loginTime = jdbc.queryForObject(
+                "SELECT last_login_at FROM accounts WHERE id=?", java.sql.Timestamp.class, registered.accountId());
+        assertThat(loginTime).isNotNull();
+        auth.refresh(session.refreshToken());
+        assertThat(jdbc.queryForObject(
+                        "SELECT last_login_at FROM accounts WHERE id=?",
+                        java.sql.Timestamp.class,
+                        registered.accountId()))
+                .isEqualTo(loginTime);
+    }
+
+    @Test
+    void localSwaggerDocumentsSecurityWithoutOpeningProtectedApis() throws Exception {
+        assertThat(get("/swagger-ui/index.html", null).statusCode()).isEqualTo(200);
+        var response = get("/v3/api-docs", null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        var document = json.readTree(response.body());
+        assertThat(document.path("paths").has("/api/v1/client-logs/batch")).isFalse();
+        assertThat(document.at("/components/securitySchemes/bearerAuth/scheme").asText())
+                .isEqualTo("bearer");
+        assertThat(document.at("/components/securitySchemes/serviceBasic/scheme")
+                        .asText())
+                .isEqualTo("basic");
+        assertThat(document.at("/paths/~1api~1v1~1users~1me/get/security/0").has("bearerAuth"))
+                .isTrue();
+        assertThat(document.at("/paths/~1internal~1v1~1users~1{userId}~1access-context/get/security/0")
+                        .has("serviceBasic"))
+                .isTrue();
+        assertThat(document.at("/paths/~1api~1v1~1auth~1register/post/security").size())
+                .isZero();
+        assertThat(get("/api/v1/users/me", null).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/admin/users", null).statusCode()).isEqualTo(401);
+        assertThat(get("/internal/v1/users/" + UUID.randomUUID() + "/access-context", null)
+                        .statusCode())
+                .isEqualTo(401);
+    }
+
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient client =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
@@ -326,7 +386,7 @@ class AuthenticationFlowIT {
         assertThat(get("/api/v1/auth/me", null).statusCode()).isEqualTo(401);
         assertThat(get("/api/v1/auth/me", "forged.token.value").statusCode()).isEqualTo(401);
         assertThat(post("admin", Map.of()).statusCode()).isIn(401, 403);
-        assertThat(post("login", Map.of("email", "bad", "password", "secret")).statusCode())
+        assertThat(post("login", Map.of("email", "@bad", "password", "secret")).statusCode())
                 .isEqualTo(400);
         assertThat(post("register", Map.of("email", email(), "password", "short"))
                         .statusCode())
@@ -511,7 +571,7 @@ class AuthenticationFlowIT {
     private String adminEmail() {
         String email = verifiedUser();
         jdbc.update(
-                "INSERT INTO user_roles(user_id,role_id,assigned_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='ADMIN'",
+                "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='ADMIN'",
                 userId(email));
         return email;
     }
@@ -625,6 +685,313 @@ class AuthenticationFlowIT {
         return client.send(r.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    @Test
+    void usernameAndEmailChangesRequireProofAndInvalidateOldSessions() throws Exception {
+        String email = verifiedUser(),
+                next = email(),
+                name =
+                        "learner_"
+                                + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        var login = auth.login(email, PASSWORD);
+        assertThat(get("/api/v1/usernames/" + name + "/availability", null).body())
+                .contains("\"available\":true");
+        assertThat(get("/api/v1/usernames/admin/availability", null).statusCode())
+                .isEqualTo(400);
+        assertThat(call(
+                                "PUT",
+                                "/api/v1/users/me/username",
+                                login.accessToken(),
+                                Map.of("username", name, "currentPassword", "wrong"))
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(call(
+                                "PUT",
+                                "/api/v1/users/me/username",
+                                login.accessToken(),
+                                Map.of("username", name, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", login.accessToken()).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/usernames/" + name + "/availability", null).body())
+                .contains("\"available\":false");
+        var renamed = auth.login(name.toUpperCase(Locale.ROOT), PASSWORD);
+        String other = verifiedUser();
+        assertThat(call(
+                                "PUT",
+                                "/api/v1/users/me/username",
+                                auth.login(other, PASSWORD).accessToken(),
+                                Map.of("username", name, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/email-change-requests",
+                                renamed.accessToken(),
+                                Map.of("email", next, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(202);
+        String token = mail.token(next, "CHANGE_EMAIL");
+        assertThat(call("POST", "/api/v1/users/me/email-change-requests/resend", renamed.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(202);
+        assertThat(mail.token(next, "CHANGE_EMAIL")).isEqualTo(token);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/email-changes/confirm",
+                                auth.login(other, PASSWORD).accessToken(),
+                                Map.of("token", token))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", renamed.accessToken(), Map.of("token", token))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", renamed.accessToken()).statusCode()).isEqualTo(401);
+        assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
+                .isEqualTo(401);
+        var updated = auth.login(next, PASSWORD);
+        assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", updated.accessToken(), Map.of("token", token))
+                        .statusCode())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void additionalSessionApisEnforceOwnershipAndKeepCurrentFamily() throws Exception {
+        String email = verifiedUser(), admin = adminEmail();
+        var first = auth.login(email, PASSWORD);
+        var second = auth.login(email, PASSWORD);
+        var sessions = json.readTree(
+                get("/api/v1/users/me/sessions", first.accessToken()).body());
+        String current = null, other = null;
+        for (var s : sessions) {
+            if (s.get("current").asBoolean()) current = s.get("sessionId").asText();
+            else other = s.get("sessionId").asText();
+        }
+        assertThat(get("/api/v1/users/me/sessions/" + current, first.accessToken())
+                        .statusCode())
+                .isEqualTo(200);
+        assertThat(get(
+                                "/api/v1/users/me/sessions/" + current,
+                                auth.login(verifiedUser(), PASSWORD).accessToken())
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(call("DELETE", "/api/v1/users/me/sessions/others", first.accessToken(), null)
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", first.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/users/me", second.accessToken()).statusCode()).isEqualTo(401);
+        String adminToken = auth.login(admin, PASSWORD).accessToken(),
+                path = "/api/v1/admin/users/" + userId(email) + "/sessions";
+        assertThat(get(path, adminToken).statusCode()).isEqualTo(200);
+        assertThat(call("DELETE", path + "/" + UUID.randomUUID(), adminToken, Map.of("reason", "support"))
+                        .statusCode())
+                .isEqualTo(404);
+        assertThat(call("DELETE", path + "/" + current, adminToken, Map.of("reason", "support"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", first.accessToken()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void disableAndEnableDoNotRestoreOldSessions() throws Exception {
+        String email = verifiedUser(), admin = adminEmail();
+        String token = auth.login(email, PASSWORD).accessToken(),
+                adminToken = auth.login(admin, PASSWORD).accessToken();
+        String path = "/api/v1/admin/users/" + userId(email);
+        assertThat(call("POST", "/api/v1/users/me/disable", token, Map.of("currentPassword", "wrong"))
+                        .statusCode())
+                .isEqualTo(401);
+        assertThat(call("POST", "/api/v1/users/me/disable", token, Map.of("currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
+                .isEqualTo(401);
+        assertThat(call("POST", path + "/enable", adminToken, Map.of("reason", "restore"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", token).statusCode()).isEqualTo(401);
+        var restored = auth.login(email, PASSWORD);
+        assertThat(call("POST", path + "/disable", adminToken, Map.of("reason", "disable"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", restored.accessToken()).statusCode()).isEqualTo(401);
+        assertThat(call("POST", path + "/unlock", adminToken, Map.of("reason", "wrong transition"))
+                        .statusCode())
+                .isEqualTo(409);
+    }
+
+    @Test
+    void permissionChangesAffectAuthorizationAndInvalidateTokens() throws Exception {
+        String admin = adminEmail(), user = verifiedUser();
+        jdbc.update(
+                "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='TUTOR'",
+                userId(user));
+        String at = auth.login(admin, PASSWORD).accessToken(),
+                ut = auth.login(user, PASSWORD).accessToken();
+        assertThat(get("/api/v1/admin/roles/TUTOR", at).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/admin/permissions", at).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/admin/roles/TUTOR/permissions", at).statusCode())
+                .isEqualTo(200);
+        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(403);
+        String path = "/api/v1/admin/roles/TUTOR/permissions/identity.users.read";
+        assertThat(call("PUT", path, ut, Map.of("reason", "escalate")).statusCode())
+                .isEqualTo(403);
+        assertThat(call("PUT", path, at, Map.of("reason", "delegate read")).statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(401);
+        ut = auth.login(user, PASSWORD).accessToken();
+        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/admin/permissions", ut).statusCode()).isEqualTo(403);
+        assertThat(call("DELETE", path, at, Map.of("reason", "remove delegation"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/admin/users", auth.login(user, PASSWORD).accessToken())
+                        .statusCode())
+                .isEqualTo(403);
+        assertThat(call(
+                                "DELETE",
+                                "/api/v1/admin/roles/ADMIN/permissions/identity.users.read",
+                                at,
+                                Map.of("reason", "cannot disable recovery"))
+                        .statusCode())
+                .isEqualTo(409);
+    }
+
+    @Test
+    void googleSignedTokensCreateAndLinkWithoutMergingByEmail() throws Exception {
+        String subject = UUID.randomUUID().toString(),
+                gmail = subject + "@gmail.com",
+                signed = GoogleTokenFixture.token(subject, gmail);
+        var login = post("google", Map.of("idToken", signed));
+        assertThat(login.statusCode()).isEqualTo(200);
+        String token = json.readTree(login.body()).get("accessToken").asText();
+        assertThat(get("/api/v1/users/me", token).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/users/me/auth-accounts", token).body())
+                .contains("GOOGLE")
+                .doesNotContain("providerSubject", "passwordHash");
+        assertThat(call("DELETE", "/api/v1/users/me/auth-accounts/google", token, Map.of("currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(post("login", Map.of("email", gmail, "password", PASSWORD)).statusCode())
+                .isEqualTo(401);
+        String local = verifiedUser(),
+                localSubject = UUID.randomUUID().toString(),
+                proof = GoogleTokenFixture.token(localSubject, local);
+        assertThat(post("google", Map.of("idToken", proof)).statusCode()).isEqualTo(409);
+        String lt = auth.login(local, PASSWORD).accessToken();
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/auth-accounts/google",
+                                lt,
+                                Map.of("idToken", proof, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", lt).statusCode()).isEqualTo(401);
+        var linked = post("google", Map.of("idToken", proof));
+        assertThat(linked.statusCode()).isEqualTo(200);
+        String linkedToken = json.readTree(linked.body()).get("accessToken").asText();
+        assertThat(get("/api/v1/users/me", linkedToken).body())
+                .contains(userId(local).toString());
+        assertThat(call(
+                                "DELETE",
+                                "/api/v1/users/me/auth-accounts/google",
+                                linkedToken,
+                                Map.of("currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(post("google", Map.of("idToken", proof)).statusCode()).isEqualTo(409);
+        assertThat(post("google", Map.of("idToken", "forged.token.value")).statusCode())
+                .isEqualTo(401);
+    }
+
+    @Test
+    void emailChangeExpiryReplacementAndSmtpRollback() throws Exception {
+        String email = verifiedUser(), next = email(), failed = email();
+        String token = auth.login(email, PASSWORD).accessToken();
+        mail.failFor.add(failed);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/email-change-requests",
+                                token,
+                                Map.of("email", failed, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(503);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_email_changes WHERE user_id=?", Long.class, userId(email)))
+                .isZero();
+        assertThat(call(
+                                "POST",
+                                "/api/v1/users/me/email-change-requests",
+                                token,
+                                Map.of("email", next, "currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(202);
+        String old = mail.token(next, "CHANGE_EMAIL");
+        jdbc.update(
+                "UPDATE identity_email_changes SET created_at=created_at-INTERVAL '61 seconds' WHERE user_id=?",
+                userId(email));
+        assertThat(call("POST", "/api/v1/users/me/email-change-requests/resend", token, null)
+                        .statusCode())
+                .isEqualTo(202);
+        String fresh = mail.token(next, "CHANGE_EMAIL");
+        assertThat(fresh).isNotEqualTo(old);
+        assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", token, Map.of("token", old))
+                        .statusCode())
+                .isEqualTo(400);
+        jdbc.update(
+                "UPDATE identity_email_changes SET expires_at=CURRENT_TIMESTAMP-INTERVAL '1 second' WHERE user_id=?",
+                userId(email));
+        assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", token, Map.of("token", fresh))
+                        .statusCode())
+                .isEqualTo(400);
+        assertThat(auth.login(email, PASSWORD)).isNotNull();
+    }
+
+    @Test
+    void concurrentUsernameClaimsHaveOneWinner() throws Exception {
+        String a = verifiedUser(),
+                b = verifiedUser(),
+                name = "name_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String at = auth.login(a, PASSWORD).accessToken(),
+                bt = auth.login(b, PASSWORD).accessToken();
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var results = new ArrayList<Future<Integer>>();
+            for (String token : List.of(at, bt))
+                results.add(executor.submit(() -> {
+                    start.await();
+                    return call(
+                                    "PUT",
+                                    "/api/v1/users/me/username",
+                                    token,
+                                    Map.of("username", name, "currentPassword", PASSWORD))
+                            .statusCode();
+                }));
+            start.countDown();
+            assertThat(List.of(
+                            results.get(0).get(20, TimeUnit.SECONDS),
+                            results.get(1).get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(204, 409);
+        }
+    }
+
+    @Test
+    void lastAdminCannotBeDisabledBySelfOrAdmin() throws Exception {
+        jdbc.update("DELETE FROM user_roles WHERE role_id=(SELECT id FROM roles WHERE code='ADMIN')");
+        String email = adminEmail(), token = auth.login(email, PASSWORD).accessToken();
+        assertThat(call("POST", "/api/v1/users/me/disable", token, Map.of("currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(call(
+                                "POST",
+                                "/api/v1/admin/users/" + userId(email) + "/disable",
+                                token,
+                                Map.of("reason", "last admin"))
+                        .statusCode())
+                .isEqualTo(409);
+        assertThat(get("/api/v1/admin/users", token).statusCode()).isEqualTo(200);
+    }
+
     private String verifiedUser() {
         String email = email();
         auth.register(email, PASSWORD);
@@ -655,6 +1022,12 @@ class AuthenticationFlowIT {
 
     @TestConfiguration(proxyBeanMethods = false)
     static class MailConfiguration {
+        @Bean
+        @org.springframework.context.annotation.Primary
+        com.tutornet.identity.application.port.out.GoogleIdentity testGoogleIdentity() {
+            return GoogleTokenFixture.verifier();
+        }
+
         @Bean
         @org.springframework.context.annotation.Primary
         CapturingMail capturingMail() {

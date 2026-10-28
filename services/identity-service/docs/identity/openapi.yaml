@@ -1,10 +1,11 @@
 openapi: 3.1.0
 info:
   title: TutorNET Identity API
-  version: 1.1.0
-  description: Selected 24 TARGET operations plus legacy auth aliases, JWKS. Optional
-    auth and S2S must be explicitly activated. Does not implement Google, dynamic
-    permissions or OAuth authorization server.
+  version: 1.2.0
+  description: 45 Identity target operations plus legacy aliases and JWKS. Google
+    requires configured client IDs. Operational permissions are mutable for LEARNER/TUTOR;
+    ADMIN is a fixed recovery role. Does not implement an OAuth authorization server
+    or Profile provisioning.
 servers:
 - url: http://localhost:8081
   description: Local development
@@ -55,6 +56,8 @@ paths:
           $ref: '#/components/responses/Problem'
         '401':
           $ref: '#/components/responses/Problem'
+      description: The email field accepts a normalized email or username. Google-only
+        accounts have no LOCAL password.
   /api/v1/auth/refresh:
     post:
       operationId: refresh
@@ -388,6 +391,37 @@ paths:
         schema: &id001
           type: string
           format: uuid
+    get:
+      operationId: identityApi22
+      summary: Xem chi tiết một phiên của bản thân.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/admin/users:
     get:
       operationId: listUsers
@@ -554,6 +588,39 @@ paths:
         in: path
         required: true
         schema: *id001
+    get:
+      operationId: identityApi33
+      summary: Admin xem các phiên của một người dùng.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/v1/admin/roles:
     get:
       operationId: listRoles
@@ -728,6 +795,572 @@ paths:
           description: UP
         '503':
           description: Not healthy
+  /api/v1/auth/google:
+    post:
+      operationId: identityApi06
+      summary: Đăng nhập bằng Google.
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleToken'
+  /api/v1/usernames/{username}/availability:
+    get:
+      operationId: identityApi13
+      summary: Kiểm tra username có thể sử dụng; cần chốt quyền sở hữu username.
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsernameAvailability'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: username
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/users/me/username:
+    put:
+      operationId: identityApi14
+      summary: Đổi username của người dùng.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UsernameChange'
+  /api/v1/users/me/email-change-requests:
+    post:
+      operationId: identityApi15
+      summary: Yêu cầu đổi email đăng nhập.
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailChange'
+  /api/v1/users/me/email-changes/confirm:
+    post:
+      operationId: identityApi16
+      summary: Xác minh và hoàn tất đổi email.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Token'
+  /api/v1/users/me/email-change-requests/resend:
+    post:
+      operationId: identityApi17
+      summary: Gửi lại email xác nhận đổi địa chỉ email.
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me/auth-accounts:
+    get:
+      operationId: identityApi18
+      summary: Xem các phương thức đăng nhập đã liên kết.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LoginAccount'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me/auth-accounts/google:
+    post:
+      operationId: identityApi19
+      summary: Liên kết tài khoản Google với người dùng hiện tại.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleLink'
+    delete:
+      operationId: identityApi20
+      summary: Gỡ liên kết Google, bảo đảm còn phương thức đăng nhập hoặc khôi phục.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordProof'
+  /api/v1/users/me/sessions/others:
+    delete:
+      operationId: identityApi24
+      summary: Thu hồi các phiên khác, giữ lại phiên hiện tại.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/users/me/disable:
+    post:
+      operationId: identityApi26
+      summary: Người dùng tự vô hiệu hóa tài khoản; cần chốt vòng đời và xử lý liên
+        dịch vụ.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordProof'
+  /api/v1/admin/users/{userId}/disable:
+    post:
+      operationId: identityApi31
+      summary: Admin vô hiệu hóa tài khoản theo trạng thái DISABLED; cần phân biệt
+        với khóa.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /api/v1/admin/users/{userId}/enable:
+    post:
+      operationId: identityApi32
+      summary: Admin kích hoạt lại tài khoản DISABLED theo chính sách khôi phục.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /api/v1/admin/users/{userId}/sessions/{sessionId}:
+    delete:
+      operationId: identityApi34
+      summary: Admin thu hồi một phiên cụ thể của người dùng.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: sessionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+  /api/v1/admin/roles/{roleCode}:
+    get:
+      operationId: identityApi37
+      summary: Xem chi tiết một role.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Role'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/admin/permissions:
+    get:
+      operationId: identityApi38
+      summary: Xem danh mục permission khi triển khai phân quyền động.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Permission'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+  /api/v1/admin/roles/{roleCode}/permissions:
+    get:
+      operationId: identityApi42
+      summary: Xem các permission của role khi có phân quyền động.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Permission'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+  /api/v1/admin/roles/{roleCode}/permissions/{permissionCode}:
+    put:
+      operationId: identityApi43
+      summary: Gán permission cho role khi có chính sách quản lý quyền động.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: permissionCode
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
+    delete:
+      operationId: identityApi44
+      summary: Thu hồi permission khỏi role và xử lý hiệu lực quyền hiện có.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          $ref: '#/components/responses/Problem'
+        '401':
+          $ref: '#/components/responses/Problem'
+        '403':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '409':
+          $ref: '#/components/responses/Problem'
+        '503':
+          $ref: '#/components/responses/Problem'
+      parameters:
+      - name: roleCode
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: permissionCode
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reason'
 components:
   securitySchemes:
     bearerAuth:
@@ -986,3 +1619,107 @@ components:
           type: integer
           format: int64
           description: Monotonic user row version, not auth_version.
+    UsernameChange:
+      type: object
+      required:
+      - username
+      - currentPassword
+      properties:
+        username:
+          type: string
+          pattern: ^[a-zA-Z][a-zA-Z0-9_]{2,31}$
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+    EmailChange:
+      type: object
+      required:
+      - email
+      - currentPassword
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 320
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+    PasswordProof:
+      type: object
+      required:
+      - currentPassword
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+    GoogleToken:
+      type: object
+      required:
+      - idToken
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          maxLength: 8192
+    GoogleLink:
+      type: object
+      required:
+      - idToken
+      - currentPassword
+      properties:
+        idToken:
+          type: string
+          minLength: 1
+          maxLength: 8192
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 256
+    UsernameAvailability:
+      type: object
+      required:
+      - username
+      - available
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 32
+        available:
+          type: boolean
+    LoginAccount:
+      type: object
+      required:
+      - accountId
+      - provider
+      - passwordAvailable
+      properties:
+        accountId:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          enum:
+          - LOCAL
+          - GOOGLE
+        passwordAvailable:
+          type: boolean
+    Permission:
+      type: object
+      required:
+      - code
+      - resource
+      - action
+      - description
+      properties:
+        code:
+          type: string
+        resource:
+          type: string
+        action:
+          type: string
+        description:
+          type: string

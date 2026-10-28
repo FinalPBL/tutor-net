@@ -26,7 +26,7 @@ public class AccountController {
         return new Caller(
                 UUID.fromString(jwt.getSubject()),
                 UUID.fromString(jwt.getClaimAsString("sid")),
-                ((Number) jwt.getClaim("auth_version")).intValue());
+                ((Number) jwt.getClaim("auth_version")).longValue());
     }
 
     @GetMapping("/api/v1/users/me")
@@ -129,4 +129,90 @@ public class AccountController {
     }
 
     public record Reason(@NotBlank @Size(max = 500) String reason) {}
+
+    @GetMapping("/api/v1/users/me/sessions/{sessionId}")
+    public SessionView session(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID sessionId) {
+        return accounts.session(caller(jwt), sessionId);
+    }
+
+    @DeleteMapping("/api/v1/users/me/sessions/others")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeOthers(@AuthenticationPrincipal Jwt jwt) {
+        accounts.revokeOthers(caller(jwt));
+    }
+
+    @GetMapping("/api/v1/admin/users/{userId}/sessions")
+    public List<SessionView> userSessions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
+        return accounts.userSessions(caller(jwt), userId);
+    }
+
+    @DeleteMapping("/api/v1/admin/users/{userId}/sessions/{sessionId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeUserSession(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID userId,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody Reason r) {
+        accounts.revokeUserSession(caller(jwt), userId, sessionId, r.reason());
+    }
+
+    @PostMapping("/api/v1/users/me/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disableSelf(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PasswordProof r) {
+        accounts.disableSelf(caller(jwt), r.currentPassword());
+    }
+
+    @PostMapping("/api/v1/admin/users/{userId}/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void disable(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId, @Valid @RequestBody Reason r) {
+        accounts.setDisabled(caller(jwt), userId, true, r.reason());
+    }
+
+    @PostMapping("/api/v1/admin/users/{userId}/enable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void enable(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId, @Valid @RequestBody Reason r) {
+        accounts.setDisabled(caller(jwt), userId, false, r.reason());
+    }
+
+    @GetMapping("/api/v1/admin/roles/{roleCode}")
+    public RoleView role(@AuthenticationPrincipal Jwt jwt, @PathVariable String roleCode) {
+        return accounts.role(caller(jwt), roleCode);
+    }
+
+    @GetMapping("/api/v1/admin/permissions")
+    public List<PermissionView> permissions(@AuthenticationPrincipal Jwt jwt) {
+        return accounts.permissions(caller(jwt));
+    }
+
+    @GetMapping("/api/v1/admin/roles/{roleCode}/permissions")
+    public List<PermissionView> rolePermissions(@AuthenticationPrincipal Jwt jwt, @PathVariable String roleCode) {
+        return accounts.rolePermissions(caller(jwt), roleCode);
+    }
+
+    @PutMapping("/api/v1/admin/roles/{roleCode}/permissions/{permissionCode}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void grantPermission(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String roleCode,
+            @PathVariable String permissionCode,
+            @Valid @RequestBody Reason r) {
+        accounts.assignPermission(caller(jwt), roleCode, permissionCode, true, r.reason());
+    }
+
+    @DeleteMapping("/api/v1/admin/roles/{roleCode}/permissions/{permissionCode}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokePermission(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable String roleCode,
+            @PathVariable String permissionCode,
+            @Valid @RequestBody Reason r) {
+        accounts.assignPermission(caller(jwt), roleCode, permissionCode, false, r.reason());
+    }
+
+    public record PasswordProof(@NotBlank @Size(max = 256) String currentPassword) {
+        @Override
+        public String toString() {
+            return "PasswordProof[REDACTED]";
+        }
+    }
 }

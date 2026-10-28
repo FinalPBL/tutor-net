@@ -53,7 +53,7 @@ public class AuthExceptionHandler {
                     case EMAIL_EXISTS -> HttpStatus.CONFLICT;
                     case AUTHENTICATION_FAILED -> HttpStatus.UNAUTHORIZED;
                     case INVALID_TOKEN -> HttpStatus.BAD_REQUEST;
-                    case MAIL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+                    case MAIL_UNAVAILABLE, GOOGLE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
                 };
         // Refresh is an authentication operation; action-token failures are invalid requests.
         if (e.code() == AuthFailure.Code.INVALID_TOKEN

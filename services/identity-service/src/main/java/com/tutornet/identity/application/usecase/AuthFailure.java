@@ -5,7 +5,8 @@ public class AuthFailure extends RuntimeException {
         EMAIL_EXISTS,
         AUTHENTICATION_FAILED,
         INVALID_TOKEN,
-        MAIL_UNAVAILABLE
+        MAIL_UNAVAILABLE,
+        GOOGLE_UNAVAILABLE
     }
 
     private final Code code;

@@ -7,7 +7,7 @@ public record SessionToken(
         String hash,
         UUID userId,
         UUID familyId,
-        int authVersion,
+        long authVersion,
         Instant expiresAt,
         boolean consumed,
         boolean revoked) {

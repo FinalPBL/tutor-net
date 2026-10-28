@@ -141,6 +141,11 @@ platform:
       enabled: ${INBOX_ENABLED:false}
 
 identity:
+  outbox:
+    # Explicit service decision: ERD storage only; inherited Kafka publisher remains disabled.
+    schema-enabled: true
+  google:
+    client-ids: ${IDENTITY_GOOGLE_CLIENT_IDS:}
   integration:
     enabled: ${IDENTITY_INTEGRATION_ENABLED:false}
     client-id: ${IDENTITY_INTEGRATION_CLIENT_ID:profile-service}

@@ -18,7 +18,7 @@ public final class JdbcAccountStore implements AccountStore {
     }
 
     public void lockAdministration() {
-        jdbc.queryForObject("SELECT id FROM identity_admin_guard WHERE id=1 FOR UPDATE", Integer.class);
+        jdbc.execute("SELECT pg_advisory_xact_lock(73194001)");
     }
 
     public Optional<UserDetails> user(UUID id) {
@@ -26,7 +26,7 @@ public final class JdbcAccountStore implements AccountStore {
                 .query(
                         """
             SELECT u.id,u.status,u.row_version,i.identifier_normalized,i.verified_at
-            FROM users u JOIN accounts a ON a.user_id=u.id AND a.provider='LOCAL'
+            FROM users u JOIN accounts a ON a.user_id=u.id
             JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL' WHERE u.id=?
             """,
                         (rs, n) -> new UserDetails(
@@ -51,7 +51,7 @@ public final class JdbcAccountStore implements AccountStore {
     public UserPage users(String email, int page, int size) {
         String filter = email == null ? "" : " AND i.identifier_normalized=?";
         String from =
-                " FROM users u JOIN accounts a ON a.user_id=u.id AND a.provider='LOCAL' JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL' WHERE TRUE"
+                " FROM users u JOIN accounts a ON a.user_id=u.id JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL' WHERE TRUE"
                         + filter;
         Object[] countArgs = email == null ? new Object[] {} : new Object[] {email};
         long total = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, countArgs));
@@ -95,6 +95,52 @@ public final class JdbcAccountStore implements AccountStore {
         jdbc.update("UPDATE identity_refresh_tokens SET revoked=TRUE WHERE user_id=?", user);
     }
 
+    public void revokeOthers(UUID user, UUID current) {
+        jdbc.update("UPDATE identity_refresh_tokens SET revoked=TRUE WHERE user_id=? AND family_id<>?", user, current);
+    }
+
+    public boolean hasPermission(UUID user, String permission) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM user_roles ur JOIN role_permissions rp ON rp.role_id=ur.role_id JOIN permissions p ON p.id=rp.permission_id WHERE ur.user_id=? AND p.code=?)",
+                Boolean.class,
+                user,
+                permission));
+    }
+
+    public List<PermissionView> permissions() {
+        return jdbc.query(
+                "SELECT code,resource,action,description FROM permissions ORDER BY code",
+                (rs, n) -> new PermissionView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)));
+    }
+
+    public List<PermissionView> rolePermissions(String role) {
+        return jdbc.query(
+                "SELECT p.code,p.resource,p.action,p.description FROM permissions p JOIN role_permissions rp ON rp.permission_id=p.id JOIN roles r ON r.id=rp.role_id WHERE r.code=? ORDER BY p.code",
+                (rs, n) -> new PermissionView(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)),
+                role);
+    }
+
+    public void setPermission(String role, String permission, boolean assigned, Instant now) {
+        if (assigned)
+            jdbc.update(
+                    "INSERT INTO role_permissions(role_id,permission_id,granted_at) SELECT r.id,p.id,? FROM roles r CROSS JOIN permissions p WHERE r.code=? AND p.code=? ON CONFLICT DO NOTHING",
+                    Timestamp.from(now),
+                    role,
+                    permission);
+        else
+            jdbc.update(
+                    "DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code=?) AND permission_id=(SELECT id FROM permissions WHERE code=?)",
+                    role,
+                    permission);
+    }
+
+    public List<UUID> roleUsers(String role) {
+        return jdbc.query(
+                "SELECT ur.user_id FROM user_roles ur JOIN roles r ON r.id=ur.role_id WHERE r.code=? ORDER BY ur.user_id",
+                (rs, n) -> rs.getObject(1, UUID.class),
+                role);
+    }
+
     public List<RoleView> roles() {
         return jdbc.query(
                 "SELECT code,name FROM roles ORDER BY code", (rs, n) -> new RoleView(rs.getString(1), rs.getString(2)));
@@ -105,7 +151,7 @@ public final class JdbcAccountStore implements AccountStore {
             SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id
             JOIN roles r ON r.id=ur.role_id WHERE r.code='ADMIN' AND u.status='ACTIVE'
             AND EXISTS(SELECT 1 FROM accounts a JOIN account_identifiers i ON i.account_id=a.id
-            WHERE a.user_id=u.id AND a.provider='LOCAL' AND i.identifier_type='EMAIL' AND i.verified_at IS NOT NULL)
+            WHERE a.user_id=u.id AND i.identifier_type='EMAIL' AND i.verified_at IS NOT NULL)
             """, Long.class));
     }
 
@@ -116,7 +162,7 @@ public final class JdbcAccountStore implements AccountStore {
     public void setRole(UUID user, String role, boolean assigned, Instant now) {
         if (assigned)
             jdbc.update(
-                    "INSERT INTO user_roles(user_id,role_id,assigned_at) SELECT ?,id,? FROM roles WHERE code=? ON CONFLICT DO NOTHING",
+                    "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,? FROM roles WHERE code=? ON CONFLICT DO NOTHING",
                     user,
                     Timestamp.from(now),
                     role);
