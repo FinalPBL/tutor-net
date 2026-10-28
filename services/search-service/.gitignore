@@ -1,0 +1,10 @@
+target/
+.idea/
+.vscode/
+*.iml
+.env
+logs/
+*.log
+*.log.gz
+.DS_Store
+.local/
