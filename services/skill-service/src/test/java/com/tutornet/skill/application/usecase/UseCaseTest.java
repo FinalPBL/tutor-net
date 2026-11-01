@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
@@ -74,7 +75,17 @@ class UseCaseTest {
         when(subjectRepository.existsByCode("MATH")).thenReturn(true);
 
         assertThatThrownBy(() -> subjectService.createSubject("MATH", "Math", null))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("already exists");
+    }
+
+    @Test
+    @DisplayName("GradeService create duplicate code throws conflict")
+    void createGradeDuplicateCode() {
+        when(gradeRepository.existsByCode("G10")).thenReturn(true);
+
+        assertThatThrownBy(() -> gradeService.createGrade("G10", "Grade 10"))
+                .isInstanceOf(ConflictException.class)
                 .hasMessageContaining("already exists");
     }
 

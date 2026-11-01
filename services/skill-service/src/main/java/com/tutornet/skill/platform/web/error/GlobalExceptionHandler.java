@@ -1,5 +1,6 @@
 package com.tutornet.skill.platform.web.error;
 
+import com.tutornet.skill.application.ConflictException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -275,6 +277,26 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         "Resource not found",
                         ex.getMessage() != null ? ex.getMessage() : "The requested resource was not found.",
                         "RESOURCE_NOT_FOUND",
+                        request));
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    ResponseEntity<ProblemDetail> conflict(ConflictException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(problems.create(
+                        HttpStatus.CONFLICT, "conflict", "Conflict", ex.getMessage(), "CONFLICT", request));
+    }
+
+    // Two concurrent creates can both pass the existence check; the unique constraint catches the second one.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ResponseEntity<ProblemDetail> dataConflict(DataIntegrityViolationException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(problems.create(
+                        HttpStatus.CONFLICT,
+                        "conflict",
+                        "Conflict",
+                        "The request conflicts with existing data.",
+                        "CONFLICT",
                         request));
     }
 

@@ -1,5 +1,6 @@
 package com.tutornet.skill.application.usecase;
 
+import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.in.GradeServicePort;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.domain.Grade;
@@ -26,7 +27,7 @@ public class GradeService implements GradeServicePort {
     @Transactional
     public Grade createGrade(String code, String name) {
         if (repository.existsByCode(code)) {
-            throw new IllegalArgumentException("Grade with code '" + code + "' already exists");
+            throw new ConflictException("Grade with code '" + code + "' already exists");
         }
         Instant now = Instant.now(clock);
         Grade grade = Grade.create(UUID.randomUUID(), code, name, now);
