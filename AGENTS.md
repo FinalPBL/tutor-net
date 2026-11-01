@@ -44,7 +44,7 @@ Do not write code until the target component is identified.
 ### Service Rules
 
 - **Never create `services/<name>/` manually.**
-  Always use `scripts/create-service.ps1`.
+  Always use `scripts/create-service.ps1` (or `scripts/create-service.sh` on macOS/Linux).
 - **Never put a business service's Flyway migrations in the golden template.**
   Migrations belong in `services/<name>/src/main/resources/db/migration/`.
 - **Never share a database between two services.**

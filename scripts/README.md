@@ -9,6 +9,7 @@ Workspace-level automation scripts for TutorNET.
 | Script | Purpose |
 |---|---|
 | [`create-service.ps1`](create-service.ps1) | Instantiate a new business microservice from the golden template |
+| [`create-service.sh`](create-service.sh) | Same, for macOS/Linux without PowerShell (see below) |
 
 ---
 
@@ -22,6 +23,14 @@ Instantiates a new TutorNET business service from `spring-backend-microservice-t
 .\scripts\create-service.ps1 `
     -Name profile-service `
     -Package com.tutornet.profile
+```
+
+On macOS/Linux, `create-service.sh` performs the same steps without PowerShell
+(needs bash, perl and a JDK). It reads the generated `AGENTS.md` text from
+`create-service.ps1`, so change that text in the `.ps1` only.
+
+```bash
+./scripts/create-service.sh profile-service com.tutornet.profile [--dry-run]
 ```
 
 ### Parameters
