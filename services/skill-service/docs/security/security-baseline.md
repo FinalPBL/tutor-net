@@ -2,7 +2,10 @@
 
 - Default `platform.security.mode` is `DENY_ALL`.
 - `JWT` mode is an inbound OAuth2 resource-server foundation. It requires
-  `platform.security.jwt-issuer-uri` and derives the caller through `CurrentActorProvider`.
+  `platform.security.jwt-jwk-set-uri`, `platform.security.jwt-issuer-uri` and
+  `platform.security.jwt-audience` (env `IDENTITY_JWKS_URI`, `IDENTITY_ISSUER`, `IDENTITY_AUDIENCE`),
+  verifies RS256 tokens from Identity's JWKS, maps the `roles` claim to `ROLE_*` authorities, and
+  derives the caller through `CurrentActorProvider`.
 - `PERMIT_ALL` is restricted by startup validation to `local`/`test` profiles.
 - Outbound OAuth2 Client Credentials remains **FOUNDATION_ONLY** until a real IdP registration,
   audience, scopes, and deployment requirements exist. See

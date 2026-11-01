@@ -86,7 +86,7 @@ Every capability listed here has been confirmed against the actual source.
 | **Properties** | `SecurityProperties` — `platform/configuration/SecurityProperties.java` |
 | **Config prefix** | `platform.security` |
 | **Modes** | `DENY_ALL` (default), `JWT`, `PERMIT_ALL` |
-| **Key properties** | `platform.security.mode`, `platform.security.jwt-issuer-uri` |
+| **Key properties** | `platform.security.mode`, `platform.security.jwt-jwk-set-uri`, `platform.security.jwt-issuer-uri`, `platform.security.jwt-audience` |
 | **Current actor** | `CurrentActorProvider` → `CurrentActor` (id, roles, authenticated flag) |
 | **Auth errors** | RFC 9457 via `RestAuthenticationEntryPoint`, `RestAccessDeniedHandler` |
 | **Security headers** | `ApiSecurityHeadersFilter` (CSP, X-Frame-Options, etc.) |

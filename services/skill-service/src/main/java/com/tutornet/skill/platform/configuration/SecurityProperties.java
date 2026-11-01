@@ -9,7 +9,9 @@ public record SecurityProperties(
         boolean corsEnabled,
         List<String> corsAllowedOrigins,
         String jwtIssuerUri,
-        boolean permitPrometheusUnauthenticated) {
+        boolean permitPrometheusUnauthenticated,
+        String jwtJwkSetUri,
+        String jwtAudience) {
     public SecurityProperties {
         if (mode == null) mode = Mode.DENY_ALL;
         if (corsAllowedOrigins == null) corsAllowedOrigins = List.of();
