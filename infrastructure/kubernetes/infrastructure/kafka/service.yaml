@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: tutornet-infra
+spec:
+  type: ClusterIP
+
+  selector:
+    app.kubernetes.io/name: kafka
+
+  ports:
+    - name: broker
+      port: 9092
+      targetPort: broker

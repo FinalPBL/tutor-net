@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgresql-backup-data
+  namespace: tutornet-infra
+  labels:
+    app.kubernetes.io/name: postgresql-backup
+    app.kubernetes.io/component: backup
+    app.kubernetes.io/part-of: tutornet
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  volumeMode: Filesystem
+
+  storageClassName: ""
+
+  volumeName: tutornet-postgresql-backup
+
+  resources:
+    requests:
+      storage: 10Gi

@@ -1,0 +1,73 @@
+FROM golang:1.26.8-alpine AS builder
+
+ARG MINIO_VERSION=RELEASE.2025-10-15T17-29-55Z
+ARG MC_VERSION=RELEASE.2025-08-13T08-35-41Z
+
+ENV GOTOOLCHAIN=local
+
+RUN apk add --no-cache \
+    bash \
+    ca-certificates \
+    git \
+    make \
+    perl
+
+WORKDIR /src
+
+RUN git clone \
+      --depth 1 \
+      --branch "${MINIO_VERSION}" \
+      https://github.com/minio/minio.git \
+      /src/minio \
+    && git clone \
+      --depth 1 \
+      --branch "${MC_VERSION}" \
+      https://github.com/minio/mc.git \
+      /src/mc
+
+# Patch dependencies with versions containing fixes reported by Trivy.
+RUN cd /src/minio \
+    && go get \
+      github.com/apache/thrift@v0.24.0 \
+      github.com/buger/jsonparser@v1.1.2 \
+      github.com/go-jose/go-jose/v4@v4.1.4 \
+      github.com/prometheus/prometheus@v0.311.3 \
+      github.com/rabbitmq/amqp091-go@v1.13.0 \
+      go.opentelemetry.io/otel/sdk@v1.44.0 \
+      golang.org/x/crypto@v0.55.0 \
+      golang.org/x/net@v0.58.0 \
+      golang.org/x/text@v0.41.0 \
+      google.golang.org/grpc@v1.83.2 \
+    && GOFLAGS="-mod=mod" make build
+
+RUN cd /src/mc \
+    && go get \
+      github.com/prometheus/prometheus@v0.311.3 \
+      golang.org/x/crypto@v0.55.0 \
+      golang.org/x/net@v0.58.0 \
+      golang.org/x/text@v0.41.0 \
+      google.golang.org/grpc@v1.83.2 \
+    && GOFLAGS="-mod=mod" make build
+
+FROM alpine:3.22
+
+RUN apk add --no-cache \
+      ca-certificates \
+      tzdata \
+    && addgroup -g 1000 minio \
+    && adduser -D -H -u 1000 -G minio minio \
+    && mkdir -p /data \
+    && chown -R 1000:1000 /data
+
+COPY --from=builder /src/minio/minio /usr/local/bin/minio
+COPY --from=builder /src/mc/mc /usr/local/bin/mc
+
+ENV MC_CONFIG_DIR=/tmp/.mc
+
+USER 1000:1000
+
+EXPOSE 9000 9001
+
+VOLUME ["/data"]
+
+ENTRYPOINT ["minio"]

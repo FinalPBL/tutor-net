@@ -1,0 +1,70 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-allow-platform
+  namespace: tutornet-infra
+
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+
+  policyTypes:
+    - Ingress
+
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-sentinel
+
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tutornet-staging
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: profile-service
+
+      ports:
+        - protocol: TCP
+          port: 6379
+
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis-sentinel-allow-platform
+  namespace: tutornet-infra
+
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: redis-sentinel
+
+  policyTypes:
+    - Ingress
+
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis
+
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: redis-sentinel
+
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tutornet-staging
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: profile-service
+
+      ports:
+        - protocol: TCP
+          port: 26379
