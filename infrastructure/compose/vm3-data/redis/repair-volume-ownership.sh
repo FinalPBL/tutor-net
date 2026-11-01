@@ -46,8 +46,8 @@ for suffix in "${SUFFIXES[@]}"; do
     --mount "type=volume,source=${volume},target=/data" \
     --entrypoint /bin/sh \
     redis:7.4.11-alpine -ec '
-      uid="$(id -u redis)"
-      gid="$(id -g redis)"
+      uid=0
+      gid=0
       chown -R "$uid:$gid" /data
       chmod 700 /data
       stat -c "owner=%u:%g mode=%a path=%n" /data
