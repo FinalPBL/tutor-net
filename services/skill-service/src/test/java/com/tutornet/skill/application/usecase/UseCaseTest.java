@@ -3,6 +3,7 @@ package com.tutornet.skill.application.usecase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -154,7 +155,8 @@ class UseCaseTest {
         UUID tutorId = UUID.randomUUID();
         UUID skillId = UUID.randomUUID();
 
-        when(skillRepository.existsById(skillId)).thenReturn(true);
+        when(skillRepository.findById(skillId))
+                .thenReturn(Optional.of(Skill.create(skillId, "Calculus", null, Set.of(), now)));
         when(capabilityRepository.findByTutorUserId(tutorId)).thenReturn(Optional.empty());
         when(capabilityRepository.save(any(TutorCapability.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -163,5 +165,52 @@ class UseCaseTest {
         assertThat(capability.getTutorUserId()).isEqualTo(tutorId);
         assertThat(capability.getSkillIds()).containsExactly(skillId);
         verify(capabilityRepository).save(any(TutorCapability.class));
+    }
+
+    @Test
+    @DisplayName("TutorCapabilityService rejects an inactive subject")
+    void declareTeachingPairsRejectsInactiveSubject() {
+        UUID subjectId = UUID.randomUUID();
+        Subject subject = Subject.create(subjectId, "MATH", "Math", null, now);
+        subject.deactivate(now);
+        when(subjectRepository.findById(subjectId)).thenReturn(Optional.of(subject));
+
+        assertThatThrownBy(() -> capabilityService.declareTeachingPairs(
+                        UUID.randomUUID(), Set.of(TeachingPair.of(subjectId, UUID.randomUUID()))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Subject is not active");
+        verify(capabilityRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("TutorCapabilityService rejects an inactive grade")
+    void declareTeachingPairsRejectsInactiveGrade() {
+        UUID subjectId = UUID.randomUUID();
+        UUID gradeId = UUID.randomUUID();
+        Grade grade = Grade.create(gradeId, "G10", "Grade 10", now);
+        grade.deactivate(now);
+        when(subjectRepository.findById(subjectId))
+                .thenReturn(Optional.of(Subject.create(subjectId, "MATH", "Math", null, now)));
+        when(gradeRepository.findById(gradeId)).thenReturn(Optional.of(grade));
+
+        assertThatThrownBy(() -> capabilityService.declareTeachingPairs(
+                        UUID.randomUUID(), Set.of(TeachingPair.of(subjectId, gradeId))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Grade is not active");
+        verify(capabilityRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("TutorCapabilityService rejects an inactive skill")
+    void declareSkillsRejectsInactiveSkill() {
+        UUID skillId = UUID.randomUUID();
+        Skill skill = Skill.create(skillId, "Calculus", null, Set.of(), now);
+        skill.deactivate(now);
+        when(skillRepository.findById(skillId)).thenReturn(Optional.of(skill));
+
+        assertThatThrownBy(() -> capabilityService.declareSkills(UUID.randomUUID(), Set.of(skillId)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Skill is not active");
+        verify(capabilityRepository, never()).save(any());
     }
 }

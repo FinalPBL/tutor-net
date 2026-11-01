@@ -5,6 +5,10 @@ import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
+import com.tutornet.skill.domain.EntityStatus;
+import com.tutornet.skill.domain.Grade;
+import com.tutornet.skill.domain.Skill;
+import com.tutornet.skill.domain.Subject;
 import com.tutornet.skill.domain.TeachingPair;
 import com.tutornet.skill.domain.TutorCapability;
 import java.time.Clock;
@@ -44,15 +48,17 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
             throw new IllegalArgumentException("Tutor user ID cannot be null");
         }
 
-        // Validate all subjects and grades exist
+        // Validate all subjects and grades exist and are still offered
         if (pairs != null) {
             for (TeachingPair pair : pairs) {
-                if (!subjectRepository.findById(pair.getSubjectId()).isPresent()) {
-                    throw new NoSuchElementException("Subject not found: " + pair.getSubjectId());
-                }
-                if (!gradeRepository.findById(pair.getGradeId()).isPresent()) {
-                    throw new NoSuchElementException("Grade not found: " + pair.getGradeId());
-                }
+                Subject subject = subjectRepository
+                        .findById(pair.getSubjectId())
+                        .orElseThrow(() -> new NoSuchElementException("Subject not found: " + pair.getSubjectId()));
+                requireActive(subject.getStatus(), "Subject", subject.getId());
+                Grade grade = gradeRepository
+                        .findById(pair.getGradeId())
+                        .orElseThrow(() -> new NoSuchElementException("Grade not found: " + pair.getGradeId()));
+                requireActive(grade.getStatus(), "Grade", grade.getId());
             }
         }
 
@@ -72,12 +78,13 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
             throw new IllegalArgumentException("Tutor user ID cannot be null");
         }
 
-        // Validate all skills exist
+        // Validate all skills exist and are still offered
         if (skillIds != null) {
             for (UUID skillId : skillIds) {
-                if (!skillRepository.existsById(skillId)) {
-                    throw new NoSuchElementException("Skill not found: " + skillId);
-                }
+                Skill skill = skillRepository
+                        .findById(skillId)
+                        .orElseThrow(() -> new NoSuchElementException("Skill not found: " + skillId));
+                requireActive(skill.getStatus(), "Skill", skillId);
             }
         }
 
@@ -99,5 +106,11 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
         return capabilityRepository
                 .findByTutorUserId(tutorUserId)
                 .orElseGet(() -> TutorCapability.createEmpty(tutorUserId, Instant.now(clock)));
+    }
+
+    private static void requireActive(EntityStatus status, String type, UUID id) {
+        if (status != EntityStatus.ACTIVE) {
+            throw new IllegalArgumentException(type + " is not active: " + id);
+        }
     }
 }
