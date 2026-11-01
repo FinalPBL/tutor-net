@@ -28,9 +28,9 @@ scp -r .\infrastructure\compose\vm3-data ubuntu@100.68.226.39:/home/ubuntu/
 On VM3, after checking `hostname` and `hostname -I`:
 
 ```bash
-sudo install -d -m 700 /opt/just/vm3-data
-sudo cp -a /home/ubuntu/vm3-data/. /opt/just/vm3-data/
-cd /opt/just/vm3-data
+sudo install -d -m 700 /opt/tutornet/vm3-data
+sudo cp -a /home/ubuntu/vm3-data/. /opt/tutornet/vm3-data/
+cd /opt/tutornet/vm3-data
 sudo bash ./bootstrap-secrets.sh
 sudo docker compose --env-file .env config -q
 sudo docker compose --env-file .env up -d postgres redis

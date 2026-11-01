@@ -21,7 +21,7 @@ All configuration changes are created and reviewed in `D:\tutor-net-vm3`, branch
 Before copying new Compose files, verify VM3 hostname and Tailscale IP, inspect memory and check if the existing Redis is loaded with actual data. Ensure an off-VM application backup exists for any real data. In a fresh bootstrap stack:
 
 ```bash
-cd /opt/just/vm3-data
+cd /opt/tutornet/vm3-data
 sudo docker compose --env-file .env exec -T redis sh -ec   'REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli INFO persistence | grep -E "aof_enabled|rdb_last_bgsave_status|aof_last_bgrewrite_status"'
 sudo docker compose --env-file .env stop redis
 ```
@@ -29,7 +29,7 @@ sudo docker compose --env-file .env stop redis
 Copy the **Git-reviewed** `vm3-data` tree from Windows to VM3 `/home/ubuntu/vm3-data`, then:
 
 ```bash
-cd /opt/just/vm3-data
+cd /opt/tutornet/vm3-data
 sudo cp -a /home/ubuntu/vm3-data/. .
 sudo sh -c 'grep -q "^VM3_REDIS_HOST_IP=" .env || echo "VM3_REDIS_HOST_IP=100.68.226.39" >> .env'
 sudo docker compose --env-file .env config -q
@@ -45,7 +45,7 @@ sudo docker compose --env-file .env ps
 ## Verify (do not paste secrets)
 
 ```bash
-cd /opt/just/vm3-data
+cd /opt/tutornet/vm3-data
 sudo docker compose --env-file .env exec redis-0 sh -ec   'REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p 6379 INFO replication | grep -E "role:|connected_slaves:"'
 sudo docker compose --env-file .env exec sentinel-0 sh -ec   'REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p 26379 SENTINEL get-master-addr-by-name tutornet-master'
 sudo docker compose --env-file .env exec sentinel-0 sh -ec   'REDISCLI_AUTH="$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p 26379 SENTINEL ckquorum tutornet-master'
