@@ -1,0 +1,82 @@
+package com.tutornet.marketplace.application.usecase;
+
+import com.tutornet.marketplace.application.port.in.OpportunityServicePort;
+import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
+import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
+import com.tutornet.marketplace.domain.DomainException;
+import com.tutornet.marketplace.domain.OpportunityDetails;
+import com.tutornet.marketplace.domain.TutorOffer;
+import com.tutornet.marketplace.domain.TutoringOpportunity;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class OpportunityService implements OpportunityServicePort {
+
+    private final OpportunityRepositoryPort opportunities;
+    private final OfferRepositoryPort offers;
+    private final Clock clock;
+    private final Supplier<UUID> ids;
+
+    public OpportunityService(
+            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, Clock clock, Supplier<UUID> ids) {
+        this.opportunities = opportunities;
+        this.offers = offers;
+        this.clock = clock;
+        this.ids = ids;
+    }
+
+    @Override
+    @Transactional
+    public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
+        // ponytail: subject/grade ids are not checked against Skill yet; add a sync check or a
+        // projection when invalid ids become a real problem.
+        return opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public TutoringOpportunity get(UUID id) {
+        return opportunities.findById(id).orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TutoringOpportunity> listOpen(int page, int size) {
+        if (page < 0) throw DomainException.invalid("page", "page must not be negative");
+        if (size < 1 || size > 50) throw DomainException.invalid("size", "size must be between 1 and 50");
+        return opportunities.findOpen(page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TutoringOpportunity> listMine(UUID learnerUserId) {
+        return opportunities.findByLearner(learnerUserId);
+    }
+
+    @Override
+    @Transactional
+    public TutoringOpportunity cancel(UUID learnerUserId, UUID id) {
+        TutoringOpportunity opportunity = opportunities
+                .findByIdForUpdate(id)
+                .orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+        Instant now = now();
+        opportunity.cancel(learnerUserId, now);
+        for (TutorOffer offer : offers.findByOpportunity(id)) {
+            if (offer.status() == TutorOffer.Status.PENDING) {
+                offer.reject(now);
+                offers.save(offer);
+            }
+        }
+        return opportunities.save(opportunity);
+    }
+
+    private Instant now() {
+        return Instant.now(clock);
+    }
+}
