@@ -10,6 +10,7 @@ import com.tutornet.skill.domain.TutorCapability;
 import java.time.Instant;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -71,10 +72,12 @@ public class TutorCapabilityPersistenceAdapter implements TutorCapabilityReposit
         Set<UUID> skills =
                 skillEntities.stream().map(TutorSkillJpaEntity::getSkillId).collect(Collectors.toSet());
 
-        Instant updatedAt = capEntities.stream()
-                .map(TutorTeachingCapabilityJpaEntity::getUpdatedAt)
+        // A tutor may have skills but no teaching pairs, so take the latest timestamp across both tables.
+        Instant updatedAt = Stream.concat(
+                        capEntities.stream().map(TutorTeachingCapabilityJpaEntity::getUpdatedAt),
+                        skillEntities.stream().map(TutorSkillJpaEntity::getUpdatedAt))
                 .max(Comparator.naturalOrder())
-                .orElse(Instant.now());
+                .orElseThrow();
 
         return Optional.of(new TutorCapability(tutorUserId, pairs, skills, updatedAt));
     }
