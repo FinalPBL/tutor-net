@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,12 +22,14 @@ public class SkillController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SkillDto.SkillResponse> createSkill(@Valid @RequestBody SkillDto.CreateSkillRequest request) {
         Skill created = skillService.createSkill(request.name(), request.description(), request.subjectIds());
         return ResponseEntity.status(HttpStatus.CREATED).body(SkillDto.SkillResponse.from(created));
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SkillDto.SkillResponse> updateSkill(
             @PathVariable UUID id, @Valid @RequestBody SkillDto.UpdateSkillRequest request) {
         Skill updated = skillService.updateSkill(

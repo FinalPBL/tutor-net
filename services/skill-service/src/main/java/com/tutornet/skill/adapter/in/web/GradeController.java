@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,12 +22,14 @@ public class GradeController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<GradeDto.GradeResponse> createGrade(@Valid @RequestBody GradeDto.CreateGradeRequest request) {
         Grade created = gradeService.createGrade(request.code(), request.name());
         return ResponseEntity.status(HttpStatus.CREATED).body(GradeDto.GradeResponse.from(created));
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<GradeDto.GradeResponse> updateGrade(
             @PathVariable UUID id, @Valid @RequestBody GradeDto.UpdateGradeRequest request) {
         Grade updated = gradeService.updateGrade(id, request.name(), request.active());
