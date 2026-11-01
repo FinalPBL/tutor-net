@@ -9,11 +9,14 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/tutors")
 public class TutorCapabilityController {
+
+    private static final String OWN_CAPABILITY = "#tutorUserId.toString() == authentication.name";
 
     private final TutorCapabilityServicePort tutorCapabilityService;
 
@@ -21,7 +24,9 @@ public class TutorCapabilityController {
         this.tutorCapabilityService = tutorCapabilityService;
     }
 
+    // A tutor may change only their own capability; the JWT subject is the Identity user id.
     @PutMapping("/{tutorUserId}/teaching-pairs")
+    @PreAuthorize(OWN_CAPABILITY)
     public ResponseEntity<TutorCapabilityDto.TutorCapabilityResponse> declareTeachingPairs(
             @PathVariable UUID tutorUserId,
             @Valid @RequestBody TutorCapabilityDto.DeclareTeachingPairsRequest request) {
@@ -34,6 +39,7 @@ public class TutorCapabilityController {
     }
 
     @PutMapping("/{tutorUserId}/skills")
+    @PreAuthorize(OWN_CAPABILITY)
     public ResponseEntity<TutorCapabilityDto.TutorCapabilityResponse> declareSkills(
             @PathVariable UUID tutorUserId, @Valid @RequestBody TutorCapabilityDto.DeclareSkillsRequest request) {
         TutorCapability capability = tutorCapabilityService.declareSkills(tutorUserId, request.skillIds());

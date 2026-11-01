@@ -8,11 +8,14 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort;
 import com.tutornet.skill.domain.Subject;
+import com.tutornet.skill.domain.TutorCapability;
 import com.tutornet.skill.platform.configuration.SecurityProperties;
 import com.tutornet.skill.platform.security.RestAccessDeniedHandler;
 import com.tutornet.skill.platform.security.RestAuthenticationEntryPoint;
@@ -51,18 +54,23 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
             ApiProblemFactory.class,
             GlobalExceptionHandler.class,
             SubjectController.class,
+            TutorCapabilityController.class,
             AccessRulesTest.TestConfig.class
         },
         properties = {"platform.security.mode=JWT", "platform.security.jwt-issuer-uri=http://localhost/issuer"})
 class AccessRulesTest {
 
     private static final String CREATE_SUBJECT = "{\"code\":\"MATH\",\"name\":\"Mathematics\"}";
+    private static final String DECLARE_SKILLS = "{\"skillIds\":[]}";
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
 
     @MockitoBean
     private SubjectServicePort subjectService;
+
+    @MockitoBean
+    private TutorCapabilityServicePort capabilityService;
 
     @TestConfiguration
     @EnableWebMvc
@@ -120,6 +128,50 @@ class AccessRulesTest {
                         .content(CREATE_SUBJECT))
                 .andExpect(status().isForbidden());
         verify(subjectService, never()).createSubject(anyString(), anyString(), any());
+    }
+
+    @Test
+    void tutorCanDeclareOwnSkills() throws Exception {
+        UUID tutorId = UUID.randomUUID();
+        when(capabilityService.declareSkills(any(), any()))
+                .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
+
+        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
+                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "LEARNER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void userCannotDeclareAnotherTutorsSkills() throws Exception {
+        mockMvc.perform(put("/api/v1/tutors/" + UUID.randomUUID() + "/skills")
+                        .header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isForbidden());
+        verify(capabilityService, never()).declareSkills(any(), any());
+    }
+
+    @Test
+    void userCannotDeclareAnotherTutorsTeachingPairs() throws Exception {
+        mockMvc.perform(put("/api/v1/tutors/" + UUID.randomUUID() + "/teaching-pairs")
+                        .header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"teachingPairs\":[]}"))
+                .andExpect(status().isForbidden());
+        verify(capabilityService, never()).declareTeachingPairs(any(), any());
+    }
+
+    @Test
+    void anyoneSignedInCanReadATutorsCapability() throws Exception {
+        UUID tutorId = UUID.randomUUID();
+        when(capabilityService.getCapabilityByTutor(tutorId))
+                .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
+
+        mockMvc.perform(get("/api/v1/tutors/" + tutorId + "/capability")
+                        .header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER")))
+                .andExpect(status().isOk());
     }
 
     @Test
