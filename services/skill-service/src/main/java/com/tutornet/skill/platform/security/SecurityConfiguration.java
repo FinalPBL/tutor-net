@@ -7,11 +7,14 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -37,7 +40,7 @@ public class SecurityConfiguration {
         if (properties.corsEnabled()) http.cors(Customizer.withDefaults());
         else http.cors(AbstractHttpConfigurer::disable);
         if (properties.mode() == SecurityProperties.Mode.JWT)
-            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults())
+            http.oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(rolesConverter()))
                     .authenticationEntryPoint(authenticationEntryPoint)
                     .accessDeniedHandler(accessDeniedHandler));
 
@@ -54,6 +57,22 @@ public class SecurityConfiguration {
         });
         return http.build();
     }
+
+    // Identity issues plain role names (e.g. ADMIN) in the "roles" claim; expose them as ROLE_* authorities.
+    static JwtAuthenticationConverter rolesConverter() {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("roles");
+        roles.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
+        return converter;
+    }
+
+    // @PreAuthorize rules apply only with real tokens; PERMIT_ALL (local/test) stays open by design.
+    @Configuration(proxyBeanMethods = false)
+    @EnableMethodSecurity
+    @ConditionalOnProperty(prefix = "platform.security", name = "mode", havingValue = "JWT")
+    static class MethodSecurityConfiguration {}
 
     @Bean
     @ConditionalOnProperty(prefix = "platform.security", name = "mode", havingValue = "JWT")

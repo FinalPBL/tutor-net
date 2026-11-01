@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -21,6 +22,7 @@ public class SubjectController {
     }
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SubjectDto.SubjectResponse> createSubject(
             @Valid @RequestBody SubjectDto.CreateSubjectRequest request) {
         Subject created = subjectService.createSubject(request.code(), request.name(), request.description());
@@ -28,6 +30,7 @@ public class SubjectController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SubjectDto.SubjectResponse> updateSubject(
             @PathVariable UUID id, @Valid @RequestBody SubjectDto.UpdateSubjectRequest request) {
         Subject updated = subjectService.updateSubject(id, request.name(), request.description(), request.active());
