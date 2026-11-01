@@ -1,6 +1,8 @@
-# JUST VM3 DEV: Redis/Sentinel use host networking to avoid NAT discovery errors.
-# Redis ports listen on localhost + VM3 Tailscale IPv4 only. No VM2 workload/PV deletion.
-name: just-vm3-data
+# TutorNET VM3 — phase 2 fresh DEV service databases + private shared infrastructure.
+# PostgreSQL is NOT published; PgBouncer alone connects to pg_backend.
+# Existing PostgreSQL / Redis / Sentinel volumes are external and MUST NEVER be deleted.
+# IMPORTANT: run with -p just-vm3-data until deliberate project rename/cutover.
+name: tutornet-vm3-data
 services:
   postgres:
     image: postgres:17.11-alpine
@@ -23,7 +25,7 @@ services:
       retries: 10
       start_period: 15s
     networks:
-    - data
+    - pg_backend
   redis-0:
     image: redis:7.4.11-alpine
     restart: unless-stopped
@@ -42,7 +44,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep -q PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep
+        -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -69,7 +72,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep -q PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep
+        -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -96,7 +100,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep -q PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${REDIS_PORT}" ping | grep
+        -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -123,8 +128,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping | grep -q
-        PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping |
+        grep -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -151,8 +156,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping | grep -q
-        PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping |
+        grep -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -179,8 +184,8 @@ services:
     healthcheck:
       test:
       - CMD-SHELL
-      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping | grep -q
-        PONG
+      - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli -h 127.0.0.1 -p "$${SENTINEL_PORT}" ping |
+        grep -q PONG
       interval: 10s
       timeout: 5s
       retries: 10
@@ -197,6 +202,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-tutornet_admin}
     secrets:
     - pg_password
+    - db_identity_password
+    - db_profile_password
+    - db_skill_password
     volumes:
     - pgbouncer_auth:/auth
     - ./pgbouncer/make-auth.sh:/scripts/make-auth.sh:ro
@@ -223,6 +231,7 @@ services:
     ports:
     - ${VM3_BIND_IP:-127.0.0.1}:5432:5432
     networks:
+    - pg_backend
     - data
   minio:
     profiles:
@@ -240,8 +249,11 @@ services:
     secrets:
     - minio_user
     - minio_password
+    - minio_profile_access_key
+    - minio_profile_secret_key
     volumes:
     - minio_data:/data
+    - ./minio/profile-policy.json:/config/profile-policy.json:ro
     ports:
     - ${VM3_BIND_IP:-127.0.0.1}:9000:9000
     - 127.0.0.1:9001:9001
@@ -285,17 +297,50 @@ secrets:
     file: ./secrets/minio_user
   minio_password:
     file: ./secrets/minio_password
+  db_identity_password:
+    file: ./secrets/db_identity_password
+  db_profile_password:
+    file: ./secrets/db_profile_password
+  db_skill_password:
+    file: ./secrets/db_skill_password
+  minio_profile_access_key:
+    file: ./secrets/minio_profile_access_key
+  minio_profile_secret_key:
+    file: ./secrets/minio_profile_secret_key
 volumes:
-  postgres_data: null
-  redis_data: null
-  pgbouncer_auth: null
-  minio_data: null
-  kafka_data: null
-  redis_replica_1_data: {}
-  redis_replica_2_data: {}
-  redis_sentinel_0_data: {}
-  redis_sentinel_1_data: {}
-  redis_sentinel_2_data: {}
+  postgres_data:
+    external: true
+    name: just-vm3-data_postgres_data
+  redis_data:
+    external: true
+    name: just-vm3-data_redis_data
+  pgbouncer_auth:
+    external: true
+    name: just-vm3-data_pgbouncer_auth
+  minio_data:
+    external: true
+    name: tutornet-vm3-data_minio_data
+  kafka_data:
+    external: true
+    name: tutornet-vm3-data_kafka_data
+  redis_replica_1_data:
+    external: true
+    name: just-vm3-data_redis_replica_1_data
+  redis_replica_2_data:
+    external: true
+    name: just-vm3-data_redis_replica_2_data
+  redis_sentinel_0_data:
+    external: true
+    name: just-vm3-data_redis_sentinel_0_data
+  redis_sentinel_1_data:
+    external: true
+    name: just-vm3-data_redis_sentinel_1_data
+  redis_sentinel_2_data:
+    external: true
+    name: just-vm3-data_redis_sentinel_2_data
 networks:
   data:
     driver: bridge
+  pg_backend:
+    driver: bridge
+    internal: true
