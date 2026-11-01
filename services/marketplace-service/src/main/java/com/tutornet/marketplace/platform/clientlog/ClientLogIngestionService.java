@@ -35,6 +35,8 @@ public class ClientLogIngestionService {
     private final String serviceName;
     private final String environment;
 
+    // Two constructors: Spring needs to be told which one to use (same fix as profile-service).
+    @org.springframework.beans.factory.annotation.Autowired
     public ClientLogIngestionService(
             PlatformEventLogger logger,
             LogSanitizer sanitizer,
