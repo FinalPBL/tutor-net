@@ -1,0 +1,227 @@
+package com.tutornet.marketplace;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.tutornet.marketplace.application.port.in.OfferServicePort;
+import com.tutornet.marketplace.domain.DomainException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+/**
+ * Whole service against real PostgreSQL: HTTP -> security -> use cases -> JPA -> Flyway schema. Tokens are
+ * decoded by a mock whose subject is the token text, so "Bearer <uuid>" signs in as that user.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@SpringBootTest(properties = "platform.security.mode=JWT")
+class MarketplaceFlowIT {
+
+    @Container
+    static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
+    @Autowired
+    private WebApplicationContext context;
+
+    @Autowired
+    private OfferServicePort offerService;
+
+    private MockMvc mvc;
+    private final UUID learner = UUID.randomUUID();
+    private final UUID tutorA = UUID.randomUUID();
+    private final UUID tutorB = UUID.randomUUID();
+    private final UUID stranger = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        mvc = MockMvcBuilders.webAppContextSetup(context)
+                .apply(springSecurity())
+                .build();
+        when(jwtDecoder.decode(anyString())).thenAnswer(call -> Jwt.withTokenValue(call.getArgument(0))
+                .header("alg", "none")
+                .subject(call.getArgument(0))
+                .issuedAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(600))
+                .build());
+    }
+
+    private ResultActions call(MockHttpServletRequestBuilder request, UUID user) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + user));
+    }
+
+    private ResultActions postJson(String path, UUID user, String json) throws Exception {
+        return call(post(path).contentType(MediaType.APPLICATION_JSON).content(json), user);
+    }
+
+    private static String id(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private String createOpportunity() throws Exception {
+        return id(postJson("/api/v1/opportunities", learner, """
+                        {"subjectId":"%s","gradeId":"%s","title":"Grade 10 maths","description":"Algebra help",
+                         "teachingMode":"ONLINE","onlinePlatform":"Google Meet","feeAmount":150000.00,
+                         "feeUnit":"SESSION","timePreferences":[
+                           {"dayOfWeek":"MONDAY","startTime":"18:00","endTime":"20:00"}]}
+                        """.formatted(UUID.randomUUID(), UUID.randomUUID()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("OPEN"))
+                .andExpect(jsonPath("$.learnerUserId").value(learner.toString()))
+                .andExpect(jsonPath("$.timePreferences[0].startTime").value("18:00:00")));
+    }
+
+    private String offer(String opportunityId, UUID tutor) throws Exception {
+        return id(postJson("/api/v1/opportunities/" + opportunityId + "/offers", tutor, "{\"message\":\"Hello\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING")));
+    }
+
+    @Test
+    void requestOfferAcceptFlow() throws Exception {
+        String opportunity = createOpportunity();
+        call(get("/api/v1/opportunities"), stranger)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(opportunity)).exists());
+
+        String offerA = offer(opportunity, tutorA);
+        String offerB = offer(opportunity, tutorB);
+        postJson("/api/v1/opportunities/" + opportunity + "/offers", tutorA, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("DUPLICATE"));
+        postJson("/api/v1/opportunities/" + opportunity + "/offers", learner, "{}")
+                .andExpect(status().isForbidden());
+
+        call(get("/api/v1/opportunities/" + opportunity + "/offers"), stranger).andExpect(status().isForbidden());
+        call(get("/api/v1/opportunities/" + opportunity + "/offers"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+        call(post("/api/v1/offers/" + offerA + "/accept"), tutorA).andExpect(status().isForbidden());
+
+        call(post("/api/v1/offers/" + offerA + "/accept"), learner)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.learnerUserId").value(learner.toString()))
+                .andExpect(jsonPath("$.tutorUserId").value(tutorA.toString()))
+                .andExpect(jsonPath("$.acceptedOfferId").value(offerA));
+
+        call(get("/api/v1/opportunities/" + opportunity), stranger)
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+        call(get("/api/v1/offers/mine"), tutorB)
+                .andExpect(jsonPath("$[0].status").value("REJECTED"));
+        call(post("/api/v1/offers/" + offerB + "/accept"), learner).andExpect(status().isConflict());
+        postJson("/api/v1/opportunities/" + opportunity + "/offers", stranger, "{}")
+                .andExpect(status().isConflict());
+        call(get("/api/v1/learning-relationships/mine"), tutorA)
+                .andExpect(jsonPath("$.length()").value(1));
+        call(get("/api/v1/learning-relationships/mine"), learner)
+                .andExpect(jsonPath("$.length()").value(1));
+
+        String eligibility = "/internal/v1/chat-eligibility?userA=%s&userB=%s";
+        call(get(eligibility.formatted(learner, tutorA)), tutorA)
+                .andExpect(jsonPath("$.eligible").value(true));
+        call(get(eligibility.formatted(learner, tutorB)), learner)
+                .andExpect(jsonPath("$.eligible").value(false));
+        call(get(eligibility.formatted(learner, tutorA)), stranger).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void cancellingRejectsPendingOffersAndKeepsChatOpenOnlyWhileLive() throws Exception {
+        String opportunity = createOpportunity();
+        offer(opportunity, tutorA);
+        String eligibility = "/internal/v1/chat-eligibility?userA=%s&userB=%s".formatted(learner, tutorA);
+        call(get(eligibility), learner).andExpect(jsonPath("$.eligible").value(true));
+
+        call(post("/api/v1/opportunities/" + opportunity + "/cancel"), tutorA).andExpect(status().isForbidden());
+        call(post("/api/v1/opportunities/" + opportunity + "/cancel"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        call(get("/api/v1/offers/mine"), tutorA)
+                .andExpect(jsonPath("$[0].status").value("REJECTED"));
+        call(get(eligibility), learner).andExpect(jsonPath("$.eligible").value(false));
+    }
+
+    @Test
+    void invalidInputAndMissingTokenAreRejected() throws Exception {
+        postJson("/api/v1/opportunities", learner, "{\"title\":\"x\"}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+        call(get("/api/v1/opportunities/" + UUID.randomUUID()), learner).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/opportunities")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void concurrentAcceptsLetExactlyOneOfferWin() throws Exception {
+        String opportunity = createOpportunity();
+        List<UUID> offers = List.of(
+                UUID.fromString(offer(opportunity, tutorA)),
+                UUID.fromString(offer(opportunity, tutorB)),
+                UUID.fromString(offer(opportunity, stranger)));
+
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(offers.size());
+        List<Future<String>> results = new ArrayList<>();
+        for (UUID offerId : offers) {
+            Callable<String> accept = () -> {
+                start.await();
+                try {
+                    offerService.accept(learner, offerId);
+                    return "ACCEPTED";
+                } catch (DomainException e) {
+                    return e.code();
+                }
+            };
+            results.add(pool.submit(accept));
+        }
+        start.countDown();
+        List<String> outcomes = new ArrayList<>();
+        for (Future<String> result : results) outcomes.add(result.get());
+        pool.shutdown();
+
+        assertThat(outcomes).containsOnlyOnce("ACCEPTED");
+        assertThat(outcomes).filteredOn(o -> !o.equals("ACCEPTED")).containsOnly("INVALID_STATE");
+        call(get("/api/v1/learning-relationships/mine"), learner)
+                .andExpect(jsonPath("$.length()").value(1));
+    }
+}
