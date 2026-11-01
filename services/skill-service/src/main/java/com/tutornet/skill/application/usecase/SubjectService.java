@@ -1,5 +1,6 @@
 package com.tutornet.skill.application.usecase;
 
+import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.domain.Subject;
@@ -26,7 +27,7 @@ public class SubjectService implements SubjectServicePort {
     @Transactional
     public Subject createSubject(String code, String name, String description) {
         if (repository.existsByCode(code)) {
-            throw new IllegalArgumentException("Subject with code '" + code + "' already exists");
+            throw new ConflictException("Subject with code '" + code + "' already exists");
         }
         Instant now = Instant.now(clock);
         Subject subject = Subject.create(UUID.randomUUID(), code, name, description, now);

@@ -10,12 +10,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tutornet.skill.application.ConflictException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -74,6 +76,17 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/precondition-required")
         public void preconditionRequired() {
             throw new PreconditionRequiredException("Header missing");
+        }
+
+        @GetMapping("/test/conflict")
+        public void conflict() {
+            throw new ConflictException("Subject with code 'MATH' already exists");
+        }
+
+        @GetMapping("/test/unique-violation")
+        public void uniqueViolation() {
+            throw new DataIntegrityViolationException(
+                    "duplicate key value violates unique constraint subjects_code_key");
         }
 
         @GetMapping("/test/unexpected")
@@ -234,6 +247,22 @@ class GlobalExceptionHandlerTest {
                 .andExpect(status().isPreconditionRequired())
                 .andExpect(jsonPath("$.type").value("urn:company:problem:precondition-required"))
                 .andExpect(jsonPath("$.code").value("PRECONDITION_REQUIRED"));
+    }
+
+    @Test
+    void testConflictReturns409() throws Exception {
+        mockMvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.detail").value("Subject with code 'MATH' already exists"));
+    }
+
+    @Test
+    void testUniqueViolationReturns409WithoutLeakingSql() throws Exception {
+        mockMvc.perform(get("/test/unique-violation"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONFLICT"))
+                .andExpect(jsonPath("$.detail", not(containsString("subjects_code_key"))));
     }
 
     @Test
