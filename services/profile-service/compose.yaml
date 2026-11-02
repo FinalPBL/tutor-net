@@ -71,7 +71,7 @@ services:
       minio:
         condition: service_healthy
     volumes:
-      - ../../infrastructure/kubernetes/infrastructure/minio/bootstrap-configmap.yaml:/config/bootstrap.yaml:ro
+      - ./config/minio/profile-policy.json:/config/profile-policy.json:ro
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
@@ -79,8 +79,7 @@ services:
         mc mb --ignore-existing local/profile-assets
         mc anonymous set private local/profile-assets
         mc admin user info local profile-local >/dev/null 2>&1 || mc admin user add local profile-local local-profile-secret
-        sed -n '/^    {/,$$p' /config/bootstrap.yaml > /tmp/profile-policy.json
-        mc admin policy create local profile-service-policy /tmp/profile-policy.json
+        mc admin policy create local profile-service-policy /config/profile-policy.json
         mc admin policy attach local profile-service-policy --user profile-local
   app:
     profiles: ["app"]

@@ -70,3 +70,42 @@ MinIO's earlier 2 CRITICAL/4 HIGH remain unresolved; full CI is not claimed PASS
 No production deployment or Postman run occurred in this follow-up.
 
 See [runtime scan and test evidence](../security/profile-runtime-2026-10-03.md).
+
+
+## CI repair after dev cleanup - 2026-11-02
+
+The first post-merge runs failed:
+- [Security dependency scan](https://github.com/FinalPBL/tutor-net/actions/runs/41437794606/job/125251847786).
+- [MinIO image scan](https://github.com/FinalPBL/tutor-net/actions/runs/41437794604/job/125251901745).
+- [Profile verify](https://github.com/FinalPBL/tutor-net/actions/runs/41437794604/job/125251901865).
+
+Root causes and changes:
+- `ProfileApiIT` and local Compose referenced the Kubernetes MinIO ConfigMap
+  deleted by dev. Both now use `config/minio/profile-policy.json` within the service;
+  the policy is identical to the former ConfigMap JSON, without wider permissions.
+- Dependency management pins `at.yawk.lz4:lz4-java` 1.11.4,
+  `com.google.guava:guava` 33.7.2-jre and `org.xerial.snappy:snappy-java` 1.1.10.9.
+- MinIO/MC rebuild with Go 1.26.10, compress 1.18.7, go-jose 4.1.6 where used,
+  x/net 0.60.0, x/crypto 0.57.0 and x/text 0.42.0. Source releases stay unchanged.
+- An extra runtime scan found Brotli CVE-2026-111497 and Expat CVE-2026-77214
+  in the old Profile base. The replacement is digest-pinned Temurin 21.0.13+9
+  on Alpine 3.24, retaining UID/GID 65532 and headless operation.
+
+Executed locally on 2026-11-02:
+
+| Check | Actual result |
+| --- | --- |
+| `mvnw.cmd -B -ntp clean verify` | PASS: 162 unit/application/architecture + 34 integration; 0 failures/errors/skips |
+| Spotless and JaCoCo gates | PASS; coverage threshold unchanged |
+| Real MinIO file/private-bucket/credential/cleanup tests | PASS as part of ProfileApiIT |
+| Packaged runtime image tests | PASS: image validation and PostgreSQL/Kafka startup, non-root and unauthenticated API 401 |
+| Compose config and unchanged policy JSON | PASS |
+| Trivy 0.74.0 Profile SBOM, empty ignore, unfixed included | PASS: 0 HIGH/CRITICAL |
+| Trivy 0.74.0 full Profile image, empty ignore, unfixed included | PASS: 0 HIGH/CRITICAL |
+| MinIO gate, empty ignore, existing ignore-unfixed policy | PASS: 0 blocking findings |
+| MinIO unfiltered HIGH/CRITICAL report | 2 CRITICAL + 4 HIGH remain in upstream MinIO, no fixed version reported |
+
+Local evidence is under the review worktree `.local/ci-73bec13/` and is not
+committed. GitHub's earlier failing run is not overwritten by these local results;
+new workflow runs must verify the subsequent commit. No production deployment,
+PR merge or risk-policy change was performed. Postman was not rerun in this repair.

@@ -107,9 +107,7 @@ class ProfileApiIT {
                     .forPort(9000));
 
     static void bootstrapStorage() throws Exception {
-        var policy = java.nio.file.Files.readString(
-                java.nio.file.Path.of("../../infrastructure/kubernetes/infrastructure/minio/bootstrap-configmap.yaml"));
-        policy = policy.substring(policy.indexOf("    {"));
+        var policy = java.nio.file.Files.readString(java.nio.file.Path.of("config/minio/profile-policy.json"));
         minio.copyFileToContainer(
                 org.testcontainers.images.builder.Transferable.of(policy.getBytes(StandardCharsets.UTF_8)),
                 "/tmp/profile-policy.json");

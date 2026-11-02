@@ -103,3 +103,23 @@ scan results and packaged-image tests.
 storage option; DevOps selects production storage. No deployment was performed.
 The rebase preserves dev's GHCR MinIO manifest references and pull secret.
 See the [earlier security review](docs/security/security-review-2026-10-03.md).
+
+
+## CI compatibility after the dev infrastructure cleanup - 2026-11-02
+
+Dev removed the legacy VM2 Kubernetes data workloads. Local Compose and
+`ProfileApiIT` now read the unchanged least-privilege bucket policy from
+[`config/minio/profile-policy.json`](config/minio/profile-policy.json), rather
+than extracting it from the deleted Kubernetes ConfigMap. This is local/test
+bootstrap configuration; it does not recreate Kubernetes resources or deploy storage.
+
+Profile pins the CI-reported fixes for LZ4 1.11.4, Guava 33.7.2-jre and Snappy
+1.1.10.9. Its Java 21 runtime uses a new digest-pinned Temurin 21.0.13+9 image.
+The MinIO source build uses Go 1.26.10 and updated Go dependencies; the MinIO/MC
+source releases and non-root execution remain unchanged.
+
+Trivy gate policies are unchanged. Profile scans include unfixed HIGH/CRITICAL
+findings and use an empty ignore file. MinIO retains an unfiltered report as well
+as the existing DevOps gate that excludes unfixed findings. Passing that MinIO
+gate does not mean its six remaining upstream findings have been patched.
+See [verification](docs/profile/verification.md) for results actually executed.

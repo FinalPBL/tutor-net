@@ -1,5 +1,5 @@
-# Temurin 21.0.12.1+1 on Alpine 3.24.2; pin the scanned multi-platform manifest.
-FROM eclipse-temurin:21-jre-alpine@sha256:51ab5e3302e7141ce665ca3ea85e8b5cd648eafbc3c0c90dd79d6537684e4555
+# Temurin 21.0.13+9 on Alpine 3.24; pin the scanned multi-platform manifest.
+FROM eclipse-temurin:21-jre-alpine@sha256:82cf3d9ccbe1ed46252008d51b2f2329e6b9e8a2f4394c4bebefc3ea7f4b1372
 
 RUN addgroup -S -g 65532 profile && adduser -S -D -H -u 65532 -G profile profile
 WORKDIR /app
