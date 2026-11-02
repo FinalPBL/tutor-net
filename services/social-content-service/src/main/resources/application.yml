@@ -41,8 +41,6 @@ spring:
       auto-offset-reset: earliest
   jackson:
     time-zone: UTC
-    serialization:
-      write-dates-as-timestamps: false
   lifecycle:
     timeout-per-shutdown-phase: 20s
 

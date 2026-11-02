@@ -1,0 +1,193 @@
+name: Social Content Service CI
+
+on:
+  push:
+    branches: [feat/social-content-service, dev, main]
+    paths:
+      - services/social-content-service/**
+      - contracts/events/social-content-events-v1.md
+      - .github/workflows/social-content-service-ci.yml
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - services/social-content-service/**
+      - contracts/events/social-content-events-v1.md
+      - .github/workflows/social-content-service-ci.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: social-content-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Social Content secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install Gitleaks
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz
+          curl -fsSLO https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_checksums.txt
+          grep 'gitleaks_8.28.0_linux_x64.tar.gz$' gitleaks_8.28.0_checksums.txt | sha256sum --check
+          tar -xzf gitleaks_8.28.0_linux_x64.tar.gz gitleaks
+      - name: Scan service and event contract
+        run: |
+          ./gitleaks dir services/social-content-service --redact --no-banner
+          ./gitleaks dir contracts/events --redact --no-banner
+
+  codeql:
+    name: Social Content CodeQL
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/social-content-service/pom.xml
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          languages: java-kotlin
+          build-mode: manual
+      - name: Build Social Content for analysis
+        working-directory: services/social-content-service
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B -ntp -DskipTests compile
+      - name: Analyze CodeQL
+        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4
+        with:
+          upload: false
+          output: codeql-results
+      - name: Require no high or critical CodeQL findings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, json
+          reports = glob.glob('codeql-results/*.sarif')
+          assert reports, 'CodeQL did not produce a SARIF report'
+          findings = []
+          for report in reports:
+              for run in json.load(open(report))['runs']:
+                  rules = {r['id']: r for r in run['tool']['driver']['rules']}
+                  for result in run.get('results', []):
+                      rule = rules.get(result.get('ruleId'), {})
+                      severity = float(rule.get('properties', {}).get('security-severity', 0))
+                      if severity >= 7:
+                          findings.append(result.get('ruleId'))
+          assert not findings, f'High/critical CodeQL findings: {findings}'
+          PY
+      - name: Upload CodeQL report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: social-content-codeql
+          path: codeql-results/*.sarif
+          if-no-files-found: warn
+
+  verify:
+    name: Social Content verify, scan and publish
+    needs: [secrets, codeql]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: services/social-content-service
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/social-content-service/pom.xml
+      - name: Maven clean verify
+        id: maven
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -U -B -ntp clean verify
+      - name: Require real integration test execution
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for suite in ['DatabaseMigrationIT', 'SocialContentRuntimeIT']:
+              reports = glob.glob(f'target/failsafe-reports/TEST-*{suite}.xml')
+              assert reports, f'Missing {suite} report'
+              for report in reports:
+                  counts = ET.parse(report).getroot().attrib
+                  assert int(counts['tests']) > 0 and all(int(counts[k]) == 0 for k in ['skipped', 'failures', 'errors']), counts
+                  print(suite, counts['tests'], 'tests passed; none skipped')
+          PY
+      - name: Prepare unfiltered scan policy
+        run: ': > target/ci-empty.trivyignore'
+      - name: Build Docker image
+        id: image
+        run: docker build -t social-content-ci:${{ github.sha }} .
+      - name: Verify non-root Java runtime
+        run: |
+          test "$(docker inspect --format='{{.Config.User}}' social-content-ci:${{ github.sha }})" = '65532:65532'
+          docker run --rm --entrypoint java social-content-ci:${{ github.sha }} -version
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          image-ref: social-content-ci:${{ github.sha }}
+          format: json
+          output: social-content-image-vulnerabilities.json
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: false
+          trivyignores: services/social-content-service/target/ci-empty.trivyignore
+      - name: Scan SBOM with Trivy
+        if: always() && steps.maven.outcome == 'success'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.74.0
+          scan-type: sbom
+          scan-ref: services/social-content-service/target/classes/META-INF/sbom/application.cdx.json
+          format: json
+          output: social-content-sbom-vulnerabilities.json
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: false
+          trivyignores: services/social-content-service/target/ci-empty.trivyignore
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: social-content-verification
+          path: |
+            services/social-content-service/target/surefire-reports/*.xml
+            services/social-content-service/target/failsafe-reports/*.xml
+            services/social-content-service/target/classes/META-INF/sbom/application.cdx.json
+            social-content-*-vulnerabilities.json
+          if-no-files-found: warn
+      - name: Login to GHCR
+        if: success() && github.event_name != 'pull_request'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish verified image
+        if: success() && github.event_name != 'pull_request'
+        shell: bash
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}/social-content-service:${GITHUB_SHA}"
+          docker tag "social-content-ci:${GITHUB_SHA}" "$IMAGE"
+          docker push "$IMAGE"
+          echo "Published $IMAGE" >> "$GITHUB_STEP_SUMMARY"

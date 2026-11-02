@@ -3,6 +3,7 @@ package com.tutornet.socialcontent.adapter.out.persistence;
 import com.tutornet.socialcontent.application.port.out.SocialContentRepository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +45,14 @@ public class JdbcSocialContentRepository implements SocialContentRepository {
                 INSERT INTO posts(id,author_user_id,content,image_object_key,status,created_at,updated_at)
                 VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,
                 image_object_key=excluded.image_object_key,status=excluded.status,updated_at=excluded.updated_at
-                """, p.id(), p.authorId(), p.content(), p.imageObjectKey(), p.status(), p.createdAt(), p.updatedAt());
+                """,
+                p.id(),
+                p.authorId(),
+                p.content(),
+                p.imageObjectKey(),
+                p.status(),
+                Timestamp.from(p.createdAt()),
+                Timestamp.from(p.updatedAt()));
         return findPost(p.id(), true).orElseThrow();
     }
 
@@ -73,10 +81,18 @@ public class JdbcSocialContentRepository implements SocialContentRepository {
 
     @Override
     public Comment saveComment(Comment c) {
-        jdbc.update("""
+        jdbc.update(
+                """
                 INSERT INTO comments(id,post_id,author_user_id,content,status,created_at,updated_at)
                 VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,status=excluded.status,updated_at=excluded.updated_at
-                """, c.id(), c.postId(), c.authorId(), c.content(), c.status(), c.createdAt(), c.updatedAt());
+                """,
+                c.id(),
+                c.postId(),
+                c.authorId(),
+                c.content(),
+                c.status(),
+                Timestamp.from(c.createdAt()),
+                Timestamp.from(c.updatedAt()));
         return findComment(c.id(), true).orElseThrow();
     }
 
@@ -97,7 +113,7 @@ public class JdbcSocialContentRepository implements SocialContentRepository {
                 "INSERT INTO post_likes(post_id,user_id,created_at) VALUES(?,?,?) ON CONFLICT DO NOTHING",
                 postId,
                 userId,
-                now);
+                Timestamp.from(now));
         return true;
     }
 

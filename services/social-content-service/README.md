@@ -34,3 +34,17 @@ Media is uploaded directly by the client to MinIO with a short-lived signed URL.
 ## Verification
 
 Run `mvnw.cmd -U -B -ntp clean verify`. PostgreSQL migration integration tests use Testcontainers and are skipped when Docker is unavailable.
+
+## CI and image publication
+
+The repository workflow [Social Content Service CI](../../.github/workflows/social-content-service-ci.yml)
+runs on this feature branch and on relevant changes in `dev`, `main`, and pull requests.
+It requires secret scanning, CodeQL analysis, Maven verification, real PostgreSQL/Kafka
+integration tests, and image/SBOM scans with no high or critical findings.
+Integration reports with skipped tests fail the workflow.
+
+Successful branch pushes publish `ghcr.io/finalpbl/tutor-net/social-content-service:<commit-sha>`.
+The image runs as UID/GID `65532`, uses Java 21, and exposes port `8080`.
+Verification reports, the SBOM, and security scan results are retained as Actions artifacts.
+`SocialContentRuntimeIT` boots the complete application, verifies default request denial,
+checks real Kafka delivery, and verifies that an outbox failure rolls back the post.
