@@ -22,3 +22,17 @@ export const BUDGET_PRESETS = [
   { id: '150-200', label: '150k–200k', min: '150000', max: '200000' },
   { id: 'over-200', label: 'Over 200k', min: '200000', max: '' },
 ]
+
+export const FILTER_GROUPS = Object.freeze([
+  { id: 'primary', label: '', defaultOpen: true },
+  { id: 'secondary', label: 'More filters', defaultOpen: false },
+])
+
+export const FILTER_SECTIONS = Object.freeze([
+  { id: 'subjects', title: 'Subject', group: 'primary', countKey: 'subjects', defaultOpen: true },
+  { id: 'grade', title: 'Grade', group: 'primary', countKey: 'grade', defaultOpen: true },
+  { id: 'mode', title: 'Teaching mode', group: 'primary', countKey: 'mode', defaultOpen: true },
+  { id: 'budget', title: 'Budget', group: 'primary', countKey: 'budget', defaultOpen: true },
+  { id: 'location', title: 'Location', group: 'secondary', countKey: 'location', defaultOpen: false },
+  { id: 'schedule', title: 'Schedule', group: 'secondary', countKey: 'schedule', defaultOpen: false },
+])

@@ -1,5 +1,5 @@
 export function searchOpportunities(opportunities, searchText) {
-  const query = searchText.trim().toLowerCase()
+  const query = searchText.trim().replace(/\s+/g, ' ').toLowerCase()
   if (!query) return opportunities
 
   return opportunities.filter(opportunity => {

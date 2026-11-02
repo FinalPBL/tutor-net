@@ -27,3 +27,13 @@ export const validateAcceptedOffers = (posts, applications) =>
   applications
     .filter(application => application.status === OFFER_STATUS.ACCEPTED)
     .every(application => posts.some(post => post.request?.id === application.opportunityId && post.request.status === OPPORTUNITY_STATUS.MATCHED))
+
+
+// Current tutor's application collection is the source; never infer an offer from a budget.
+export function getAcceptedOffer(opportunityId, applications = []) {
+  const offer = getApplication(opportunityId, applications)
+  const rate = offer?.rate
+  return offer?.status === OFFER_STATUS.ACCEPTED && rate &&
+    Number.isFinite(rate.min) && Number.isFinite(rate.max) && rate.min >= 0 && rate.max >= rate.min &&
+    rate.currency && rate.unit ? offer : undefined
+}

@@ -6,9 +6,10 @@ export const TEACHING_MODE_LABELS = Object.freeze({
   [TEACHING_MODES.HYBRID]: 'Hybrid',
 })
 export const OPPORTUNITY_STATUS = Object.freeze({ OPEN: 'OPEN', MATCHED: 'MATCHED', CLOSED: 'CLOSED' })
-export const OFFER_STATUS = Object.freeze({ PENDING: 'PENDING', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' })
+export const OFFER_STATUS = Object.freeze({ PENDING: 'PENDING', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED', WITHDRAWN: 'WITHDRAWN' })
 export const VERIFICATION_STATUS = Object.freeze({ PENDING: 'PENDING', VERIFIED: 'VERIFIED', REJECTED: 'REJECTED' })
 export const FEED_ITEM_TYPES = Object.freeze({ SOCIAL_POST: 'SOCIAL_POST', TUTORING_OPPORTUNITY: 'TUTORING_OPPORTUNITY' })
+export const POST_ACTION_LABELS = Object.freeze({ SAVE: 'Save', SEND: 'Share' })
 export const SUBJECTS = [
   { id: 'math', code: 'MATH', name: 'Math' },
   { id: 'physics', code: 'PHYSICS', name: 'Physics' },

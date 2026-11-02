@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { getProfileMatch } from '@/entities/opportunity'
 import { DAYS_OF_WEEK, TEACHING_MODES } from '@/shared/constants'
+import { getFeedPosts } from '@/entities/post'
+import { getCurrentUser } from '@/entities/user'
 
 const rate = (min = 150000, max = 200000) => ({ min, max, currency: 'VND', unit: 'session' })
 const slot = { dayOfWeek: DAYS_OF_WEEK.MONDAY, startTime: '18:00', endTime: '19:30' }
@@ -11,7 +13,7 @@ const row = (result, key) => result.rows.find(item => item.key === key)
 describe('getProfileMatch', () => {
   test('compares all six criteria and does not mutate input', () => {
     const before = JSON.stringify({ request, profile })
-    expect(getProfileMatch(request, profile)).toMatchObject({ matchedCount: 6, totalCount: 6, summary: '6 of 6 match' })
+    expect(getProfileMatch(request, profile)).toMatchObject({ matchedCount: 6, totalCount: 6, summary: '6/6 criteria matched' })
     expect(JSON.stringify({ request, profile })).toBe(before)
   })
 
@@ -26,7 +28,7 @@ describe('getProfileMatch', () => {
     const result = getProfileMatch(request, { ...profile, ...change })
     expect(row(result, key).matches).toBe(false)
     expect(row(result, key).note).toBeTruthy()
-    expect(result.summary).toBe('5 of 6 match')
+    expect(result.summary).toBe('5/6 criteria matched')
   })
 
   test('online requests do not require a travel area', () => {
@@ -44,6 +46,14 @@ describe('getProfileMatch', () => {
     const extra = { ...slot, dayOfWeek: DAYS_OF_WEEK.FRIDAY }
     expect(row(getProfileMatch({ ...request, preferredTimes: [slot, extra] }, profile), 'schedule').matches).toBe(false)
     expect(row(getProfileMatch(request, { ...profile, preferredTimes: [{ ...slot, dayOfWeek: DAYS_OF_WEEK.TUESDAY }] }), 'schedule').matches).toBe(false)
+    expect(row(getProfileMatch(request, { ...profile, preferredTimes: [{ ...slot, dayOfWeek: DAYS_OF_WEEK.TUESDAY }] }), 'schedule').note).toContain('Mon · 18:00–19:30')
+  })
+
+  test('real mock profile and request score five of six because Tuesday is outside availability', () => {
+    const mockRequest = getFeedPosts().find(post => post.request?.id === 'opportunity-feed-6').request
+    const result = getProfileMatch(mockRequest, getCurrentUser())
+    expect(result.summary).toBe('5/6 criteria matched')
+    expect(row(result, 'schedule')).toMatchObject({ matches: false, note: 'No availability overlap for Tue · 18:00–19:30' })
   })
 
   test('compares overlapping rates inclusively and rejects incompatible currencies or units', () => {

@@ -1,4 +1,6 @@
-import { Avatar, Badge, Card, HOME_STYLES } from '@/shared/ui'
+import { useNetwork, getConnectionsCount } from '@/entities/user'
+import { ROUTES } from '@/shared/config'
+import { APPLICATION_TOKENS, Avatar, Badge, Card, HOME_STYLES } from '@/shared/ui'
 
 import { SUBJECTS, VERIFICATION_STATUS } from '@/shared/constants'
 import { formatPriceRange, pluralize } from '@/shared/utils'
@@ -16,9 +18,10 @@ const MAX_SUBJECT_CHIPS = 2
 const COPYRIGHT = '© 2026 TUTORNET FROM DUT'
 
 export function ProfileSidebar({ user, applications = [], applicationsActive = false }) {
+  const network = useNetwork()
   return (
     <>
-      <Card padding="flush" className="overflow-hidden text-center">
+      <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}><Card padding="flush" className="overflow-hidden text-center">
         <div className="h-12 bg-gradient-to-r from-primary to-rose-200" />
         <div className="p-5 pb-4">
           <Avatar initials={user.initials} size="profile" className="-mt-8 border-4 border-white" />
@@ -41,10 +44,10 @@ export function ProfileSidebar({ user, applications = [], applicationsActive = f
             </p>
           )}
         </div>
-      </Card>
+      </Card></div>
 
       <SidebarStatCard title={formatPriceRange(user.listedRate)} subtitle="Your listed rate" />
-      <SidebarStatCard title="Connections" subtitle="Grow your network" count={user.connectionsCount} />
+      <SidebarStatCard title="Connections" subtitle="Grow your network" count={getConnectionsCount(network)} linkTarget={ROUTES.network} />
       <ApplicationsSummaryCard applications={applications} active={applicationsActive} />
 
       <footer className={HOME_STYLES.footer}>

@@ -1,7 +1,9 @@
+import { ICON_STROKE_WIDTH } from './iconTokens'
+
 export function EyeIcon({ off = false, className = 'size-5' }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      strokeWidth={ICON_STROKE_WIDTH} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       {off ? (
         <>
           <path d="M3 3l18 18" />

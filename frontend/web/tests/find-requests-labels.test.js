@@ -24,6 +24,20 @@ const renderChips = () => renderToStaticMarkup(React.createElement(ActiveFilterC
 }))
 
 describe('Find Requests chips bar labels', () => {
+  test('sticky toolbar groups all controls and leaves results after the toolbar in document flow', () => {
+    vi.stubGlobal('React', React)
+    const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests] })
+    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+    const toolbarStart = markup.indexOf('data-testid="find-requests-toolbar"')
+    const firstResult = markup.indexOf('data-opportunity-body')
+    expect(toolbarStart).toBeGreaterThanOrEqual(0)
+    expect(markup.slice(toolbarStart, firstResult)).toContain('Filter requests by subject, grade or area')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('Sort requests')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('Request results')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('sticky top-[var(--home-header-height)]')
+    expect(firstResult).toBeGreaterThan(toolbarStart)
+  })
+
   test('groups days, time and budget using sentence-case labels with remove controls', () => {
     const groups = getGroupedFilters(filters)
     expect(groups.map(group => group.label)).toEqual([
@@ -31,7 +45,7 @@ describe('Find Requests chips bar labels', () => {
     ])
     const markup = renderChips()
     for (const group of groups) expect(markup).toContain(group.label)
-    expect(markup.match(/>×<\/button>/g)).toHaveLength(3)
+    expect(markup.match(/<path d="M6 6l12 12M18 6L6 18"/g)).toHaveLength(3)
     expect(markup).toContain('normal-case')
     expect(markup).not.toContain('uppercase')
   })
@@ -40,6 +54,20 @@ describe('Find Requests chips bar labels', () => {
     const selectedDayLabels = filters.scheduleDays.map(id => DAY_OPTIONS.find(day => day.id === id).name)
     expect(getGroupedFilters(filters).find(group => group.key === 'days').label)
       .toBe('Days: ' + selectedDayLabels.join(', '))
+  })
+
+  test('summarizes larger grade selections as a count and keeps small selections explicit', () => {
+    const base = INITIAL_OPPORTUNITY_FILTERS
+    expect(getGroupedFilters({ ...base, grade: ['8'] }).find(group => group.key === 'grade').label).toBe('Grade: 8')
+    expect(getGroupedFilters({ ...base, grade: ['8', '9'] }).find(group => group.key === 'grade').label).toBe('Grade: 8, 9')
+    const summary = getGroupedFilters({ ...base, grade: ['1', '2', '3', '4', '5', '6', '7', '8'] }).find(group => group.key === 'grade')
+    expect(summary.label).toBe('Grade: 8 selected')
+    expect(summary.title).toBe('Grade: 1, 2, 3, 4, 5, 6, 7, 8')
+  })
+
+  test('labels location as a partial text match rather than a selected district', () => {
+    expect(getGroupedFilters({ ...INITIAL_OPPORTUNITY_FILTERS, location: 'h' }).find(group => group.key === 'location').label)
+      .toBe('Area contains: h')
   })
 
   test('bar has no reset and panel reset counts active groups', () => {
@@ -73,6 +101,18 @@ describe('Find Requests result count', () => {
     }], { initialEntries: [ROUTES.findRequests + search] })
     const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
     expect(markup).toContain('>' + label + '</p>')
+    router.dispose()
+  })
+
+  test('empty state explains how to recover and offers clear filters when active', () => {
+    vi.stubGlobal('React', React)
+    const router = createMemoryRouter([{
+      path: ROUTES.findRequests, element: React.createElement(FindRequestsPage),
+    }], { initialEntries: [ROUTES.findRequests + '?grade=8&search=no-such-request'] })
+    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+    expect(markup).toContain('No matching requests')
+    expect(markup).toContain('Try adjusting your search or filters')
+    expect(markup).toContain('Clear all filters')
     router.dispose()
   })
 })

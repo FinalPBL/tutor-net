@@ -33,6 +33,7 @@ describe('opportunity view state', () => {
 test('applicant selector stays consistent when an offer is sent or withdrawn', () => {
   expect(getApplicantCount(post(OPPORTUNITY_STATUS.OPEN), [])).toBe(1)
   expect(getApplicantCount(post(OPPORTUNITY_STATUS.OPEN), [offer(OFFER_STATUS.PENDING)])).toBe(2)
+  expect(getApplicantCount(post(OPPORTUNITY_STATUS.OPEN), [offer(OFFER_STATUS.WITHDRAWN)])).toBe(1)
 })
 
 test('default grade does not count as an active filter', () => {
@@ -58,7 +59,7 @@ test('days and time groups use AND semantics on one preferred slot', () => {
   expect(filterOpportunities([request], { scheduleDays: [DAYS_OF_WEEK.MONDAY], scheduleTimes: ['Evening'] }).length).toBe(1)
 })
 
-test('active filters show all groups without clipping', () => {
+test('active filters show at most two rows and summarize overflow', () => {
   const filters = {
     subjects: ['math', 'physics'],
     grade: ['6', '7', '8', '9'],
@@ -71,12 +72,14 @@ test('active filters show all groups without clipping', () => {
     scheduleTimes: ['Evening'],
   }
   const labels = getGroupedFilters(filters).map(group => group.label)
-  expect(labels).toEqual(expect.arrayContaining(['Subject: Math, Physics', 'Grade: 6, 7 +2', 'Mode: Online', 'Days: Mon, Wed', 'Time: Evening']))
+  expect(labels).toEqual(expect.arrayContaining(['Subject: Math, Physics', 'Grade: 4 selected', 'Mode: Online', 'Area contains: Hai Chau', 'Days: Mon, Wed', 'Time: Evening']))
   expect(labels).toHaveLength(7)
   const markup = renderToStaticMarkup(React.createElement(ActiveFilterChips, { filters, onChange: () => {}, onFocus: () => {}, onClear: () => {} }))
-  expect(markup).not.toContain('overflow-hidden')
+  expect(markup).toContain('max-h-16')
+  expect(markup).toContain('overflow-hidden')
   expect(markup).not.toContain('Clear all')
-  expect(markup.match(/aria-label="Remove filter:/g)).toHaveLength(7)
+  expect(markup.match(/aria-label="Remove filter:/g)).toHaveLength(6)
+  expect(markup).toContain('+1 more')
 })
 
 test('filter serialization preserves URL query values', () => {

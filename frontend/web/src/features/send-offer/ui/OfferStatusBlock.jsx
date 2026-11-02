@@ -9,7 +9,7 @@ const TONE_CLASSES = Object.freeze({
   muted: 'border-stone-200 bg-stone-50 text-stone-600',
 })
 
-export function OfferStatusBlock({ viewState, offer, onWithdraw, onMessage, showBadge = true, showAction = true }) {
+export function OfferStatusBlock({ viewState, offer, onWithdraw, onMessage, showBadge = true, showAction = true, showRate = true }) {
   if (!viewState.notice) return null
   return (
     <section className={`border-t p-5 ${TONE_CLASSES[viewState.notice.tone]}`} aria-label="Offer status">
@@ -19,7 +19,7 @@ export function OfferStatusBlock({ viewState, offer, onWithdraw, onMessage, show
       </div>
       {[OFFER_STATUS.PENDING, OFFER_STATUS.ACCEPTED].includes(offer?.status) && (
         <>
-          <OfferSummary offer={offer} />
+          <OfferSummary showRate={showRate} showAcceptedLabel={false} offer={offer} />
           {showAction && offer.status === OFFER_STATUS.PENDING && <div className="mt-4"><WithdrawOfferButton action={viewState.action} onConfirm={onWithdraw} /></div>}
         </>
       )}

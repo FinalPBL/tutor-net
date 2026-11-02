@@ -1,20 +1,25 @@
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ROUTES } from '@/shared/config'
 import { APPLICATION_TOKENS, Card, HOME_STYLES } from '@/shared/ui'
 
-export function SidebarStatCard({ title, subtitle, count, active = false, linkTarget }) {
+export function SidebarStatCard({ title, subtitle, count, active = false, linkTarget, density = 'default' }) {
   const location = useLocation()
-  const isActive = active || linkTarget === ROUTES.myApplications && location.pathname === linkTarget
+  const isActive = active || Boolean(linkTarget) && location.pathname === linkTarget
+  const isCompact = density === 'compact'
   const content = (
-    <Card padding="compact" className={`${APPLICATION_TOKENS.cardBorder} transition-colors hover:bg-stone-50 ${isActive ? APPLICATION_TOKENS.activeCard : APPLICATION_TOKENS.inactiveCard}`}>
-      <span className="flex items-baseline justify-between gap-3">
-        <span className={`${HOME_STYLES.itemTitle} ${isActive ? APPLICATION_TOKENS.activeTitle : ''}`}>{title}</span>
-        {count !== undefined && <span className={APPLICATION_TOKENS.statCount}>{count}</span>}
+    <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}>
+      <Card padding="compact" className={`group relative ${APPLICATION_TOKENS.cardBorder} ${isCompact ? APPLICATION_TOKENS.compactCard : ''} transition-colors hover:bg-stone-50 ${isActive ? APPLICATION_TOKENS.activeCard : APPLICATION_TOKENS.inactiveCard}`}>
+      <span className={`flex ${isCompact ? 'h-full items-center' : 'items-baseline'} justify-between gap-3`}>
+        <span className={`${HOME_STYLES.itemTitle} whitespace-nowrap ${isActive ? APPLICATION_TOKENS.activeTitle : ''}`}>{title}</span>
+        <span className={APPLICATION_TOKENS.statGroup}>
+          {isCompact && subtitle && <span className={APPLICATION_TOKENS.compactMeta} title={subtitle}><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /><span className={APPLICATION_TOKENS.compactPendingText}>{subtitle}</span></span>}
+          {count !== undefined && <span className={APPLICATION_TOKENS.statCount}>{count}</span>}
+        </span>
       </span>
-      <span className="block text-xs text-stone-500">{subtitle}</span>
-    </Card>
+      {!isCompact && <span className="block text-xs text-stone-500">{subtitle}</span>}
+      </Card>
+    </div>
   )
 
   if (!linkTarget) return content

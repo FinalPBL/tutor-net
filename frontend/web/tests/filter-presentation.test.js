@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import {
   BUDGET_PRESETS, DAY_OPTIONS, TIME_OPTIONS, SUBJECT_OPTIONS, TEACHING_MODE_FILTERS,
+  FILTER_SECTIONS,
   INITIAL_OPPORTUNITY_FILTERS, filterOpportunities, getActiveFilterCount,
   getGroupedFilters, getSectionFilterCounts, getBudgetPreset, updateBudgetRange,
   toggleBudgetPreset, OpportunityFilters,
@@ -19,28 +20,28 @@ const render = (Component, props) => renderToStaticMarkup(React.createElement(Co
 const panel = (filters, focusSection) => render(OpportunityFilters, { mode: 'desktop', filters, focusSection, onChange: vi.fn(), onClear: vi.fn(), resultCount: 2 })
 const chips = filters => render(ActiveFilterChips, { filters, onChange: vi.fn(), onFocus: vi.fn() })
 
-test('Clear all is beside the result count, never inside chips, and hidden when inactive', () => {
+test('result count is in the toolbar and clear all is kept in the filter panel', () => {
   vi.stubGlobal('React', React)
-  for (const [query, active] of [['?subjects=math', true], ['', false], ['?scheduleDays=' + DAY_OPTIONS.map(day => day.id).join(','), false]]) {
+  for (const query of ['?subjects=math', '', '?scheduleDays=' + DAY_OPTIONS.map(day => day.id).join(',')]) {
     const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests + query] })
     const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
     const start = markup.indexOf('aria-label="Request results"')
     const row = markup.slice(start, markup.indexOf('</div>', start))
-    expect(row.includes('>Clear all</button>')).toBe(active)
     expect(row).toContain('request')
+    expect(row).not.toContain('Clear all')
     router.dispose()
   }
   expect(chips(filtersWith({ subjects: ['math'] }))).not.toContain('Clear all')
 })
 
-test('removable chips have no checks or clipping; panel selections keep checks', () => {
+test('removable chips have no checks and stay within two rows; panel selections keep checks', () => {
   const filters = filtersWith({ subjects: ['math'], scheduleDays: ['WEDNESDAY', 'MONDAY'], budgetMax: '150000' })
   const markup = chips(filters)
-  expect(markup).not.toContain('<svg')
-  expect(markup).not.toContain('overflow-hidden')
-  expect(markup).not.toContain('max-h-')
+  expect(markup).not.toContain('<path d="M5 12l4 4L19 6"')
+  expect(markup).toContain('max-h-16')
+  expect(markup).toContain('overflow-hidden')
   expect(markup).toContain('aria-label="Remove filter: Days: Mon, Wed"')
-  expect(markup).toContain('>×</button>')
+  expect(markup).toContain('<path d="M6 6l12 12M18 6L6 18"')
   expect(panel(filters)).toContain('aria-pressed="true"')
   expect(panel(filters)).toContain('<path d="M5 12l4 4L19 6"')
 })
@@ -114,6 +115,40 @@ test('budget presets follow exact input ranges and toggle off consistently', () 
   expect(presetButton).toContain('aria-pressed="false"')
 })
 
-test('sticky filter header is opaque, divided and padded below', () => {
-  expect(panel(filtersWith({}))).toContain('sticky top-0 z-10 flex min-w-0 items-center justify-between gap-2 border-b border-stone-200 bg-white pb-2')
+test('filter header stays fixed above the only scrolling sections area', () => {
+  const markup = panel(filtersWith({}))
+  expect(markup).toContain('flex h-12 min-w-0 shrink-0 items-center justify-between gap-2 border-b border-stone-200 bg-white')
+  expect(markup).toContain('data-testid="filter-sections-scroll"')
+  expect(markup).toContain('data-testid="filter-panel-content"')
+  expect(markup).toContain('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden')
+  expect(markup).toContain('data-testid="filter-sections-scroll"')
+  expect(markup).toContain('min-h-0 overflow-y-auto')
+  expect(markup).toContain('pb-[var(--home-card-padding)]')
+  expect(markup).toContain('overflow-y-auto')
+  expect(markup.match(/overflow-y-auto/g)).toHaveLength(1)
+  expect(markup).not.toContain('max-h-[')
+})
+
+test('filter sections follow configured priority order and expansion defaults', () => {
+  const markup = panel(filtersWith({}))
+  const sectionIds = FILTER_SECTIONS.map(section => `id="${section.id}"`)
+  expect(sectionIds).toEqual(['id="subjects"', 'id="grade"', 'id="mode"', 'id="budget"', 'id="location"', 'id="schedule"'])
+  expect(markup.indexOf('id="subjects"')).toBeLessThan(markup.indexOf('id="grade"'))
+  expect(markup.indexOf('id="grade"')).toBeLessThan(markup.indexOf('id="mode"'))
+  expect(markup.indexOf('id="mode"')).toBeLessThan(markup.indexOf('id="budget"'))
+  expect(markup.indexOf('id="budget"')).toBeLessThan(markup.indexOf('More filters'))
+  expect(markup.indexOf('More filters')).toBeLessThan(markup.indexOf('id="location"'))
+  expect(markup).toContain('id="subjects"')
+  expect(markup).toContain('id="grade"')
+  expect(markup).toContain('id="mode"')
+  expect(markup).toContain('id="budget"')
+  expect(markup).toMatch(/id="location"[^>]*>.*?aria-expanded="false"/s)
+  expect(markup).toMatch(/id="schedule"[^>]*>.*?aria-expanded="false"/s)
+})
+
+test('active secondary filters expand their section without moving primary sections', () => {
+  const markup = panel(filtersWith({ location: 'Hai Chau' }))
+  expect(markup).toMatch(/id="location"[^>]*>.*?aria-expanded="true"/s)
+  expect(markup).toMatch(/id="schedule"[^>]*>.*?aria-expanded="false"/s)
+  expect(markup).toContain('aria-label="1 active filters"')
 })

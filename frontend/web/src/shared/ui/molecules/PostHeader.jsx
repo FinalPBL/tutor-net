@@ -1,25 +1,22 @@
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
-import { useToggle } from '@/shared/utils'
 import { Avatar } from '@/shared/ui/atoms/Avatar'
 import { SaveButton } from '@/shared/ui/atoms/SaveButton'
 import { CloseIcon, MoreIcon } from '@/shared/ui/icons'
 
-function FollowButton() {
-  const [isFollowing, toggleFollowing] = useToggle()
-
+function FollowButton({ followed, onToggle }) {
   return (
     <button
       type="button"
-      onClick={toggleFollowing}
-      aria-pressed={isFollowing}
-      className={`${POST_HEADER_TOKENS.followHitArea} text-sm font-medium text-primary transition-colors hover:text-primary-dark`}
+      onClick={onToggle}
+      aria-pressed={followed}
+      className={`${POST_HEADER_TOKENS.followHitArea} motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary hover:bg-primary/5 text-sm font-medium text-primary hover:text-primary-dark`}
     >
-      {isFollowing ? 'Following' : '+ Follow'}
+      {followed ? 'Following' : '+ Follow'}
     </button>
   )
 }
 
-export function PostHeader({ author, variant = 'feed', onDismiss }) {
+export function PostHeader({ author, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true }) {
   const compact = variant === 'list'
   return (
     <div data-post-header className={`flex items-center ${POST_HEADER_TOKENS.minHeight} ${POST_HEADER_TOKENS.verticalPadding} ${POST_HEADER_TOKENS.horizontalPadding} ${POST_HEADER_TOKENS.gap}`}>
@@ -32,10 +29,10 @@ export function PostHeader({ author, variant = 'feed', onDismiss }) {
         <p data-post-subtitle className={POST_HEADER_TOKENS.subtitle} title={author.subtitle}>{author.subtitle}</p>
       </div>
       <div data-post-header-actions className={POST_HEADER_TOKENS.rightSlot}>
-      {compact ? <SaveButton /> : <>
-        <FollowButton />
-        <button type="button" aria-label="More options" className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500`}><MoreIcon className="h-5 w-5" /></button>
-        {onDismiss && <button type="button" aria-label="Hide post" onClick={onDismiss} className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500`}><CloseIcon className="h-5 w-5" /></button>}
+      {compact ? (showSave && <SaveButton saved={saved} onToggle={onToggleSaved} />) : <>
+        <FollowButton followed={followed} onToggle={onToggleFollow} />
+        <button type="button" aria-label="More options" className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500 hover:bg-stone-100 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}><MoreIcon className="h-5 w-5" /></button>
+        {onDismiss && <button type="button" aria-label="Hide post" onClick={onDismiss} className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500 hover:bg-stone-100 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}><CloseIcon className="h-5 w-5" /></button>}
       </>}
       </div>
     </div>

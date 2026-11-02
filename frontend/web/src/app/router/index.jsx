@@ -10,6 +10,9 @@ import { LearnerProfilePage } from '@/pages/learner-profile'
 import { HomePage } from '@/pages/home'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { OpportunityDetailPage, OpportunityDetailSkeleton } from '@/pages/opportunity-detail'
+import { NotificationsPage } from '@/pages/notifications'
+import { MessagingPage } from '@/pages/messaging'
+import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
@@ -28,9 +31,9 @@ export const routeConfig = [
   { path: ROUTES.findRequests, element: protectedPage(<FindRequestsPage />) },
   { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailPage />) },
   { path: ROUTES.myApplications, element: protectedPage(<MyApplicationsPage />) },
-  { path: ROUTES.messaging, element: protectedPage(<PlaceholderPage title="Messaging" />) },
-  { path: ROUTES.network, element: protectedPage(<PlaceholderPage title="My Network" />) },
-  { path: ROUTES.notifications, element: protectedPage(<PlaceholderPage title="Notifications" />) },
+  { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
+  { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
+  { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
   { path: ROUTES.me, element: protectedPage(<PlaceholderPage title="My Profile" />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <PlaceholderPage title="Forgot password" /> },

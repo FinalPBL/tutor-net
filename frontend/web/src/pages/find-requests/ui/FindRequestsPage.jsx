@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router-dom'
 import { filterOpportunities, getVisibleRequests, rankRequests, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestsListState, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_SORT, REQUESTS_PAGE_SIZE } from '@/features/opportunity-filter'
 import { searchOpportunities } from '@/features/opportunity-search'
@@ -18,6 +18,7 @@ import { Card, PillButton } from '@/shared/ui'
 import { OpportunityCard } from '@/widgets/opportunity-card'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { pluralize } from '@/shared/utils'
+import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
 
 const SORT_OPTIONS = [
   { id: REQUESTS_SORT.BEST, name: 'Best match' },
@@ -42,6 +43,13 @@ export function FindRequestsPage() {
   const { searchText, sortBy, visibleCount } = getRequestsListState(searchParams)
   const isLoading = navigation.state === 'loading'
   const [focusSection, setFocusSection] = useState('')
+  const [toolbarScrolled, setToolbarScrolled] = useState(false)
+  useEffect(() => {
+    const updateToolbar = () => setToolbarScrolled(window.scrollY > 0)
+    updateToolbar()
+    window.addEventListener('scroll', updateToolbar, { passive: true })
+    return () => window.removeEventListener('scroll', updateToolbar)
+  }, [])
   const updateQuery = (key, value) => setSearchParams(current => {
     const next = new URLSearchParams(current)
     if (value) next.set(key, value)
@@ -76,28 +84,34 @@ export function FindRequestsPage() {
   return (
     <HomeLayout
       header={header}
-      left={<div className="space-y-4"><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
+      left={<div data-testid="applications-filter-rail" className={HOME_LAYOUT_TOKENS.applicationRail}><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
       mobileLeft={<OpportunityFilters mode="mobile" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} />}
       center={
         <section className="relative space-y-4" aria-busy={isLoading}>
           {isLoading && <div className="absolute inset-0 z-20 overflow-hidden bg-stone-100"><RequestSkeleton variant="detail" /></div>}
-          <div className="space-y-3">
-            <label className="flex h-11 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 focus-within:border-primary">
+          <div data-testid="find-requests-toolbar" className={`sticky top-[var(--home-header-height)] z-20 border-b border-stone-200 bg-stone-100 py-2 [clip-path:inset(0_0_-12px_0)] ${toolbarScrolled ? HOME_LAYOUT_TOKENS.toolbarShadow : ''}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 focus-within:border-primary">
               <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
-              <input value={searchText} onChange={handleSearch} placeholder="Search by subject, grade or area" aria-label="Search by subject, grade or area" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              <input value={searchText} onChange={handleSearch} placeholder="Filter requests by subject, grade or area" aria-label="Filter requests by subject, grade or area" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
             </label>
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-sm text-stone-500" aria-label="Request results">
-                <p>{pluralize(filteredRequests.length, 'request', 'requests', 'No requests')}</p>
-                {activeCount > 0 && <><span aria-hidden="true">·</span><button type="button" onClick={clearAll} className="font-medium text-primary hover:underline">Clear all</button></>}
-              </div>
-              <select value={sortBy} onChange={event => updateQuery(REQUESTS_QUERY.SORT, event.target.value)} aria-label="Sort requests" className="h-9 rounded-lg border border-stone-200 bg-white px-3 text-xs text-stone-700 outline-none focus:border-primary">
-                {SORT_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-              </select>
-            </div>
-            {activeCount > 0 && <ActiveFilterChips filters={filters} onChange={handleFiltersChange} onFocus={setFocusSection} />}
+            <p className="shrink-0 text-xs text-stone-500" aria-label="Request results">{pluralize(filteredRequests.length, 'request', 'requests', 'No requests')}</p>
+            <select value={sortBy} onChange={event => updateQuery(REQUESTS_QUERY.SORT, event.target.value)} aria-label="Sort requests" className="h-10 shrink-0 rounded-lg border border-stone-200 bg-white px-3 text-xs text-stone-700 outline-none focus:border-primary">
+              {SORT_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
+            </select>
           </div>
-          {!visibleRequests.length ? <Card className="py-12 text-center text-sm text-stone-500">No matching requests</Card> : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
+          {activeCount > 0 && <ActiveFilterChips filters={filters} onChange={handleFiltersChange} onFocus={setFocusSection} />}
+          </div>
+          {!visibleRequests.length ? (
+            <Card className="flex flex-col items-center px-6 py-12 text-center">
+              <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <SearchIcon className="h-6 w-6" />
+              </span>
+              <h2 className="text-base font-semibold text-stone-900">No matching requests</h2>
+              <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">Try adjusting your search or filters to find more tutoring requests.</p>
+              {activeCount > 0 && <button type="button" onClick={clearAll} className="mt-4 rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Clear all filters</button>}
+            </Card>
+          ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
           {visibleCount < sortedRequests.length && <PillButton onClick={() => updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))} className="w-full">Load more</PillButton>}
         </section>
       }

@@ -7,7 +7,7 @@ const FEED_CONTENT = [
   {
     id: 'post-1',
     type: FEED_ITEM_TYPES.TUTORING_OPPORTUNITY,
-    author: { name: 'Mai Tran', initials: 'MT', action: 'is looking for a tutor', subtitle: `Parent · ${LOCATIONS.DA_NANG} · 2h` },
+    author: { id: 'mai-tran', name: 'Mai Tran', initials: 'MT', action: 'is looking for a tutor', subtitle: `Parent · ${LOCATIONS.DA_NANG} · 2h` },
     request: {
       title: 'Math Tutor · Grade 8',
       id: 'opportunity-feed-1',
@@ -28,14 +28,14 @@ const FEED_CONTENT = [
   {
     id: 'post-2',
     type: FEED_ITEM_TYPES.SOCIAL_POST,
-    author: { name: 'Vinh Tan Huynh', initials: 'VT', subtitle: 'Tutor | 2+ yrs exp | Discuss · 1d' },
+    author: { id: 'vinh-tan', name: 'Vinh Tan Huynh', initials: 'VT', subtitle: 'Tutor | 2+ yrs exp | Discuss · 1d' },
     content:
       'An exam-prep tip that works for my Grade 9 learners: start with a mistake journal. After each practice paper, write down why an answer went wrong and solve one similar problem without looking at the solution. A short review of those patterns is often more useful than rushing through another full paper.',
   },
     {
     id: 'post-3',
     type: FEED_ITEM_TYPES.TUTORING_OPPORTUNITY,
-    author: { name: 'Lan Pham', initials: 'LP', action: 'is looking for a tutor', subtitle: `Parent · ${LOCATIONS.DA_NANG} · 5h` },
+    author: { id: 'lan-pham', name: 'Lan Pham', initials: 'LP', action: 'is looking for a tutor', subtitle: `Parent · ${LOCATIONS.DA_NANG} · 5h` },
     request: {
       title: 'English Tutor · Grade 6',
       id: 'opportunity-feed-3',
@@ -55,13 +55,13 @@ const FEED_CONTENT = [
   {
     id: 'post-4',
     type: FEED_ITEM_TYPES.SOCIAL_POST,
-    author: { name: 'Thu Le', initials: 'TL', subtitle: 'Tutor | 3+ yrs exp | Discuss · 2d' },
+    author: { id: 'thu-le', name: 'Thu Le', initials: 'TL', subtitle: 'Tutor | 3+ yrs exp | Discuss · 2d' },
     content: 'How do you explain fractions? I start with equal pieces of paper, then place the same fractions on a number line. Learners can see why two quarters and one half describe the same amount before we introduce the rule. What examples have helped your students?',
   },
   {
     id: 'post-5',
     type: FEED_ITEM_TYPES.SOCIAL_POST,
-    author: { name: 'Minh Nguyen', initials: 'MN', subtitle: 'Tutor · Teaching experience · 3d' },
+    author: { id: 'minh-nguyen', name: 'Minh Nguyen', initials: 'MN', subtitle: 'Tutor · Teaching experience · 3d' },
     content: 'After a term of both online and offline teaching, I have found that short check-ins make the biggest difference. Online, I ask learners to explain one step aloud before sharing their screen. In person, I use a quick worked example on paper. Both help me spot confusion early and adjust the lesson.',
   },
   {

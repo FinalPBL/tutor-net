@@ -21,6 +21,7 @@ export function filterOpportunities(opportunities, selectedFilters) {
   const teachingModes = filters.teachingModes ?? []
   const scheduleDays = filters.scheduleDays ?? []
   const scheduleTimes = filters.scheduleTimes ?? []
+  if (filters.budgetMin && filters.budgetMax && Number(filters.budgetMin) > Number(filters.budgetMax)) return []
 
   return opportunities.filter(opportunity => {
     const request = opportunity.request ?? opportunity

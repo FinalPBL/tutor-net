@@ -1,19 +1,21 @@
 import React from 'react'
+import { ICON_SIZES, ICON_STROKE_WIDTH } from './iconTokens'
 
 const renderPaths = paths => React.createElement(React.Fragment, null, paths)
 
 const createIcon = (paths) =>
-  function Icon({ className = 'h-6 w-6' }) {
+  function Icon({ size = 'navigation', className = ICON_SIZES[size] ?? ICON_SIZES.navigation }) {
     return (
       <svg
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.8"
+        strokeWidth={ICON_STROKE_WIDTH}
         strokeLinecap="round"
         strokeLinejoin="round"
         className={className}
         aria-hidden="true"
+        focusable="false"
       >
         {renderPaths(paths)}
       </svg>
@@ -89,6 +91,7 @@ export const ArticleIcon = createIcon(
 export const BookIcon = createIcon(<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />);
 export const CloseIcon = createIcon(<path d="M6 6l12 12M18 6L6 18" />);
 export const ChevronDownIcon = createIcon(<path d="M6 9l6 6 6-6" />);
+export const ChevronRightIcon = createIcon(<path d="M9 6l6 6-6 6" />);
 export const MoreIcon = createIcon(
   <>
     <circle cx="5" cy="12" r="1" />
@@ -102,3 +105,11 @@ export const ClockIcon = createIcon(
     <path d="M12 7v5l3 2" />
   </>,
 )
+export const ComposeIcon = createIcon(
+  <><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7" /><path d="m16 3 5 5-10 10-5 1 1-5zM14 5l5 5" /></>,
+);
+
+export const ArrowLeftIcon = createIcon(<path d="M19 12H5m7-7-7 7 7 7" />);
+export const CameraIcon = createIcon(
+  <><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></>,
+);

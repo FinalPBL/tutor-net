@@ -25,7 +25,7 @@ test.each([OFFER_STATUS.PENDING, OFFER_STATUS.ACCEPTED])('%s displays full sent 
 test('match card shows six checks or warnings and one summary', () => {
   vi.stubGlobal('React', React)
   const markup = renderToStaticMarkup(React.createElement(ProfileMatchCard, { opportunity: {}, tutorProfile: {} }))
-  expect(markup).toContain('0 of 6 match')
+  expect(markup).toContain('0/6 criteria matched')
   expect(markup.match(/aria-label="Mismatch"/g)).toHaveLength(6)
 })
 
@@ -62,5 +62,52 @@ test('detail route renders the poster, offer badge and post status once', async 
   expect(markup.match(/MATCHED/g)).toHaveLength(1)
   expect(markup).not.toContain('Your listed rate')
   expect(markup).toContain('I can help with exam preparation.')
+  expect(markup).toContain('Back to requests')
+  expect(markup).toContain('<path d="M19 12H5m7-7-7 7 7 7"')
+  expect(markup.match(/Request stats/g)).toHaveLength(2)
+  expect(markup).toContain('hidden lg:block')
+  expect(markup).toContain('lg:hidden')
   router.dispose()
+})
+
+test.each([
+  [{ origin: 'notifications' }, 'Back to notifications'],
+  [{ origin: 'messaging' }, 'Back to messaging'],
+  [{ requestsReturnTo: '/find-requests?search=Math' }, 'Back to requests'],
+  [{ applicationsReturnTo: '/my-applications?status=ACCEPTED' }, 'Back to applications'],
+  [{ origin: 'home' }, 'Back to home'],
+  [null, 'Back to requests'],
+  [{ origin: 'https://example.com' }, 'Back to requests'],
+])('detail restores safe source context after router remount: %j', async (state, label) => {
+  vi.stubGlobal('React', React)
+  const { createMemoryRouter, RouterProvider } = await import('react-router-dom')
+  const { OpportunityDetailPage } = await import('@/pages/opportunity-detail')
+  const { getPostsForFeed } = await import('@/features/feed')
+  const post = getPostsForFeed().find(item => item.request?.id === 'opportunity-feed-1')
+  // New router from serializable history state models restored navigation context.
+  const entry = JSON.parse(JSON.stringify({ pathname: '/opportunity/opportunity-feed-1', state }))
+  const router = createMemoryRouter([{ path: '/opportunity/:id', loader: () => post, element: React.createElement(OpportunityDetailPage) }], { initialEntries: [entry] })
+  await vi.waitFor(() => expect(router.state.initialized).toBe(true))
+  const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+  expect(markup).toContain(label)
+  expect(markup).toContain('Parent’s budget:')
+  expect(markup).toContain('150k–200k ₫ / session')
+  expect(markup.match(/150k ₫ \/ session/g)).toHaveLength(1)
+  const summary = markup.slice(markup.indexOf('aria-label="Offer status"'))
+  expect(summary).toContain('Your offer was accepted')
+  expect(summary).toContain('Sent')
+  expect(summary).toContain('I can help with exam preparation.')
+  expect(summary).not.toContain('Your offer</dt>')
+  router.dispose()
+})
+
+test('offer summary can hide duplicate rate while preserving sent date and message; missing rate has explicit fallback', async () => {
+  vi.stubGlobal('React', React)
+  const { OfferSummary } = await import('@/features/send-offer')
+  const offer = { status: OFFER_STATUS.ACCEPTED, appliedAgo: 'Applied 2d ago', message: 'Keep this application message.' }
+  const markup = renderToStaticMarkup(React.createElement(OfferSummary, { offer, showRate: false }))
+  expect(markup).toContain('2d ago')
+  expect(markup).toContain(offer.message)
+  expect(markup).not.toContain('Accepted offer')
+  expect(renderToStaticMarkup(React.createElement(OfferSummary, { offer }))).toContain('Offer rate unavailable')
 })

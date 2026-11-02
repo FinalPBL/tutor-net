@@ -4,13 +4,13 @@ import { ICON_ACTION_CLASS } from '@/shared/ui/interactionTokens'
 
 const DIALOG_WIDTHS = Object.freeze({ sm: 'max-w-sm', lg: 'max-w-xl' })
 
-export function Dialog({ open, title, onClose, children, size = 'lg', busy = false }) {
+export function Dialog({ open, title, onClose, children, size = 'lg', busy = false, className = '' }) {
   const dialogRef = useRef(null)
   const titleId = useId()
   useEffect(() => {
     const dialog = dialogRef.current
     if (!open) return
-    const trigger = document.activeElement
+    const trigger = dialog.ownerDocument.activeElement
     dialog.showModal()
     return () => {
       dialog.close()
@@ -20,7 +20,7 @@ export function Dialog({ open, title, onClose, children, size = 'lg', busy = fal
   return (
     <dialog ref={dialogRef} aria-labelledby={titleId} aria-busy={busy}
       onCancel={event => { event.preventDefault(); if (!busy) onClose() }}
-      className={`m-auto max-h-[90vh] w-full overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/40 ${DIALOG_WIDTHS[size]}`}>
+      className={`m-auto max-h-[90vh] w-full overflow-y-auto rounded-xl bg-white p-5 shadow-xl backdrop:bg-black/40 ${DIALOG_WIDTHS[size]} ${className}`}>
       <div className="mb-4 flex items-center justify-between gap-3">
         <h2 id={titleId} className="text-lg font-semibold text-stone-900">{title}</h2>
         <button type="button" disabled={busy} aria-label="Close dialog" title="Close"

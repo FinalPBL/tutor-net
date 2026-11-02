@@ -15,7 +15,7 @@ export function OpportunityActionButton({ action, onApply, variant }) {
   return (
     <button
       type="button"
-      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed ${ACTION_VARIANTS[actionVariant]}`}
+      className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${ACTION_VARIANTS[actionVariant]}`}
       disabled={action.disabled}
       onClick={action.disabled ? undefined : onApply}
     >

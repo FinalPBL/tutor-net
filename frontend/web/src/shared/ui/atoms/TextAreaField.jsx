@@ -1,3 +1,13 @@
-export function TextAreaField({ id, label, required, inputClassName = '', ...props }) {
-  return <div><label htmlFor={id} className="mb-2 block text-sm font-medium">{label}{required && <span className="ml-1 text-red-600">*</span>}</label><textarea id={id} required={required} {...props} className={`w-full resize-none rounded-lg border border-neutral-400 bg-white px-3.5 py-3 text-sm placeholder:text-neutral-600 focus:outline-none focus:ring-2 focus:ring-primary ${inputClassName}`} /></div>
+import { useId } from 'react'
+
+export function TextAreaField({ id, label, required, inputClassName = '', hint, error, 'aria-describedby': describedBy, 'aria-invalid': invalid, ...props }) {
+  const generatedId = useId()
+  const inputId = id ?? generatedId
+  const messageId = error ? `${generatedId}-error` : hint ? `${generatedId}-hint` : undefined
+  const description = [describedBy, messageId].filter(Boolean).join(' ') || undefined
+  return <div>
+    <label htmlFor={inputId} className="mb-2 block text-sm font-medium">{label}{required && <span className="ml-1 text-red-600">*</span>}</label>
+    <textarea id={inputId} required={required} {...props} aria-invalid={error ? true : invalid ?? false} aria-describedby={description} className={`w-full resize-none rounded-lg border border-neutral-400 bg-white px-3.5 py-3 text-sm placeholder:text-neutral-600 focus:outline-none focus:ring-2 focus:ring-primary ${inputClassName}`} />
+    {error ? <p id={messageId} className="mt-1.5 text-xs text-red-600">{error}</p> : hint && <p id={messageId} className="mt-1.5 text-xs text-neutral-500">{hint}</p>}
+  </div>
 }

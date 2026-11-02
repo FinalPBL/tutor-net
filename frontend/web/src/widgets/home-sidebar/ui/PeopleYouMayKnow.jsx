@@ -1,16 +1,18 @@
-import { useState } from 'react'
-import { Avatar, Card, HOME_STYLES, PillButton } from '@/shared/ui'
+import { Link } from 'react-router-dom'
+import { useNetwork, selectRecommendations } from '@/entities/user'
+import { FollowButton } from '@/features/follow-user'
+import { ROUTES } from '@/shared/config'
+import { APPLICATION_TOKENS, Avatar, Card, HOME_STYLES } from '@/shared/ui'
 
 export function PeopleYouMayKnow({ people, title = 'People you may know' }) {
-  const [followedIds, setFollowedIds] = useState([])
-  const follow = (personId) => setFollowedIds((current) => [...current, personId])
+  const network = useNetwork()
+  const recommendations = selectRecommendations(people, network)
 
   return (
-    <Card padding="compact">
-      <h2 className={HOME_STYLES.cardTitle}>{title}</h2>
+    <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}><Card padding="compact">
+      <h2 className={`${HOME_STYLES.cardTitle} truncate`} title={title}>{title}</h2>
       <ul className={HOME_STYLES.itemList}>
-        {people.map((person) => {
-          const isFollowed = followedIds.includes(person.id)
+        {recommendations.map((person) => {
           return (
             <li key={person.id} className="flex items-center gap-3">
               <Avatar initials={person.initials} />
@@ -18,16 +20,14 @@ export function PeopleYouMayKnow({ people, title = 'People you may know' }) {
                 <p className={`${HOME_STYLES.itemTitle} truncate`} title={person.name}>{person.name}</p>
                 <p className={"truncate " + HOME_STYLES.secondary} title={person.subtitle}>{person.subtitle}</p>
               </div>
-              <PillButton disabled={isFollowed} onClick={() => follow(person.id)}>
-                {isFollowed ? 'Following' : '+ Follow'}
-              </PillButton>
+              <FollowButton person={person} />
             </li>
           )
         })}
       </ul>
-      <button type="button" className={HOME_STYLES.footerAction}>
+      <Link to={ROUTES.network} className={HOME_STYLES.footerAction}>
         View all recommendations →
-      </button>
-    </Card>
+      </Link>
+    </Card></div>
   )
 }

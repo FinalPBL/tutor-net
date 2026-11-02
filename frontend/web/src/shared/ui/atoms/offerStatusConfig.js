@@ -23,4 +23,11 @@ export const OFFER_STATUS_CONFIG = Object.freeze({
     action: { type: 'none' },
     notice: { text: 'Another tutor was selected', tone: 'muted' },
   },
+  [OFFER_STATUS.WITHDRAWN]: {
+    label: 'Withdrawn',
+    Icon: CloseIcon,
+    badgeClassName: 'border-stone-200 bg-stone-50 text-stone-600',
+    action: { type: 'none' },
+    notice: { text: 'You withdrew your application', tone: 'muted' },
+  },
 })

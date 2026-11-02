@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
@@ -23,6 +23,7 @@ import { ROUTES } from '@/shared/config'
 
 describe('home layout slots', () => {
   test.each([true, false])('keeps center content in the center slot when left is %s', hasLeft => {
+    vi.stubGlobal('React', React)
     const markup = renderToStaticMarkup(React.createElement(HomeLayout, {
       header: React.createElement('header', null, 'header'),
       left: hasLeft ? React.createElement('div', null, 'FILTER_SLOT') : null,
@@ -32,12 +33,38 @@ describe('home layout slots', () => {
 
     expect(markup).toContain('CENTER_SLOT')
     expect(markup.indexOf('CENTER_SLOT')).toBeLessThan(markup.indexOf('RIGHT_SLOT'))
-    expect(markup).toContain('lg:grid-cols-[300px_minmax(0,1fr)_300px]')
-    expect(markup.match(/max-h-\[calc\(100vh-var\(--home-sidebar-top\)\)\]/g)).toHaveLength(2)
+    expect(markup).toContain('max-w-[1600px]')
+    expect(markup).toContain('w-full')
+    expect(markup).toContain('[padding-inline:clamp(16px,2vw,32px)]')
+    expect(markup).toContain('min-[768px]:grid-cols-[minmax(220px,320px)_minmax(0,800px)]')
+    expect(markup).toContain('min-[1024px]:grid-cols-[minmax(220px,320px)_minmax(0,800px)_minmax(220px,320px)]')
+    expect(markup).toContain('data-layout-slot="left"')
+    expect(markup).toContain('data-layout-slot="right"')
+    expect(markup.match(/overflow-y-auto/g)).toBeNull()
+    expect(markup).toContain('top-[var(--home-header-height)]')
+    expect(markup).toContain('min-[1024px]:col-start-3')
+    expect(markup).toContain('[--home-header-height:4rem]')
+    expect(markup).toContain('[--home-column-gap:1rem]')
+    expect(markup).toContain('w-full min-w-0')
+    expect(markup).toContain('applications-filter-rail')
+    expect(markup).toContain('@media (max-height: 36rem)')
     expect(markup).toContain('gap-4')
   })
 
+  test('shared layout gives both side slots sticky behavior without slot scrollbars', () => {
+    vi.stubGlobal('React', React)
+    const markup = renderToStaticMarkup(React.createElement(HomeLayout, {
+      header: React.createElement('header', null, 'header'), left: React.createElement('div', null, 'LEFT'),
+      center: React.createElement('div', null, 'CENTER'), right: React.createElement('div', null, 'RIGHT'),
+    }))
+    expect(markup).toContain('min-[768px]:sticky')
+    expect(markup).toContain('min-[1024px]:sticky')
+    expect(markup).not.toContain('overflow-y-auto')
+    expect(markup).toContain('position: static')
+  })
+
   test.each([1024, 1280])('filter panel uses a bounded vertical scroll contract at %spx desktop width', viewportWidth => {
+    vi.stubGlobal('React', React)
     const filters = {
       subjects: [],
       grade: '',
@@ -85,6 +112,7 @@ describe('home layout slots', () => {
   })
 
   test('filter header includes the active count and clear action', () => {
+    vi.stubGlobal('React', React)
     const filters = {
       subjects: ['math'],
       grade: [],
@@ -147,7 +175,7 @@ describe('home layout slots', () => {
     }))
 
     expect(markup.indexOf('MOBILE_FILTER_SLOT')).toBeLessThan(markup.indexOf('CENTER_SLOT'))
-    expect(markup).toContain('hidden lg:block')
+    expect(markup).toContain('min-[768px]:hidden')
   })
 })
 
@@ -187,7 +215,7 @@ test('applications card reserves the active border width and applications has no
   const active = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [ROUTES.myApplications] }, React.createElement(ApplicationsSummaryCard, { applications: getApplications() })))
   expect(inactive).toContain('border-l-[3px]')
   expect(active).toContain('border-l-[3px]')
-  const header = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(AppHeader, { logoSrc: '/logo.png', activeId: undefined, userInitials: 'MT' })))
+  const header = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [ROUTES.myApplications] }, React.createElement(AppHeader, { logoSrc: '/logo.png', activeId: undefined, userInitials: 'MT' })))
   expect(header).not.toContain('aria-current="page"')
 })
 
@@ -201,6 +229,7 @@ test('left-column stat cards share the same component, count token, and geometry
   expect(markup.match(/border-l-\[3px\]/g)).toHaveLength(3)
   expect(markup.match(/text-sm font-semibold text-primary/g)).toHaveLength(2)
   expect(markup.match(/p-4/g)).toHaveLength(3)
+  expect(markup).not.toContain('ChevronRightIcon')
 })
 
 test('page header card keeps the center first block aligned with layout columns', () => {
@@ -256,7 +285,7 @@ test('compact application body uses one meta line and keeps the action beside th
       renderAction: () => React.createElement('button', null, 'Withdraw'),
     }))
     expect(markup).toContain('Da Nang · Offline · Mon · 18:00–19:30')
-    expect(markup).toContain('Budget')
+    expect(markup).not.toContain('Budget')
     expect(markup).toContain('Withdraw')
     expect(markup).not.toContain('<dt')
     expect(markup).toContain('justify-between')

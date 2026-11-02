@@ -1,6 +1,7 @@
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { Link, useLocation } from 'react-router-dom'
 import { getCurrentUser } from '@/entities/user'
-import { Card, PillButton } from '@/shared/ui'
+import { Card } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
@@ -21,7 +22,7 @@ export function PlaceholderPage({ title }) {
     <HomeLayout
       header={<AppHeader logoSrc={logoSrc} activeId={ACTIVE_NAV_IDS[location.pathname]} userInitials={user.initials} />}
       left={<ProfileSidebar user={user} />}
-      center={<Card className="py-12 text-center"><h1 className="text-xl font-semibold text-stone-900">{title}</h1><p className="mt-2 text-sm text-stone-500">This area is coming soon.</p><Link to={ROUTES.home}><PillButton variant="solid" className="mt-5">Back to Home</PillButton></Link></Card>}
+      center={<Card className="py-12 text-center"><h1 className="text-xl font-semibold text-stone-900">{title}</h1><p className="mt-2 text-sm text-stone-500">This area is coming soon.</p><Link to={ROUTES.home} className={getPillButtonClassName({ variant: 'solid', className: 'mt-5 inline-block' })}>Back to Home</Link></Card>}
     />
   )
 }

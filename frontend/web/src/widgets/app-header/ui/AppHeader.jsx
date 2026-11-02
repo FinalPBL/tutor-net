@@ -1,13 +1,16 @@
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
+import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
 import { getCurrentUser } from '@/entities/user'
 import { Avatar, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
 import { ROUTES } from '@/shared/config'
+import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
 
 const NAV_BUTTON_BASE =
-  'relative flex min-w-16 flex-col items-center gap-0 rounded-lg px-3 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+  'relative flex min-h-11 min-w-11 sm:min-w-16 flex-col items-center gap-0 rounded-lg px-2 sm:px-3 py-1.5 text-xs motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
 function CountBadge({ count }) {
   if (!count) return null
@@ -25,10 +28,11 @@ function NavButton({ item, isActive, badgeCount, onClick }) {
     : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900'
 
   return (
-    <button type="button" onClick={onClick} aria-current={isActive ? 'page' : undefined} className={`${NAV_BUTTON_BASE} ${tone}`}>
+    <button type="button" onClick={onClick} aria-label={label} aria-current={isActive ? 'page' : undefined} className={`${NAV_BUTTON_BASE} ${tone}`}>
       <span className="relative">
-        <Icon className="h-5 w-5" />
+        <Icon size="navigation" />
         <CountBadge count={badgeCount} />
+        {badgeCount > 0 && <span className="sr-only">{badgeCount} {item.id === NAV_IDS.MESSAGING ? 'unread messages' : 'unread notifications'}</span>}
       </span>
       <span className="hidden sm:block">{label}</span>
     </button>
@@ -37,30 +41,43 @@ function NavButton({ item, isActive, badgeCount, onClick }) {
 
 export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const routeActiveId = {
+    [ROUTES.home]: NAV_IDS.HOME,
+    [ROUTES.network]: NAV_IDS.NETWORK,
+    [ROUTES.findRequests]: NAV_IDS.REQUESTS,
+    [ROUTES.messaging]: NAV_IDS.MESSAGING,
+    [ROUTES.notifications]: NAV_IDS.NOTIFICATIONS,
+    [ROUTES.me]: NAV_IDS.ME,
+  }[pathname] ?? activeId
   const currentUser = getCurrentUser()
-  const resolvedBadgeCounts = badgeCounts ?? {
-    [NAV_IDS.MESSAGING]: currentUser.unreadMessages,
-    [NAV_IDS.NOTIFICATIONS]: currentUser.unreadNotifications,
+  const conversations = useConversations()
+  const notifications = useNotifications()
+  const resolvedBadgeCounts = {
+    ...badgeCounts,
+    [NAV_IDS.NOTIFICATIONS]: getUnreadNotificationCount(notifications, currentUser.id),
+    [NAV_IDS.MESSAGING]: getUnreadMessageCount(conversations),
   }
 
   return (
-    <header className="sticky top-0 z-10 border-b border-stone-200 bg-white">
-      <div className="mx-auto flex h-[var(--home-header-height,4rem)] max-w-6xl items-center justify-between gap-4 px-4">
+    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
+      <div className={`mx-auto flex h-[var(--home-header-height,4rem)] w-full ${HOME_LAYOUT_TOKENS.maxWidth} ${HOME_LAYOUT_TOKENS.outerPadding} items-center justify-between gap-1 sm:gap-4`}>
         <div className="flex items-center gap-3">
           <img src={logoSrc} alt="TutorNET" className="h-9 w-9" />
           <label className="hidden items-center h-10 gap-2 rounded-full border border-stone-200 bg-stone-50 px-3 focus-within:border-primary md:flex">
             <SearchIcon className="h-4 w-4 text-stone-700" />
             <input
               type="search"
-              placeholder="Search in TutorNET"
+              placeholder="Search TutorNET"
+              title="Search people, requests, posts"
               className="h-10 w-44 bg-transparent text-sm outline-none placeholder:text-stone-400"
             />
           </label>
         </div>
 
-        <nav className="flex items-center gap-1" aria-label="Primary">
+        <nav className="flex items-center gap-0 sm:gap-1" aria-label="Primary">
           {PRIMARY_NAV.map((item) => (
-            <NavButton key={item.id} item={item} isActive={item.id === activeId} onClick={() => navigate({
+            <NavButton key={item.id} item={item} isActive={item.id === routeActiveId} onClick={() => navigate({
               [NAV_IDS.HOME]: ROUTES.home,
               [NAV_IDS.NETWORK]: ROUTES.network,
               [NAV_IDS.REQUESTS]: ROUTES.findRequests,
@@ -68,12 +85,12 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
           ))}
         </nav>
 
-        <nav className="flex items-center gap-1" aria-label="Account">
+        <nav className="flex items-center gap-0 sm:gap-1" aria-label="Account">
           {SECONDARY_NAV.map((item) => (
             <NavButton
               key={item.id}
               item={item}
-              isActive={item.id === activeId}
+              isActive={item.id === routeActiveId}
               badgeCount={resolvedBadgeCounts[item.id]}
               onClick={() => navigate({
                 [NAV_IDS.MESSAGING]: ROUTES.messaging,
@@ -83,7 +100,8 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
           ))}
           <button
             type="button"
-            aria-current={activeId === NAV_IDS.ME ? 'page' : undefined}
+            aria-label="My profile"
+            aria-current={routeActiveId === NAV_IDS.ME ? 'page' : undefined}
             onClick={() => navigate(ROUTES.me)}
             className={`${NAV_BUTTON_BASE} text-stone-500 hover:bg-stone-50 hover:text-stone-900`}
           >

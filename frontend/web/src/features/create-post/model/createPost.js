@@ -15,7 +15,7 @@ export async function createPost(user, { content, attachments = [], visibility =
   await mockDelay(MOCK_POST_DELAY_MS)
   return addSocialPost({
     id: crypto.randomUUID(), type: FEED_ITEM_TYPES.SOCIAL_POST,
-    author: { name: user.name, initials: user.initials, subtitle: `${user.roles[0]} · ${user.location ?? LOCATIONS.DA_NANG} · Just now` },
+    author: { id: user.id, name: user.name, initials: user.initials, subtitle: `${user.roles[0]} · ${user.location ?? LOCATIONS.DA_NANG} · Just now` },
     content: content.trim(), attachments, visibility, createdAt: Date.now(),
     engagement: { likes: 0, comments: 0 },
   })

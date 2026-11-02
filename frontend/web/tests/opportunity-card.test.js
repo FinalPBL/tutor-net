@@ -6,7 +6,7 @@ import { OpportunityCard } from '@/widgets/opportunity-card'
 import { OpportunityPrimaryAction, WithdrawOfferButton } from '@/features/send-offer'
 import { getOpportunityViewState } from '@/entities/opportunity'
 import { getFeedPosts } from '@/entities/post'
-import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
+import { OFFER_STATUS, OPPORTUNITY_STATUS, POST_ACTION_LABELS } from '@/shared/constants'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
@@ -33,6 +33,13 @@ function body(markup) {
 }
 
 describe('single opportunity body across card variants', () => {
+  test('details use the shared container-query grid token', () => {
+    const markup = renderCard('feed', OPPORTUNITY_STATUS.OPEN, undefined)
+    expect(markup).toContain('details-body')
+    expect(markup).toContain('[--details-two-col:45rem]')
+    expect(markup).toContain('details-grid')
+  })
+
   test.each(combinations)('identical markup for post %s and offer %s', (postStatus, offerStatus) => {
     const feed = renderCard('feed', postStatus, offerStatus)
     const list = renderCard('list', postStatus, offerStatus)
@@ -43,18 +50,24 @@ describe('single opportunity body across card variants', () => {
     expect(sharedBody).toContain('Applicants')
     expect(sharedBody).toContain('Da Nang · Offline')
     expect(sharedBody).toContain('150k–200k ₫ / session')
-    expect(sharedBody).toContain('font-bold text-stone-900')
+    expect(sharedBody).toContain('font-semibold text-stone-900')
     expect(sharedBody).not.toContain('>OFFLINE<')
     expect(sharedBody).not.toContain('aria-label="Save"')
     for (const card of [feed, list]) {
       expect(card.match(/data-opportunity-body/g)).toHaveLength(1)
       expect(card.match(/aria-label="Save"/g)).toHaveLength(1)
     }
-    expect(feed).toContain('aria-label="Like"')
-    expect(feed).toContain('aria-label="Comment"')
-    expect(feed).toContain('aria-label="Send"')
-    expect(feed).toContain(fixture.engagement.likes + ' likes')
-    expect(feed).toContain(fixture.engagement.comments + ' comments')
+    expect(feed).not.toContain('aria-label="Like"')
+    expect(feed).not.toContain('aria-label="Comment"')
+    expect(feed).toContain(`aria-label="${POST_ACTION_LABELS.SEND}"`)
+    expect(feed).not.toContain(fixture.engagement.likes + ' likes')
+    expect(feed).not.toContain(fixture.engagement.comments + ' comments')
+    expect(feed).toContain('aria-label="Save"')
+    expect(list).toContain('aria-label="Save"')
+    expect(list).toContain(`aria-label="${POST_ACTION_LABELS.SEND}"`)
+    expect(list.match(/aria-label="Save"/g)).toHaveLength(1)
+    expect(list).toContain('min-h-[var(--post-action-height)]')
+    expect(list).toContain('>Share</span>')
     expect(list).not.toContain(' likes</span>')
     expect(list).not.toContain(' comments</span>')
     expect(list).not.toContain('Follow')
@@ -77,11 +90,12 @@ describe('single opportunity body across card variants', () => {
     }
     expect(feed).toContain('is looking for a tutor')
     expect(feed).toContain('aria-label="Hide post"')
-    for (const action of ['Like', 'Comment', 'Send', 'Hide post']) {
+    for (const action of ['Like', 'Comment', 'Hide post']) {
       expect(list).not.toContain('aria-label="' + action + '"')
     }
-    expect(list.indexOf('aria-label="Save"')).toBeLessThan(list.indexOf('data-opportunity-body'))
+    expect(list.indexOf('aria-label="Save"')).toBeGreaterThan(list.indexOf('</section>'))
     expect(feed.indexOf('aria-label="Save"')).toBeGreaterThan(feed.indexOf('</section>'))
+    for (const card of [feed, list]) expect(card.match(/aria-label="Save"/g)).toHaveLength(1)
   })
 
   test('read-only variants still have the identical body and no primary button', () => {

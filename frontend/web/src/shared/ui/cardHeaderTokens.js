@@ -13,4 +13,7 @@ export const POST_HEADER_TOKENS = Object.freeze({
   followHitArea: 'inline-flex h-9 shrink-0 items-center whitespace-nowrap px-1',
   cardPadding: 'flush',
   bodySpacing: 'mx-4 mb-4',
+  compactActionHeight: 'min-h-[var(--post-action-height)]',
+  detailsBody: 'details-body [container-type:inline-size] [--details-two-col:45rem] [--details-grid-gap:1.5rem]',
+  detailsGrid: 'details-grid space-y-3 px-5 pb-5 text-sm leading-relaxed',
 })

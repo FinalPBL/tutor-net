@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { addOffer } from '@/entities/opportunity'
-import { validateOffer } from '@/features/send-offer/model/validateOffer'
+import { addOffer, getOffers } from '@/entities/opportunity'
+import { OPPORTUNITY_STATUS } from '@/shared/constants'
+import { normalizeProposedRateInput, validateOffer } from '@/features/send-offer/model/validateOffer'
 import { PillButton, TextAreaField, TextField } from '@/shared/ui'
 import { formatBudgetInput } from '@/features/opportunity-filter/model/formatBudgetInput'
 import { formatPriceRange } from '@/shared/utils'
@@ -16,11 +17,15 @@ export function SendOfferForm({ opportunity, onSubmitted }) {
   const [submitted, setSubmitted] = useState(false)
   const warning = useMemo(() => {
     const rate = Number(proposedRate)
-    return Number.isFinite(rate) && (rate < opportunity.rate.min || rate > opportunity.rate.max)
+    return proposedRate !== '' && Number.isFinite(rate) && (rate < opportunity.rate.min || rate > opportunity.rate.max)
   }, [opportunity.rate.max, opportunity.rate.min, proposedRate])
 
   function handleSubmit(event) {
     event.preventDefault()
+    if (opportunity.status !== OPPORTUNITY_STATUS.OPEN) {
+      setSubmitError('This request is no longer accepting offers.')
+      return
+    }
     const nextErrors = validateOffer({ proposedRate, message })
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length) return
@@ -28,10 +33,15 @@ export function SendOfferForm({ opportunity, onSubmitted }) {
     setIsSubmitting(true)
     setSubmitError('')
     try {
-      addOffer(opportunity, {
+      const previousOffers = getOffers()
+      const nextOffers = addOffer(opportunity, {
         rate: { ...opportunity.rate, min: Number(proposedRate), max: Number(proposedRate) },
         message: message.trim(),
       })
+      if (nextOffers === previousOffers) {
+        setSubmitError('You have already sent an offer for this request.')
+        return
+      }
       setSubmitted(true)
       onSubmitted()
     } catch (error) {
@@ -47,7 +57,7 @@ export function SendOfferForm({ opportunity, onSubmitted }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <TextField id="detail-proposed-rate" label={`Proposed rate (${opportunity.rate.currency} / ${opportunity.rate.unit})`} type="text" inputMode="numeric" value={formatBudgetInput(proposedRate)} onChange={event => setProposedRate(event.target.value.replaceAll(',', '').replace(/\D/g, ''))} suffix="₫" className="[&_input]:pr-10" error={errors.proposedRate} hint={`Poster's budget: ${formatPriceRange(opportunity.rate)}`} required />
+      <TextField id="detail-proposed-rate" label={`Proposed rate (${opportunity.rate.currency} / ${opportunity.rate.unit})`} type="text" inputMode="numeric" value={formatBudgetInput(proposedRate)} onChange={event => setProposedRate(normalizeProposedRateInput(event.target.value))} suffix="₫" className="[&_input]:pr-10" error={errors.proposedRate} hint={`Poster's budget: ${formatPriceRange(opportunity.rate)}`} required />
       {warning && <p className="text-xs text-amber-700">This rate is outside the poster's budget. You can still send it.</p>}
       <div>
         <TextAreaField id="detail-offer-message" label="Message" placeholder="Introduce yourself and explain how you can help." value={message} onChange={event => setMessage(event.target.value)} maxLength={500} required />
@@ -55,7 +65,7 @@ export function SendOfferForm({ opportunity, onSubmitted }) {
       </div>
       {errors.message && <p role="alert" className="text-sm text-red-600">{errors.message}</p>}
       {submitError && <p role="alert" className="text-sm text-red-700">{submitError}</p>}
-      <PillButton type="submit" variant="solid" className="w-full" disabled={isSubmitting || Object.keys(validateOffer({ proposedRate, message })).length > 0}>{isSubmitting ? 'Sending…' : 'Send offer'}</PillButton>
+      <PillButton type="submit" variant="solid" className="w-full" disabled={opportunity.status !== OPPORTUNITY_STATUS.OPEN || isSubmitting || Object.keys(validateOffer({ proposedRate, message })).length > 0}>{isSubmitting ? 'Sending…' : 'Send offer'}</PillButton>
     </form>
   )
 }

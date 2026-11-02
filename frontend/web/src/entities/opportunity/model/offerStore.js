@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { OFFER_STATUS } from '@/shared/constants'
+import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
 
 let applications = null
 const listeners = new Set()
@@ -24,7 +24,7 @@ export function subscribeOffers(listener) {
 
 export function addOffer(opportunity, offer) {
   const current = getOffers()
-  if (current.some(item => item.opportunityId === opportunity.id)) return current
+  if (opportunity?.status !== OPPORTUNITY_STATUS.OPEN || current.some(item => item.opportunityId === opportunity.id)) return current
 
   applications = [{
     ...offer,
@@ -39,8 +39,12 @@ export function addOffer(opportunity, offer) {
 }
 
 export function withdrawOffer(opportunityId) {
-  const nextApplications = getOffers().filter(item => item.opportunityId !== opportunityId)
-  if (nextApplications.length === getOffers().length) return getOffers()
+  const current = getOffers()
+  const target = current.find(item => item.opportunityId === opportunityId)
+  if (!target || target.status !== OFFER_STATUS.PENDING) return current
+  const nextApplications = current.map(item => item === target
+    ? { ...item, status: OFFER_STATUS.WITHDRAWN, appliedAgo: 'Withdrawn just now' }
+    : item)
   applications = nextApplications
   notify()
   return applications

@@ -96,7 +96,7 @@ test.each([0, 1, 5])('Applicants row renders only the number %i', count => {
     opportunity: request('test', { applicantCount: count }),
     applications: [{ opportunityId: 'test', status: OFFER_STATUS.PENDING }],
   }))
-  expect(markup).toMatch(new RegExp('>Applicants</dt><dd[^>]*>' + count + '</dd>'))
+  expect(markup).toMatch(new RegExp('>Applicants [(]total[)]</dt><dd[^>]*>' + count + '</dd>'))
   expect(markup).not.toContain(' applicant')
 })
 

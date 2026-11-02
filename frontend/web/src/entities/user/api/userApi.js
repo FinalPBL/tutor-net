@@ -23,12 +23,11 @@ const CURRENT_USER = {
   applicationsCount: 3,
   connectionsCount: 8,
   unreadMessages: 4,
-  unreadNotifications: 3,
 }
 
 const SUGGESTED_PEOPLE = [
-  { id: 'p-1', name: 'Ba Khang Huynh', initials: 'BK', subtitle: 'Parent · Same school' },
-  { id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
+  { role: 'Parent', location: LOCATIONS.DA_NANG, id: 'p-1', name: 'Ba Khang Huynh', initials: 'BK', subtitle: 'Parent · Same school' },
+  { role: 'Student', location: LOCATIONS.DA_NANG, id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
 ]
 
 export const getCurrentUser = () => CURRENT_USER

@@ -1,11 +1,13 @@
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
-import { Link } from 'react-router-dom'
-import { Card, HOME_STYLES, OfferStatusBadge, PillButton, OpportunityTitle } from '@/shared/ui'
+import { Link, useLocation } from 'react-router-dom'
+import { Card, HOME_STYLES, OfferStatusBadge, OpportunityTitle } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
 import { formatPriceRange, formatRelativeTime } from '@/shared/utils'
 
 export function YourApplications({ applications }) {
+  const { pathname } = useLocation()
   return (
     <Card padding="compact">
       <h2 className={HOME_STYLES.cardTitle}>Your Applications</h2>
@@ -13,7 +15,7 @@ export function YourApplications({ applications }) {
         {applications.map((application) => {
           return (
             <li key={application.id}>
-              <Link to={ROUTES.opportunityDetail(application.opportunityId)} className="group block rounded-lg p-2 text-sm leading-relaxed transition-colors hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <Link state={{ origin: pathname === ROUTES.notifications ? 'notifications' : 'home' }} to={ROUTES.opportunityDetail(application.opportunityId)} className="group block rounded-lg p-2 text-sm leading-relaxed transition-colors hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                 <div className="flex items-center justify-between gap-2">
                   <OpportunityTitle title={application.title} />
                   <span aria-hidden="true" className="shrink-0 text-stone-400 transition-transform group-hover:translate-x-0.5">›</span>
@@ -26,9 +28,7 @@ export function YourApplications({ applications }) {
         })}
       </ul>
       <div className="p-4">
-        <Link to={ROUTES.myApplications} className="block">
-          <PillButton className="w-full py-2">View all applications</PillButton>
-        </Link>
+        <Link to={ROUTES.myApplications} className={getPillButtonClassName({ className: 'block w-full py-2 text-center' })}>View all applications</Link>
       </div>
     </Card>
   )

@@ -1,6 +1,11 @@
 const MIN_RATE = 1
 const MAX_MESSAGE_LENGTH = 500
 
+export function normalizeProposedRateInput(value) {
+  const unformatted = String(value).replaceAll(',', '')
+  return /^\d*$/.test(unformatted) ? unformatted : ''
+}
+
 export function validateOffer({ proposedRate, message }) {
   const errors = {}
   const amount = Number(proposedRate)

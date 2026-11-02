@@ -16,9 +16,13 @@ export function getGroupedFilters(selectedFilters) {
   const filters = getEffectiveFilters(selectedFilters)
   const groups = []
   if (filters.subjects.length) groups.push({ key: 'subjects', section: 'subjects', ...groupLabel('Subject', filters.subjects.map(formatSubjectLabel)), clear: () => ({ subjects: [] }) })
-  if (filters.grade?.filter(Boolean).length) groups.push({ key: 'grade', section: 'grade', ...groupLabel('Grade', filters.grade.map(formatGradeLabel)), clear: () => ({ grade: [] }) })
+  if (filters.grade?.filter(Boolean).length) {
+    const grades = filters.grade.filter(Boolean)
+    const gradeLabel = grades.length > 2 ? `Grade: ${grades.length} selected` : `Grade: ${grades.map(formatGradeLabel).join(', ')}`
+    groups.push({ key: 'grade', section: 'grade', label: gradeLabel, title: `Grade: ${grades.map(formatGradeLabel).join(', ')}`, clear: () => ({ grade: [] }) })
+  }
   if (filters.teachingModes.length) groups.push({ key: 'mode', section: 'mode', ...groupLabel('Mode', filters.teachingModes.map(formatTeachingModeLabel)), clear: () => ({ teachingModes: [] }) })
-  if (filters.location) groups.push({ key: 'location', section: 'location', label: `Area: ${filters.location}`, clear: () => ({ location: '' }) })
+  if (filters.location) groups.push({ key: 'location', section: 'location', label: `Area contains: ${filters.location}`, clear: () => ({ location: '' }) })
   if (filters.budgetMin || filters.budgetMax) {
     const min = formatBudgetValue(filters.budgetMin)
     const max = formatBudgetValue(filters.budgetMax)
