@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -68,6 +69,9 @@ class MarketplaceFlowIT {
     @Autowired
     private OfferServicePort offerService;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private MockMvc mvc;
     private final UUID learner = UUID.randomUUID();
     private final UUID tutorA = UUID.randomUUID();
@@ -93,6 +97,15 @@ class MarketplaceFlowIT {
 
     private ResultActions postJson(String path, UUID user, String json) throws Exception {
         return call(post(path).contentType(MediaType.APPLICATION_JSON).content(json), user);
+    }
+
+    /** Outbox events of one tutoring request as "type" or "type:reason", oldest first. */
+    private List<String> events(String opportunityId) {
+        return jdbc.queryForList(
+                "SELECT event_type || coalesce(':' || (payload::jsonb -> 'payload' ->> 'reason'), '')"
+                        + " FROM platform_outbox_event WHERE message_key = ? ORDER BY created_at",
+                String.class,
+                opportunityId);
     }
 
     private static String id(ResultActions result) throws Exception {
@@ -163,6 +176,13 @@ class MarketplaceFlowIT {
         call(get(eligibility.formatted(learner, tutorB)), learner)
                 .andExpect(jsonPath("$.eligible").value(false));
         call(get(eligibility.formatted(learner, tutorA)), stranger).andExpect(status().isForbidden());
+        // Failed calls above (duplicate, forbidden, conflict) rolled back and left no events.
+        assertThat(events(opportunity))
+                .containsExactlyInAnyOrder(
+                        "marketplace.offer.created",
+                        "marketplace.offer.created",
+                        "marketplace.offer.rejected:OTHER_OFFER_ACCEPTED",
+                        "marketplace.offer.accepted");
     }
 
     @Test
@@ -180,6 +200,11 @@ class MarketplaceFlowIT {
         call(get("/api/v1/offers/mine"), tutorA)
                 .andExpect(jsonPath("$[0].status").value("REJECTED"));
         call(get(eligibility), learner).andExpect(jsonPath("$.eligible").value(false));
+        assertThat(events(opportunity))
+                .containsExactlyInAnyOrder(
+                        "marketplace.offer.created",
+                        "marketplace.offer.rejected:REQUEST_CANCELLED",
+                        "marketplace.opportunity.cancelled");
     }
 
     @Test
@@ -223,5 +248,6 @@ class MarketplaceFlowIT {
         assertThat(outcomes).filteredOn(o -> !o.equals("ACCEPTED")).containsOnly("INVALID_STATE");
         call(get("/api/v1/learning-relationships/mine"), learner)
                 .andExpect(jsonPath("$.length()").value(1));
+        assertThat(events(opportunity)).containsOnlyOnce("marketplace.offer.accepted");
     }
 }

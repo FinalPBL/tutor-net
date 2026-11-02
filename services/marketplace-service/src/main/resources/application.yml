@@ -122,7 +122,7 @@ platform:
     kafka:
       enabled: ${KAFKA_ENABLED:false}
     outbox:
-      enabled: ${OUTBOX_ENABLED:false}
+      enabled: ${OUTBOX_ENABLED:true}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}

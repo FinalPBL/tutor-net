@@ -32,6 +32,11 @@ lives here as the shared source of truth.
 No integration events are currently published across service boundaries.
 Populate this directory when the first cross-service event contract is established.
 
+## Marketplace events
+
+[marketplace-service/](marketplace-service/README.md): offer created/accepted/rejected and request cancelled, on
+`marketplace.events.v1`. Consumed by Notification (planned).
+
 ## Profile integration proposal
 
 [Profile/Identity EventEnvelope proposal](../../services/profile-service/docs/profile/integration-contract.proposal.md) describes the implemented local producer/consumer contracts. Identity and Search team agreement is still pending. [ADR](../../docs/adr/0001-profile-template-conversion.md) records the breaking change from v2.

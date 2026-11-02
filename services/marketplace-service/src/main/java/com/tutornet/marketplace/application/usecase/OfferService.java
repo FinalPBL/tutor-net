@@ -1,6 +1,8 @@
 package com.tutornet.marketplace.application.usecase;
 
 import com.tutornet.marketplace.application.port.in.OfferServicePort;
+import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
+import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
@@ -22,6 +24,7 @@ public class OfferService implements OfferServicePort {
     private final OpportunityRepositoryPort opportunities;
     private final OfferRepositoryPort offers;
     private final RelationshipRepositoryPort relationships;
+    private final MarketplaceEvents events;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
@@ -29,11 +32,13 @@ public class OfferService implements OfferServicePort {
             OpportunityRepositoryPort opportunities,
             OfferRepositoryPort offers,
             RelationshipRepositoryPort relationships,
+            MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.relationships = relationships;
+        this.events = events;
         this.clock = clock;
         this.ids = ids;
     }
@@ -45,7 +50,9 @@ public class OfferService implements OfferServicePort {
         if (offers.existsByOpportunityAndTutor(opportunityId, tutorUserId)) {
             throw DomainException.duplicate("You have already applied to this tutoring request");
         }
-        return offers.save(TutorOffer.submit(ids.get(), opportunity, tutorUserId, message, now()));
+        TutorOffer offer = offers.save(TutorOffer.submit(ids.get(), opportunity, tutorUserId, message, now()));
+        events.offerCreated(opportunity, offer);
+        return offer;
     }
 
     @Override
@@ -79,11 +86,15 @@ public class OfferService implements OfferServicePort {
             if (other != chosen && other.status() == TutorOffer.Status.PENDING) {
                 other.reject(now);
                 offers.save(other);
+                events.offerRejected(opportunity, other, RejectReason.OTHER_OFFER_ACCEPTED);
             }
         }
         opportunity.close(now);
         opportunities.save(opportunity);
-        return relationships.save(LearningRelationship.from(ids.get(), opportunity, chosen, now));
+        LearningRelationship relationship =
+                relationships.save(LearningRelationship.from(ids.get(), opportunity, chosen, now));
+        events.offerAccepted(opportunity, chosen, relationship);
+        return relationship;
     }
 
     @Override
@@ -93,6 +104,7 @@ public class OfferService implements OfferServicePort {
         opportunity.requireOwner(learnerUserId);
         TutorOffer offer = find(offers.findByOpportunity(opportunity.id()), offerId);
         offer.reject(now());
+        events.offerRejected(opportunity, offer, RejectReason.REJECTED_BY_LEARNER);
         return offers.save(offer);
     }
 
