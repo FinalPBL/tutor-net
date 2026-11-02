@@ -15,7 +15,7 @@ class StartupConfigurationValidatorTest {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod");
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -37,7 +37,7 @@ class StartupConfigurationValidatorTest {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod", "local");
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -59,7 +59,7 @@ class StartupConfigurationValidatorTest {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("local");
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -79,7 +79,7 @@ class StartupConfigurationValidatorTest {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("test");
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.PERMIT_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -99,7 +99,7 @@ class StartupConfigurationValidatorTest {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod");
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -118,7 +118,7 @@ class StartupConfigurationValidatorTest {
     void rejectsInvalidConnectTimeout() {
         MockEnvironment env = new MockEnvironment();
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -138,7 +138,7 @@ class StartupConfigurationValidatorTest {
     void rejectsInvalidReadTimeout() {
         MockEnvironment env = new MockEnvironment();
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ofSeconds(1),
                 Duration.ofMillis(500),
@@ -159,7 +159,7 @@ class StartupConfigurationValidatorTest {
     void rejectsInvalidSlowRequestThreshold() {
         MockEnvironment env = new MockEnvironment();
         SecurityProperties securityProperties =
-                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
                 Duration.ZERO,
                 Duration.ofMillis(500),
