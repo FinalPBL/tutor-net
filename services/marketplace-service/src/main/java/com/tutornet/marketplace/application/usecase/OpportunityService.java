@@ -1,6 +1,8 @@
 package com.tutornet.marketplace.application.usecase;
 
 import com.tutornet.marketplace.application.port.in.OpportunityServicePort;
+import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
+import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.domain.DomainException;
@@ -20,13 +22,19 @@ public class OpportunityService implements OpportunityServicePort {
 
     private final OpportunityRepositoryPort opportunities;
     private final OfferRepositoryPort offers;
+    private final MarketplaceEvents events;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
     public OpportunityService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, Clock clock, Supplier<UUID> ids) {
+            OpportunityRepositoryPort opportunities,
+            OfferRepositoryPort offers,
+            MarketplaceEvents events,
+            Clock clock,
+            Supplier<UUID> ids) {
         this.opportunities = opportunities;
         this.offers = offers;
+        this.events = events;
         this.clock = clock;
         this.ids = ids;
     }
@@ -71,8 +79,10 @@ public class OpportunityService implements OpportunityServicePort {
             if (offer.status() == TutorOffer.Status.PENDING) {
                 offer.reject(now);
                 offers.save(offer);
+                events.offerRejected(opportunity, offer, RejectReason.REQUEST_CANCELLED);
             }
         }
+        events.opportunityCancelled(opportunity);
         return opportunities.save(opportunity);
     }
 
