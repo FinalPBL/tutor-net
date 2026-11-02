@@ -29,6 +29,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.*;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -39,6 +40,10 @@ import tools.jackson.databind.json.JsonMapper;
 @ActiveProfiles("test")
 @Testcontainers
 class ProfileApiIT {
+    static {
+        TimeZone.setDefault(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
+    }
+
     @Autowired
     @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
     org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping mappings;
@@ -77,24 +82,24 @@ class ProfileApiIT {
     }
 
     @Container
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17");
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17")
+            .withDatabaseName("profile_test")
+            .withUsername("postgres")
+            .withPassword("postgres")
+            .withEnv("TZ", "Asia/Ho_Chi_Minh");
+
+    @Container
+    static PostgreSQLContainer reference = new PostgreSQLContainer("postgres:17")
+            .withEnv("TZ", "Asia/Ho_Chi_Minh")
+            .withInitScript("reference/Service-Profile.sql");
 
     @Container
     static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.0");
 
     @Container
-    static PostgreSQLContainer reference =
-            new PostgreSQLContainer("postgres:17").withInitScript("reference/Service-Profile.sql");
-
-    @Container
-    static org.testcontainers.containers.GenericContainer<?> minio =
-            new org.testcontainers.containers.GenericContainer<>("minio/minio:RELEASE.2025-09-07T16-13-09Z")
-                    .withEnv("MINIO_ROOT_USER", "profile-test")
-                    .withEnv("MINIO_ROOT_PASSWORD", "profile-test-password")
-                    .withCommand("server /data")
-                    .withExposedPorts(9000)
-                    .waitingFor(org.testcontainers.containers.wait.strategy.Wait.forHttp("/minio/health/live")
-                            .forPort(9000));
+    static GenericContainer<?> s3mock = new GenericContainer<>("adobe/s3mock:latest")
+            .withEnv("COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS", "profile-v2")
+            .withExposedPorts(9090);
 
     @Autowired
     jakarta.persistence.EntityManager store;
@@ -212,12 +217,12 @@ class ProfileApiIT {
         r.add("platform.http-client.connect-timeout", () -> "1s");
         r.add("platform.http-client.read-timeout", () -> "2s");
         r.add("platform.messaging.outbox.poll-interval", () -> "3600000");
-        r.add("spring.datasource.url", postgres::getJdbcUrl);
+        r.add("spring.datasource.url", () -> postgres.getJdbcUrl() + "?options=-c%20TimeZone=Asia/Ho_Chi_Minh");
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
-        r.add("profile.storage.endpoint", () -> "http://" + minio.getHost() + ":" + minio.getMappedPort(9000));
-        r.add("profile.storage.access-key", () -> "profile-test");
-        r.add("profile.storage.secret-key", () -> "profile-test-password");
+        r.add("profile.storage.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
+        r.add("profile.storage.access-key", () -> "accessKey");
+        r.add("profile.storage.secret-key", () -> "secretKey");
         r.add("profile.storage.cleanup-age-seconds", () -> 60);
         r.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         r.add("identity.base-url", () -> issuer);

@@ -4,8 +4,8 @@
 
 This document defines the testing strategy for TutorNET frontend applications:
 
-- `fe/web/**`
-- `fe/app/**`
+- `frontend/web/**`
+- `frontend/app/**`
 
 The purpose is to ensure that tests protect:
 
@@ -1209,7 +1209,7 @@ Each frontend application should eventually have independent CI.
 Conceptually:
 
 ```text
-fe/web/** changed
+frontend/web/** changed
         ↓
 Web CI
         ↓
@@ -1223,7 +1223,7 @@ build
 and:
 
 ```text
-fe/app/** changed
+frontend/app/** changed
         ↓
 App CI
         ↓
@@ -1246,7 +1246,7 @@ Example:
 
 ```text
 change only:
-fe/web/**
+frontend/web/**
 ```
 
 should not require:
@@ -1262,7 +1262,7 @@ without a demonstrated dependency.
 Similarly:
 
 ```text
-fe/app/**
+frontend/app/**
 ```
 
 should trigger App-relevant validation.

@@ -1,7 +1,19 @@
+# Frontend dependencies
 node_modules/
 frontend/web/node_modules/
+
+# Frontend environment variables
 frontend/web/.env
 frontend/web/.env.*
+
+# Build outputs
 dist/
 frontend/web/dist/
+
+# macOS
 .DS_Store
+
+# TutorNET local operations environment
+ops/.env
+ops/*.env
+!ops/.env.example
