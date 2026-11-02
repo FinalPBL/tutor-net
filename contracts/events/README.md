@@ -29,8 +29,9 @@ lives here as the shared source of truth.
 
 ## Current State
 
-No integration events are currently published across service boundaries.
-Populate this directory when the first cross-service event contract is established.
+The Social Content event contract is documented in
+[`social-content-events-v1.md`](social-content-events-v1.md). The producer uses the
+shared event envelope and transactional outbox.
 
 ## Profile integration proposal
 

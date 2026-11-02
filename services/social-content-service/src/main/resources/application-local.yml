@@ -1,0 +1,26 @@
+platform:
+  security:
+    mode: ${SECURITY_MODE:PERMIT_ALL}
+
+server:
+  port: ${APP_PORT:8085}
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:55437/social_content_local}
+    username: ${DB_USERNAME:social_content_local}
+    password: ${DB_PASSWORD:social_content_local}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:59096}
+
+social-content:
+  storage:
+    endpoint: ${MINIO_ENDPOINT:http://localhost:59000}
+    access-key: ${MINIO_ACCESS_KEY:minioadmin}
+    secret-key: ${MINIO_SECRET_KEY:change-me-local-only}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
