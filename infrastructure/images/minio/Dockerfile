@@ -1,4 +1,4 @@
-FROM golang:1.26.9-alpine AS builder
+FROM golang:1.26.10-alpine AS builder
 
 ARG MINIO_VERSION=RELEASE.2025-10-15T17-29-55Z
 ARG MC_VERSION=RELEASE.2025-08-13T08-35-41Z
@@ -30,7 +30,8 @@ RUN cd /src/minio \
     && go get \
       github.com/apache/thrift@v0.24.0 \
       github.com/buger/jsonparser@v1.1.2 \
-      github.com/go-jose/go-jose/v4@v4.1.4 \
+      github.com/go-jose/go-jose/v4@v4.1.6 \
+      github.com/klauspost/compress@v1.18.7 \
       github.com/prometheus/prometheus@v0.311.3 \
       github.com/rabbitmq/amqp091-go@v1.13.0 \
       go.opentelemetry.io/otel/sdk@v1.44.0 \
@@ -42,6 +43,7 @@ RUN cd /src/minio \
 
 RUN cd /src/mc \
     && go get \
+      github.com/klauspost/compress@v1.18.7 \
       github.com/prometheus/prometheus@v0.311.3 \
       golang.org/x/crypto@v0.57.0 \
       golang.org/x/net@v0.60.0 \
