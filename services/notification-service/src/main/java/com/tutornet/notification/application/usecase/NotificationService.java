@@ -1,0 +1,69 @@
+package com.tutornet.notification.application.usecase;
+
+import com.tutornet.notification.application.port.in.NotificationServicePort;
+import com.tutornet.notification.application.port.out.NotificationRepositoryPort;
+import com.tutornet.notification.domain.DomainException;
+import com.tutornet.notification.domain.IncomingEvent;
+import com.tutornet.notification.domain.Notification;
+import com.tutornet.notification.domain.NotificationRules;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class NotificationService implements NotificationServicePort {
+
+    private final NotificationRepositoryPort notifications;
+    private final Clock clock;
+    private final Supplier<UUID> ids;
+
+    public NotificationService(NotificationRepositoryPort notifications, Clock clock, Supplier<UUID> ids) {
+        this.notifications = notifications;
+        this.clock = clock;
+        this.ids = ids;
+    }
+
+    @Override
+    @Transactional
+    public boolean receive(IncomingEvent event) {
+        return NotificationRules.forEvent(event, ids.get(), now())
+                .map(notifications::insertIfAbsent)
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Notification> listMine(UUID userId, int page, int size) {
+        if (page < 0) throw DomainException.invalid("page", "page must not be negative");
+        if (size < 1 || size > 50) throw DomainException.invalid("size", "size must be between 1 and 50");
+        return notifications.findByRecipient(userId, page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long unreadCount(UUID userId) {
+        return notifications.countUnread(userId);
+    }
+
+    @Override
+    @Transactional
+    public void markRead(UUID userId, UUID notificationId) {
+        if (!notifications.markRead(userId, notificationId, now())) {
+            throw DomainException.missing("Notification not found");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void markAllRead(UUID userId) {
+        notifications.markAllRead(userId, now());
+    }
+
+    private Instant now() {
+        return Instant.now(clock);
+    }
+}
