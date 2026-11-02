@@ -35,9 +35,9 @@ RUN cd /src/minio \
       github.com/prometheus/prometheus@v0.311.3 \
       github.com/rabbitmq/amqp091-go@v1.13.0 \
       go.opentelemetry.io/otel/sdk@v1.44.0 \
-      golang.org/x/crypto@v0.55.0 \
+      golang.org/x/crypto@v0.57.0 \
       golang.org/x/net@v0.60.0 \
-      golang.org/x/text@v0.41.0 \
+      golang.org/x/text@v0.42.0 \
       google.golang.org/grpc@v1.83.2 \
     && GOFLAGS="-mod=mod" make build
 
@@ -46,9 +46,9 @@ RUN cd /src/mc \
       github.com/go-jose/go-jose/v4@v4.1.6 \
       github.com/klauspost/compress@v1.18.7 \
       github.com/prometheus/prometheus@v0.311.3 \
-      golang.org/x/crypto@v0.55.0 \
+      golang.org/x/crypto@v0.57.0 \
       golang.org/x/net@v0.60.0 \
-      golang.org/x/text@v0.41.0 \
+      golang.org/x/text@v0.42.0 \
       google.golang.org/grpc@v1.83.2 \
     && GOFLAGS="-mod=mod" make build
 
