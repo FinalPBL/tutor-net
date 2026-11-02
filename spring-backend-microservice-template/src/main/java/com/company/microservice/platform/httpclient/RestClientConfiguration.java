@@ -2,7 +2,6 @@ package com.company.microservice.platform.httpclient;
 
 import com.company.microservice.platform.configuration.HttpClientProperties;
 import com.company.microservice.platform.context.RequestContextHolder;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.http.HttpClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,6 +9,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class RestClientConfiguration {

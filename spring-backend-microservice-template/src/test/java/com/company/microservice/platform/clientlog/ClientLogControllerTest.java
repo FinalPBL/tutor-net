@@ -17,8 +17,6 @@ import com.company.microservice.platform.security.CurrentActor;
 import com.company.microservice.platform.security.CurrentActorProvider;
 import com.company.microservice.platform.web.error.ApiProblemFactory;
 import com.company.microservice.platform.web.error.GlobalExceptionHandler;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -30,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 class ClientLogControllerTest {
     private ClientLogIngestionService service;
@@ -57,8 +56,9 @@ class ClientLogControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler(problemFactory))
                 .build();
 
-        objectMapper = new ObjectMapper();
-        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
     }
 
     @Test

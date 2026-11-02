@@ -40,7 +40,9 @@ class IdempotencyFilterTest {
                 actorProvider,
                 new IdempotencyProperties(Duration.ofHours(1), 32, 32),
                 new ApiProblemFactory(),
-                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .findAndAddModules()
+                        .build(),
                 List.of(mappings));
     }
 
@@ -237,7 +239,9 @@ class IdempotencyFilterTest {
                 unauthProvider,
                 new IdempotencyProperties(Duration.ofHours(1), 32, 32),
                 new ApiProblemFactory(),
-                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .findAndAddModules()
+                        .build(),
                 List.of(mappings));
 
         MockHttpServletRequest request = request("/annotated", "{}", "key-1");
@@ -253,21 +257,50 @@ class IdempotencyFilterTest {
     }
 
     @Test
-    void limitsResponseStreamSizeAndDoesNotStoreWhenOverLimit() throws Exception {
+    void deliversOversizedServletOutputStreamResponseAndDoesNotStoreReplay() throws Exception {
         MockHttpServletRequest request = request("/annotated", "{}", "key-1");
         MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "x".repeat(100);
         setAnnotatedHandler(request);
         when(store.claim(any(), any(), any()))
                 .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
 
         filter.doFilter(request, response, (req, res) -> {
-            ((jakarta.servlet.http.HttpServletResponse) res).setStatus(200);
+            jakarta.servlet.http.HttpServletResponse servletResponse = (jakarta.servlet.http.HttpServletResponse) res;
+            servletResponse.setStatus(201);
             res.setContentType("text/plain");
-            res.getWriter().write("x".repeat(100));
+            servletResponse.setHeader("X-Response-Test", "preserved");
+            res.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
         });
 
         verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
-        assertThat(response.getContentAsString().length()).isLessThanOrEqualTo(32);
+        assertThat(response.getStatus()).isEqualTo(201);
+        assertThat(response.getHeader("X-Response-Test")).isEqualTo("preserved");
+        assertThat(response.getContentAsString()).isEqualTo(body);
+    }
+
+    @Test
+    void deliversOversizedPrintWriterResponseAndDoesNotStoreReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "y".repeat(100);
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            jakarta.servlet.http.HttpServletResponse servletResponse = (jakarta.servlet.http.HttpServletResponse) res;
+            servletResponse.setStatus(202);
+            res.setContentType("text/plain");
+            res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            servletResponse.setHeader("X-Response-Test", "preserved");
+            res.getWriter().write(body);
+        });
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(response.getHeader("X-Response-Test")).isEqualTo("preserved");
+        assertThat(response.getContentAsString()).isEqualTo(body);
     }
 
     private void setAnnotatedHandler(MockHttpServletRequest request) throws NoSuchMethodException, Exception {

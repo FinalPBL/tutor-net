@@ -13,14 +13,52 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 class ClientLogIngestionServiceTest {
+    @Test
+    void injectsConfiguredServiceNameAndEnvironmentIntoClientLogMetadata() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        new ApplicationContextRunner()
+                .withUserConfiguration(ClientLogContextConfiguration.class)
+                .withPropertyValues(
+                        "platform.observability.client-logging.enabled=true",
+                        "spring.application.name=configured-service",
+                        "platform.environment=staging")
+                .withBean(PlatformEventLogger.class, () -> logger)
+                .withBean(LogSanitizer.class, LogSanitizer::new)
+                .withBean(Clock.class, () -> Clock.fixed(Instant.parse("2026-09-08T10:00:00Z"), ZoneId.of("UTC")))
+                .withBean(
+                        ObservabilityProperties.class,
+                        () -> new ObservabilityProperties(
+                                Duration.ofSeconds(1),
+                                Duration.ofMillis(500),
+                                new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024)))
+                .withBean(CurrentActorProvider.class, () -> () -> null)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+
+                    context.getBean(ClientLogIngestionService.class)
+                            .ingest(List.of(new ClientLogEntryRequest(
+                                    Instant.parse("2026-09-08T10:00:00Z"), "info", "configured", "test", Map.of())));
+
+                    ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+                    verify(logger).log(captor.capture());
+                    assertThat(captor.getValue().metadata())
+                            .containsEntry("serviceName", "configured-service")
+                            .containsEntry("environment", "staging");
+                });
+    }
+
     @Test
     void ingestsAndSanitizesClientLogsWithActorAndServerIdentityEnrichment() {
         PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
@@ -94,4 +132,39 @@ class ClientLogIngestionServiceTest {
         assertThat(events.get(1).timestamp()).isEqualTo(now);
         assertThat(events.get(2).timestamp()).isEqualTo(validTs);
     }
+
+    @Test
+    void preservesNullMetadataValuesWithoutThrowing() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        ClientLogIngestionService service = new ClientLogIngestionService(
+                logger,
+                new LogSanitizer(),
+                Clock.fixed(Instant.parse("2026-09-08T10:00:00Z"), ZoneId.of("UTC")),
+                new ObservabilityProperties(
+                        Duration.ofSeconds(1),
+                        Duration.ofMillis(500),
+                        new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024)),
+                null,
+                "service-null-meta",
+                "test");
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("nullable", null);
+        metadata.put("present", "value");
+
+        service.ingest(List.of(new ClientLogEntryRequest(
+                Instant.parse("2026-09-08T10:00:00Z"), "info", "null metadata", "action", metadata)));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().metadata())
+                .containsEntry("nullable", null)
+                .containsEntry("present", "value")
+                .containsEntry("serviceName", "service-null-meta")
+                .containsEntry("environment", "test");
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @Import(ClientLogIngestionService.class)
+    static class ClientLogContextConfiguration {}
 }

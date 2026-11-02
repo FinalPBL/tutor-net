@@ -2,7 +2,6 @@ package com.company.microservice.adapter.in.web.clientlog;
 
 import com.company.microservice.platform.configuration.ObservabilityProperties;
 import com.company.microservice.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -22,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Endpoint-local byte limit for client-log ingestion.

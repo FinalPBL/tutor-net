@@ -48,10 +48,13 @@ uses `postgres:18-alpine`; if Docker is unavailable, report that integration ver
 
 ## Local development
 
-Use [`compose.yaml`](compose.yaml) for local infrastructure if appropriate:
+[`compose.yaml`](compose.yaml) is a placeholder and starts no infrastructure. The application
+expects PostgreSQL to be available at the configured `DB_URL` (default:
+`jdbc:postgresql://localhost:5432/service_db`). Supply concrete local or deployment
+infrastructure in the instantiated service's own configuration when that service is ready;
+the business-free template does not bundle a generic dependency stack.
 
 ```cmd
-docker compose up -d
 .\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local
 ```
 

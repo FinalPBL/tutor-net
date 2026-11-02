@@ -3,7 +3,6 @@ package com.company.microservice.platform.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.company.microservice.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -11,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.BadCredentialsException;
+import tools.jackson.databind.ObjectMapper;
 
 class RestSecurityErrorWriterTest {
 
@@ -18,9 +18,9 @@ class RestSecurityErrorWriterTest {
     private RestAuthenticationEntryPoint entryPoint;
 
     @BeforeEach
-    @SuppressWarnings("removal")
     void setUp() {
-        ObjectMapper objectMapper = org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json()
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
                 .build();
         ApiProblemFactory problems = new ApiProblemFactory();
         writer = new RestSecurityErrorWriter(objectMapper, problems);

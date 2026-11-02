@@ -4,7 +4,6 @@ import com.company.microservice.platform.configuration.IdempotencyProperties;
 import com.company.microservice.platform.security.CurrentActor;
 import com.company.microservice.platform.security.CurrentActorProvider;
 import com.company.microservice.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -38,6 +37,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Explicit, scoped idempotency for annotated MVC mutation operations.
@@ -200,7 +200,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                         responseWrapper.bodyAsString());
             }
         } finally {
-            responseWrapper.copyBodyToResponse();
+            responseWrapper.flushResponse();
         }
     }
 
@@ -386,7 +386,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 throw new IllegalStateException("getWriter() has already been called for this response");
             }
             if (outputStream == null) {
-                outputStream = new BoundedServletOutputStream();
+                outputStream = new BoundedServletOutputStream(getResponse().getOutputStream());
             }
             return outputStream;
         }
@@ -427,21 +427,24 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             return new String(content.toByteArray(), StandardCharsets.UTF_8);
         }
 
-        void copyBodyToResponse() throws IOException {
+        void flushResponse() throws IOException {
             if (writer != null) {
                 writer.flush();
-            }
-            if (content.size() > 0) {
-                ServletOutputStream out = getResponse().getOutputStream();
-                content.writeTo(out);
-                out.flush();
+            } else if (outputStream != null) {
+                outputStream.flush();
             }
         }
 
         private class BoundedServletOutputStream extends ServletOutputStream {
+            private final ServletOutputStream delegate;
+
+            private BoundedServletOutputStream(ServletOutputStream delegate) {
+                this.delegate = delegate;
+            }
+
             @Override
             public boolean isReady() {
-                return true;
+                return delegate.isReady();
             }
 
             @Override
@@ -451,11 +454,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void write(int b) throws IOException {
-                if (content.size() + 1 > maxBytes) {
-                    overLimit = true;
-                    return;
-                }
-                content.write(b);
+                delegate.write(b);
+                capture(b);
             }
 
             @Override
@@ -463,16 +463,26 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 if (len <= 0) {
                     return;
                 }
-                long currentSize = content.size();
-                if (currentSize + (long) len > maxBytes) {
-                    overLimit = true;
-                    int allowed = (int) Math.max(0, maxBytes - currentSize);
-                    if (allowed > 0) {
-                        content.write(b, off, allowed);
-                    }
-                    return;
+                delegate.write(b, off, len);
+                long remaining = maxBytes - content.size();
+                int captured = (int) Math.min(remaining, len);
+                if (captured > 0) {
+                    content.write(b, off, captured);
                 }
-                content.write(b, off, len);
+                overLimit |= captured < len;
+            }
+
+            @Override
+            public void flush() throws IOException {
+                delegate.flush();
+            }
+
+            private void capture(int b) throws IOException {
+                if (content.size() < maxBytes) {
+                    content.write(b);
+                } else {
+                    overLimit = true;
+                }
             }
         }
     }

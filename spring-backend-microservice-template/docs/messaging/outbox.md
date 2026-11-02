@@ -37,7 +37,7 @@ sequence, 2PC, or an exactly-once claim without an explicit service design.
 
 ## Schema
 
-- `db/migration/optional/outbox/V1__create_outbox_table.sql` establishes the outbox table schema (`platform_outbox_event`) including claim-token and lease-until fencing.
+- `db/migration/optional/outbox/V200__create_outbox_table.sql` establishes the outbox table schema (`platform_outbox_event`) including claim-token and lease-until fencing.
 - Loaded automatically by Flyway only when `platform.messaging.outbox.enabled=true`.
 
 See `OutboxPersistenceServiceTest` and `OutboxPublisherJobTest` for token fencing, lease recovery,

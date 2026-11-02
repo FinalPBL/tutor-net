@@ -52,11 +52,12 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | MANDATORY |
 | **Classes** | `RequestContext`, `RequestContextHolder`, `RequestContextFilter` |
 | **Source** | `platform/context/`, `platform/web/RequestContextFilter.java` |
-| **Fields** | `requestId`, `correlationId`, `actorId` |
+| **Fields** | `requestId`, `correlationId`, `traceId`, `spanId`, `actorId`, `locale` |
 | **Access** | `RequestContextHolder.current()` → `Optional<RequestContext>` |
-| **Propagation** | Outbound HTTP via `RestClientConfiguration` interceptor |
+| **Propagation** | Outbound HTTP via `RestClientConfiguration` interceptor; includes request/correlation IDs and uses `RequestContextHolder.current()` for enrichment |
 | **Headers in** | `X-Request-Id`, `X-Correlation-Id` |
 | **Headers out** | `X-Request-Id`, `X-Correlation-Id` (via RestClient interceptor) |
+| **Operational limitation** | The template tracks request metadata in-memory per thread; it does not define a cross-process request context store or a separate distributed-context implementation. |
 | **When NOT to use** | Never create a second correlation/context holder |
 
 ---
@@ -153,8 +154,9 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | MANDATORY |
 | **Metrics** | Micrometer + Prometheus (`/actuator/prometheus`) |
 | **Tracing** | Micrometer Tracing + OpenTelemetry bridge |
-| **Sample rate** | `platform.tracing.sampling.probability` (default: 0.1) |
-| **Properties** | `ObservabilityProperties` — `platform/configuration/ObservabilityProperties.java` |
+| **Sample rate** | `management.tracing.sampling.probability` (default: 0.1) |
+| **Properties** | Spring Boot `management.*` tracing config and `ObservabilityProperties` for `platform.observability.*` |
+| **Operational limitation** | The template does not define a custom `platform.tracing.*` namespace; tracing is configured via the standard Boot / Actuator properties. |
 
 ---
 
@@ -164,9 +166,11 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | MANDATORY |
 | **Configuration** | `AsyncConfiguration` — `platform/async/AsyncConfiguration.java` |
-| **Features** | `@EnableAsync`, `@EnableScheduling`, context-propagating executor |
-| **Pool** | Bounded thread pool (configurable via Spring properties) |
-| **Context** | Request context propagated to async tasks |
+| **Features** | `@EnableAsync`, context-propagating executor with MDC and security context handoff |
+| **Pool** | Fixed default `ThreadPoolTaskExecutor` with `corePoolSize=4`, `maxPoolSize=16`, `queueCapacity=500` |
+| **Shutdown** | `waitForTasksToCompleteOnShutdown=true`, `awaitTerminationSeconds=20` |
+| **Context** | Request context, MDC, and security context are propagated to async work; the task decorator clears them in `finally` |
+| **Operational limitation** | No custom `platform.async.*` properties are defined; the executor sizing is fixed in code rather than externally configurable |
 | **When to use** | All `@Async` work; never use `new Thread()` |
 | **Related doc** | `docs/api/idempotency.md` |
 
@@ -205,8 +209,9 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | MANDATORY (when using Kafka) |
 | **Class** | `EventEnvelope<T>` — `platform/messaging/EventEnvelope.java` |
-| **Fields** | `eventId`, `eventType`, `eventVersion`, `correlationId`, `actorId`, `occurredAt`, `payload` |
-| **Factory** | `EventEnvelopeFactory.create(eventType, version, payload)` |
+| **Fields** | `eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, `traceId`, `correlationId`, `causationId`, `payload` |
+| **Factory** | `EventEnvelopeFactory.create(eventType, eventVersion, causationId, payload)` |
+| **Operational limitation** | The factory enriches metadata from the current `RequestContext` when present; it does not invent a synthetic actor or correlation state on its own. |
 | **When NOT to use** | Never publish raw payload objects without wrapping in EventEnvelope |
 | **Related doc** | `docs/messaging/outbox.md` |
 
@@ -258,7 +263,8 @@ Every capability listed here has been confirmed against the actual source.
 | **Excluded inputs** | Content-Length, Authorization/Cookie, User-Agent, Date, request IDs, trace headers |
 | **Config** | `platform.idempotency.ttl`, `max-body-bytes`, `max-response-bytes` |
 | **Replay** | stored status, body, and media type; no arbitrary header replay |
-| **Concurrency** | scoped DB uniqueness + `DataIntegrityViolationException` handling |
+| **Concurrency** | unique row claim + `INSERT ... WHERE NOT EXISTS` style fencing prevents concurrent duplicates; mismatched fingerprints become `CONFLICT` and expired rows are recycled by TTL semantics |
+| **Operational limitation** | There is no automatic long-term retention cleanup job in the template; cleanup or purge cadence is service-owned if retention is a concern. |
 | **Related doc** | `docs/api/idempotency.md` |
 
 ---
@@ -269,8 +275,10 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | OPTIONAL (`platform.cache.enabled=false` by default) |
 | **Configuration** | `CacheConfiguration` — `platform/cache/CacheConfiguration.java` |
-| **L1 (local)** | Caffeine |
-| **L2 (distributed)** | Redis |
+| **Backend** | Redis-backed Spring Cache via `RedisCacheConfiguration` |
+| **Default TTL** | 5 minutes (`Duration.ofMinutes(5)`) |
+| **Null values** | Disabled (`disableCachingNullValues()`) |
+| **Operational limitation** | This template does not implement a local Caffeine L1 cache; the active runtime backend is the Redis cache unless the service adds its own cache layer explicitly. |
 | **When to use** | Read-heavy reference data; explicitly justified per service |
 
 ---
@@ -279,7 +287,7 @@ Every capability listed here has been confirmed against the actual source.
 
 | Field | Value |
 |---|---|
-| **Status** | OPTIONAL (`platform.observability.client-logging.enabled=true` by default) |
+| **Status** | OPTIONAL (`platform.observability.client-logging.enabled=false` by default) |
 | **Controller** | `ClientLogController` — `adapter/in/web/clientlog/ClientLogController.java` |
 | **Service** | `ClientLogIngestionService` — `platform/clientlog/ClientLogIngestionService.java` |
 | **Rate limiter** | `ClientLogRateLimiter` (interface), `DefaultClientLogRateLimiter` |
@@ -332,9 +340,9 @@ Every capability listed here has been confirmed against the actual source.
 | Migration Location | Purpose |
 |---|---|
 | `db/migration/core/V1__init_core.sql` | Baseline universal core microservice migration |
-| `db/migration/optional/idempotency/V1__create_idempotency_table.sql` | Idempotency record schema (loaded when `platform.idempotency.enabled=true`) |
-| `db/migration/optional/outbox/V1__create_outbox_table.sql` | Transactional outbox event schema (loaded when `platform.messaging.outbox.enabled=true`) |
-| `db/migration/optional/inbox/V1__create_inbox_table.sql` | Inbox event schema (loaded when `platform.messaging.inbox.enabled=true`) |
+| `db/migration/optional/idempotency/V100__create_idempotency_table.sql` | Idempotency record schema (loaded when `platform.idempotency.enabled=true`) |
+| `db/migration/optional/outbox/V200__create_outbox_table.sql` | Transactional outbox event schema (loaded when `platform.messaging.outbox.enabled=true`) |
+| `db/migration/optional/inbox/V300__create_inbox_table.sql` | Inbox event schema (loaded when `platform.messaging.inbox.enabled=true`) |
 
 ## ArchUnit Rules (enforced)
 

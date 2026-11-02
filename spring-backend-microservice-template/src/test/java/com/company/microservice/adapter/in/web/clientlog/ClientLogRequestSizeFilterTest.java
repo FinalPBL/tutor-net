@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.company.microservice.platform.configuration.ObservabilityProperties;
 import com.company.microservice.platform.web.error.ApiProblemFactory;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -20,7 +19,7 @@ class ClientLogRequestSizeFilterTest {
                     Duration.ofMillis(500),
                     new ObservabilityProperties.ClientLogging(true, 100, 8, 1024)),
             new ApiProblemFactory(),
-            new ObjectMapper().findAndRegisterModules());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
 
     @Test
     void rejectsDeclaredOversizeWithProblemDetailBeforeChain() throws Exception {

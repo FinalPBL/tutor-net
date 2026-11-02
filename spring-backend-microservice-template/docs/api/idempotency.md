@@ -43,12 +43,13 @@ change request semantics.
 
 | Situation | Result |
 |---|---|
-| New scoped key | downstream operation runs; response status, body, and media type are stored |
+| New scoped key | downstream operation runs and its full response is forwarded; status/body/media type are stored only if the response body is within `platform.idempotency.max-response-bytes` |
 | Same scope/caller/key/fingerprint after completion | stored status/body/media type replayed |
 | Same scope/caller/key/fingerprint while executing | RFC 9457 `409` `IDEMPOTENCY_IN_PROGRESS` |
 | Same scope/caller/key with different fingerprint | RFC 9457 `409` `IDEMPOTENCY_CONFLICT`; mutation is not re-executed |
 | Expired record | reclaimed according to `platform.idempotency.ttl` |
 | Body over `platform.idempotency.max-body-bytes` | RFC 9457 `413` `IDEMPOTENCY_BODY_TOO_LARGE` |
+| Response body over `platform.idempotency.max-response-bytes` | full response is delivered but not saved for replay; the key remains in progress until expiry, so retries receive `409` until the record can be reclaimed |
 
 DB uniqueness `UNIQUE(operation_scope, caller_scope, idempotency_key)` is the concurrency
 authority. Do not add Redis or distributed locks. The response contract intentionally does
@@ -60,7 +61,7 @@ not promise arbitrary response-header replay and does not add an `Idempotency-Re
 - `platform.idempotency.ttl` (default `24h`)
 - `platform.idempotency.max-body-bytes` (default `262144`)
 - `platform.idempotency.max-response-bytes` (default `262144`)
-- `db/migration/optional/idempotency/V1__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
+- `db/migration/optional/idempotency/V100__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
 
 ## Idempotency is not optimistic concurrency
 

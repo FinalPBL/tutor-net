@@ -11,11 +11,13 @@ import com.company.microservice.platform.security.CurrentActorProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.slf4j.event.Level;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Async;
@@ -35,6 +37,7 @@ public class ClientLogIngestionService {
     private final String serviceName;
     private final String environment;
 
+    @Autowired
     public ClientLogIngestionService(
             PlatformEventLogger logger,
             LogSanitizer sanitizer,
@@ -83,6 +86,7 @@ public class ClientLogIngestionService {
             Map<String, Object> enrichedMetadata = new LinkedHashMap<>(metadata);
             enrichedMetadata.put("serviceName", serviceName);
             enrichedMetadata.put("environment", environment);
+            Map<String, Object> immutableMetadata = Collections.unmodifiableMap(new LinkedHashMap<>(enrichedMetadata));
 
             logger.log(new PlatformLogEvent(
                     timestamp,
@@ -103,7 +107,7 @@ public class ClientLogIngestionService {
                     null,
                     null,
                     null,
-                    Map.copyOf(enrichedMetadata)));
+                    immutableMetadata));
         }
     }
 

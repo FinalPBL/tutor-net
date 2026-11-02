@@ -10,18 +10,35 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.company.microservice.platform.configuration.HttpClientProperties;
 import com.company.microservice.platform.context.RequestContext;
 import com.company.microservice.platform.context.RequestContextHolder;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
 class RestClientConfigurationTest {
+
+    @Test
+    void createsPlatformRestClientWithBootManagedBuilder() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(RestClientAutoConfiguration.class))
+                .withUserConfiguration(RestClientConfiguration.class)
+                .withBean(HttpClientProperties.class, () -> new HttpClientProperties(null, null))
+                .withBean(ObjectMapper.class, ObjectMapper::new)
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).hasSingleBean(RestClient.Builder.class);
+                    assertThat(context).hasBean("platformRestClient");
+                });
+    }
 
     private RestClient.Builder spyBuilder;
     private MockRestServiceServer server;
@@ -36,7 +53,9 @@ class RestClientConfigurationTest {
         server = MockRestServiceServer.bindTo(spyBuilder).build();
         Mockito.doReturn(spyBuilder).when(spyBuilder).requestFactory(Mockito.any());
 
-        objectMapper = new ObjectMapper();
+        objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
         properties = new HttpClientProperties(Duration.ofSeconds(2), Duration.ofSeconds(5));
         restClient = new RestClientConfiguration().platformRestClient(spyBuilder, properties, objectMapper);
     }
