@@ -1,5 +1,13 @@
 # Kết quả kiểm chứng Profile Service theo TutorNET
 
+## Cập nhật dependency bảo mật — 03/11/2026
+
+`pom.xml` quản lý trực tiếp Guava `33.7.2-jre`, LZ4 `1.11.4` và Snappy
+`1.1.10.9` để thay các dependency bắc cầu bị Trivy báo HIGH trong image Profile.
+Việc này giữ nguyên nghiệp vụ và các gate kiểm thử/bảo mật. Kết quả cho thay đổi
+này theo checks của PR #39; các số liệu ngày 22/09 bên dưới là lịch sử của bản
+chuyển đổi, không phải kết quả chạy lại với các dependency mới.
+
 Ngày chạy: **2026-09-22**. Đích: `tutor-net/services/profile-service`. Kết quả dưới đây được chạy thực tế trên bản chuyển đổi; không sử dụng lại PASS của v2.
 
 | Kiểm tra | Kết quả thực tế | Bằng chứng local |
