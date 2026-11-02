@@ -54,7 +54,7 @@ class IdentityErdMigrationIT {
         var before = jdbc.queryForList("SELECT * FROM identity_refresh_tokens");
         var protectedColumns = jdbc.queryForList(
                 "SELECT table_name,column_name,data_type,character_maximum_length,is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name IN ('identity_refresh_tokens','identity_action_tokens','identity_email_changes','identity_security_audit') ORDER BY table_name,ordinal_position");
-        flyway(null).migrate();
+        flyway("17").migrate();
         assertThat(jdbc.queryForList("SELECT * FROM identity_refresh_tokens")).isEqualTo(before);
         assertThat(
                         jdbc.queryForList(
@@ -119,5 +119,19 @@ class IdentityErdMigrationIT {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE updated_at IS NULL", Long.class))
                     .isZero();
         }
+
+        flyway(null).migrate();
+        // Widening INTEGER to BIGINT keeps every value; compare as text since JDBC now returns Long.
+        assertThat(jdbc.queryForList("SELECT token_hash,auth_version::text FROM identity_refresh_tokens"))
+                .hasSize(before.size())
+                .allSatisfy(row -> assertThat(row.get("auth_version")).isEqualTo("1"));
+        assertThat(jdbc.queryForList(
+                        "SELECT data_type FROM information_schema.columns WHERE table_schema='public' AND column_name='auth_version' AND table_name IN ('identity_refresh_tokens','identity_action_tokens','identity_email_changes')",
+                        String.class))
+                .containsExactly("bigint", "bigint", "bigint");
+        assertThat(jdbc.queryForList(
+                        "SELECT indexname FROM pg_indexes WHERE schemaname='public' AND indexname IN ('idx_identity_refresh_expires','idx_identity_action_expires')",
+                        String.class))
+                .hasSize(2);
     }
 }

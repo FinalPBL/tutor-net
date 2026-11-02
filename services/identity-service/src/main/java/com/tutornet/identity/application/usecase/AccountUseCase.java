@@ -37,11 +37,19 @@ public final class AccountUseCase implements AccountOperations {
         if (!caller(c).roles().contains("ADMIN")) throw new AccountFailure(FORBIDDEN);
     }
 
-    private void authorize(Caller c, String permission) {
+    private IdentityAccount authorize(Caller c, String permission) {
         store.lockAdministration();
         IdentityAccount a = caller(c);
         if (!a.roles().contains("ADMIN") && !store.hasPermission(c.userId(), permission))
             throw new AccountFailure(FORBIDDEN);
+        return a;
+    }
+
+    // Delegated operational permissions must not reach administrators; only an ADMIN may act on one.
+    private UserDetails mutableTarget(IdentityAccount actor, UUID id) {
+        UserDetails u = target(id);
+        if (u.roles().contains("ADMIN") && !actor.roles().contains("ADMIN")) throw new AccountFailure(FORBIDDEN);
+        return u;
     }
 
     public SessionView session(Caller c, UUID id) {
@@ -65,8 +73,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void revokeUserSession(Caller c, UUID id, UUID session, String why) {
         why = reason(why);
-        authorize(c, "identity.sessions.revoke");
-        target(id);
+        mutableTarget(authorize(c, "identity.sessions.revoke"), id);
         if (!store.ownsSession(id, session)) throw new AccountFailure(NOT_FOUND);
         identity.revokeFamily(session);
         store.audit(c.userId(), id, "ADMIN_SESSION_REVOKED", why, clock.instant());
@@ -86,8 +93,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void setDisabled(Caller c, UUID id, boolean disabled, String why) {
         why = reason(why);
-        authorize(c, "identity.users.status");
-        UserDetails u = target(id);
+        UserDetails u = mutableTarget(authorize(c, "identity.users.status"), id);
         if (disabled && u.status().equals("DISABLED")) return;
         if (!disabled && !u.status().equals("DISABLED")) throw new AccountFailure(STATE_CONFLICT);
         if (disabled
@@ -193,8 +199,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void setLocked(Caller c, UUID id, boolean locked, String why) {
         why = reason(why);
-        authorize(c, "identity.users.status");
-        UserDetails u = target(id);
+        UserDetails u = mutableTarget(authorize(c, "identity.users.status"), id);
         if (u.status().equals("DISABLED")) throw new AccountFailure(STATE_CONFLICT);
         String status = locked ? "LOCKED" : "ACTIVE";
         if (u.status().equals(status)) return;
@@ -207,8 +212,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void revokeUserSessions(Caller c, UUID id, String why) {
         why = reason(why);
-        authorize(c, "identity.sessions.revoke");
-        target(id);
+        mutableTarget(authorize(c, "identity.sessions.revoke"), id);
         store.revokeAll(id);
         store.audit(c.userId(), id, "ADMIN_SESSIONS_REVOKED", why, clock.instant());
     }

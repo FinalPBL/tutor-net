@@ -22,6 +22,9 @@ public final class JdbcIdentityStore implements IdentityStore {
 
     @Override
     public IdentityAccount register(String email, String hash, Instant now) {
+        // Checked before inserting: a duplicate-key error would abort the PostgreSQL transaction.
+        Optional<IdentityAccount> existing = lockByEmail(email);
+        if (existing.isPresent()) return reclaimUnverified(existing.get(), email, hash, now);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -55,6 +58,19 @@ public final class JdbcIdentityStore implements IdentityStore {
                 user,
                 at);
         return new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER"));
+    }
+
+    /**
+     * Whoever registered an unverified email never proved ownership of it, so a new registration
+     * replaces their password and invalidates every token issued under it (pre-hijack defence).
+     */
+    private IdentityAccount reclaimUnverified(IdentityAccount existing, String email, String hash, Instant now) {
+        if (existing.verified()
+                || !existing.active()
+                || existing.passwordHash() == null
+                || !existing.email().equals(email)) throw new AuthFailure(AuthFailure.Code.EMAIL_EXISTS);
+        resetPassword(existing.userId(), hash, now);
+        return lockUser(existing.userId()).orElseThrow();
     }
 
     @Override

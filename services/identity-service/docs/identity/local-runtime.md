@@ -10,6 +10,9 @@ docker compose --env-file .local/runtime.env -f compose.local.yaml up -d --wait
 bash scripts/run-local.sh
 ```
 
+Dừng ứng dụng Identity đang chạy trước khi `clean verify` để không thay/xóa JAR
+đang được tiến trình Java sử dụng. Sau build, khởi động lại bằng `run-local.sh`.
+
 `prepare-local.py` không ghi đè cấu hình đã có. Khi khởi động lại, bỏ bước này.
 Chạy app trong terminal riêng; dừng bằng Ctrl+C. Dependencies dừng bằng
 `docker compose --env-file .local/runtime.env -f compose.local.yaml stop`.
@@ -19,11 +22,23 @@ Giữ volume PostgreSQL để bảo toàn dữ liệu.
 | --- | --- |
 | Identity | http://localhost:8081 |
 | Health | http://localhost:8081/actuator/health |
+| Swagger UI | http://localhost:8081/swagger-ui/index.html |
+| OpenAPI JSON | http://localhost:8081/v3/api-docs |
 | Mailpit UI | http://localhost:58025 |
 | SMTP test sink | localhost:51025 |
 | PostgreSQL Identity | localhost:55435 |
 
 Các cổng chỉ bind loopback. Mailpit nhận email thử, không gửi tới mailbox thật.
+
+`run-local.sh` bật profile `local-docs` để sử dụng Swagger. Mặc định khi không
+bật profile này, tài liệu vẫn tắt. Swagger không bỏ qua xác thực của API.
+Đăng ký, xác minh email bằng token trong Mailpit rồi đăng nhập; sao chép
+`accessToken` vào **Authorize → bearerAuth** (không thêm tiền tố `Bearer`).
+API admin cần token của ADMIN. API access-context dùng **serviceBasic** với
+credential riêng của `profile-service`, không dùng JWT người dùng.
+Trong Postman, chọn **Import**, nhập URL OpenAPI JSON ở trên để tạo collection.
+Không chia sẻ token hoặc credential local trong collection.
+
 Link email trỏ tới frontend chưa được cung cấp; lấy token từ fragment của link
 và POST đến API confirm nếu kiểm thử thủ công.
 
@@ -49,3 +64,18 @@ không thuộc nhánh Identity này; script `smoke-profile-local.py` cần works
 Profile, stack và runner tương ứng. Script đó chưa có kết quả end-to-end đạt.
 
 Đây là cấu hình local được phép, không phải deployment production.
+
+## Kiểm thử phần mở rộng 45 API
+
+```bash
+python3 scripts/smoke-remaining-local.py
+```
+
+Script chạy lại 24 API cũ và 18 API bổ sung không cần Google, tạo tài khoản test
+và thực hiện thay đổi quyền/phiên trong DB local. Chỉ dùng stack thử nghiệm.
+Google 06/19/20 cần Client ID trong `IDENTITY_GOOGLE_CLIENT_IDS` và ID token thật;
+không đưa ID token hoặc credential vào Git. Chi tiết request trong
+[OpenAPI](openapi.yaml) và [contract bổ sung](remaining-api-contract.md).
+
+Email đổi địa chỉ lấy token từ Mailpit, POST cùng JWT vào
+`/api/v1/users/me/email-changes/confirm`; frontend xử lý link chưa nằm trong phạm vi này.

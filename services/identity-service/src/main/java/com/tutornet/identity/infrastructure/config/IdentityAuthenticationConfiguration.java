@@ -3,6 +3,7 @@ package com.tutornet.identity.infrastructure.config;
 import com.nimbusds.jose.jwk.*;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.tutornet.identity.adapter.in.scheduling.UnverifiedAccountCleanupJob;
 import com.tutornet.identity.adapter.out.mail.SmtpIdentityMail;
 import com.tutornet.identity.adapter.out.persistence.JdbcAccountStore;
 import com.tutornet.identity.adapter.out.persistence.JdbcIdentityStore;
@@ -11,6 +12,7 @@ import com.tutornet.identity.application.port.in.*;
 import com.tutornet.identity.application.port.out.*;
 import com.tutornet.identity.application.usecase.*;
 import com.tutornet.identity.platform.id.IdGenerator;
+import com.tutornet.identity.platform.scheduling.JobRunner;
 import com.tutornet.identity.platform.security.RestAccessDeniedHandler;
 import com.tutornet.identity.platform.security.RestAuthenticationEntryPoint;
 import java.nio.file.Files;
@@ -37,6 +39,7 @@ import org.springframework.security.oauth2.jwt.*;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.interceptor.*;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "identity.auth.enabled", havingValue = "true")
@@ -75,6 +78,17 @@ public class IdentityAuthenticationConfiguration {
         var proxy = new ProxyFactory(new AccountUseCase(identity, store, passwords, clock));
         proxy.addAdvice(advice);
         return (AccountOperations) proxy.getProxy();
+    }
+
+    @Bean
+    UnverifiedAccountCleanupJob unverifiedAccountCleanupJob(
+            JdbcTemplate jdbc,
+            PlatformTransactionManager manager,
+            JobRunner runner,
+            IdentityAuthProperties p,
+            Clock clock) {
+        return new UnverifiedAccountCleanupJob(
+                jdbc, new TransactionTemplate(manager), runner, p.verificationTtl(), clock);
     }
 
     @Bean

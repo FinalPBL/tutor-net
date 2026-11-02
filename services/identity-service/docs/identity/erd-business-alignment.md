@@ -64,3 +64,47 @@ giữ nguyên các kiểm thử replay, thu hồi phiên và admin đồng thờ
   token/audit: không thay đổi. Ứng dụng mới khởi động, `/actuator/health` trả UP.
 - Backup trước migration: `.local/backups/identity-before-erd-20261026T233136Z.dump`
   (UTC trong tên file; quyền 0600; không đưa vào Git).
+
+## Khác biệt có chủ ý so với bản thiết kế ban đầu (cập nhật 2026-11-02)
+
+Bản vẽ ERD ban đầu có 9 bảng (`users`, `accounts`, `account_identifiers`,
+`password_credentials`, `roles`, `permissions`, `user_roles`, `role_permissions`,
+`refresh_tokens`). Schema thực tế giữ nguyên 8 bảng nghiệp vụ theo hình và có các
+khác biệt sau. Cập nhật bản vẽ theo bảng này.
+
+### `refresh_tokens` → `identity_refresh_tokens`
+
+| Thiết kế | Thực tế | Lý do |
+|---|---|---|
+| `id uuid` PK, `token_hash varchar(512)` unique | `token_hash char(64)` PK | SHA-256 hex luôn 64 ký tự và đã duy nhất |
+| `revoked_at timestamptz?` | `revoked boolean` | Chỉ cần trạng thái thu hồi |
+| — | `family_id uuid` | Gom token của một lần đăng nhập để xoay vòng refresh, thu hồi cả chuỗi khi phát hiện reuse, và liệt kê phiên |
+| — | `consumed boolean` | Token đã đổi lấy token mới; dùng lại ⇒ reuse ⇒ thu hồi family |
+| — | `auth_version bigint` | Đổi mật khẩu/role/trạng thái ⇒ token cũ hết hiệu lực |
+| index `user_id`, `expires_at` | có (expires_at từ V18) | |
+| index `(user_id, revoked_at)` | không có | Cột `revoked_at` không tồn tại |
+| — | index `family_id` | Thu hồi theo family |
+
+### Bảng bổ sung ngoài bản vẽ
+
+| Bảng | Lý do |
+|---|---|
+| `identity_action_tokens` | Token một lần cho link xác minh email và đặt lại mật khẩu; gửi lại sẽ vô hiệu link cũ và chặn gửi lặp trong 60 giây |
+| `identity_email_changes` | Yêu cầu đổi email đang chờ xác nhận (một yêu cầu mỗi user) |
+| `identity_security_audit` | Nhật ký thao tác bảo mật/quản trị: ai, làm gì, với ai, lý do |
+| `outbox_events` | Bảng outbox theo hình, bật bằng `identity.outbox.schema-enabled` (V17) |
+
+Đã cân nhắc thay hai bảng token/đổi email bằng token tự ký để bám bản vẽ; giữ bảng
+vì cần vô hiệu link cũ khi gửi lại, chống spam gửi mail, thu hồi link không đăng xuất
+user, không lộ userId/email trong URL và không phải quản lý thêm khoá bí mật.
+
+### V18
+
+- `auth_version` của `identity_refresh_tokens`, `identity_action_tokens`,
+  `identity_email_changes` đổi INTEGER → BIGINT cho cùng kiểu với `users.auth_version`.
+  Thay quyết định "giữ nguyên schema bốn bảng" ở trên; giá trị cũ được giữ nguyên.
+- Thêm index `expires_at` cho `identity_refresh_tokens` (có trong bản vẽ) và
+  `identity_action_tokens`. Chưa có job dọn token hết hạn.
+- Flyway mặc định không chạy migration lùi phiên bản: môi trường đã áp dụng V18 mà
+  chưa bật `identity.outbox.schema-enabled` thì về sau không bật V17 được nếu không
+  cấu hình `outOfOrder`.

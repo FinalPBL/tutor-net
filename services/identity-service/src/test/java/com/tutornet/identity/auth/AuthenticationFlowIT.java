@@ -52,6 +52,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         })
 @Import(AuthenticationFlowIT.MailConfiguration.class)
 class AuthenticationFlowIT {
+    @Autowired
+    com.tutornet.identity.adapter.in.scheduling.UnverifiedAccountCleanupJob cleanup;
+
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:17-alpine");
 
@@ -311,6 +314,7 @@ class AuthenticationFlowIT {
     void duplicateRegistrationAndMailFailureRollbackWholeMutation() {
         String email = email();
         var registered = auth.register(email, PASSWORD);
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
         long users = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
         assertThatThrownBy(() -> auth.register(email.toUpperCase(Locale.ROOT), PASSWORD))
                 .isInstanceOf(AuthFailure.class);
@@ -990,6 +994,77 @@ class AuthenticationFlowIT {
                         .statusCode())
                 .isEqualTo(409);
         assertThat(get("/api/v1/admin/users", token).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void registeringUnverifiedEmailReclaimsItFromSquatter() {
+        String email = email();
+        String squatterPassword = "Squatter passphrase 2026!";
+        var squatted = auth.register(email, squatterPassword);
+        String squatterVerify = mail.token(email, "VERIFY_EMAIL");
+
+        var reclaimed = auth.register(email, PASSWORD);
+        assertThat(reclaimed.userId()).isEqualTo(squatted.userId());
+        assertThatThrownBy(() -> auth.verify(squatterVerify)).isInstanceOf(AuthFailure.class);
+
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.register(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void cleanupDeletesUnverifiedAccountsOnlyAfterVerificationExpires() {
+        String abandoned = email(), pending = email(), verified = verifiedUser();
+        var gone = auth.register(abandoned, PASSWORD);
+        var kept = auth.register(pending, PASSWORD);
+        String old = "UPDATE users SET created_at=created_at - interval '2 days' WHERE id IN (?,?,?)";
+        jdbc.update(old, gone.userId(), kept.userId(), userId(verified));
+        jdbc.update(
+                "UPDATE identity_action_tokens SET expires_at=now() - interval '1 second' WHERE user_id=?",
+                gone.userId());
+
+        assertThat(cleanup.purge()).isGreaterThanOrEqualTo(1);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?", Long.class, gone.userId()))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM users WHERE id IN (?,?)", Long.class, kept.userId(), userId(verified)))
+                .isEqualTo(2);
+        var again = auth.register(abandoned, NEW_PASSWORD);
+        assertThat(again.userId()).isNotEqualTo(gone.userId());
+        auth.verify(mail.token(abandoned, "VERIFY_EMAIL"));
+        assertThat(auth.login(abandoned, NEW_PASSWORD).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void delegatedOperatorsCannotActOnAdministrators() throws Exception {
+        String admin = adminEmail(), operator = verifiedUser(), learner = verifiedUser();
+        jdbc.update(
+                "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='TUTOR'",
+                userId(operator));
+        String grant =
+                "INSERT INTO role_permissions(role_id,permission_id,granted_at) SELECT r.id,p.id,CURRENT_TIMESTAMP FROM roles r, permissions p WHERE r.code='TUTOR' AND p.code IN ('identity.users.status','identity.sessions.revoke')";
+        jdbc.update(grant);
+        try {
+            String ot = auth.login(operator, PASSWORD).accessToken();
+            var reason = Map.of("reason", "operator action");
+            String adminPath = "/api/v1/admin/users/" + userId(admin);
+            assertThat(call("POST", adminPath + "/lock", ot, reason).statusCode())
+                    .isEqualTo(403);
+            assertThat(call("POST", adminPath + "/disable", ot, reason).statusCode())
+                    .isEqualTo(403);
+            assertThat(call("DELETE", adminPath + "/sessions", ot, reason).statusCode())
+                    .isEqualTo(403);
+            assertThat(jdbc.queryForObject("SELECT status FROM users WHERE id=?", String.class, userId(admin)))
+                    .isEqualTo("ACTIVE");
+            assertThat(call("POST", "/api/v1/admin/users/" + userId(learner) + "/lock", ot, reason)
+                            .statusCode())
+                    .isEqualTo(204);
+        } finally {
+            jdbc.update(
+                    "DELETE FROM role_permissions WHERE role_id=(SELECT id FROM roles WHERE code='TUTOR') AND permission_id IN (SELECT id FROM permissions WHERE code IN ('identity.users.status','identity.sessions.revoke'))");
+        }
     }
 
     private String verifiedUser() {
