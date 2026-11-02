@@ -2,6 +2,8 @@
 
 Owns General Social Posts, flat Comments, Likes, moderation status, and post media upload authorization. Tutoring Opportunities belong to Marketplace; News Feed belongs to Feed Service.
 
+Implementation handoff (Vietnamese): [completed work, verification evidence, remaining work and DevOps review](docs/implementation-status.md).
+
 ## Local run
 
 Start PostgreSQL, Kafka, and MinIO with `docker compose up -d`, then run `mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local`. Local HTTP uses port `8085`; the container server port remains `8080`. The compose stack publishes PostgreSQL on `55437`, Kafka on `59096`, and MinIO on `59000`/`59001`.
