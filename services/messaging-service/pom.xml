@@ -19,6 +19,12 @@
 
     <properties>
         <java.version>21</java.version>
+
+        <!-- Security overrides pending upstream Spring Boot dependency refresh (same as skill-service) -->
+        <tomcat.version>11.0.26</tomcat.version>
+        <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
+        <jackson-bom.version>3.1.7</jackson-bom.version>
+
         <spring-cloud.version>2025.1.3</spring-cloud.version>
         <springdoc.version>3.0.3</springdoc.version>
         <archunit.version>1.4.1</archunit.version>
@@ -43,6 +49,17 @@
                 <version>${testcontainers.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <!-- Trivy: CVE-2026-106451 (lz4-java), CVE-2026-108106 / CVE-2026-93451 (snappy-java); transitive via kafka-clients -->
+            <dependency>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>1.11.4</version>
+            </dependency>
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.9</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
