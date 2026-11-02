@@ -1,2 +1,21 @@
-# Placeholder by design.
-# Add only the local dependencies this service actually needs (PostgreSQL, Redis, Kafka, etc.).
+name: tutornet-skill-service-local
+services:
+  postgres:
+    image: postgres:17
+    container_name: skill-service-postgres
+    environment:
+      POSTGRES_DB: service_db
+      POSTGRES_USER: service_user
+      POSTGRES_PASSWORD: service_local
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - skill-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U service_user -d service_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  skill-db-data:
