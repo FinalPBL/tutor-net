@@ -1,3 +1,26 @@
+# Messaging Service
+
+1:1 chat between matched users. Messages live in Firestore; this service only decides who may chat and signs
+clients into Firebase ([ADR 0002](../../docs/adr/0002-messaging-firestore.md)).
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/v1/conversations` `{peerUserId}` | Opens (201) or returns (200) the pair's conversation. 403 if Marketplace says they are not matched, 503 if Marketplace or Firebase is down. |
+| `GET /api/v1/conversations` | The caller's conversations: `id`, `peerUserId`, `createdAt`. |
+| `POST /api/v1/chat-token` | `{token}` for Firebase `signInWithCustomToken`. |
+
+Client flow: get the token, sign in, then use `conversations/{id}/messages` (`senderId`, `text`, `sentAt` =
+`serverTimestamp()`, doc id = client message id) and `conversations/{id}/reads/{uid}` (`lastReadAt`). The
+[rules](firebase/firestore.rules) say exactly what is allowed.
+
+Config: `FIREBASE_ENABLED=true`, `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_FILE` (service-account JSON, or
+Application Default Credentials), `MARKETPLACE_BASE_URL`. With Firebase off, the chat endpoints answer 503.
+
+Rules: `cd firebase && npm ci && npm test` (emulator, needs Java 21). Deploy them with
+`npx firebase deploy --only firestore:rules --project <id>`.
+
+---
+
 # Spring Backend Microservice Template
 
 Business-free Spring Boot 4.1 / Java 21 foundation for a backend microservice. It supplies

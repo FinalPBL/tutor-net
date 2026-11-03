@@ -91,6 +91,16 @@ springdoc:
   swagger-ui:
     enabled: ${SWAGGER_UI_ENABLED:false}
 
+messaging:
+  marketplace-base-url: ${MARKETPLACE_BASE_URL:http://marketplace-service:8080}
+  # Messages live in Firestore (ADR 0002). Off by default: chat endpoints then answer 503.
+  firebase:
+    enabled: ${FIREBASE_ENABLED:false}
+    project-id: ${FIREBASE_PROJECT_ID:}
+    # Service-account JSON; empty uses Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS).
+    credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+    firestore-emulator-host: ${FIRESTORE_EMULATOR_HOST:}
+
 platform:
   security:
     mode: ${SECURITY_MODE:DENY_ALL}
