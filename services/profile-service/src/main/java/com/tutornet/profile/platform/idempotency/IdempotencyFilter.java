@@ -1,6 +1,5 @@
 package com.tutornet.profile.platform.idempotency;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.configuration.IdempotencyProperties;
 import com.tutornet.profile.platform.security.CurrentActor;
 import com.tutornet.profile.platform.security.CurrentActorProvider;
@@ -38,6 +37,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerExecutionChain;
 import org.springframework.web.servlet.HandlerMapping;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Explicit, scoped idempotency for annotated MVC mutation operations.
@@ -191,7 +191,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         BoundedResponseWrapper responseWrapper = new BoundedResponseWrapper(response, properties.maxResponseBytes());
         try {
             chain.doFilter(request, responseWrapper);
-            if (!responseWrapper.isOverLimit()) {
+            if (responseWrapper.isReplayable()) {
                 store.complete(
                         scope,
                         fingerprint,
@@ -200,7 +200,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                         responseWrapper.bodyAsString());
             }
         } finally {
-            responseWrapper.copyBodyToResponse();
+            responseWrapper.flushResponse();
         }
     }
 
@@ -373,7 +373,8 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         private final FastByteArrayOutputStream content = new FastByteArrayOutputStream();
         private ServletOutputStream outputStream;
         private PrintWriter writer;
-        private boolean overLimit = false;
+        private boolean replayable = true;
+        private boolean captureOnlyFlush;
 
         private BoundedResponseWrapper(HttpServletResponse response, long maxBytes) {
             super(response);
@@ -386,7 +387,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 throw new IllegalStateException("getWriter() has already been called for this response");
             }
             if (outputStream == null) {
-                outputStream = new BoundedServletOutputStream();
+                outputStream = new BoundedServletOutputStream(getResponse().getOutputStream());
             }
             return outputStream;
         }
@@ -406,17 +407,13 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             return writer;
         }
 
-        boolean isOverLimit() {
-            if (writer != null) {
-                writer.flush();
-            }
-            return overLimit || content.size() > maxBytes;
+        boolean isReplayable() {
+            flushWriterToCapture();
+            return replayable;
         }
 
         String bodyAsString() {
-            if (writer != null) {
-                writer.flush();
-            }
+            flushWriterToCapture();
             String encoding = getCharacterEncoding();
             if (encoding != null && !encoding.isBlank()) {
                 try {
@@ -427,21 +424,42 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             return new String(content.toByteArray(), StandardCharsets.UTF_8);
         }
 
-        void copyBodyToResponse() throws IOException {
-            if (writer != null) {
-                writer.flush();
+        void flushResponse() throws IOException {
+            flushWriterToCapture();
+            if (outputStream == null) {
+                return;
             }
-            if (content.size() > 0) {
-                ServletOutputStream out = getResponse().getOutputStream();
-                content.writeTo(out);
-                out.flush();
+            if (replayable) {
+                ServletOutputStream delegate = getResponse().getOutputStream();
+                content.writeTo(delegate);
+                delegate.flush();
+            } else {
+                outputStream.flush();
+            }
+        }
+
+        private void flushWriterToCapture() {
+            if (writer == null) {
+                return;
+            }
+            captureOnlyFlush = true;
+            try {
+                writer.flush();
+            } finally {
+                captureOnlyFlush = false;
             }
         }
 
         private class BoundedServletOutputStream extends ServletOutputStream {
+            private final ServletOutputStream delegate;
+
+            private BoundedServletOutputStream(ServletOutputStream delegate) {
+                this.delegate = delegate;
+            }
+
             @Override
             public boolean isReady() {
-                return true;
+                return delegate.isReady();
             }
 
             @Override
@@ -451,11 +469,14 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void write(int b) throws IOException {
-                if (content.size() + 1 > maxBytes) {
-                    overLimit = true;
-                    return;
+                if (!replayable) {
+                    delegate.write(b);
+                } else if (content.size() < maxBytes) {
+                    content.write(b);
+                } else {
+                    startStreaming();
+                    delegate.write(b);
                 }
-                content.write(b);
             }
 
             @Override
@@ -463,16 +484,30 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 if (len <= 0) {
                     return;
                 }
-                long currentSize = content.size();
-                if (currentSize + (long) len > maxBytes) {
-                    overLimit = true;
-                    int allowed = (int) Math.max(0, maxBytes - currentSize);
-                    if (allowed > 0) {
-                        content.write(b, off, allowed);
-                    }
-                    return;
+                if (!replayable) {
+                    delegate.write(b, off, len);
+                } else if (content.size() + (long) len <= maxBytes) {
+                    content.write(b, off, len);
+                } else {
+                    startStreaming();
+                    delegate.write(b, off, len);
                 }
-                content.write(b, off, len);
+            }
+
+            @Override
+            public void flush() throws IOException {
+                if (replayable) {
+                    if (captureOnlyFlush) {
+                        return;
+                    }
+                    startStreaming();
+                }
+                delegate.flush();
+            }
+
+            private void startStreaming() throws IOException {
+                replayable = false;
+                content.writeTo(delegate);
             }
         }
     }

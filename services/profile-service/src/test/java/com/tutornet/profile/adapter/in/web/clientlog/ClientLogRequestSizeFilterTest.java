@@ -2,7 +2,6 @@ package com.tutornet.profile.adapter.in.web.clientlog;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.configuration.ObservabilityProperties;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import java.io.IOException;
@@ -20,7 +19,7 @@ class ClientLogRequestSizeFilterTest {
                     Duration.ofMillis(500),
                     new ObservabilityProperties.ClientLogging(true, 100, 8, 1024)),
             new ApiProblemFactory(),
-            new ObjectMapper().findAndRegisterModules());
+            tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build());
 
     @Test
     void rejectsDeclaredOversizeWithProblemDetailBeforeChain() throws Exception {

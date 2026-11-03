@@ -17,6 +17,8 @@ Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, J
 - infrastructure: wiring kỹ thuật riêng của service.
 
 Chi tiết chuyển đổi và các breaking change: [conversion.md](docs/profile/conversion.md).
+Đánh giá áp dụng platform, ma trận capability và cổng thiết kế cache:
+[platform-conformance.md](docs/profile/platform-conformance.md).
 
 ## Run Local (PowerShell)
 

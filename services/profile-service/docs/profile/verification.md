@@ -1,5 +1,10 @@
 # Kết quả kiểm chứng Profile Service theo TutorNET
 
+> **Cập nhật Session 6 (2026-11-03):** Kết quả bên dưới là bằng chứng lịch sử của
+> lần chuyển đổi ngày 2026-09-22, không được dùng như bằng chứng PASS cho source hiện
+> tại. Ledger hiện tại, gồm giới hạn Docker/Testcontainers và các regression đã chạy,
+> nằm tại [platform-conformance.md](platform-conformance.md#f-verification-ledger).
+
 Ngày chạy: **2026-09-22**. Đích: `tutor-net/services/profile-service`. Kết quả dưới đây được chạy thực tế trên bản chuyển đổi; không sử dụng lại PASS của v2.
 
 | Kiểm tra | Kết quả thực tế | Bằng chứng local |

@@ -1,7 +1,8 @@
 package com.tutornet.profile.platform.configuration;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.flywaydb.core.api.Location;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -16,7 +17,13 @@ public class FlywayCapabilityConfiguration {
             @Value("${platform.messaging.outbox.enabled:false}") boolean outboxEnabled,
             @Value("${platform.messaging.inbox.enabled:false}") boolean inboxEnabled) {
         return configuration -> {
-            List<String> locations = new ArrayList<>();
+            Set<String> locations = new LinkedHashSet<>();
+            for (Location existingLocation : configuration.getLocations()) {
+                String location = existingLocation == null ? null : existingLocation.toString();
+                if (location != null && !location.isBlank()) {
+                    locations.add(location);
+                }
+            }
             locations.add("classpath:db/migration/core");
             if (idempotencyEnabled) {
                 locations.add("classpath:db/migration/optional/idempotency");
@@ -27,7 +34,7 @@ public class FlywayCapabilityConfiguration {
             if (inboxEnabled) {
                 locations.add("classpath:db/migration/optional/inbox");
             }
-            configuration.locations(locations.toArray(new String[0]));
+            configuration.locations(locations.toArray(String[]::new));
         };
     }
 }
