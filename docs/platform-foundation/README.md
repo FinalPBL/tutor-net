@@ -8,6 +8,7 @@ This index records the verified state of the reusable backend foundation and the
 - The template source-backed inventory is in [capability-inventory.md](capability-inventory.md).
 - GitHub service discovery, evidence limits, and a suggested analysis order are in [service-discovery.md](service-discovery.md).
 - Independent verification and readiness findings are in [platform-audit.md](platform-audit.md).
+- The committed baseline snapshot is recorded in [platform-baseline-manifest.md](platform-baseline-manifest.md).
 - Local service instantiation is tracked in [services/README.md](../../services/README.md).
 
 ## Canonical implementation guidance
