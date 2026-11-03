@@ -16,4 +16,7 @@ frontend/web/dist/
 # TutorNET local operations environment
 ops/.env
 ops/*.env
+
 !ops/.env.example
+frontend/app/.idea/planningMode.xml
+
