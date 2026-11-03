@@ -37,11 +37,12 @@ Every capability listed here has been confirmed against the actual source.
 | Field | Value |
 |---|---|
 | **Status** | MANDATORY |
-| **Bean** | `Clock` (UTC, fixed at startup) |
+| **Bean** | `Clock` resolved as `Clock.systemUTC()` in `TimeConfiguration` |
 | **Configuration class** | `TimeConfiguration` — `platform/configuration/TimeConfiguration.java` |
+| **Source semantics** | The bean is a system UTC clock, not a fixed test clock or a mock clock. It is the canonical source for `Instant.now(clock)` in the template. |
 | **When to use** | All timestamp creation (`Instant.now(clock)`) |
 | **When NOT to use** | Never use `Instant.now()` directly; always inject the `Clock` bean |
-| **Why** | Deterministic in tests; all services agree on timezone |
+| **Why** | Deterministic in tests; all services agree on UTC timezone |
 
 ---
 
@@ -139,11 +140,12 @@ Every capability listed here has been confirmed against the actual source.
 | **Classes** | `PlatformEventLogger`, `PlatformLogEvent`, `LogEventType`, `LogSanitizer`, `TraceExecution`, `ExecutionTraceAspect` |
 | **Source** | `platform/logging/` |
 | **Log format** | Logstash JSON (Spring Boot structured logging) |
-| **Sanitizer** | `LogSanitizer.sanitize(String)` / `sanitizeHeader(name, value)` — redacts credentials, PII patterns |
+| **Sanitizer** | `LogSanitizer.sanitize(String)` strips control characters and truncates strings; `sanitizeHeader(name, value)` redacts values for sensitive header keys such as `Authorization`, `Cookie`, and `Secret`. There is no generic text/PII regex detector. |
 | **Trace annotation** | `@TraceExecution` → aspect logs method entry/exit timing |
 | **Properties** | `ObservabilityProperties` — `platform.observability` |
 | **Slow request** | `platform.observability.slow-request-threshold` (default: 1s) |
 | **Access log** | `HttpAccessLogFilter` — logs all HTTP requests |
+| **Operational limitation** | Sensitive data must still be removed at the producer; the template does not promise full secret scanning of arbitrary message text. |
 
 ---
 
@@ -263,8 +265,8 @@ Every capability listed here has been confirmed against the actual source.
 | **Excluded inputs** | Content-Length, Authorization/Cookie, User-Agent, Date, request IDs, trace headers |
 | **Config** | `platform.idempotency.ttl`, `max-body-bytes`, `max-response-bytes` |
 | **Replay** | stored status, body, and media type; no arbitrary header replay |
-| **Concurrency** | unique row claim + `INSERT ... WHERE NOT EXISTS` style fencing prevents concurrent duplicates; mismatched fingerprints become `CONFLICT` and expired rows are recycled by TTL semantics |
-| **Operational limitation** | There is no automatic long-term retention cleanup job in the template; cleanup or purge cadence is service-owned if retention is a concern. |
+| **Concurrency semantics** | The implementation uses a unique row claim plus an `INSERT ... WHERE NOT EXISTS`-style fence, but the template does not provide a verified PostgreSQL concurrency proof for expired-record reclaim. Mismatched fingerprints become `CONFLICT`, and expired rows are recycled by TTL semantics. |
+| **Operational limitation** | There is no automatic long-term retention cleanup job in the template; cleanup or purge cadence is service-owned if retention is a concern. The source also notes an expiry-claim race risk that requires real Postgres validation before making strong distributed guarantees. |
 | **Related doc** | `docs/api/idempotency.md` |
 
 ---
@@ -275,10 +277,10 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | OPTIONAL (`platform.cache.enabled=false` by default) |
 | **Configuration** | `CacheConfiguration` — `platform/cache/CacheConfiguration.java` |
-| **Backend** | Redis-backed Spring Cache via `RedisCacheConfiguration` |
+| **Backend** | When enabled, the default backend selection is Redis (`platform.cache.type` defaults to `redis` when not set). The template configures a `RedisCacheConfiguration` with a 5-minute TTL and `disableCachingNullValues()`. |
 | **Default TTL** | 5 minutes (`Duration.ofMinutes(5)`) |
 | **Null values** | Disabled (`disableCachingNullValues()`) |
-| **Operational limitation** | This template does not implement a local Caffeine L1 cache; the active runtime backend is the Redis cache unless the service adds its own cache layer explicitly. |
+| **Operational limitation** | This template does not implement an L1/L2 multi-level cache. It is a single backend layer; if a service needs a different cache strategy, it must add its own cache layer explicitly. Redis is not assumed to be running in every environment. |
 | **When to use** | Read-heavy reference data; explicitly justified per service |
 
 ---
@@ -292,11 +294,12 @@ Every capability listed here has been confirmed against the actual source.
 | **Service** | `ClientLogIngestionService` — `platform/clientlog/ClientLogIngestionService.java` |
 | **Rate limiter** | `ClientLogRateLimiter` (interface), `DefaultClientLogRateLimiter` |
 | **Config prefix** | `platform.observability.client-logging` |
-| **Key properties** | `max-batch-size` (100), `max-body-bytes` (524288), `max-message-length` (4096) |
+| **Key properties** | `max-batch-size` (100), `max-body-bytes` (524288), `max-message-length` (4096), `rate-limit-per-minute` (100) |
 | **Endpoint** | `POST /api/v1/client-logs/batch` |
 | **Auth required** | Yes (inherits security mode) |
-| **Rate limiting** | Per client IP + actor ID |
+| **Rate limiting** | The default limiter resolves by `actorId` when present; otherwise it falls back to the client IP. It is in-memory and per-process, not a distributed global limit. |
 | **Body protection** | Endpoint-local pre-MVC bounded replayable-body filter checks declared and actual bytes, returns RFC 9457 413; DTO/controller also limit parsed batch size |
+| **Operational limitation** | The template exposes an optional client-log intake surface; it does not claim automatic PII scrubbing for arbitrary message text. Sensitive metadata and producer-side privacy decisions remain service-owned. |
 
 ---
 
