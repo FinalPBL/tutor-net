@@ -69,7 +69,7 @@ verify bao gồm Testcontainers và các gate template. Kết quả thực tế:
 
 ## Contracts
 
-[OpenAPI](docs/openapi.json) mô tả API Profile. Error dùng ProblemDetail, event dùng payload của EventEnvelope template; không dùng message/data envelope v2. Kafka/outbox bật; Inbox/Cache/REST Idempotency tắt. Tích hợp Identity/Search thật, vòng đời tài khoản và nguồn địa danh production chưa thuộc bản local này.
+[OpenAPI](docs/openapi.json) mô tả API Profile. Error dùng ProblemDetail, event dùng payload của EventEnvelope template; không dùng message/data envelope v2. Kafka/outbox bật; Inbox/Cache/REST Idempotency và client-log ingestion tắt theo mặc định. Kafka và Outbox là bắt buộc ở môi trường ngoài `local`/`test`; tắt Kafka sẽ ngừng nhận sự kiện Identity, còn tắt Outbox khiến thao tác cần phát sự kiện thất bại rõ ràng thay vì bỏ sự kiện. Tích hợp Identity/Search thật, vòng đời tài khoản và nguồn địa danh production chưa thuộc bản local này.
 
 
 ## Kiểm tra sau khi chạy local
