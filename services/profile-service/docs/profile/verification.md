@@ -1,9 +1,38 @@
 # Kết quả kiểm chứng Profile Service theo TutorNET
 
-> **Cập nhật Session 6 (2026-11-03):** Kết quả bên dưới là bằng chứng lịch sử của
-> lần chuyển đổi ngày 2026-09-22, không được dùng như bằng chứng PASS cho source hiện
-> tại. Ledger hiện tại, gồm giới hạn Docker/Testcontainers và các regression đã chạy,
-> nằm tại [platform-conformance.md](platform-conformance.md#f-verification-ledger).
+> **Cập nhật bảo mật (2026-11-04):** Kết quả hiện tại nằm ở phần ngay dưới và trong
+> [platform-conformance.md](platform-conformance.md#f-verification-ledger).
+> Lần chuyển đổi ngày 2026-09-22 được giữ riêng làm bằng chứng lịch sử.
+
+## Dependency security remediation — 2026-11-04
+
+Executed `.\mvnw.cmd -B -ntp clean verify` using Microsoft OpenJDK **21.0.12**,
+from **16:24:51 to 16:28:01 +07:00** on **2026-11-04**: **BUILD SUCCESS, exit 0**.
+
+| Check | Fresh evidence |
+|---|---|
+| Surefire | 40 suites, **214 tests**, 0 failures/errors/skips |
+| Failsafe | 2 suites, **31 tests**, 0 failures/errors/skips: 6 DatabaseMigrationIT + 25 ProfileApiIT |
+| Docker integration | Docker Desktop 29.9.2: PostgreSQL 18/17, Kafka 4.1.0 and S3Mock; real Flyway, provisioning/retry/DLT, object-storage and transaction cases executed |
+| JaCoCo | **87.81% instruction**, 89.22% line, 68.90% branch; unchanged 60% instruction threshold passed |
+| Spotless / architecture | **219 Java files clean**; all 10 architecture checks passed |
+| Production JAR / CycloneDX 1.6 SBOM | Both contain LZ4 **1.11.4**, Guava **33.7.2-jre**, Snappy **1.1.10.9**; prior versions absent; SBOM has 216 components |
+| Java 21 compatibility probe | Native LZ4/Snappy round trips, Guava usage, excessive Snappy declared-length rejection and unaligned typed-array rejection passed |
+| Runtime output | **3,047 JSON records** parsed with no malformed records or duplicate fields; ERROR output traced to intentional negative tests; no unexpected startup/appender failure |
+
+Spring Boot **4.1.1**, Spring Kafka **4.1.1**, Kafka Clients **4.2.1** and MinIO
+**8.6.0** are unchanged. The version check failed on exactly the three vulnerable
+artifacts before the change and passed on the rebuilt JAR/SBOM. Raw output and
+probes remain ignored under `.local/`; actual test XML is under `target/`.
+
+This patches the dependency versions associated with the four reported HIGH
+findings; it does **not** establish security closure. The separate root CI task
+must fix Trivy image-scan installation, enforce dependency findings, and establish
+Profile CodeQL extraction/reporting and the required GitHub Code Security settings.
+No root workflow was modified, and shared environment connection files were not
+read or changed by this dependency-remediation task. Cache remains disabled pending PEX-02.
+
+## Historical conversion verification — 2026-09-22
 
 Ngày chạy: **2026-09-22**. Đích: `tutor-net/services/profile-service`. Kết quả dưới đây được chạy thực tế trên bản chuyển đổi; không sử dụng lại PASS của v2.
 

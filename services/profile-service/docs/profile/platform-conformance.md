@@ -243,10 +243,38 @@ an external contract decision.
 | P0-T03F2 focused GREEN | **56 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** at **2026-11-04 15:05:48 +07:00** | Includes 23 new real Tomcat cases plus existing filter, real MVC/Jackson, and store regressions. Errors return 400/500 with container error bodies; redirects return 302/307 with Location; retained bodies are exactly 16,384 bytes; genuine commitment still rejects replacement |
 | P0-T03F2 final `.\\mvnw.cmd -B -ntp clean verify` | **BUILD SUCCESS** at **2026-11-04 15:08:30 +07:00**: Surefire **214 tests, 0 failures, 0 errors, 0 skipped**; Failsafe **31 tests, 0 failures, 0 errors, 0 skipped** | 23 added servlet regressions explain the increase from 191. Docker Desktop 29.9.2 executed PostgreSQL 18/17, Kafka 4.1.0, and S3Mock integrations; Flyway, 10 architecture checks, security/startup tests, and required messaging safeguards passed |
 | P0-T03F2 coverage/artifacts/runtime | Spotless **219 Java files clean**; JaCoCo instruction **87.81%** (13,073/14,887), line **89.22%** (2,616/2,932), branch **68.90%** (895/1,299). Boot executable JAR and CycloneDX 1.6 SBOM (**216 components**) generated | 60% instruction gate met. All 3,024 structured JSON records parsed; zero malformed/duplicate correlation records, appender failures, or unexpected startup failures. ERROR records were traced to expected negative tests. Focused review found no remaining blocking Profile finding |
+| Security dependency remediation `.\mvnw.cmd -B -ntp clean verify` | **BUILD SUCCESS, exit 0**, **2026-11-04 16:24:51–16:28:01 +07:00**, Microsoft OpenJDK **21.0.12**: Surefire **214**, Failsafe **31**, zero failures/errors/skips | Actual XML confirms 40 unit/architecture suites and 2 Docker suites: 6 Flyway migration + 25 Profile API tests on PostgreSQL 18/17, Kafka 4.1.0 and S3Mock using Docker Desktop 29.9.2 |
+| Security dependency artifacts/runtime | Spotless **219 files clean**; unchanged JaCoCo instruction **87.81%**, line **89.22%**, branch **68.90%**; rebuilt executable JAR and CycloneDX 1.6 SBOM (**216 components**) contain the three corrected versions below | **3,047** JSON records parsed with no malformed/duplicate fields; ERROR records match deliberate DLT, API error, Identity timeout and transient-database tests. Native Java 21 compression and both Snappy malformed-length probes passed; no unexpected startup/appender failures |
 
 The older successful Docker/Postman run in `verification.md` and earlier ledger rows remain
-historical evidence. The P0-T03F2 full gate is the current source-verification result; its
-captured logs are local ignored evidence, not generated artifacts to commit.
+historical evidence. The security dependency remediation gate above is the current
+source-verification result. Captured logs and compatibility probes are ignored local
+evidence, not generated artifacts to commit.
+
+### Security dependency remediation
+
+The effective Maven model did not manage these exact transitive coordinates. Three
+documented `dependencyManagement` entries select the published patches without
+changing Spring Boot 4.1.1, Spring Kafka 4.1.1, Kafka Clients 4.2.1 or MinIO 8.6.0.
+
+| Resolved coordinate | Before | After | Advisory / affected range |
+|---|---|---|---|
+| `at.yawk.lz4:lz4-java` | 1.10.1 | **1.11.4** | CVE-2026-106451 / [GHSA-mcr4-qmvw-px4g](https://github.com/advisories/GHSA-mcr4-qmvw-px4g), affected through 1.11.3 |
+| `com.google.guava:guava` | 33.4.8-jre | **33.7.2-jre** | CVE-2026-102554 / [GHSA-xxph-c9ww-hj94](https://github.com/advisories/GHSA-xxph-c9ww-hj94), affected 4.0 through 33.7.1 |
+| `org.xerial.snappy:snappy-java` | 1.1.10.7 | **1.1.10.9** | CVE-2026-108106 / [GHSA-q233-g92q-qxp6](https://github.com/advisories/GHSA-q233-g92q-qxp6) and CVE-2026-93451 / [GHSA-gwq9-9ffj-mvrv](https://github.com/advisories/GHSA-gwq9-9ffj-mvrv), affected through 1.1.10.8 |
+
+Fresh dependency-tree output confirms mediation on the Kafka and MinIO paths. The
+executable JAR and generated SBOM both pass the corrected-version/old-version-absence
+check, which failed for these three libraries before remediation. Published patch
+artifacts and all four original advisories were rechecked. The JAR SHA-256 is
+`108C91E26BAEDE3A42382CF89FC093A43800F02438E58C5EC6A7D1D134DFC62D`.
+
+These are patched-version and runtime-compatibility results, not an overall security
+closure. A separate repository CI/security change must repair the Trivy installer
+download path, enforce SBOM vulnerability failures, manually extract Profile under
+CodeQL, enable result reporting and resolve GitHub Code Security/settings limits.
+No suppression, root workflow change, cache activation or shared environment
+credential access is part of this correction.
 
 ## G. Git delivery status
 
@@ -254,11 +282,14 @@ captured logs are local ignored evidence, not generated artifacts to commit.
 - Branch: `feat/profile-platform-conformance`
 - Integration parents: Profile checkpoint `6c50b3005f9e9369a1866554eaf10de270176292`
   and frozen `origin/dev` `9cea8e346f2a0b908351d7c4541581f180f6fcc8`.
-- The P0-T03F2 gate authorizes one local two-parent merge commit after successful
-  verification. The delivery handoff records its exact SHA and verified parents.
-- Prospective PR: **47 Profile-only paths**. Three obsolete Flux files are absent from
+- P0-T04 published the verified merge `fbc43c77cde18cc0a2b65a811ddfdc554e6ef7ca`
+  and opened [PR #40](https://github.com/FinalPBL/tutor-net/pull/40) targeting `dev`.
+  The focused dependency follow-up uses the same feature branch; its exact delivered
+  SHA and available GitHub checks are recorded in the delivery report.
+- Prospective PR including dependency remediation: **48 Profile-only paths**. Three obsolete Flux files are absent from
   the result and PR delta, matching the deliberate Argo CD migration in `origin/dev`.
-- Push and PR creation are deferred to P0-T04; neither is authorized in P0-T03F2.
+- PR #40 remains unmerged; shared security-pipeline gaps and deployment blockers
+  remain separate from the successful local dependency verification.
 - The dirty primary workspace `D:\tutor-net` was not cleaned or modified by this
   session.
 
@@ -285,5 +316,5 @@ are resolved and verified in a scoped GitOps task.
 3. Define outbox DEAD-row monitoring and replay ownership.
 4. Decide whether the platform should fix actor enrichment (PEX-01) before relying on
    event-envelope actor attribution.
-5. Complete the separately authorized P0-T04 feature-branch push and PR workflow from
-   the verified local merge commit.
+5. Complete the separately scoped repository CI/security remediation and inspect
+   actual image, dependency and Profile SAST results before recommending merge.
