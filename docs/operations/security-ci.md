@@ -85,8 +85,10 @@ to obtain a usable database fails the scan, rather than skipping the check.
 The Java/Kotlin job uses manual build mode with Java 21. It explicitly runs
 `clean compile` for both the golden template and `services/profile-service`
 after CodeQL initialization. The template is built for analysis, never deployed.
-After analysis, the source archive must contain every production Java source
-from both components. Missing or empty coverage fails the job. The artifact
+After analysis, the source archive must contain every production Java class
+source from both components. Documentation-only `package-info.java` metadata
+files are excluded because CodeQL does not archive them. Missing or empty
+class coverage fails the job. The artifact
 contains SARIF and `coverage.txt`, with separate extracted source counts.
 
 The job requests `security-events: write` and attempts SARIF publication to

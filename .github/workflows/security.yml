@@ -108,7 +108,9 @@ jobs:
               extracted = archive.namelist()
           lines = []
           for component in ("services/profile-service", "spring-backend-microservice-template"):
-              sources = list(Path(component, "src/main/java").rglob("*.java"))
+              # CodeQL omits documentation-only package-info.java files.
+              sources = [p for p in Path(component, "src/main/java").rglob("*.java")
+                         if p.name != "package-info.java"]
               missing = [str(p) for p in sources if not any(n.endswith("/" + p.as_posix()) for n in extracted)]
               if not sources or missing:
                   raise SystemExit(f"CodeQL source coverage missing for {component}: {missing}")

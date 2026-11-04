@@ -2,16 +2,46 @@
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import security_ci as ci
 
 
 class SecurityChecks(unittest.TestCase):
+    def test_codeql_coverage_requires_classes_but_not_package_documentation(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/security.yml").read_text()
+        step = workflow.split("- name: Require extracted Profile and template sources", 1)[1]
+        script = textwrap.dedent(step.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            database = root / "database"
+            database.mkdir()
+            files = ["services/profile-service/src/main/java/ProfileApplication.java",
+                     "spring-backend-microservice-template/src/main/java/TemplateApplication.java"]
+            for file in files:
+                path = root / file
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("class Fixture {}")
+                (path.parent / "package-info.java").write_text("/** Package docs. */ package fixture;")
+            for included, expected in [(files[1:], 1), (files, 0), ([], 1)]:
+                with self.subTest(included=included):
+                    with zipfile.ZipFile(database / "src.zip", "w") as archive:
+                        for file in included:
+                            archive.writestr("home/runner/work/repository/" + file, "class Fixture {}")
+                    result = subprocess.run([sys.executable, "-B", "-c", script], cwd=root,
+                                            env={**os.environ, "CODEQL_DATABASE": str(database)},
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+
     def test_scanner_output_controls_gate_and_reports_survive(self):
         # Removing the failure propagation, the severity gate, or the empty
         # report check must break these literal expected outcomes.
