@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - dev
   schedule:
     - cron: "0 3 * * 1"
   workflow_dispatch:
@@ -12,6 +13,9 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
 
 jobs:
 
@@ -42,11 +46,13 @@ jobs:
 
   codeql:
     name: CodeQL SAST
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
 
     permissions:
       contents: read
       actions: read
+      security-events: write
 
     steps:
 
@@ -60,28 +66,73 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: |
+            spring-backend-microservice-template/pom.xml
+            services/profile-service/pom.xml
 
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
         with:
           languages: java-kotlin
+          build-mode: manual
+          db-location: ${{ runner.temp }}/codeql-databases
 
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
+      - name: Build template and Profile for CodeQL
+        id: codeql-build
+        run: |
+          for component in spring-backend-microservice-template services/profile-service; do
+            (cd "$component" && chmod +x mvnw && ./mvnw -B -ntp -DskipTests clean compile)
+          done
 
 
       - name: Analyze CodeQL
         uses: github/codeql-action/analyze@0fa1882f994fbd81a47ab0804f93354f5ea40147 # v3.28.17
         with:
-          upload: false
+          upload: true
+          output: reports/codeql
+          category: /java-kotlin/template-and-profile
+
+      - name: Require extracted Profile and template sources
+        if: ${{ always() && steps.codeql-build.outcome == 'success' }}
+        env:
+          CODEQL_DATABASE: ${{ runner.temp }}/codeql-databases/java
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import zipfile
+
+          with zipfile.ZipFile(Path(os.environ["CODEQL_DATABASE"]) / "src.zip") as archive:
+              extracted = archive.namelist()
+          lines = []
+          for component in ("services/profile-service", "spring-backend-microservice-template"):
+              sources = list(Path(component, "src/main/java").rglob("*.java"))
+              missing = [str(p) for p in sources if not any(n.endswith("/" + p.as_posix()) for n in extracted)]
+              if not sources or missing:
+                  raise SystemExit(f"CodeQL source coverage missing for {component}: {missing}")
+              lines.append(f"{component}: {len(sources)} production Java sources extracted")
+          output = Path("reports/codeql/coverage.txt")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text("\n".join(lines) + "\n")
+          print(output.read_text())
+          PY
+
+      - name: Upload CodeQL evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: codeql-template-and-profile
+          path: reports/codeql/
+          if-no-files-found: warn
 
 
 
   dependency-scan:
     name: Dependency Vulnerability Scan
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
 
     permissions:
       contents: read
@@ -99,32 +150,64 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
+          cache-dependency-path: services/profile-service/pom.xml
 
 
-      - name: Generate SBOM
+      - name: Verify security gate with isolated simulations
+        run: |
+          mkdir -p reports/dependency
+          python3 -m unittest discover -s scripts -p test_security_ci.py -v
+
+      - name: Generate Profile production and all-scope SBOMs
         working-directory: services/profile-service
         run: |
-          ./mvnw -B -ntp cyclonedx:makeAggregateBom
+          chmod +x mvnw
+          ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
+            -DincludeCompileScope=true -DincludeRuntimeScope=true \
+            -DincludeProvidedScope=true -DincludeSystemScope=true -DincludeTestScope=false \
+            -DoutputFormat=json -DoutputDirectory=target/security-bom \
+            2>&1 | tee ../../reports/dependency/production-bom.log
+          ./mvnw -B -ntp org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
+            -DincludeCompileScope=true -DincludeRuntimeScope=true \
+            -DincludeProvidedScope=true -DincludeSystemScope=true -DincludeTestScope=true \
+            -DoutputFormat=json -DoutputDirectory=target/all-dependencies \
+            2>&1 | tee ../../reports/dependency/all-dependencies-bom.log
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          production = json.loads(Path("target/security-bom/bom.json").read_text())
+          all_scopes = json.loads(Path("target/all-dependencies/bom.json").read_text())
+          if production["metadata"]["component"]["name"] != "profile-service":
+              raise SystemExit("Wrong production SBOM target")
+          prod = {c["purl"] for c in production["components"]}
+          all_deps = {c["purl"] for c in all_scopes["components"]}
+          if not prod or not prod <= all_deps:
+              raise SystemExit("Empty or inconsistent production dependency graph")
+          inventory = {"production": sorted(prod), "test_only": sorted(all_deps - prod)}
+          Path("../../reports/dependency/scopes.json").write_text(json.dumps(inventory, indent=2) + "\n")
+          print(f"Profile: {len(prod)} production dependencies; {len(all_deps - prod)} test-only dependencies")
+          PY
 
 
       - name: Install Trivy
         run: |
-          sudo apt-get update
-          sudo apt-get install -y wget apt-transport-https gnupg lsb-release
-
-          wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key \
-            | sudo gpg --dearmor -o /usr/share/keyrings/trivy.gpg
-
-          echo "deb [signed-by=/usr/share/keyrings/trivy.gpg] https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main" \
-            | sudo tee /etc/apt/sources.list.d/trivy.list
-
-          sudo apt-get update
-          sudo apt-get install -y trivy
+          python3 scripts/security_ci.py install "$RUNNER_TEMP/trivy-bin" \
+            2>&1 | tee reports/dependency/installation.log
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
 
 
       - name: Trivy SBOM Scan
         run: |
-          trivy sbom \
-            --severity HIGH,CRITICAL \
-            --ignore-unfixed \
-            services/profile-service/target/bom.json
+          python3 scripts/security_ci.py scan sbom \
+            services/profile-service/target/security-bom/bom.json reports/dependency
+
+      - name: Upload dependency scan evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: profile-dependency-security
+          path: |
+            reports/dependency/
+            services/profile-service/target/security-bom/bom.json
+            services/profile-service/target/all-dependencies/bom.json
+          if-no-files-found: warn

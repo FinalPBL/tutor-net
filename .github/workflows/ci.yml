@@ -73,7 +73,7 @@ jobs:
             generator=true
           fi
 
-          if grep -Eq '^\.github/workflows/|^tooling/' changed-files.txt; then
+          if grep -Eq '^\.github/workflows/|^tooling/|^scripts/(security_ci|test_security_ci)\.py$' changed-files.txt; then
             ci=true
           fi
 
@@ -256,14 +256,27 @@ jobs:
             "tutor-net/minio:${GITHUB_SHA}" \
             --version
 
+      - name: Install verified Trivy
+        shell: bash
+        run: |
+          mkdir -p reports/minio-image
+          python3 scripts/security_ci.py install "$RUNNER_TEMP/trivy-bin" \
+            2>&1 | tee reports/minio-image/installation.log
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+
       - name: Scan MinIO image with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        shell: bash
+        env:
+          IMAGE: tutor-net/minio:${{ github.sha }}
+        run: python3 scripts/security_ci.py scan image "$IMAGE" reports/minio-image
+
+      - name: Upload MinIO scan evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          image-ref: tutor-net/minio:${{ github.sha }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
+          name: minio-image-security
+          path: reports/minio-image/
+          if-no-files-found: warn
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
@@ -390,14 +403,27 @@ jobs:
       # Security gate
       # ------------------------------------------------------------
 
+      - name: Install verified Trivy
+        shell: bash
+        run: |
+          mkdir -p target/security-image
+          python3 ../../scripts/security_ci.py install "$RUNNER_TEMP/trivy-bin" \
+            2>&1 | tee target/security-image/installation.log
+          echo "$RUNNER_TEMP/trivy-bin" >> "$GITHUB_PATH"
+
       - name: Scan Docker image with Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+        shell: bash
+        env:
+          IMAGE: tutor-net/${{ matrix.service }}:${{ github.sha }}
+        run: python3 ../../scripts/security_ci.py scan image "$IMAGE" target/security-image
+
+      - name: Upload image scan evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          image-ref: tutor-net/${{ matrix.service }}:${{ github.sha }}
-          format: table
-          exit-code: '1'
-          ignore-unfixed: true
-          severity: CRITICAL,HIGH
+          name: ${{ matrix.service }}-image-security
+          path: services/${{ matrix.service }}/target/security-image/
+          if-no-files-found: warn
 
       # ------------------------------------------------------------
       # Publish image to GHCR
