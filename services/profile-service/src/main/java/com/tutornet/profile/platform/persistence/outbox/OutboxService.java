@@ -1,11 +1,11 @@
 package com.tutornet.profile.platform.persistence.outbox;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.messaging.EventEnvelope;
 import java.time.Clock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnProperty(prefix = "platform.messaging.outbox", name = "enabled", havingValue = "true")

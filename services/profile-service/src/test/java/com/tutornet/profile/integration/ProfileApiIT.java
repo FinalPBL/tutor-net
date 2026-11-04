@@ -780,7 +780,10 @@ class ProfileApiIT {
         provider.registerSingleton(
                 "brokenPublisher",
                 new com.tutornet.profile.platform.messaging.KafkaEventPublisher(
-                        broken, new com.fasterxml.jackson.databind.ObjectMapper()));
+                        broken,
+                        tools.jackson.databind.json.JsonMapper.builder()
+                                .findAndAddModules()
+                                .build()));
         new OutboxPublisherJob(
                         outboxPersistence,
                         provider.getBeanProvider(com.tutornet.profile.platform.messaging.KafkaEventPublisher.class))
