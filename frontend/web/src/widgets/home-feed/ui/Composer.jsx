@@ -12,7 +12,7 @@ const VISIBILITY_OPTIONS = [
   { value: POST_VISIBILITY.CONNECTIONS, label: 'Connections' },
 ]
 
-export function Composer({ user = getCurrentUser(), userInitials = user.initials }) {
+export function Composer({ user = getCurrentUser(), userInitials = user.initials, onCreateRequest }) {
   const [toast, setToast] = useState('')
   const [requestOpen, setRequestOpen] = useState(false)
   const model = useCreatePost(user, setToast)
@@ -27,7 +27,8 @@ export function Composer({ user = getCurrentUser(), userInitials = user.initials
   }
   const openRequest = event => {
     requestTrigger.current = event.currentTarget
-    setRequestOpen(true)
+    if (onCreateRequest) onCreateRequest()
+    else setRequestOpen(true)
   }
   const closeRequest = () => {
     setRequestOpen(false)

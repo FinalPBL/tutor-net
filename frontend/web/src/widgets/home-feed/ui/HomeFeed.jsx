@@ -9,7 +9,7 @@ import { PostCard } from '@/widgets/home-feed/ui/PostCard'
 import { FEED_TABS, filterFeedPosts } from '@/widgets/home-feed/model/feedTabs'
 import { HOME_STYLES } from '@/shared/ui/homeStyles'
 
-export function HomeFeed({ userInitials, posts, applications, onApply }) {
+export function HomeFeed({ userInitials, posts, applications, onApply, composerUser, onCreateRequest }) {
   const panelId = useId()
   const navigate = useNavigate()
   const [hiddenPostIds, setHiddenPostIds] = useState([])
@@ -22,7 +22,7 @@ export function HomeFeed({ userInitials, posts, applications, onApply }) {
 
   return (
     <>
-      <Composer userInitials={userInitials} />
+      <Composer user={composerUser} userInitials={userInitials} onCreateRequest={onCreateRequest} />
       <FeedTabs panelId={panelId} selectedTab={selectedTab} onChange={setSelectedTab} />
       <div id={panelId} role="tabpanel" aria-label={FEED_TABS.find(tab => tab.id === selectedTab)?.label} tabIndex={0} className={`${HOME_STYLES.feedContent} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}>
       {!filteredPosts.length && (

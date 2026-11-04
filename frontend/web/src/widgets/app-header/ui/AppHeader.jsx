@@ -1,10 +1,13 @@
-// eslint-disable-next-line no-unused-vars
-import React from 'react'
+import '@/shared/ui/accountPresentation.css'
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
 import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
+import { logout } from '@/entities/session'
+import { resetMockOnboarding } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
-import { Avatar, SearchIcon } from '@/shared/ui'
+import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
 import { ROUTES } from '@/shared/config'
 import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
@@ -40,8 +43,11 @@ function NavButton({ item, isActive, badgeCount, onClick }) {
 }
 
 export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
+  const account = useAccountMode()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const accountMenuRef = useRef(null)
   const routeActiveId = {
     [ROUTES.home]: NAV_IDS.HOME,
     [ROUTES.network]: NAV_IDS.NETWORK,
@@ -58,6 +64,22 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
     [NAV_IDS.NOTIFICATIONS]: getUnreadNotificationCount(notifications, currentUser.id),
     [NAV_IDS.MESSAGING]: getUnreadMessageCount(conversations),
   }
+
+  useEffect(() => {
+    if (!accountMenuOpen) return undefined
+    const closeOnOutsideClick = event => {
+      if (!accountMenuRef.current?.contains(event.target)) setAccountMenuOpen(false)
+    }
+    const closeOnEscape = event => {
+      if (event.key === 'Escape') setAccountMenuOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountMenuOpen])
 
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
@@ -98,16 +120,59 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
               }[item.id])}
             />
           ))}
-          <button
-            type="button"
-            aria-label="My profile"
-            aria-current={routeActiveId === NAV_IDS.ME ? 'page' : undefined}
-            onClick={() => navigate(ROUTES.me)}
-            className={`${NAV_BUTTON_BASE} text-stone-500 hover:bg-stone-50 hover:text-stone-900`}
-          >
-            <Avatar initials={userInitials} size="sm" />
-            <span className="hidden sm:block">Me ▾</span>
-          </button>
+          <div className="relative" ref={accountMenuRef}>
+            <button
+              type="button"
+              aria-label="Me"
+              aria-current={routeActiveId === NAV_IDS.ME ? 'page' : undefined}
+              aria-expanded={accountMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setAccountMenuOpen(open => !open)}
+              className={`${NAV_BUTTON_BASE} text-stone-500 hover:bg-stone-50 hover:text-stone-900`}
+            >
+              <Avatar initials={userInitials} size="sm" />
+              <span className="hidden items-center gap-1 sm:flex">Me <ChevronDownIcon size="small" /></span>
+            </button>
+            {accountMenuOpen && (
+              <div role="menu" aria-label="Account menu" className="account-dropdown absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
+                {['preview', 'authenticated-demo'].includes(account.source) && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — local application only</p>}
+                {account.source === 'sample' && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — sample learner profile</p>}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setAccountMenuOpen(false); navigate(ROUTES.me) }}
+                  className="min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary"
+                >
+                  My Profile
+                </button>
+                {account.applicationLabel && <button type="button" role="menuitem"
+                  onClick={() => { setAccountMenuOpen(false); navigate(ROUTES.becomeTutor) }}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
+                  <GraduationCapIcon size="small" className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block leading-5">{account.application === 'NONE' ? account.applicationLabel : 'Tutor Registration'}</span>
+                    <span className="mt-0.5 block text-xs font-normal leading-4 text-stone-500">{{
+                      NONE: 'Start registration', DRAFT: 'Continue registration',
+                      SUBMITTED: 'Awaiting review', UNDER_REVIEW: 'Awaiting review',
+                      REJECTED: 'Review feedback', APPROVED: 'View registration details',
+                    }[account.application]}</span>
+                  </span>
+                </button>}
+                {account.canSwitch && <div role="group" aria-label="Switch mode" className="mt-2 border-t border-stone-100 pt-2">
+                  <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-stone-500">Switch Mode</p>
+                  {account.source === 'preview' && <p className="px-3 py-2 text-xs text-stone-500">Demo mode switching only</p>}
+                  {['learner', 'tutor'].map(mode => <button key={mode} type="button" role="menuitemradio" aria-checked={account.mode === mode}
+                    onClick={() => { account.setMode(mode); setAccountMenuOpen(false); navigate(ROUTES.home) }}
+                    className={`flex min-h-11 w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary ${account.mode === mode ? 'bg-primary/10 text-primary' : 'text-stone-700 hover:bg-stone-50'}`}>
+                    {mode === 'learner' ? 'Learner Mode' : 'Tutor Mode'}
+                    {account.mode === mode && <CheckIcon size="small" className="h-4 w-4 shrink-0 text-primary" />}
+                  </button>)}
+                </div>}
+                <button type="button" role="menuitem" onClick={() => { logout(); resetMockOnboarding(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
+                  className="mt-1 min-h-11 w-full rounded-lg border-t border-stone-200 px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">Log out</button>
+              </div>
+            )}
+          </div>
         </nav>
       </div>
     </header>

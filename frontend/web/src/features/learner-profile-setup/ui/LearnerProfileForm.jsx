@@ -3,8 +3,8 @@ import { useLearnerProfileForm } from '@/features/learner-profile-setup/model/us
 import { GOAL_MAX_LENGTH, TEXTAREA_ROWS, PRIMARY_ACTION_LABEL } from '@/features/learner-profile-setup/model/constants.js'
 import { LearnerRequiredFields } from '@/features/learner-profile-setup/ui/LearnerRequiredFields.jsx'
 
-export function LearnerProfileForm({ onSuccess }) {
-  const model = useLearnerProfileForm(onSuccess)
+export function LearnerProfileForm({ onSuccess, initialValues, onValuesChange }) {
+  const model = useLearnerProfileForm(onSuccess, initialValues, onValuesChange)
   return (
     <form
       noValidate

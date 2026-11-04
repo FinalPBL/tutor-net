@@ -1,0 +1,184 @@
+# My Profile and Tutor Application UI preview
+
+My Profile is available from the existing Me/avatar navigation and Dashboard. It
+composes profile header (name/email/avatar initials/roles/verification), editable
+personal information, Learner Profile, Account & Security and Become a Tutor.
+Name, optional phone/location/bio have labels, limits and validation. Save persists
+mock values; Cancel and route navigation warn before discarding unsaved changes.
+No date of birth is added because the existing profile has no such field.
+Password/settings buttons explain their deferred backend behavior and never claim
+that a password was changed.
+
+## State and identity
+
+The existing onboarding entity and sessionStorage v2 key remain the single source
+for personalProfile, learnerProfile, learnerProfileCompleted, tutorDraft,
+tutorApplication, submittedAt and rejectionReason. Existing v1/v2 previews hydrate
+with safe defaults. New registration clears previous profile/application data.
+Preview author IDs are scoped to the registration email so demo authors/quotas do
+not share a fixed identity. Saved text survives refresh. Actual files, photo data,
+object URLs, tokens and sensitive documents are not serialized. Storage failures
+fall back to memory; in that environment refresh cannot retain changes.
+
+My Profile, the Dashboard composer and request author derive their preview persona
+from the same entity. The existing sample identity is preserved for the existing
+real-login path; live profile loading/editing is deliberately not invented.
+
+Learner completion reuses the existing form and validation. Its saved data and
+completion flag are shared by My Profile, Find Tutors and Post Learning Request.
+An existing completion flag from an older preview remains valid even when the old
+preview never stored the field values; the user can edit/add them. No mandatory
+registration/profile step is introduced.
+
+## Tutor workflow
+
+NONE → DRAFT → SUBMITTED (Under Review) → APPROVED or REJECTED (demo).
+REJECTED → Edit and Resubmit → DRAFT → SUBMITTED.
+
+The existing TutorProfileForm and hook are extended with initial values, a values
+callback, application-only basic information, optional qualification/preference
+fields and Save Draft/Cancel/Submit actions. Existing TutorProfilePage continues
+using its original defaults. Required teaching fields and application name/location
+are validated; hourly rate is optional and must be non-negative when present.
+An optional collapsed section keeps qualifications/preferences compact on mobile.
+No document upload is required. Optional photo upload is local preview-only and is
+not saved, even when Save Draft is pressed.
+
+Save Draft stores sanitized text and selections without submitting. Continue
+Application from My Profile restores them. Unsaved text/photo changes prompt on
+navigation, Cancel or browser unload. Submission has a short mock loading/disabled
+state, timestamp, duplicate-submit guard, and confirmation/Under Review screen.
+The application details remain viewable. Rejection supplies specific mock feedback
+and preserves the draft for editing. Approved shows a demo Tutor Profile and
+LEARNER + TUTOR badges. No separate Tutor Dashboard exists, so no dead entry is added.
+
+Review outcome controls are in a development-only Developer Demo Panel; the review
+mutation also rejects calls in production. Approval only affects presentation
+roles returned by the mock profile selector. The stored base role stays Learner,
+no authentication store/token changes, and learner authoring remains available in
+Learner mode even when the demo has both badges.
+
+## Files for this task
+
+- `src/entities/onboarding/index.js`: extended centralized state/selectors,
+  sanitizers, draft/save/review transitions and account-specific preview identity.
+- `src/pages/my-profile/ui/MyProfilePage.jsx`: five profile sections and sample
+  read-only fallback for the existing login path.
+- `src/features/edit-profile/ui/EditProfileForm.jsx`: personal editing.
+- `src/features/edit-profile/ui/LearnerProfileEditor.jsx`: existing learner form
+  composition with unsaved navigation handling.
+- `src/features/tutor-application/ui/TutorApplicationEditor.jsx`: draft and submit
+  orchestration reusing TutorProfileForm.
+- `src/shared/model/useUnsavedNavigation.js`: navigation/browser-unload guard.
+- `src/features/learner-profile-setup/model/useLearnerProfileForm.js` and
+  `ui/LearnerProfileForm.jsx`: optional initial values and change callback.
+- `src/features/tutor-profile-setup/model/useTutorProfileForm.js` and
+  `ui/TutorProfileForm.jsx`: optional hydration/change/application controls.
+- `src/pages/onboarding/ui/OnboardingPages.jsx`: extend the existing Become a Tutor
+  workflow with review/status screens and reuse learner editor.
+- `src/pages/onboarding/ui/LearnerActionPage.jsx`, `src/pages/home/ui/HomePage.jsx`:
+  central mock persona for authoring; no parallel user data.
+- `src/features/learner-dashboard/ui/LearnerDashboardActions.jsx`: profile entry
+  and correct application CTA across all statuses.
+- `src/app/router/index.jsx`: My Profile replaces the placeholder route.
+- `tests/onboarding.test.jsx`, `tests/fixtures/email-verification-browser.jsx`:
+  model/persistence/review/account-isolation and full UI coverage.
+
+## Verification and limitations
+
+Lint, build and the full Vitest suite are run. The Chrome fixture exercises My
+Profile from the avatar, personal Save/Cancel, shared learner completion, security
+UI, saved drafts/refresh/continue, required validation, loading, duplicate submit,
+unsaved navigation/discard, review feedback/resubmission and approved dual badges
+at 390/768/1440 px under Strict Mode. It counts fetch/XHR and checks no auth tokens.
+The ordinary suite skips browser tests without CHROME_BIN; the Chrome fixture is
+run separately with that variable set.
+
+Everything here remains UI-first. Backend work is needed for profile read/write,
+secure account-scoped persistence, photo/document storage, password/account settings,
+tutor application validation/review, notifications and actual role authorization.
+Personal profile saving is synchronous mock state; submission timing is simulated.
+No real application is sent, identity verified or permission granted by these flags.
+
+Final validation: lint/build passed; 357 unit/render tests passed and 9 browser
+tests skipped in the default command. The dedicated Chrome fixture passed
+separately at all three widths with zero fetch/XHR and no auth tokens. Existing
+Node-version and >500 kB bundle warnings remain. Production bundle inspection
+confirmed the developer review and verification controls are absent.
+
+## Me dropdown and mode selection
+
+The account-mode feature shares application labels and Tutor eligibility between
+Me and My Profile. Drafts show Continue Tutor Registration; submissions show
+Application Pending, linking to the existing status view without enabling Tutor
+Mode. Existing Tutors have no Become a Tutor card. Approved preview accounts show
+Learner Mode / Tutor Mode with a checked active item. Selection updates the preview
+dashboard and persists across route navigation in memory, without changing roles,
+tokens or application state. Outside click, Escape and responsive styling remain.
+
+BACKEND_CONTRACT_GAP: signed-in getCurrentUser currently returns a static Tutor
+sample, not authoritative account roles. That sample is treated as an explicitly labeled Learner demo for account UI;
+it cannot establish Tutor eligibility or enable mode switching. Live switching requires an authenticated current-user
+role source plus application status and onboarding submission/resume integration.
+Backend owners must supply these contracts; no endpoints or fields are invented.
+The existing mock onboarding remains isolated to sessions without real login.
+Login and token refresh are unchanged. Mode selection is presentation only.
+
+The actual Me menu is `src/widgets/app-header/ui/AppHeader.jsx`, shared by the
+Dashboard and profile. It includes My Profile, the shared application label or
+Switch Mode group, and Log out. Active mode has a checkmark and primary tint.
+Logout clears the existing token store and onboarding preview and opens login.
+My Profile badges use the same resolved roles, so the static sample Tutor badge
+cannot contradict the learner recruitment card.
+
+Manual verification:
+1. Run `npm run dev` in `frontend/web`, register through the existing preview,
+   and use simulated email verification to reach the Dashboard.
+2. Open Me: My Profile, Become a Tutor, Log out; no Tutor Mode. Confirm the menu
+   stays below Me at desktop and mobile sizes.
+3. Open Become a Tutor and start an application. Return to Me: Continue Tutor
+   Registration. Submit the form: Application Pending, without Tutor Mode.
+4. In development, use the existing Developer Demo Panel to simulate approval.
+   Me shows Switch Mode, Learner Mode and Tutor Mode. Switch each way and verify
+   the dashboard changes and the active radio item is checked and highlighted.
+5. Open My Profile: approved demo has a TUTOR (demo) badge and no recruitment
+   card. Learner preview has the learner badge and matching application card.
+6. Log out: login opens and preview/tokens are cleared.
+
+`tests/account-menu-browser.test.js` runs these rendered component interactions
+in headless Chrome at 390/768/1440 px, using the real route configuration. Set
+CHROME_BIN to the Chrome executable to run it. The authorized-role resolver is
+unit tested separately. Live authenticated Tutor verification is blocked by the
+missing account-role contract; demo approval never supplies real authorization.
+
+## Application flow audit
+
+Me and My Profile share both application action and status labels. The persisted
+`SUBMITTED` state is the existing Under Review state; storage keys and saved draft
+shape are unchanged. The resolver also recognizes `UNDER_REVIEW` as a pending
+presentation status. Rejected applications open feedback; Edit and Resubmit
+reopens the existing form with the saved draft intact. Approved demo profiles
+retain a visible Approved (demo) application badge.
+
+Tutor registration adds a teaching profile to the same TutorNET account. It does
+not create a second account. Real authorization requires assigned Tutor roles from
+trusted authentication. The resolver rejects unknown role sources and exposes
+`isAuthorizedTutor` separately from demo presentation switching. Preview switching
+requires both a demo Tutor persona and simulated approval.
+
+The Developer Demo Panel remains development-only. Signed-in visits now open the
+existing form in explicit Demo Mode, using a separate browser-session sandbox
+(`tutornet.ui-preview.authenticated-tutor.v1`). It starts with blank teaching data,
+preserves saved drafts across refresh, and never reads real account information.
+Me and My Profile show the local demo application status. Simulated approval in
+this signed-in sandbox cannot grant Tutor eligibility or enable Tutor Mode. The
+review controls only update local state; tokens and real roles stay unchanged.
+The anonymous registration preview retains its own storage and behavior. Logout
+clears both sandboxes. No demo submission calls a backend API.
+
+BACKEND_CONTRACT_GAP: connect authenticated current-user roles, account-scoped
+application status/details, draft save/resume, submit, review feedback and the
+post-approval role refresh to the published backend contract when available.
+No live fields or endpoints are assumed here. Until then real authenticated
+onboarding and real Tutor-mode verification remain blocked; the labeled preview
+flow can be exercised independently.

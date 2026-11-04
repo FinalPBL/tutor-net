@@ -207,7 +207,7 @@ test('applications link to the opportunity and merge relative time with offer ra
 test('applications summary is active on the applications route', () => {
   const markup = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [ROUTES.myApplications] }, React.createElement(ApplicationsSummaryCard, { applications: getApplications() })))
   expect(markup).toContain('aria-current="page"')
-  expect(markup).toContain('border-primary')
+  expect(markup).toContain('border-l-primary!')
 })
 
 test('applications card reserves the active border width and applications has no highlighted nav item', () => {

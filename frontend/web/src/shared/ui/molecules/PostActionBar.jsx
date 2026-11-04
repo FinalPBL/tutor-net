@@ -49,7 +49,7 @@ export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSe
         <span>{pluralize(likeCount, 'like')}</span>
         <span>{pluralize(commentCount, 'comment')}</span>
       </div>}
-      <div className="flex justify-between border-t border-stone-200 px-2">
+      <div className="flex flex-wrap justify-between border-t border-stone-200 px-2">
         {showEngagement && ACTIONS.map(({ Icon, label }) => (
           <PostAction
             key={label}

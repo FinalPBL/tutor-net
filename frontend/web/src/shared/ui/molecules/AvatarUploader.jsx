@@ -4,16 +4,17 @@ import { useAvatarUploader } from '@/shared/model'
 export function AvatarUploader({ id, file, onChange }) {
   const { preview, error, input, handlePhotoChange } = useAvatarUploader(onChange)
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       <p className="mb-3 text-sm font-medium">Profile photo <span className="font-normal text-neutral-600">(optional)</span></p>
-      <div className="flex items-center gap-5">
-        <button type="button" aria-label="Upload profile photo" onClick={() => input.current?.click()} className="relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
-          <span className="grid size-20 overflow-hidden rounded-full border border-neutral-300 bg-neutral-100 place-items-center">
-            {preview ? <img src={preview} alt="Profile preview" className="size-full object-cover" /> : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-9 text-neutral-600"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg>}
-          </span>
-          <span className="absolute -bottom-1 -right-1 grid size-8 rounded-full border-2 border-white bg-primary text-white place-items-center"><CameraIcon size="small" /></span>
-        </button>
-        <div><button type="button" onClick={() => input.current?.click()} className="rounded-lg border border-neutral-400 px-4 py-2 text-sm font-medium hover:border-primary">{file ? 'Change photo' : 'Upload photo'}</button><p className="mt-2 text-xs text-neutral-600">JPG or PNG · Max 5 MB. You can change this later.</p></div>
+      <div className="flex items-center gap-4">
+        <span className="grid h-18 w-18 shrink-0 place-items-center overflow-hidden rounded-full border border-stone-200 bg-stone-100">
+          {preview ? <img src={preview} alt="Profile preview" className="block h-full w-full object-cover" /> : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-8 w-8 text-stone-500"><circle cx="12" cy="8" r="4" /><path d="M4 21v-2a8 8 0 0 1 16 0v2" /></svg>}
+        </span>
+        <div className="flex min-w-0 flex-col items-start">
+          <p className="text-sm font-medium leading-5 text-stone-800">Add a profile picture</p>
+          <p className="mt-0.5 whitespace-nowrap text-xs leading-4 text-neutral-500">JPG or PNG · Max 5 MB</p>
+          <button type="button" aria-label={file ? 'Change profile photo' : 'Choose profile photo'} onClick={() => input.current?.click()} className="mt-1 inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><CameraIcon size="small" />{file ? 'Change photo' : 'Choose photo'}</button>
+        </div>
       </div>
       <input ref={input} id={id} type="file" accept="image/png,image/jpeg" onChange={handlePhotoChange} className="hidden" />
       {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}

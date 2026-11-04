@@ -9,7 +9,7 @@ export function SidebarStatCard({ title, subtitle, count, active = false, linkTa
   const isCompact = density === 'compact'
   const content = (
     <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}>
-      <Card padding="compact" className={`group relative ${APPLICATION_TOKENS.cardBorder} ${isCompact ? APPLICATION_TOKENS.compactCard : ''} transition-colors hover:bg-stone-50 ${isActive ? APPLICATION_TOKENS.activeCard : APPLICATION_TOKENS.inactiveCard}`}>
+      <Card padding="compact" className={`group relative ${APPLICATION_TOKENS.cardBorder} ${isCompact ? APPLICATION_TOKENS.compactCard : ''} transition-colors ${isActive ? APPLICATION_TOKENS.activeCard : linkTarget ? APPLICATION_TOKENS.inactiveCard : 'border-l-transparent'}`}>
       <span className={`flex ${isCompact ? 'h-full items-center' : 'items-baseline'} justify-between gap-3`}>
         <span className={`${HOME_STYLES.itemTitle} whitespace-nowrap ${isActive ? APPLICATION_TOKENS.activeTitle : ''}`}>{title}</span>
         <span className={APPLICATION_TOKENS.statGroup}>

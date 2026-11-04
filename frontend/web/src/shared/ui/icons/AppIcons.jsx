@@ -89,6 +89,12 @@ export const ArticleIcon = createIcon(
   </>,
 );
 export const BookIcon = createIcon(<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11" />);
+export const GraduationCapIcon = createIcon(
+  <>
+    <path d="m3 9 9-5 9 5-9 5-9-5z" />
+    <path d="M7 11.5V16c2.8 2.2 7.2 2.2 10 0v-4.5M21 10v5" />
+  </>,
+);
 export const CloseIcon = createIcon(<path d="M6 6l12 12M18 6L6 18" />);
 export const ChevronDownIcon = createIcon(<path d="M6 9l6 6 6-6" />);
 export const ChevronRightIcon = createIcon(<path d="M9 6l6 6-6 6" />);
@@ -112,4 +118,15 @@ export const ComposeIcon = createIcon(
 export const ArrowLeftIcon = createIcon(<path d="M19 12H5m7-7-7 7 7 7" />);
 export const CameraIcon = createIcon(
   <><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></>,
+);
+
+export const EmailIcon = createIcon(
+  <>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="m3 6 9 7 9-7" />
+  </>,
+);
+
+export const UploadIcon = createIcon(
+  <><path d="M12 16V3m-5 5 5-5 5 5" /><path d="M4 15v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5" /></>,
 );

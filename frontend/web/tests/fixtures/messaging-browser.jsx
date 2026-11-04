@@ -40,7 +40,7 @@ async function run() {
     }
     const select = name => [...doc.querySelectorAll('.messaging-conversation')].find(item => item.textContent.includes(name))
     assert(doc.documentElement.scrollWidth <= width, `Initial overflow ${width}`)
-    for (const icon of doc.querySelectorAll('nav button > span > svg')) {
+    for (const icon of doc.querySelectorAll('nav button:not([aria-label="Me"]) > span > svg')) {
       const rect = icon.getBoundingClientRect()
       assert(rect.width === 24 && rect.height === 24, 'Navbar icon is 24px')
       assert(icon.getAttribute('aria-hidden') === 'true' && icon.getAttribute('focusable') === 'false', 'Decorative nav icon')
@@ -309,8 +309,8 @@ async function run() {
     const countBeforeMessage = getConversations().length
     await router.navigate('/opportunity/opportunity-feed-1')
     await pause()
-    assert(doc.body.textContent.includes('Parent’s budget:') && doc.body.textContent.includes('Accepted offer'), 'Detail distinguishes prices')
-    button('Message').click()
+    assert(doc.body.textContent.includes('Parent’s budget:') && doc.body.textContent.includes('Accepted rate'), 'Detail distinguishes prices')
+    button('Message Parent').click()
     await pause()
     assert(router.state.location.pathname === '/messaging' && doc.querySelector('.messaging-chat h2').textContent === 'Mai Tran', 'Detail Message opens correct participant')
     assert(getConversations().length === countBeforeMessage && doc.body.textContent.includes('Accepted offer: 150k ₫ / session'), 'Message reuses contextual conversation and accepted price')

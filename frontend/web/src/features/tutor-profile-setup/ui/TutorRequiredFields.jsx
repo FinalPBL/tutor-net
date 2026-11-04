@@ -5,7 +5,7 @@ import { SUBJECTS, GRADES } from '@/shared/constants'
 
 export function TutorRequiredFields({ model }) {
   return <>
-      <TextField id="headline" label="Headline" required className="mb-5" value={model.headline} onChange={event => model.setHeadline(event.target.value)} />
+      <TextField id="headline" label="Headline" placeholder="e.g. Math tutor for grades 6–9 · Patient, practical lessons" required className="mb-5" value={model.headline} onChange={event => model.setHeadline(event.target.value)} />
       <MultiSelectField id="tutor-subjects" label="Subjects you teach" required options={SUBJECTS} values={model.subjects} onToggle={model.toggleSubject} />
       <MultiSelectField id="tutor-grades" label="Grades" required options={GRADES} values={model.grades} onToggle={model.toggleGrade} />
       <div id="profile-details" className="mb-5">
