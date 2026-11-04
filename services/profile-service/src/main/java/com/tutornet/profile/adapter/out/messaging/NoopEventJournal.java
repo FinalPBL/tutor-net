@@ -3,11 +3,11 @@ package com.tutornet.profile.adapter.out.messaging;
 import com.tutornet.profile.application.port.out.EventJournal;
 import com.tutornet.profile.domain.shared.ProfileChanged;
 import com.tutornet.profile.platform.web.error.ConfigurationException;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnMissingBean(EventJournal.class)
+@ConditionalOnProperty(name = "platform.messaging.outbox.enabled", havingValue = "false", matchIfMissing = true)
 public class NoopEventJournal implements EventJournal {
     @Override
     public void append(ProfileChanged event) {

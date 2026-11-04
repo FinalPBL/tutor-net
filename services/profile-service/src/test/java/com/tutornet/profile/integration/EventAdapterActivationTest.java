@@ -41,9 +41,35 @@ class EventAdapterActivationTest {
                 });
     }
 
+    @Test
+    void outboxSelectionIsIndependentOfAdapterImportOrder() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(ReverseAdapters.class, Dependencies.class)
+                .withPropertyValues("platform.messaging.outbox.enabled=true", "platform.messaging.kafka.enabled=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ProfileEventJournal.class);
+                    assertThat(context).doesNotHaveBean(NoopEventJournal.class);
+                    assertThat(context).doesNotHaveBean(IdentityEventConsumer.class);
+                });
+    }
+
+    @Test
+    void missingOutboxPropertySelectsFailFastJournal() {
+        contextRunner
+                .withPropertyValues("platform.messaging.kafka.enabled=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(NoopEventJournal.class);
+                    assertThat(context).doesNotHaveBean(ProfileEventJournal.class);
+                });
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     @Import({ProfileEventJournal.class, NoopEventJournal.class, IdentityEventConsumer.class})
     static class Adapters {}
+
+    @TestConfiguration(proxyBeanMethods = false)
+    @Import({NoopEventJournal.class, ProfileEventJournal.class, IdentityEventConsumer.class})
+    static class ReverseAdapters {}
 
     @TestConfiguration(proxyBeanMethods = false)
     static class Dependencies {

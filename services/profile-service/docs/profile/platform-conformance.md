@@ -1,6 +1,6 @@
 # Profile Service platform conformance
 
-Session 6 review date: **2026-11-03**\
+Session 6 review date: **2026-11-04**\
 Service: `services/profile-service`\
 Branch: `feat/profile-platform-conformance`\
 Golden reference: `spring-backend-microservice-template` at `b7cd32a`
@@ -40,7 +40,7 @@ The following classifications are used:
 | CAP-05 Inbound security | Deny-by-default/JWT modes, headers, actor provider | Profile JWT decoder validates algorithm, issuer, audience, subject, issued/expiry times; `AccessPolicy` applies object rules | **Adopted** | Production Identity issuer/audience lifecycle is external | Preserve Profile decoder and authorization rules | Security and API tests; production Identity not exercised |
 | CAP-06 Outbound HTTP | Managed `RestClient`, timeouts, context propagation, remote error mapping | `HttpIdentityClient` uses the platform client | **Adopted** | No production Identity contract or resilience policy | Keep adapter boundary; approve CAP-07/CAP-21 only with real SLO and credential contract | Rest client tests; local Identity is WireMock |
 | CAP-07 Circuit breaker | Resilience4j executor/configuration | No blanket wrapper | **Foundation only** | Failure thresholds, fallback semantics, and SLO are undefined | Consider only for Identity after operational requirements exist | Platform-focused tests only |
-| CAP-08 Structured logging | Sanitized structured platform events and access logging | HTTP access logging plus service cleanup warnings | **Adopted core / partial business telemetry** | Some service warnings are free-form | Normalize only stable, operationally queried events | Existing logging tests; source inspection |
+| CAP-08 Structured logging | Sanitized structured platform events and access logging | HTTP access logging plus service cleanup warnings; MDC owns request/trace correlation during a request | **Adopted core / partial business telemetry** | Some service warnings are free-form | Normalize only stable, operationally queried events | Real console/file Logstash encoders emitted valid JSON for technical/access events; correlation keys occurred once; no Logback errors; default runtime is stdout-only |
 | CAP-09 Metrics and tracing | Micrometer, Prometheus, tracing bridge | Auto-instrumentation and actuator exposure | **Adopted core** | No measured need for custom business metrics yet | Add metrics only for an owned SLO, including future cache failures | Application configuration and platform tests |
 | CAP-10 Async executor | Bounded executor with request, MDC, and security-context propagation | Retained; client-log ingestion would use it if enabled | **Foundation only** for current business paths | No approved asynchronous business command | Keep transactions and business events synchronous to the Outbox boundary | Async propagation tests and source inspection |
 | CAP-11 Scheduler | Scheduled execution foundation and `JobRunner` error wrapper | Outbox publication and orphan cleanup use scheduled jobs with database coordination | **Adopted** | Production cadence, overlap, and ownership remain operational settings | Retain database fencing/locks; do not add an external scheduler without an ADR | Scheduler source inspection and Docker-backed integration tests |
@@ -48,7 +48,7 @@ The following classifications are used:
 | CAP-13 Event envelope | IDs, type/version, time, producer, trace/correlation/causation, payload | Profile events use the platform envelope | **Adopted** | Actor enrichment gap from CAP-03 | Fix centrally rather than adding a Profile-only envelope | Envelope tests and source inspection |
 | CAP-14 Transactional outbox | Transactional record, lease/fencing, retry/dead state | `ProfileEventJournal` writes with business transactions | **Adopted** | Operations policy for terminal DEAD rows | Preserve mandatory non-local startup check; define alert/runbook | Unit and Docker-backed Profile API integration tests green |
 | CAP-15 Inbox deduplication | Database-backed execute-once capability | Disabled; provisioning has business-key/advisory-lock idempotence | **Not selected** | No evidence that generic Inbox adds value for this consumer | Enable only for a consumer whose event-ID replay contract requires it | Property/source inspection |
-| CAP-16 REST idempotency | Annotation/filter/database replay with bounded captures | Retained but disabled and no Profile operation annotated | **Disabled** | Endpoint semantics and client retry contract | Do not enable globally; approve per operation | Disconnect/replay, exact-limit, overflow, explicit-flush, and application-failure regressions green |
+| CAP-16 REST idempotency | Annotation/filter/database replay with bounded captures | Retained but disabled and no Profile operation annotated | **Disabled; runtime foundation verified** | Endpoint semantics and client retry contract | Do not enable globally; approve per operation; streaming/async endpoints are ineligible | Real MVC/Jackson replay, disconnect, size/streaming/async/accessor/failure coverage plus 23 real Tomcat error/redirect, commitment, retained-body, and claim-expiry regressions green |
 | CAP-17 Cache | Caffeine/Redis conditional configuration, five-minute default Redis TTL, no null values | Configuration present; no cache annotations or runtime keys | **Candidate; disabled** | Transaction boundary, failure policy, keys, per-cache TTLs, invalidation, telemetry | Use the cache gate in section C; start with location reads only | Configuration tests only; no live Redis |
 | CAP-18 Client log ingestion | Bounded/sanitized async endpoint with rate limiting | Platform copy retained; disabled by property | **Disabled** | Privacy, retention, and exposure decisions | Keep off until explicitly approved | Focused nullable-metadata regression test green |
 | CAP-19 ETag / optimistic concurrency | ETag parsing and precondition errors | No controller version contract and no JPA `@Version` | **Foundation only** | API contract and persistence migration | Adopt only through an explicit API/data change | Source inspection |
@@ -92,6 +92,22 @@ backend contract was introduced.
 7. Preserved Profile-specific safeguards: strict JWT validation, mandatory
    Kafka/Outbox outside local/test, fail-loud disabled outbox behavior, and DLT send
    failure handling.
+8. Corrected normal Jackson/output-stream flush handling so bounded MVC JSON remains
+   replayable. Explicit response commitment, async handling, and overflow now select
+   bounded pass-through behavior; writer and output-stream access follows servlet rules.
+9. Made MDC the owner of request/trace fields during request-scoped structured logging,
+   while preserving explicit event correlation outside request threads. Reserved fields
+   cannot be overwritten by metadata. Profile defaults to structured stdout only; file
+   logging remains an explicit `LOG_FILE` opt-in.
+10. Replaced order-sensitive missing-bean selection for `NoopEventJournal` with the
+    property condition mutually exclusive with `ProfileEventJournal`. Disabled/default
+    outbox remains fail-loud on append; enabled outbox always selects the real journal.
+11. Corrected the terminal servlet lifecycle: errors and clearing redirects discard
+    captured/pending writer bytes without delivering them. All Servlet 6.1 redirect
+    overloads honor `clearBuffer`; retaining redirects stage only bounded bytes before
+    native delegation and let the container recompute Content-Length. Terminal outcomes
+    cannot be flushed or replayed by filter completion; genuine committed-response
+    rejection remains native. Non-replayable claims retain the existing finite TTL policy.
 
 ## C. Cache architecture gate
 
@@ -205,7 +221,7 @@ an external contract decision.
 
 ## F. Verification ledger
 
-| Check | 2026-11-03 result | Interpretation |
+| Check | Evidence/result | Interpretation |
 |---|---|---|
 | Baseline `mvnw clean verify` in the managed sandbox | **Blocked during clean**: sandbox identity could not delete an owner-created target file | Filesystem ACL limitation, not a source failure |
 | Baseline `mvnw clean verify` as the worktree owner | Unit/architecture phase: **174 tests, 0 failures/errors/skips**. `DatabaseMigrationIT`: **6 skipped** without Docker. `ProfileApiIT`: **1 error** because Testcontainers could not find Docker. Build failed | Baseline source gates reached integration; full gate not green because Docker was unavailable |
@@ -214,28 +230,53 @@ an external contract decision.
 | Idempotency remediation RED | **18 tests, 2 failures, 0 errors, 0 skipped** before the production fix | Proved the client-delivery ordering defect and premature replay completion after explicit flush |
 | Idempotency and adjacent focused GREEN | **32 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** | Covers idempotency, capability activation, client-log ingestion, and Jackson production wiring |
 | First remediation clean gate | **182 unit/architecture + 31 Docker integration tests passed; build failed only at Spotless** because the new test file had one formatting violation | The formatter-prescribed line wrapping was applied; no production behavior changed |
-| Final `.\\mvnw.cmd -B -ntp clean verify` | **BUILD SUCCESS** at **2026-11-03 21:54:47 +07:00**: Surefire **182 tests, 0 failures, 0 errors, 0 skipped**; Failsafe **31 tests, 0 failures, 0 errors, 0 skipped** | Exact service gate passed from `clean`; Testcontainers 2.0.5 connected to Docker Desktop 29.9.2, and executed `DatabaseMigrationIT` (6) plus `ProfileApiIT` (25) against real PostgreSQL/Kafka/object-storage containers |
+| Pre-remediation `.\\mvnw.cmd -B -ntp clean verify` | **BUILD SUCCESS** at **2026-11-04 02:08:52 +07:00**: Surefire **182 tests, 0 failures, 0 errors, 0 skipped**; Failsafe **31 tests, 0 failures, 0 errors, 0 skipped** | Exact service gate passed from `clean`; Testcontainers 2.0.5 connected to Docker Desktop 29.9.2, and executed `DatabaseMigrationIT` (6) plus `ProfileApiIT` (25) against real PostgreSQL/Kafka/object-storage containers. It is baseline evidence only after P0-T03R source edits |
 | Formatting, coverage, packaging, SBOM | Spotless: **215 files clean**. JaCoCo: **87.44% instruction** (12,794/14,631), **88.93% line** (2,563/2,882), **68.22% branch** (863/1,265); configured 60% instruction threshold met. Boot JAR and CycloneDX 1.6 BOM with 216 components generated | All non-test verify gates passed in the same final run |
+| P0-T03R runtime RED evidence | Idempotency lifecycle: **22 tests, 2 failures, 1 error** (explicit commitment, async lifecycle, repeated writer); the isolated real Spring Jackson 3 converter test then failed because `IdempotencyStore.complete(...)` was not invoked under the old output-stream flush behavior. Logging/event activation: **5 tests, 2 failures** with the exact Logback duplicate `requestId` error in both CONSOLE and FILE plus reversed-import no-op activation | Each new regression failed against the prepared merge before its production correction |
+| P0-T03R idempotency GREEN | **23 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** at **2026-11-04 14:20:26 +07:00** | Includes real Spring MVC/Jackson 3 serialization/replay and an isolated real-converter flush regression, plus disconnect, size, streaming/async, accessor, and failure lifecycle coverage |
+| P0-T03R logging/event GREEN | **5 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** at **2026-11-04 02:38:43 +07:00** | Real console/file JSON was parsed, required events were present, correlation keys occurred once, MDC was cleared, Logback status had no new errors, and adapter selection was import-order independent |
+| P0-T03R combined focused gate | **47 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** at **2026-11-04 14:20:45 +07:00** | Re-ran idempotency, real logging, stdout default, request context/MDC, event activation, Jackson production wiring, security, and startup validation together after formatting |
+| P0-T03R stdout default | Included in the combined gate above | A fresh default logging initialization has structured CONSOLE and no FILE appender, preventing duplicate Kubernetes emission and avoiding a writable-root dependency |
+| P0-T03R formatting | Spotless: **218 Java files clean; BUILD SUCCESS** at **2026-11-04 14:21:14 +07:00** | No Java formatting drift after the focused remediation |
+| P0-T03 FINAL before F2 | **191 Surefire + 31 Failsafe tests passed** at **2026-11-04 14:43:48 +07:00**, but integration review blocked the local merge | Real Tomcat reproduced premature HTTP 200 commitment before sendError/sendRedirect; a green build alone was insufficient |
+| P0-T03F2 RED | **23 tests, 7 failures, 2 errors, 0 skipped** at **2026-11-04 15:04:14 +07:00** | Real Tomcat tests caught both sendError overloads/default redirect committing HTTP 200, and retaining redirects with Content-Length failing to deliver their bodies (bounded read timeouts) |
+| P0-T03F2 focused GREEN | **56 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS** at **2026-11-04 15:05:48 +07:00** | Includes 23 new real Tomcat cases plus existing filter, real MVC/Jackson, and store regressions. Errors return 400/500 with container error bodies; redirects return 302/307 with Location; retained bodies are exactly 16,384 bytes; genuine commitment still rejects replacement |
+| P0-T03F2 final `.\\mvnw.cmd -B -ntp clean verify` | **BUILD SUCCESS** at **2026-11-04 15:08:30 +07:00**: Surefire **214 tests, 0 failures, 0 errors, 0 skipped**; Failsafe **31 tests, 0 failures, 0 errors, 0 skipped** | 23 added servlet regressions explain the increase from 191. Docker Desktop 29.9.2 executed PostgreSQL 18/17, Kafka 4.1.0, and S3Mock integrations; Flyway, 10 architecture checks, security/startup tests, and required messaging safeguards passed |
+| P0-T03F2 coverage/artifacts/runtime | Spotless **219 Java files clean**; JaCoCo instruction **87.81%** (13,073/14,887), line **89.22%** (2,616/2,932), branch **68.90%** (895/1,299). Boot executable JAR and CycloneDX 1.6 SBOM (**216 components**) generated | 60% instruction gate met. All 3,024 structured JSON records parsed; zero malformed/duplicate correlation records, appender failures, or unexpected startup failures. ERROR records were traced to expected negative tests. Focused review found no remaining blocking Profile finding |
 
-The older successful Docker/Postman run in `verification.md` is retained as historical
-evidence only. It is not reused as proof for this source revision.
+The older successful Docker/Postman run in `verification.md` and earlier ledger rows remain
+historical evidence. The P0-T03F2 full gate is the current source-verification result; its
+captured logs are local ignored evidence, not generated artifacts to commit.
 
 ## G. Git delivery status
 
 - Worktree: `D:\tutor-net-profile-platform-conformance`
 - Branch: `feat/profile-platform-conformance`
-- Starting/tracking commit: `4c772ca`, matching the configured remote before this
-  session's local changes.
-- Current session changes: local and uncommitted; the final verification ledger is
-  complete.
-- Commit/push: not performed; service governance requires explicit authorization.
-- Pull request: not verifiable from this environment. GitHub CLI is not installed and
-  the unauthenticated GitHub API returns 404 for this private repository; no PR state
-  is inferred from the local branch.
+- Integration parents: Profile checkpoint `6c50b3005f9e9369a1866554eaf10de270176292`
+  and frozen `origin/dev` `9cea8e346f2a0b908351d7c4541581f180f6fcc8`.
+- The P0-T03F2 gate authorizes one local two-parent merge commit after successful
+  verification. The delivery handoff records its exact SHA and verified parents.
+- Prospective PR: **47 Profile-only paths**. Three obsolete Flux files are absent from
+  the result and PR delta, matching the deliberate Argo CD migration in `origin/dev`.
+- Push and PR creation are deferred to P0-T04; neither is authorized in P0-T03F2.
 - The dirty primary workspace `D:\tutor-net` was not cleaned or modified by this
   session.
 
-## H. Remaining decisions
+## H. Kubernetes release blocker register
+
+These deployment items are separate from Profile runtime conformance. No infrastructure
+correction is authorized by P0-T03R, and the service must not be called deployable until they
+are resolved and verified in a scoped GitOps task.
+
+| Blocker | Current evidence/status |
+|---|---|
+| Argo root does not include the Profile workload | **Open** — the active Argo root composition must include Profile before rollout |
+| Deterministic image SHA substitution is missing | **Open** — deploy by immutable digest/SHA, not an ambiguous mutable tag |
+| Kafka and MinIO egress permissions are missing | **Open** — current NetworkPolicy does not prove required broker/object-store connectivity |
+| Read-only root filesystem conflicts with file logging | **Infrastructure verification open** — Profile now defaults to stdout-only and creates no FILE appender, but the deployment must keep `LOG_FILE` unset (or mount an explicitly writable path) |
+| Kubernetes requires structured JSON on stdout/stderr | **Service behavior verified; platform integration open** — Logstash JSON console output is green, but collection/routing in the active cluster is not verified |
+
+## I. Remaining decisions
 
 1. Approve or reject PEX-02 and the location-only phase-1 cache guarantee before any
    cache behavior is implemented.
@@ -244,5 +285,5 @@ evidence only. It is not reused as proof for this source revision.
 3. Define outbox DEAD-row monitoring and replay ownership.
 4. Decide whether the platform should fix actor enrichment (PEX-01) before relying on
    event-envelope actor attribution.
-5. Obtain authorization for commit/push and verify or create the pull request through
-   an authenticated GitHub client.
+5. Complete the separately authorized P0-T04 feature-branch push and PR workflow from
+   the verified local merge commit.

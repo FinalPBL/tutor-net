@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tutornet-dev
+  labels:
+    tutornet.io/zone: app
+    tutornet.io/env: dev

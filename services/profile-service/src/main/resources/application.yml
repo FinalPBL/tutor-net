@@ -6,8 +6,8 @@ spring:
     username: ${DB_USERNAME:service_user}
     password: ${DB_PASSWORD:service_local}
     hikari:
-      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
-      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
       connection-timeout: 5000
       validation-timeout: 3000
   jpa:
@@ -89,7 +89,8 @@ logging:
       console: logstash
       file: logstash
   file:
-    name: ${LOG_FILE:logs/application.log}
+    # Kubernetes defaults to one structured stdout stream; file logging is an explicit opt-in.
+    name: ${LOG_FILE:}
   logback:
     rollingpolicy:
       file-name-pattern: ${LOG_FILE_PATTERN:logs/application-%d{yyyy-MM-dd}.%i.log.gz}

@@ -191,7 +191,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         BoundedResponseWrapper responseWrapper = new BoundedResponseWrapper(response, properties.maxResponseBytes());
         try {
             chain.doFilter(request, responseWrapper);
-            if (responseWrapper.isReplayable()) {
+            if (request.isAsyncStarted() || responseWrapper.isCommitted()) {
+                responseWrapper.startStreaming();
+            } else if (responseWrapper.isReplayable()) {
                 store.complete(
                         scope,
                         fingerprint,
@@ -371,10 +373,11 @@ public class IdempotencyFilter extends OncePerRequestFilter {
     private static final class BoundedResponseWrapper extends HttpServletResponseWrapper {
         private final long maxBytes;
         private final FastByteArrayOutputStream content = new FastByteArrayOutputStream();
-        private ServletOutputStream outputStream;
+        private BoundedServletOutputStream stream;
         private PrintWriter writer;
         private boolean replayable = true;
-        private boolean captureOnlyFlush;
+        private boolean outputStreamSelected;
+        private boolean terminalResponse;
 
         private BoundedResponseWrapper(HttpServletResponse response, long maxBytes) {
             super(response);
@@ -386,15 +389,13 @@ public class IdempotencyFilter extends OncePerRequestFilter {
             if (writer != null) {
                 throw new IllegalStateException("getWriter() has already been called for this response");
             }
-            if (outputStream == null) {
-                outputStream = new BoundedServletOutputStream(getResponse().getOutputStream());
-            }
-            return outputStream;
+            outputStreamSelected = true;
+            return bodyStream();
         }
 
         @Override
         public PrintWriter getWriter() throws IOException {
-            if (outputStream != null) {
+            if (outputStreamSelected) {
                 throw new IllegalStateException("getOutputStream() has already been called for this response");
             }
             if (writer == null) {
@@ -402,9 +403,68 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 java.nio.charset.Charset charset = (encoding != null && !encoding.isBlank())
                         ? java.nio.charset.Charset.forName(encoding)
                         : StandardCharsets.UTF_8;
-                writer = new PrintWriter(new OutputStreamWriter(getOutputStream(), charset));
+                writer = new PrintWriter(new OutputStreamWriter(bodyStream(), charset));
             }
             return writer;
+        }
+
+        @Override
+        public void flushBuffer() throws IOException {
+            startStreaming();
+            super.flushBuffer();
+        }
+
+        @Override
+        public void sendError(int status) throws IOException {
+            prepareTerminalResponse(true);
+            super.sendError(status);
+        }
+
+        @Override
+        public void sendError(int status, String message) throws IOException {
+            prepareTerminalResponse(true);
+            super.sendError(status, message);
+        }
+
+        @Override
+        public void sendRedirect(String location) throws IOException {
+            sendRedirect(location, SC_FOUND, true);
+        }
+
+        @Override
+        public void sendRedirect(String location, int status) throws IOException {
+            sendRedirect(location, status, true);
+        }
+
+        @Override
+        public void sendRedirect(String location, boolean clearBuffer) throws IOException {
+            sendRedirect(location, SC_FOUND, clearBuffer);
+        }
+
+        @Override
+        public void sendRedirect(String location, int status, boolean clearBuffer) throws IOException {
+            prepareTerminalResponse(clearBuffer);
+            super.sendRedirect(location, status, clearBuffer);
+        }
+
+        private void prepareTerminalResponse(boolean clearBuffer) throws IOException {
+            if (isCommitted()) {
+                return; // Let the real response reject an operation after genuine commitment.
+            }
+            if (!clearBuffer && replayable) {
+                flushWriterToCapture();
+                if (replayable && content.size() > 0) {
+                    // Retain a bounded body without committing before the container sets Location/status.
+                    getResponse().setBufferSize(Math.max(getBufferSize(), Math.addExact(content.size(), 1)));
+                    // Reaching an existing Content-Length can commit even without a buffer overflow.
+                    // The container recomputes the length when it finishes this retained body.
+                    getResponse().setContentLengthLong(-1);
+                    stream.startStreaming();
+                }
+            }
+            terminalResponse = true;
+            replayable = false;
+            content.reset();
         }
 
         boolean isReplayable() {
@@ -425,8 +485,11 @@ public class IdempotencyFilter extends OncePerRequestFilter {
         }
 
         void flushResponse() throws IOException {
+            if (terminalResponse) {
+                return; // Error/redirect completion and any replacement body belong to the container.
+            }
             flushWriterToCapture();
-            if (outputStream == null) {
+            if (stream == null) {
                 return;
             }
             if (replayable) {
@@ -434,20 +497,34 @@ public class IdempotencyFilter extends OncePerRequestFilter {
                 content.writeTo(delegate);
                 delegate.flush();
             } else {
-                outputStream.flush();
+                stream.flush();
             }
         }
 
-        private void flushWriterToCapture() {
-            if (writer == null) {
+        void startStreaming() throws IOException {
+            if (terminalResponse) {
                 return;
             }
-            captureOnlyFlush = true;
-            try {
-                writer.flush();
-            } finally {
-                captureOnlyFlush = false;
+            flushWriterToCapture();
+            if (stream == null) {
+                replayable = false;
+            } else {
+                stream.startStreaming();
             }
+        }
+
+        private BoundedServletOutputStream bodyStream() throws IOException {
+            if (stream == null) {
+                stream = new BoundedServletOutputStream(getResponse().getOutputStream());
+            }
+            return stream;
+        }
+
+        private void flushWriterToCapture() {
+            if (writer == null || terminalResponse) {
+                return;
+            }
+            writer.flush();
         }
 
         private class BoundedServletOutputStream extends ServletOutputStream {
@@ -469,6 +546,9 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void write(int b) throws IOException {
+                if (terminalResponse) {
+                    return;
+                }
                 if (!replayable) {
                     delegate.write(b);
                 } else if (content.size() < maxBytes) {
@@ -481,7 +561,7 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void write(byte[] b, int off, int len) throws IOException {
-                if (len <= 0) {
+                if (len <= 0 || terminalResponse) {
                     return;
                 }
                 if (!replayable) {
@@ -496,18 +576,16 @@ public class IdempotencyFilter extends OncePerRequestFilter {
 
             @Override
             public void flush() throws IOException {
-                if (replayable) {
-                    if (captureOnlyFlush) {
-                        return;
-                    }
-                    startStreaming();
+                if (!replayable && !terminalResponse) {
+                    delegate.flush();
                 }
-                delegate.flush();
             }
 
             private void startStreaming() throws IOException {
-                replayable = false;
-                content.writeTo(delegate);
+                if (replayable) {
+                    replayable = false;
+                    content.writeTo(delegate);
+                }
             }
         }
     }
