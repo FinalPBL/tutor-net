@@ -41,13 +41,6 @@ public class AuthExceptionHandler {
 
     @ExceptionHandler(AuthFailure.class)
     ResponseEntity<ProblemDetail> auth(AuthFailure e, HttpServletRequest request) {
-        if (e.code() == AuthFailure.Code.MAIL_UNAVAILABLE
-                && (request.getRequestURI().endsWith("/request")
-                        || request.getRequestURI().endsWith("/resend")
-                        || request.getRequestURI().endsWith("/password-reset-requests"))) {
-            // Keep mailbox existence private during SMTP failures; the transaction has already rolled back.
-            return ResponseEntity.accepted().build();
-        }
         HttpStatus status =
                 switch (e.code()) {
                     case EMAIL_EXISTS -> HttpStatus.CONFLICT;

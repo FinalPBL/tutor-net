@@ -28,8 +28,7 @@ clients must serialize refresh calls and log in again after an ambiguous retry.
 Logout accepts a well-formed refresh token and returns 204 even when unknown/already
 revoked. It revokes the whole family, including previously issued access tokens at
 Identity. Reset hashes the new password, increments `auth_version`, revokes all
-refresh families and consumes outstanding action tokens atomically. Reset does not
-verify an unverified mailbox; request a new verification email after reset if needed.
+refresh families and consumes outstanding action tokens atomically. A valid reset token also verifies the LOCAL mailbox in the same transaction.
 
 ## JWT contract
 
@@ -54,20 +53,23 @@ that decision. No broad permit-all or wildcard CORS configuration is introduced.
 
 ## Email actions
 
-32 cryptographically random bytes per token, base64url without padding. Only SHA-256
-digests are stored. Confirmation is a POST with the token in JSON, never a URL query.
-Verification/reset are purpose-bound, version-bound, expiring and single-use. Resend
-invalidates the preceding token of the same purpose. Requests are throttled for 60
-seconds per existing account/purpose and return empty 202 for unknown, ineligible or
-throttled email. SMTP failures on request endpoints also return 202 after rollback to
-avoid exposing mailbox existence. Registration SMTP failure returns 503 and rolls back.
-Responses are generic, but synchronous SMTP timing is not constant-time; broader
-anti-enumeration/rate-limit protections are Phase 8 work.
+32 cryptographically random bytes per token, base64url without padding. Action tables
+store SHA-256 digests. Confirmation is a POST with token JSON, never a URL query.
+Tokens remain purpose-bound, version-bound, expiring and single-use. Resend replaces
+the preceding token, with a 60-second per-account/purpose cooldown.
 
-SMTP runs synchronously with finite connection/read/write timeouts. No raw tokens,
-passwords or SMTP exception details are logged. Delivery is not durably queued:
-commit failure after SMTP success can produce an unusable link; request a new one.
-Production retry/delivery guarantees belong to Phase 7 Outbox design.
+IdentityMail now durably enqueues encrypted recipient/purpose/token data in the same
+transaction as the action. A worker sends SMTP after commit, with a claim lease and
+retry until expiry. HTTP 201/202 means accepted, not delivered. SMTP outage does not
+roll back the account/token or add SMTP latency to an HTTP request. Unknown,
+ineligible or cooldown-limited recovery emails still receive an empty 202. Database
+timing is not constant, and registration still returns 409 for an existing verified email.
+
+Raw email tokens exist encrypted in the delivery spool until acknowledged/expired;
+`IDENTITY_MAIL_ENCRYPTION_KEY` is required and must remain stable across restarts.
+No raw tokens, passwords, recipient data or SMTP exception details are logged.
+Delivery may duplicate after a crash. See [ADR 0004](../../../../docs/adr/0004-identity-security-and-delivery-hardening.md)
+for rate limits, transaction decisions, key rotation and operational limitations.
 
 ## Errors
 
@@ -75,7 +77,8 @@ Production retry/delivery guarantees belong to Phase 7 Outbox design.
 - `EMAIL_EXISTS` / 409: duplicate normalized email registration.
 - `AUTHENTICATION_FAILED` / 401: missing account, wrong password, unverified/inactive user.
 - `INVALID_TOKEN`: 401 for refresh; 400 for action confirmation/malformed token operations.
-- `MAIL_UNAVAILABLE` / 503: registration mail transport failure.
+- `AUTH_RATE_LIMITED` / 429: IP/scope or instance quota exceeded; obey `Retry-After`.
+- SMTP failure is handled by the worker; a DB enqueue failure still fails/rolls back the request.
 - Framework validation errors use the inherited ProblemDetail handler.
 
 ## Migration provenance
@@ -86,3 +89,16 @@ policy and schema were reused from the standalone reference. Business schema use
 V10–V13 alongside core V1, for a fresh database. No existing migration history or data
 was changed. The service-local platform Flyway customizer has explicit order 0 so the
 Identity customizer can append its business location after capability selection.
+
+## Read and authorization cost
+
+Read-only operations do not take user/advisory write locks. Administrative mutations
+retain their locks. User listing uses a count and one projected data query. Dynamic
+permissions are read on each operation; permission grants/revocations preserve sessions,
+whereas role membership changes still invalidate them. JWT validation keeps a live DB
+check for immediate revocation at Identity. Internal Basic auth supports SHA-256 digests
+of high-entropy machine credentials and legacy cost-12 BCrypt hashes.
+
+Google verification occurs before the lifecycle transaction. Email-change TTL uses
+`identity.auth.email-change-ttl` (default 30m). A scheduled job deletes up to 500 expired
+rows per token table per minute; unexpired consumed refresh tokens are retained.

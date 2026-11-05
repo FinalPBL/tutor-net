@@ -17,7 +17,10 @@ import org.springframework.web.bind.annotation.*;
 public class IdentityLifecycleController {
     private final IdentityLifecycleOperations operations;
 
-    public IdentityLifecycleController(IdentityLifecycleOperations operations) {
+    private final GoogleAuthenticationOperations google;
+
+    public IdentityLifecycleController(IdentityLifecycleOperations operations, GoogleAuthenticationOperations google) {
+        this.google = google;
         this.operations = operations;
     }
 
@@ -64,13 +67,13 @@ public class IdentityLifecycleController {
 
     @PostMapping("/api/v1/auth/google")
     public AuthOperations.Tokens google(@Valid @RequestBody GoogleToken r) {
-        return operations.googleLogin(r.idToken());
+        return google.login(r.idToken());
     }
 
     @PostMapping("/api/v1/users/me/auth-accounts/google")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void link(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody GoogleLink r) {
-        operations.linkGoogle(caller(jwt), r.idToken(), r.currentPassword());
+        google.link(caller(jwt), r.idToken(), r.currentPassword());
     }
 
     @DeleteMapping("/api/v1/users/me/auth-accounts/google")

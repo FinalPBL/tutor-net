@@ -43,7 +43,7 @@ def call(method, path, body=None, bearer=None, expected=200, basic=None, api=Non
 
 
 def mail_token(email, subject):
-    for _ in range(20):
+    for _ in range(120):
         messages = json.load(urllib.request.urlopen("http://127.0.0.1:58025/api/v1/messages"))["messages"]
         for message in messages:
             if subject in message["Subject"] and any(t["Address"] == email for t in message["To"]):

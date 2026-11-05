@@ -94,6 +94,11 @@ public final class JdbcIdentityStore implements IdentityStore {
         // Every mutation locks the user first, avoiding races and inconsistent lock order across token types.
         if (jdbc.query("SELECT id FROM users WHERE id=? FOR UPDATE", (rs, n) -> rs.getObject(1, UUID.class), user)
                 .isEmpty()) return Optional.empty();
+        return findUser(user);
+    }
+
+    @Override
+    public Optional<IdentityAccount> findUser(UUID user) {
         List<String> roles = jdbc.query(
                 "SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=? ORDER BY r.code",
                 (rs, n) -> rs.getString(1),
@@ -119,6 +124,21 @@ public final class JdbcIdentityStore implements IdentityStore {
                         user)
                 .stream()
                 .findFirst();
+    }
+
+    @Override
+    public int deleteExpiredTokens(Instant now, int batchSize) {
+        int deleted = 0;
+        // Keep consumed refresh tokens until absolute expiry: replay must still revoke the family.
+        for (String table : List.of("identity_refresh_tokens", "identity_action_tokens", "identity_email_changes")) {
+            String key = table.equals("identity_email_changes") ? "user_id" : "token_hash";
+            deleted += jdbc.update(
+                    "DELETE FROM " + table + " WHERE " + key + " IN (SELECT " + key + " FROM " + table
+                            + " WHERE expires_at<=? ORDER BY expires_at LIMIT ? FOR UPDATE SKIP LOCKED)",
+                    Timestamp.from(now),
+                    batchSize);
+        }
+        return deleted;
     }
 
     @Override

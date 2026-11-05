@@ -1,12 +1,12 @@
 package com.tutornet.identity.adapter.out.mail;
 
-import com.tutornet.identity.application.port.out.IdentityMail;
+import com.tutornet.identity.application.port.out.IdentityMailTransport;
 import com.tutornet.identity.application.usecase.AuthFailure;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
-public final class SmtpIdentityMail implements IdentityMail {
+public final class SmtpIdentityMail implements IdentityMailTransport {
     private final JavaMailSender sender;
     private final String from, verifyUrl, resetUrl;
 

@@ -17,9 +17,8 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     private final PasswordHasher passwords;
     private final AuthTokens tokens;
     private final IdentityMail mail;
-    private final GoogleIdentity google;
     private final Clock clock;
-    private final Duration accessTtl, refreshTtl;
+    private final Duration accessTtl, refreshTtl, emailChangeTtl;
 
     public IdentityLifecycleUseCase(
             IdentityStore identity,
@@ -28,24 +27,29 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
-            GoogleIdentity google,
             Clock clock,
             Duration accessTtl,
-            Duration refreshTtl) {
+            Duration refreshTtl,
+            Duration emailChangeTtl) {
         this.identity = identity;
         this.accounts = accounts;
         this.store = store;
         this.passwords = passwords;
         this.tokens = tokens;
         this.mail = mail;
-        this.google = google;
         this.clock = clock;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
+        this.emailChangeTtl = emailChangeTtl;
     }
 
     private IdentityAccount caller(Caller c) {
-        IdentityAccount a = identity.lockUser(c.userId()).orElseThrow(() -> new AccountFailure(FORBIDDEN));
+        return caller(c, true);
+    }
+
+    private IdentityAccount caller(Caller c, boolean lock) {
+        IdentityAccount a = (lock ? identity.lockUser(c.userId()) : identity.findUser(c.userId()))
+                .orElseThrow(() -> new AccountFailure(FORBIDDEN));
         if (!a.active()
                 || !a.verified()
                 || !identity.sessionActive(c.userId(), c.sessionId(), c.authVersion(), clock.instant()))
@@ -101,7 +105,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
                         tokens.hash(raw),
                         a.authVersion(),
                         clock.instant(),
-                        clock.instant().plusSeconds(1800),
+                        clock.instant().plus(emailChangeTtl),
                         false));
         mail.send(email, "CHANGE_EMAIL", raw);
     }
@@ -127,12 +131,11 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     }
 
     public List<LoginAccount> accounts(Caller c) {
-        caller(c);
+        caller(c, false);
         return store.accounts(c.userId());
     }
 
-    public AuthOperations.Tokens googleLogin(String raw) {
-        GoogleIdentity.Proof p = google.verify(raw);
+    public AuthOperations.Tokens completeGoogleLogin(GoogleIdentity.Proof p) {
         // Serialize subject creation/linking with administrative account mutations.
         accounts.lockAdministration();
         UUID id = store.googleUser(p.subject()).orElseGet(() -> {
@@ -160,8 +163,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
                 tokens.access(a, family, clock.instant()), refresh, "Bearer", accessTtl.toSeconds());
     }
 
-    public void linkGoogle(Caller c, String raw, String password) {
-        GoogleIdentity.Proof p = google.verify(raw);
+    public void completeGoogleLink(Caller c, GoogleIdentity.Proof p, String password) {
         accounts.lockAdministration();
         IdentityAccount a = caller(c);
         proof(a, password);

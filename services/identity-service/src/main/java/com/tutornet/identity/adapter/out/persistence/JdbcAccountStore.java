@@ -21,48 +21,49 @@ public final class JdbcAccountStore implements AccountStore {
         jdbc.execute("SELECT pg_advisory_xact_lock(73194001)");
     }
 
+    private static final String USER_FROM = """
+        FROM users u JOIN LATERAL (
+            SELECT i.identifier_normalized,i.verified_at FROM accounts a
+            JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL'
+            WHERE a.user_id=u.id ORDER BY CASE WHEN a.provider='LOCAL' THEN 0 ELSE 1 END,a.id LIMIT 1
+        ) i ON TRUE
+        """;
+    private static final String USER_SELECT = """
+        SELECT u.id,u.status,u.row_version,i.identifier_normalized,i.verified_at,
+          ARRAY(SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id
+                WHERE ur.user_id=u.id ORDER BY r.code) AS role_codes
+        """;
+
+    private UserDetails details(java.sql.ResultSet rs, int row) throws java.sql.SQLException {
+        var roles = rs.getArray("role_codes");
+        try {
+            return new UserDetails(
+                    rs.getObject("id", UUID.class),
+                    rs.getString("identifier_normalized"),
+                    rs.getString("status"),
+                    rs.getTimestamp("verified_at") != null,
+                    List.of((String[]) roles.getArray()),
+                    rs.getLong("row_version"));
+        } finally {
+            roles.free();
+        }
+    }
+
     public Optional<UserDetails> user(UUID id) {
-        return jdbc
-                .query(
-                        """
-            SELECT u.id,u.status,u.row_version,i.identifier_normalized,i.verified_at
-            FROM users u JOIN accounts a ON a.user_id=u.id
-            JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL' WHERE u.id=?
-            """,
-                        (rs, n) -> new UserDetails(
-                                id,
-                                rs.getString("identifier_normalized"),
-                                rs.getString("status"),
-                                rs.getTimestamp("verified_at") != null,
-                                roleCodes(id),
-                                rs.getLong("row_version")),
-                        id)
-                .stream()
+        return jdbc.query(USER_SELECT + USER_FROM + " WHERE u.id=?", this::details, id).stream()
                 .findFirst();
     }
 
-    private List<String> roleCodes(UUID id) {
-        return jdbc.query(
-                "SELECT r.code FROM roles r JOIN user_roles ur ON ur.role_id=r.id WHERE ur.user_id=? ORDER BY r.code",
-                (rs, n) -> rs.getString(1),
-                id);
-    }
-
     public UserPage users(String email, int page, int size) {
-        String filter = email == null ? "" : " AND i.identifier_normalized=?";
-        String from =
-                " FROM users u JOIN accounts a ON a.user_id=u.id JOIN account_identifiers i ON i.account_id=a.id AND i.identifier_type='EMAIL' WHERE TRUE"
-                        + filter;
+        String from = USER_FROM + (email == null ? "" : " WHERE i.identifier_normalized=?");
         Object[] countArgs = email == null ? new Object[] {} : new Object[] {email};
-        long total = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, countArgs));
+        long total = Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) " + from, Long.class, countArgs));
         Object[] args = email == null
                 ? new Object[] {size, (long) page * size}
                 : new Object[] {email, size, (long) page * size};
-        List<UUID> found = jdbc.query(
-                "SELECT u.id" + from + " ORDER BY u.created_at,u.id LIMIT ? OFFSET ?",
-                (rs, n) -> rs.getObject(1, UUID.class),
-                args);
-        return new UserPage(found.stream().map(id -> user(id).orElseThrow()).toList(), page, size, total);
+        List<UserDetails> found =
+                jdbc.query(USER_SELECT + from + " ORDER BY u.created_at,u.id LIMIT ? OFFSET ?", this::details, args);
+        return new UserPage(found, page, size, total);
     }
 
     public List<SessionView> sessions(UUID user, UUID current, Instant now) {

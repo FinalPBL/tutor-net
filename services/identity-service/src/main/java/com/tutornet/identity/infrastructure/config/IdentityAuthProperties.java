@@ -16,14 +16,15 @@ public record IdentityAuthProperties(
         @DefaultValue("10m") Duration accessTtl,
         @DefaultValue("30d") Duration refreshTtl,
         @DefaultValue("24h") Duration verificationTtl,
-        @DefaultValue("15m") Duration resetTtl) {
+        @DefaultValue("15m") Duration resetTtl,
+        @DefaultValue("30m") Duration emailChangeTtl) {
     public IdentityAuthProperties {
         for (String value :
                 new String[] {issuer, audience, keyId, privateKey, publicKey, mailFrom, verificationUrl, resetUrl})
             if (value == null || value.isBlank())
                 throw new IllegalArgumentException(
                         "All identity.auth key, issuer, audience and mail settings are required");
-        for (Duration ttl : new Duration[] {accessTtl, refreshTtl, verificationTtl, resetTtl})
+        for (Duration ttl : new Duration[] {accessTtl, refreshTtl, verificationTtl, resetTtl, emailChangeTtl})
             if (ttl == null || ttl.isZero() || ttl.isNegative() || ttl.getNano() != 0 || ttl.toSeconds() < 1)
                 throw new IllegalArgumentException("Token lifetimes must be positive whole seconds");
         if (accessTtl.compareTo(Duration.ofMinutes(15)) > 0 || refreshTtl.compareTo(accessTtl) <= 0)

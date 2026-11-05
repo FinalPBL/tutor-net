@@ -72,6 +72,20 @@ public class IdentityAuthenticationConfiguration {
             PlatformTransactionManager manager) {
         var source = new NameMatchTransactionAttributeSource();
         source.addTransactionalMethod("*", new RuleBasedTransactionAttribute());
+        var read = new RuleBasedTransactionAttribute();
+        read.setReadOnly(true);
+        for (String method : List.of(
+                "session",
+                "sessions",
+                "userSessions",
+                "permissions",
+                "rolePermissions",
+                "users",
+                "user",
+                "roles",
+                "role",
+                "userRoles",
+                "accessContext")) source.addTransactionalMethod(method, read);
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(manager);
         advice.setTransactionAttributeSource(source);
@@ -92,13 +106,19 @@ public class IdentityAuthenticationConfiguration {
     }
 
     @Bean
+    com.tutornet.identity.adapter.in.scheduling.ExpiredTokenCleanupJob expiredTokenCleanupJob(
+            AuthOperations auth, JobRunner runner) {
+        return new com.tutornet.identity.adapter.in.scheduling.ExpiredTokenCleanupJob(auth, runner);
+    }
+
+    @Bean
     PasswordHasher identityPasswords() {
         return new IdentityPasswordHasher();
     }
 
     @Bean
-    @ConditionalOnMissingBean(IdentityMail.class)
-    IdentityMail identityMail(JavaMailSender sender, IdentityAuthProperties p) {
+    @ConditionalOnMissingBean(IdentityMailTransport.class)
+    IdentityMailTransport identityMailTransport(JavaMailSender sender, IdentityAuthProperties p) {
         return new SmtpIdentityMail(sender, p.mailFrom(), p.verificationUrl(), p.resetUrl());
     }
 
@@ -159,6 +179,9 @@ public class IdentityAuthenticationConfiguration {
         attribute.setRollbackRules(List.of(new NoRollbackRuleAttribute(RefreshReuseException.class)));
         var source = new NameMatchTransactionAttributeSource();
         source.addTransactionalMethod("*", attribute);
+        var read = new RuleBasedTransactionAttribute();
+        read.setReadOnly(true);
+        source.addTransactionalMethod("me", read);
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(manager);
         advice.setTransactionAttributeSource(source);
@@ -206,8 +229,20 @@ public class IdentityAuthenticationConfiguration {
             HttpSecurity http,
             JwtDecoder identityJwtDecoder,
             RestAuthenticationEntryPoint entry,
-            RestAccessDeniedHandler denied)
+            RestAccessDeniedHandler denied,
+            Clock clock,
+            org.springframework.core.env.Environment env,
+            com.tutornet.identity.platform.security.RestSecurityErrorWriter errors)
             throws Exception {
+        http.addFilterBefore(
+                new com.tutornet.identity.adapter.in.web.auth.AuthenticationRateLimitFilter(
+                        clock,
+                        errors,
+                        env.getProperty("identity.auth.rate-limit.attempts-per-minute", Integer.class, 20),
+                        env.getProperty("identity.auth.rate-limit.mail-attempts-per-minute", Integer.class, 5),
+                        env.getProperty("identity.auth.rate-limit.max-clients", Integer.class, 10000),
+                        env.getProperty("identity.auth.rate-limit.total-per-minute", Integer.class, 1000)),
+                org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
         return http.securityMatcher(
                         "/api/v1/auth/**",
                         "/api/v1/usernames/**",

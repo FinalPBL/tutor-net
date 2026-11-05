@@ -8,7 +8,7 @@ Phân loại: EXTEND các application port/use case và JDBC adapter của Ident
   yêu cầu mật khẩu hiện tại và vô hiệu các phiên cũ.
 - Đổi email: request nhận `email`, `currentPassword`; confirm nhận `token`;
   resend dùng yêu cầu đang chờ. JWT bắt buộc ở cả ba API. Token gắn user,
-  email đích, auth_version; cooldown 60 giây, hạn 30 phút. Confirm đổi email
+  email đích, auth_version; cooldown 60 giây, hạn cấu hình `identity.auth.email-change-ttl` (mặc định 30 phút). Confirm đổi email
   và thu hồi tất cả phiên trong một transaction. Không tự liên kết Google theo email.
 - Google login nhận `idToken`; xác minh chữ ký RS256, issuer, audience được
   cấu hình, thời gian và email_verified. Google subject là khóa liên kết.
@@ -21,7 +21,7 @@ Phân loại: EXTEND các application port/use case và JDBC adapter của Ident
   family hiện tại. Admin thu hồi một phiên yêu cầu `reason` và kiểm tra owner.
 - Role vẫn là ADMIN/TUTOR/LEARNER. Permission catalog của Identity được seed
   qua migration; gán/thu hồi permission dùng `reason`, audit, transaction và
-  vô hiệu phiên của các user có role bị thay đổi. ADMIN giữ quyền phục hồi
+  giữ nguyên phiên của user; quyền được đọc lại từ DB ở thao tác tiếp theo. ADMIN giữ quyền phục hồi
   quản trị; permission quản lý role/permission không được cấp cho role khác.
   Quyền động chỉ có hiệu lực tại Identity; không thay contract access-context của Profile.
 - Không bật Outbox/Kafka hoặc provision Profile trong thay đổi này.
@@ -44,8 +44,8 @@ Phân loại: EXTEND các application port/use case và JDBC adapter của Ident
   `identity.sessions.read`, `identity.sessions.revoke`. ADMIN có quyền phục hồi
   cố định; API-43/44 với role ADMIN trả 409. Quyền quản lý role/permission không
   được chuyển cho LEARNER/TUTOR.
-- SMTP gửi rồi DB commit lỗi vẫn có thể tạo email với link không dùng được;
-  request thất bại không được coi là đã gửi thành công. Confirm thành công rồi
+- Email được lưu mã hóa cùng transaction với token, gửi sau commit và retry đến khi hết hạn.
+  HTTP thành công xác nhận đã tiếp nhận, không xác nhận đã gửi SMTP. Confirm thành công rồi
   mất response: phiên đã thu hồi; login lại bằng email mới để đối chiếu.
 
 Thiết kế xác minh Google dựa trên [tài liệu Google chính thức](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).

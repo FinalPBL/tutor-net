@@ -21,9 +21,10 @@ public interface IdentityLifecycleOperations {
 
     List<LoginAccount> accounts(Caller caller);
 
-    AuthOperations.Tokens googleLogin(String idToken);
+    AuthOperations.Tokens completeGoogleLogin(com.tutornet.identity.application.port.out.GoogleIdentity.Proof proof);
 
-    void linkGoogle(Caller caller, String idToken, String password);
+    void completeGoogleLink(
+            Caller caller, com.tutornet.identity.application.port.out.GoogleIdentity.Proof proof, String password);
 
     void unlinkGoogle(Caller caller, String password);
 }

@@ -153,6 +153,8 @@ public final class AuthenticationUseCase implements AuthOperations {
         ActionToken action = lockAction(raw, "RESET_PASSWORD");
         store.consumeAction(action.hash());
         store.resetPassword(action.userId(), passwords.encode(normalized), clock.instant());
+        // A valid one-time token delivered to this email proves ownership.
+        store.verifyEmail(action.userId(), clock.instant());
     }
 
     private ActionToken lockAction(String raw, String purpose) {
@@ -167,9 +169,13 @@ public final class AuthenticationUseCase implements AuthOperations {
 
     @Override
     public UserView me(UUID userId) {
-        IdentityAccount account = store.lockUser(userId).orElseThrow(() -> new AuthFailure(AUTHENTICATION_FAILED));
+        IdentityAccount account = store.findUser(userId).orElseThrow(() -> new AuthFailure(AUTHENTICATION_FAILED));
         if (!account.active() || !account.verified()) throw new AuthFailure(AUTHENTICATION_FAILED);
         return new UserView(account.userId(), account.email(), account.roles());
+    }
+
+    public int purgeExpiredTokens() {
+        return store.deleteExpiredTokens(clock.instant(), 500);
     }
 
     private Tokens issue(IdentityAccount account, UUID family, java.time.Instant expires) {

@@ -158,7 +158,8 @@ class IdentityTokenSecurityTest {
                 access,
                 Duration.ofDays(30),
                 Duration.ofHours(24),
-                Duration.ofMinutes(15));
+                Duration.ofMinutes(15),
+                Duration.ofMinutes(30));
     }
 
     private static RSAKey key() {

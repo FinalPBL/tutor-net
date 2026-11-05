@@ -1,6 +1,6 @@
 # Chạy Identity local
 
-Yêu cầu Java 21+, Docker Compose, Python 3 với package `bcrypt`, OpenSSL.
+Yêu cầu Java 21+, Docker Compose, Python 3, OpenSSL.
 Chạy từ `services/identity-service`:
 
 ```bash
@@ -14,6 +14,18 @@ Dừng ứng dụng Identity đang chạy trước khi `clean verify` để khô
 đang được tiến trình Java sử dụng. Sau build, khởi động lại bằng `run-local.sh`.
 
 `prepare-local.py` không ghi đè cấu hình đã có. Khi khởi động lại, bỏ bước này.
+Với cấu hình tạo trước V20, dừng app rồi chạy:
+
+```bash
+python3 scripts/prepare-local.py --upgrade-hardening
+```
+
+Lệnh bổ sung `IDENTITY_MAIL_ENCRYPTION_KEY` (32 byte ngẫu nhiên dạng base64), giữ
+nguyên khóa đã có và chuyển hash của machine secret local do script sinh sang
+`{sha256}`. Không in hoặc đổi secret phía Profile. Với secret tùy chỉnh, cần sinh
+secret máy đủ entropy và phối hợp thay cấu hình client/server; hash BCrypt cũ vẫn chạy.
+Không đổi khóa mail khi còn ciphertext chờ gửi; xem quy trình drain/rotation trong ADR 0004.
+
 Chạy app trong terminal riêng; dừng bằng Ctrl+C. Dependencies dừng bằng
 `docker compose --env-file .local/runtime.env -f compose.local.yaml stop`.
 Giữ volume PostgreSQL để bảo toàn dữ liệu.
@@ -79,3 +91,18 @@ không đưa ID token hoặc credential vào Git. Chi tiết request trong
 
 Email đổi địa chỉ lấy token từ Mailpit, POST cùng JWT vào
 `/api/v1/users/me/email-changes/confirm`; frontend xử lý link chưa nằm trong phạm vi này.
+
+## Quota và email bất đồng bộ
+
+Mail worker mặc định chạy mỗi 5 giây; script smoke chờ tối đa 30 giây để đọc Mailpit.
+API thành công nghĩa là đã lưu hàng đợi, không phải SMTP đã gửi xong. SMTP lỗi được
+retry 10–300 giây đến khi token hết hạn. Giám sát số bản ghi chờ, tuổi bản ghi và attempts
+trong `identity_mail_deliveries`; không xuất payload/khóa vào log.
+
+Quota mặc định mỗi phút: login/Google/confirm 20, register/reset-request/resend 5
+theo IP/nhóm, tổng instance 1000. Cấu hình qua `identity.auth.rate-limit.*`:
+`attempts-per-minute`, `mail-attempts-per-minute`, `total-per-minute`, `max-clients`.
+Nếu chạy smoke nhiều lần từ một IP, đợi `Retry-After` hoặc tăng quota **chỉ ở cấu hình
+local thử nghiệm**. Không tắt limiter để làm test bảo mật đạt. Các alias dùng chung quota.
+Sau reverse proxy, địa chỉ peer có thể là proxy: chỉ cấu hình forwarded headers khi
+đã có proxy tin cậy loại bỏ header do client tự gửi. Không tự tin X-Forwarded-For.

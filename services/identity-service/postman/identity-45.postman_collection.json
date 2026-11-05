@@ -1,7 +1,8 @@
 {
   "info": {
     "name": "TutorNET Identity — 45 APIs",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "OpenAPI source: ../docs/identity/openapi.yaml (1.3.0). Email success means durable queue acceptance; SMTP runs after commit with retry. Password reset verifies LOCAL email. Permission changes retain sessions. Public authentication quotas return 429 AUTH_RATE_LIMITED with Retry-After."
   },
   "variable": [
     {
@@ -99,7 +100,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Đăng ký tài khoản LOCAL, mặc định gán LEARNER.",
+        "description": "Đăng ký tài khoản LOCAL, mặc định gán LEARNER. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
         "auth": {
           "type": "noauth"
         },
@@ -151,7 +152,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Gửi lại email xác minh, có cooldown.",
+        "description": "Gửi lại email xác minh, có cooldown. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
         "auth": {
           "type": "noauth"
         },
@@ -281,7 +282,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Yêu cầu gửi email đặt lại mật khẩu.",
+        "description": "Yêu cầu gửi email đặt lại mật khẩu. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
         "auth": {
           "type": "noauth"
         },
@@ -307,7 +308,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Đặt lại mật khẩu bằng token và vô hiệu các phiên cũ.",
+        "description": "Đặt lại mật khẩu bằng token và vô hiệu các phiên cũ. Token reset hợp lệ đồng thời xác minh email LOCAL.",
         "auth": {
           "type": "noauth"
         },
@@ -430,7 +431,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Yêu cầu đổi email đăng nhập.",
+        "description": "Yêu cầu đổi email đăng nhập. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -491,7 +492,7 @@
         "method": "POST",
         "url": "{{baseUrl}}/api/v1/users/me/email-change-requests/resend",
         "header": [],
-        "description": "Gửi lại email xác nhận đổi địa chỉ email.",
+        "description": "Gửi lại email xác nhận đổi địa chỉ email. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -1144,7 +1145,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Gán permission cho role khi có chính sách quản lý quyền động.",
+        "description": "Gán permission cho role khi có chính sách quản lý quyền động. Quyền hiệu lực ở lần kiểm tra tiếp theo; giữ nguyên phiên đang hoạt động.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -1177,7 +1178,7 @@
             "value": "application/json"
           }
         ],
-        "description": "Thu hồi permission khỏi role và xử lý hiệu lực quyền hiện có.",
+        "description": "Thu hồi permission khỏi role và xử lý hiệu lực quyền hiện có. Quyền hiệu lực ở lần kiểm tra tiếp theo; giữ nguyên phiên đang hoạt động.",
         "auth": {
           "type": "bearer",
           "bearer": [
@@ -1221,6 +1222,22 @@
             }
           ]
         }
+      }
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code === 429) {",
+          "  pm.test(\"Authentication rate limit has a retry delay and ProblemDetail\", function () {",
+          "    pm.expect(pm.response.headers.get(\"Retry-After\")).to.match(/^[1-9][0-9]*$/);",
+          "    pm.expect(pm.response.json().code).to.eql(\"AUTH_RATE_LIMITED\");",
+          "  });",
+          "}"
+        ]
       }
     }
   ]

@@ -41,3 +41,5 @@ What are the trade-offs? What becomes easier or harder?
 
 No ADRs have been written yet. Create the first ADR when the first significant
 architectural decision is made.
+
+- [0004 — Identity security and email delivery](0004-identity-security-and-delivery-hardening.md)

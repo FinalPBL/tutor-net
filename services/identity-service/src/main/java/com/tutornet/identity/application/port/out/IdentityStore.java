@@ -12,6 +12,8 @@ public interface IdentityStore {
 
     Optional<IdentityAccount> lockUser(UUID userId);
 
+    Optional<IdentityAccount> findUser(UUID userId);
+
     void recordLogin(UUID user, String provider, Instant now);
 
     Optional<SessionToken> session(String hash);
@@ -33,6 +35,8 @@ public interface IdentityStore {
     void verifyEmail(UUID userId, Instant now);
 
     void resetPassword(UUID userId, String hash, Instant now);
+
+    int deleteExpiredTokens(Instant now, int batchSize);
 
     boolean sessionActive(UUID userId, UUID familyId, long version, Instant now);
 }

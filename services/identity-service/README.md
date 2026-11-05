@@ -1,6 +1,6 @@
 # Identity Service — TutorNET
 
-**Cập nhật: 02/11/2026** · **Phạm vi: `services/identity-service`**
+**Cập nhật: 04/11/2026** · **Phạm vi: `services/identity-service`**
 
 Identity Service quản lý **danh tính và quyền truy cập** của TutorNET: đăng ký,
 xác minh email, mật khẩu, đăng nhập (LOCAL và Google), phiên đăng nhập, khoá tài
@@ -16,13 +16,13 @@ frontend cho các luồng này chưa hoàn thành.
 |---|---|
 | API đã triển khai | **45 API** (không tính route alias và JWKS) |
 | Smoke test trên stack local (27/10) | 42 API, 73 HTTP checks đạt |
-| Unit và architecture tests (02/11) | 207 tests đạt |
-| Integration tests (02/11) | `AuthenticationFlowIT` 31 tests, `IdentityErdMigrationIT` 1 test đạt |
-| Database | 14 bảng; migration mới nhất **V18** |
+| Unit và architecture tests (04/11) | **218 tests đạt** |
+| Integration tests (04/11) | **48 tests đạt**, trong đó `AuthenticationFlowIT` 35 tests |
+| Database | 15 bảng khi bật schema outbox; migration mới nhất **V20** |
 
 Ba API Google (06/19/20) mới được kiểm thử bằng token ký với khoá thử, chưa thử
-với tài khoản Google thật. Ngày 02/11 mới chạy lại hai integration test ở trên,
-chưa chạy lại toàn bộ bộ integration test và smoke test.
+với tài khoản Google thật. Ngày 04/11 đã chạy lại toàn bộ build gate trên bản sao
+cô lập của source hiện tại; chưa chạy lại smoke trên stack local. Xem [verification.md](docs/identity/verification.md).
 
 ## 2. Chức năng
 
@@ -46,14 +46,16 @@ chưa chạy lại toàn bộ bộ integration test và smoke test.
   Dùng lại token đã consumed thì cả family bị thu hồi, và việc thu hồi vẫn được
   lưu dù request trả lỗi.
 - Mỗi request đều đối chiếu access token với DB (`auth_version`, trạng thái user,
-  phiên còn sống), nên khoá tài khoản hay đổi mật khẩu có hiệu lực ngay.
+  phiên còn sống), nên khoá tài khoản hay đổi mật khẩu có hiệu lực ở request tiếp theo tại Identity;
+  không tuyên bố thu hồi tức thì trên các service khác.
 - Đăng xuất thu hồi family của refresh token.
 
 ### 2.3. Bảo mật tài khoản
 - Quên mật khẩu, đặt lại bằng link một lần (hạn 15 phút); đổi mật khẩu cần
   mật khẩu hiện tại. Cả hai đều tăng `auth_version` và đăng xuất mọi phiên.
+  Reset bằng token hợp lệ đồng thời xác minh email LOCAL.
 - Đặt và đổi username, kiểm tra username còn trống.
-- Đổi email: gửi link tới email mới, chỉ đổi sau khi xác nhận.
+- Đổi email: xếp hàng gửi link tới email mới, chỉ đổi sau khi xác nhận; TTL cấu hình được (mặc định 30 phút).
 - Đăng nhập, liên kết và gỡ liên kết Google. Không tự gộp tài khoản theo email.
 
 ### 2.4. Quản lý phiên
@@ -68,6 +70,7 @@ chưa chạy lại toàn bộ bộ integration test và smoke test.
   hồi role, gán permission cho role. Role `ADMIN` luôn có đủ quyền và không gỡ
   permission khỏi ADMIN được.
 - Quyền được kiểm tra trực tiếp từ DB ở mỗi thao tác, không dựa vào claim trong JWT.
+  Gán/thu hồi permission giữ phiên đang hoạt động; thay đổi role vẫn thu hồi phiên.
 - Không cho khoá, hạ quyền hay vô hiệu hoá admin cuối cùng, kể cả khi nhiều
   thao tác chạy đồng thời (advisory lock PostgreSQL).
 - **Bảo vệ tài khoản ADMIN (02/11):** người chỉ có permission vận hành, không có
@@ -106,10 +109,12 @@ Controller → Port (in) → Use case → Port (out) → JDBC adapter → Postgr
 
 - `adapter/in/web`: controller, kiểm tra cấu trúc request, chuyển lỗi thành ProblemDetail.
 - `application/usecase`: nghiệp vụ (`AuthenticationUseCase`, `AccountUseCase`,
-  `IdentityLifecycleUseCase`). Mỗi method chạy trong một transaction.
+  `IdentityLifecycleUseCase`). Các thao tác DB chạy trong transaction; Google được xác minh trước transaction.
+  Worker SMTP gửi sau commit, ngoài transaction nghiệp vụ.
 - `domain`: quy tắc thuần, không phụ thuộc Spring (chuẩn hoá email, chính sách mật khẩu).
 - `adapter/out`: JDBC store, phát token, BCrypt, gửi mail SMTP, xác minh Google.
-- Mọi thao tác ghi đều khoá dòng `users` trước (`SELECT ... FOR UPDATE`) để
+- Các API chỉ đọc dùng truy vấn không khóa và transaction read-only; danh sách user dùng hai truy vấn.
+- Các thao tác ghi lên tài khoản khoá dòng `users` trước (`SELECT ... FOR UPDATE`) để
   tránh xung đột giữa refresh, reset và logout. Thao tác quản trị lấy thêm
   advisory lock trước khi khoá user.
 
@@ -120,7 +125,8 @@ Controller → Port (in) → Use case → Port (out) → JDBC adapter → Postgr
 | Tài khoản | `users`, `accounts`, `account_identifiers`, `password_credentials` |
 | Phân quyền | `roles`, `permissions`, `user_roles`, `role_permissions` |
 | Token và audit | `identity_refresh_tokens`, `identity_action_tokens`, `identity_email_changes`, `identity_security_audit` |
-| Hạ tầng | `outbox_events`, `flyway_schema_history` |
+| Gửi mail | `identity_mail_deliveries` (payload mã hóa, retry và lease) |
+| Hạ tầng | `outbox_events` (tùy cấu hình), `flyway_schema_history` |
 
 Mô hình: một **user** có nhiều **account** (mỗi account là một cách đăng nhập:
 LOCAL, GOOGLE); mỗi account có các **identifier** (email, username) và tối đa một
@@ -134,7 +140,9 @@ mật khẩu. Quyền đi theo chuỗi user → role → permission.
 | V15 | Đổi email, permission vận hành |
 | V16 | Đồng bộ 8 bảng nghiệp vụ theo bản thiết kế ERD |
 | V17 | `outbox_events` (chỉ khi bật `identity.outbox.schema-enabled`) |
-| **V18** (02/11) | `auth_version` ở 3 bảng token đổi sang `BIGINT`; thêm index `expires_at` cho refresh token và action token |
+| V18 (02/11) | `auth_version` ở 3 bảng token đổi sang `BIGINT`; thêm index `expires_at` cho refresh token và action token |
+| V19 (04/11) | Index `expires_at` cho email change |
+| **V20** (04/11) | Hàng đợi SMTP mã hóa `identity_mail_deliveries` |
 
 Bản thiết kế ERD ban đầu có 9 bảng. Phần khác biệt (cấu trúc `refresh_tokens`, 4
 bảng bổ sung) và lý do được ghi trong
@@ -146,7 +154,7 @@ bảng bổ sung) và lý do được ghi trong
 
 ```bash
 cd services/identity-service
-python3 scripts/prepare-local.py   # chỉ lần đầu: tạo .local/runtime.env và khoá ký
+python3 scripts/prepare-local.py   # lần đầu: cấu hình, khóa ký và khóa mã hóa email
 docker compose --env-file .local/runtime.env -f compose.local.yaml up -d --wait   # PostgreSQL + Mailpit
 ./mvnw -B -ntp clean verify        # build gate: unit + integration test (cần Docker)
 bash scripts/run-local.sh          # chạy service, chi tiết: docs/identity/local-runtime.md
@@ -161,23 +169,37 @@ bash scripts/run-local.sh          # chạy service, chi tiết: docs/identity/l
 Không đưa `.local/` (mật khẩu, private key, báo cáo runtime) lên Git. Các script
 smoke tạo dữ liệu và đổi quyền/phiên, chỉ chạy trên môi trường thử.
 
+**Nâng cấp bản local đã có:** chạy `python3 scripts/prepare-local.py --upgrade-hardening`
+để bổ sung khóa mã hóa email và chuyển hash machine secret do script sinh sang SHA-256.
+Script giữ nguyên secret của client và khóa mail đã có. Không làm mất khóa mail khi còn email chờ gửi.
+
 **Nâng cấp DB:** dừng bản app cũ và sao lưu PostgreSQL trước khi chạy JAR mới,
 vì Flyway tự áp dụng migration lúc khởi động. Môi trường đã có V18 mà chưa bật
 outbox thì sau này không bật V17 được nếu không cấu hình `outOfOrder`.
 
 ## 7. Vấn đề còn tồn tại
 
-Từ đợt review code ngày 01/11 (đã sửa: chiếm email trước, bảo vệ ADMIN, V18):
+Đợt hardening 04/11 xử lý danh sách review như sau (chi tiết và giới hạn ở
+[ADR 0004](../../docs/adr/0004-identity-security-and-delivery-hardening.md)):
 
-| Mức | Vấn đề |
+| Vấn đề | Cách xử lý |
 |---|---|
-| Cao | Chưa giới hạn số lần thử login/register/quên mật khẩu |
-| Trung bình | Gửi mail bên trong transaction: giữ khoá trong lúc chờ SMTP, có thể lộ email đã đăng ký qua thời gian phản hồi |
-| Trung bình | `GET /auth/me`, access-context và các API admin chỉ đọc vẫn khoá dòng hoặc lấy advisory lock |
-| Trung bình | Mỗi request internal tốn một phép BCrypt cost 12 |
-| Trung bình | Kiểm tra access token truy vấn DB ở mọi request (cần ghi nhận trong ADR) |
-| Thấp | Gán permission đăng xuất mọi user của role; N+1 query khi liệt kê user; gọi Google trong transaction; reset mật khẩu không đánh dấu email đã xác minh; thời hạn đổi email cố định trong code; thiếu unit test cho `AccountUseCase`, `IdentityLifecycleUseCase` |
-| Vận hành | Có index `expires_at` nhưng chưa có job dọn token hết hạn |
+| Login/register/quên mật khẩu không giới hạn | Quota theo IP + nhóm thao tác và toàn instance; alias dùng chung quota; HTTP 429 + Retry-After |
+| SMTP giữ khóa và ảnh hưởng thời gian phản hồi | Lưu email mã hóa cùng transaction với token; worker gửi sau commit, retry đến khi hết hạn |
+| API chỉ đọc lấy khóa ghi | Truy vấn không khóa, transaction read-only; các thao tác ghi giữ bảo vệ cạnh tranh |
+| BCrypt cho mỗi request internal | Hỗ trợ `{sha256}` cho secret máy sinh ngẫu nhiên 256 bit; BCrypt cũ vẫn tương thích, cần nâng cấp cấu hình để giảm chi phí |
+| JWT truy vấn DB mỗi request | Giữ để thu hồi phiên tức thì tại Identity; quyết định và đánh đổi ghi trong ADR |
+| Permission làm đăng xuất toàn role | Giữ phiên; quyền hiệu lực ở lần kiểm tra DB kế tiếp |
+| N+1 khi liệt kê user | Một truy vấn count + một truy vấn dữ liệu/roles |
+| Google trong transaction | Xác minh trước khi vào transaction thay đổi tài khoản |
+| Reset chưa xác minh email | Token reset hợp lệ đồng thời xác minh email LOCAL |
+| TTL email change cố định | `identity.auth.email-change-ttl`, mặc định 30 phút |
+| Thiếu unit test use case | Bổ sung `AccountUseCaseTest`, `IdentityLifecycleUseCaseTest` |
+| Token hết hạn không được dọn | Job mỗi phút, batch tối đa 500/bảng; giữ refresh token consumed đến hết hạn để phát hiện replay |
+
+Giới hạn: quota hiện theo instance, chưa chống abuse phân tán; SMTP có thể gửi trùng
+sau crash và không bảo đảm gửi trước khi token hết hạn. Không tuyên bố thời gian phản hồi
+hoàn toàn đồng nhất. Cần giám sát hàng đợi/retry và quản lý khóa mã hóa ngoài DB.
 
 Chưa làm hoặc chưa kiểm chứng:
 

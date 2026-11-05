@@ -1,4 +1,59 @@
-# Kiểm chứng hiện hành — 2026-10-27, sau migration V16/V17
+# Kiểm chứng hardening Identity — 04/11/2026
+
+`./mvnw -U -B -ntp clean verify`: **BUILD SUCCESS**, kết thúc 20:30:06 +07:00,
+75 giây. **218 unit/architecture + 48 integration tests**, 0 failures/errors/skipped.
+Spotless, ArchUnit và JaCoCo gate đạt; instruction coverage **91,69%**
+(12.619/13.762). Không hạ threshold hoặc bỏ test.
+
+Chạy trên bản sao cô lập `/tmp/identity-hardening-verify.QstHkS` để tránh nhiễu
+class build trong workspace. Source/resources/tests đã được đối chiếu giống hoàn toàn
+với `services/identity-service/src` sau gate. Không dùng báo cáo test cũ để cộng số.
+Báo cáo XML/JaCoCo trong `target/` của bản sao; log `/tmp/identity-verify-isolated.log`.
+Các đường dẫn /tmp là bằng chứng phiên làm việc, không phải artifact lưu trữ lâu dài.
+
+## Hành vi đã kiểm chứng
+
+- Quota theo IP/scope, alias chia sẻ quota, bỏ qua X-Forwarded-For do client gửi,
+  429/Retry-After, hết window phục hồi, giới hạn dung lượng fail closed.
+- Các API đọc vẫn trả kết quả khi transaction khác giữ khóa user/advisory; session
+  revoked và thiếu permission vẫn bị từ chối. Các test cạnh tranh admin cuối cùng giữ nguyên.
+- Permission grant/revoke áp dụng với chính JWT cũ; không phải đăng nhập lại.
+- Reset token hợp lệ xác minh email, từ chối mật khẩu yếu, token tái sử dụng và mật khẩu cũ.
+- Google verifier chạy ngoài transaction; mutation chỉ xảy ra sau proof hợp lệ.
+- Token cleanup giữ consumed refresh chưa hết hạn; replay vẫn thu hồi cả family;
+  token hết hạn được xóa.
+- Email enqueue rollback cùng nghiệp vụ; ciphertext không chứa recipient/token plaintext;
+  AES-GCM chống sửa payload/đổi row ID; lease hết hạn cho claim lại, ack cũ không xóa claim mới.
+- SMTP transport được gọi ngoài transaction. SMTP lỗi giữ account/action, queue retry;
+  sau khi transport phục hồi, email dùng được để xác minh/đăng nhập.
+- Internal access-context dùng machine-secret SHA-256 qua Basic HTTP thật trong IT;
+  sai secret/bearer bị từ chối. BCrypt người dùng và các test chữ ký JWT giữ nguyên.
+- Script `prepare-local.py --upgrade-hardening` chạy trên fixture tạm: giữ secret/DB password,
+  giữ khóa mail sau chạy lại, key đủ 32 byte, file mode 0600. Không sửa runtime.env thật.
+
+Integration dùng PostgreSQL thật qua Testcontainers, HTTP app thật, SMTP transport
+fixture và Google test keys; SMTP socket adapter có unit test riêng. Không tuyên bố
+đã gửi thư ngoài hệ thống hay dùng tài khoản Google thật. Không chạy lại live smoke
+42 API, load test, frontend/Profile E2E hoặc deployment production.
+
+OpenAPI 1.3.0 và collection Postman 45 request parse được; cập nhật mô tả và
+assertion cho 429/Retry-After. Chưa chạy collection HTTP trong lượt này. CLI Postman
+hiện cài không hỗ trợ `postman status` (unknown command); không xác nhận trạng thái
+workspace/cloud hoặc thay cấu hình kết nối.
+
+## Sự cố đã xử lý trong lượt chạy
+
+Lượt đầu trong workspace gặp lỗi discovery class; build bản sao cô lập tránh nhiễu
+output. Lượt integration đầu phát hiện PostgreSQL suy luận tham số phép cộng interval
+sai kiểu; đã ép `timestamptz` và chạy lại **toàn bộ** gate đạt.
+Logback vẫn có cảnh báo/lỗi ghi trùng `requestId` đã ghi nhận từ trước; không thuộc
+thay đổi nghiệp vụ này và không ảnh hưởng kết quả assertions.
+
+---
+
+# Lịch sử trước hardening (không thay thế kết quả 04/11)
+
+## Kiểm chứng lịch sử — 2026-10-27, sau migration V16/V17
 
 ## Kết quả kiểm tra lại
 

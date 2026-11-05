@@ -1,0 +1,1 @@
+CREATE INDEX idx_identity_email_changes_expires ON identity_email_changes(expires_at);

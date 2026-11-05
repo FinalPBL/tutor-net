@@ -33,15 +33,20 @@ public class IdentityInternalSecurityConfiguration {
         if (enabled) {
             String client = env.getRequiredProperty("identity.integration.client-id");
             String hash = env.getRequiredProperty("identity.integration.secret-hash");
-            if (!client.equals("profile-service") || !hash.matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}"))
+            boolean sha256 = hash.matches("\\{sha256}[0-9a-f]{64}");
+            boolean bcrypt = hash.matches("\\$2[aby]\\$12\\$[./A-Za-z0-9]{53}");
+            if (!client.equals("profile-service") || !(sha256 || bcrypt))
                 throw new IllegalArgumentException(
-                        "Identity integration requires profile-service and a BCrypt cost-12 secret hash");
+                        "Identity integration requires profile-service and a supported secret hash");
             var users = new InMemoryUserDetailsManager(User.withUsername(client)
                     .password(hash)
                     .authorities("ACCESS_CONTEXT_READ")
                     .build());
             var provider = new DaoAuthenticationProvider(users);
-            provider.setPasswordEncoder(new BCryptPasswordEncoder(12));
+            provider.setPasswordEncoder(
+                    sha256
+                            ? new com.tutornet.identity.adapter.out.security.InternalServiceSecretEncoder()
+                            : new BCryptPasswordEncoder(12));
             http.authenticationProvider(provider)
                     .httpBasic(b -> b.authenticationEntryPoint(entry))
                     .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/internal/v1/users/*/access-context")

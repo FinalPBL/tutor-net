@@ -41,6 +41,12 @@ public class IdentityLifecycleConfiguration {
     }
 
     @Bean
+    com.tutornet.identity.application.port.in.GoogleAuthenticationOperations googleAuthenticationOperations(
+            GoogleIdentity google, IdentityLifecycleOperations lifecycle) {
+        return new com.tutornet.identity.application.usecase.GoogleAuthenticationUseCase(google, lifecycle);
+    }
+
+    @Bean
     IdentityLifecycleOperations identityLifecycleOperations(
             IdentityStore identity,
             AccountStore accounts,
@@ -48,17 +54,29 @@ public class IdentityLifecycleConfiguration {
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
-            GoogleIdentity google,
             Clock clock,
             IdentityAuthProperties p,
             PlatformTransactionManager manager) {
         var source = new NameMatchTransactionAttributeSource();
         source.addTransactionalMethod("*", new RuleBasedTransactionAttribute());
+        var read = new RuleBasedTransactionAttribute();
+        read.setReadOnly(true);
+        source.addTransactionalMethod("accounts", read);
+        source.addTransactionalMethod("availability", read);
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(manager);
         advice.setTransactionAttributeSource(source);
         var proxy = new ProxyFactory(new IdentityLifecycleUseCase(
-                identity, accounts, store, passwords, tokens, mail, google, clock, p.accessTtl(), p.refreshTtl()));
+                identity,
+                accounts,
+                store,
+                passwords,
+                tokens,
+                mail,
+                clock,
+                p.accessTtl(),
+                p.refreshTtl(),
+                p.emailChangeTtl()));
         proxy.addAdvice(advice);
         return (IdentityLifecycleOperations) proxy.getProxy();
     }

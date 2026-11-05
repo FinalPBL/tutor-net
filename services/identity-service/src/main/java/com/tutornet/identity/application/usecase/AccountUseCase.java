@@ -22,7 +22,12 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     private IdentityAccount caller(Caller c) {
-        IdentityAccount a = identity.lockUser(c.userId()).orElseThrow(() -> new AccountFailure(FORBIDDEN));
+        return caller(c, true);
+    }
+
+    private IdentityAccount caller(Caller c, boolean lock) {
+        IdentityAccount a = (lock ? identity.lockUser(c.userId()) : identity.findUser(c.userId()))
+                .orElseThrow(() -> new AccountFailure(FORBIDDEN));
         if (!a.active()
                 || !a.verified()
                 || !identity.sessionActive(c.userId(), c.sessionId(), c.authVersion(), clock.instant()))
@@ -43,6 +48,19 @@ public final class AccountUseCase implements AccountOperations {
         if (!a.roles().contains("ADMIN") && !store.hasPermission(c.userId(), permission))
             throw new AccountFailure(FORBIDDEN);
         return a;
+    }
+
+    private void readAdmin(Caller c) {
+        if (!caller(c, false).roles().contains("ADMIN")) throw new AccountFailure(FORBIDDEN);
+    }
+
+    private void readAuthorize(Caller c, String permission) {
+        if (!caller(c, false).roles().contains("ADMIN") && !store.hasPermission(c.userId(), permission))
+            throw new AccountFailure(FORBIDDEN);
+    }
+
+    private UserDetails readTarget(UUID id) {
+        return store.user(id).orElseThrow(() -> new AccountFailure(NOT_FOUND));
     }
 
     // Delegated operational permissions must not reach administrators; only an ADMIN may act on one.
@@ -66,8 +84,8 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public List<SessionView> userSessions(Caller c, UUID id) {
-        authorize(c, "identity.sessions.read");
-        target(id);
+        readAuthorize(c, "identity.sessions.read");
+        readTarget(id);
         return store.sessions(id, c.sessionId(), clock.instant());
     }
 
@@ -114,7 +132,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public List<PermissionView> permissions(Caller c) {
-        admin(c);
+        readAdmin(c);
         return store.permissions();
     }
 
@@ -125,17 +143,15 @@ public final class AccountUseCase implements AccountOperations {
 
     public void assignPermission(Caller c, String role, String permission, boolean assigned, String why) {
         why = reason(why);
-        role(c, role);
+        admin(c);
+        if (store.roles().stream().noneMatch(r -> r.code().equals(role))) throw new AccountFailure(NOT_FOUND);
         if (store.permissions().stream().noneMatch(p -> p.code().equals(permission)))
             throw new AccountFailure(NOT_FOUND);
         // ADMIN is a fixed recovery role; only operational permissions are delegable.
         if (role.equals("ADMIN")) throw new AccountFailure(STATE_CONFLICT);
         if (store.rolePermissions(role).stream().anyMatch(p -> p.code().equals(permission)) == assigned) return;
         store.setPermission(role, permission, assigned, clock.instant());
-        for (UUID id : store.roleUsers(role)) {
-            identity.lockUser(id);
-            store.invalidate(id, clock.instant());
-        }
+        // Permissions are read from the DB on every authorized operation; sessions remain valid.
         store.audit(
                 c.userId(),
                 c.userId(),
@@ -164,7 +180,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public List<SessionView> sessions(Caller c) {
-        caller(c);
+        caller(c, false);
         return store.sessions(c.userId(), c.sessionId(), clock.instant());
     }
 
@@ -182,7 +198,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public UserPage users(Caller c, String email, int page, int size) {
-        authorize(c, "identity.users.read");
+        readAuthorize(c, "identity.users.read");
         if (page < 0 || size < 1 || size > 100 || page > 1000000) throw new AccountFailure(INVALID_INPUT);
         return store.users(
                 email == null
@@ -193,8 +209,8 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public UserDetails user(Caller c, UUID id) {
-        authorize(c, "identity.users.read");
-        return target(id);
+        readAuthorize(c, "identity.users.read");
+        return readTarget(id);
     }
 
     public void setLocked(Caller c, UUID id, boolean locked, String why) {
@@ -218,7 +234,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public List<RoleView> roles(Caller c) {
-        admin(c);
+        readAdmin(c);
         return store.roles();
     }
 
@@ -243,7 +259,7 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public AccessContext accessContext(UUID id) {
-        UserDetails u = target(id);
+        UserDetails u = readTarget(id);
         return new AccessContext(id, u.roles(), u.status().equals("ACTIVE") && u.emailVerified(), u.version());
     }
 }

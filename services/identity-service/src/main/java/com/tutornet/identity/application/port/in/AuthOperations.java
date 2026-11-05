@@ -20,6 +20,8 @@ public interface AuthOperations {
 
     void reset(String token, String password);
 
+    int purgeExpiredTokens();
+
     UserView me(UUID userId);
 
     record UserView(UUID userId, String email, List<String> roles) {}

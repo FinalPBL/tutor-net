@@ -61,7 +61,7 @@ Bằng chứng HTTP local và các giới hạn xem [verification.md](verificati
 
 ## Cấu hình và tương thích
 
-`IDENTITY_AUTH_ENABLED=true` bật xác thực (mặc định tắt). Cần PostgreSQL riêng, RSA keys, issuer/audience và SMTP. `IDENTITY_INTEGRATION_ENABLED=true` bật API-45; Identity nhận BCrypt hash cost 12 qua `IDENTITY_INTEGRATION_SECRET_HASH`, không lưu raw credential trong DB. Không bật Identity Kafka/Outbox/Inbox/Cache/REST Idempotency cho đợt này.
+`IDENTITY_AUTH_ENABLED=true` bật xác thực (mặc định tắt). Cần PostgreSQL riêng, RSA keys, issuer/audience và SMTP. `IDENTITY_INTEGRATION_ENABLED=true` bật API-45; Identity nhận `{sha256}` hash của machine secret ngẫu nhiên 256 bit (hoặc BCrypt cost 12 cũ) qua `IDENTITY_INTEGRATION_SECRET_HASH`, không lưu raw credential trong DB. Không bật Identity Kafka/Outbox/Inbox/Cache/REST Idempotency cho đợt này.
 
 Các route cũ vẫn hoạt động: `/auth/refresh`, `/auth/verification/request`, `/auth/verification/confirm`, `/auth/password/reset/request`, `/auth/password/reset/confirm`, `/auth/me` dưới `/api/v1`. Chúng gọi cùng use case với route TARGET, không phải nghiệp vụ mới. `GET /.well-known/jwks.json` chỉ trả khóa công khai.
 
@@ -91,10 +91,11 @@ Lỗi dùng ProblemDetail `application/problem+json`. Input sai 400; thiếu/sai
 | Admin lock/role lặp | Cùng trạng thái/assignment là no-op; không khôi phục token. Tác động thay đổi có audit và guard transaction. |
 | Verify/reset confirm lặp | Token đã tiêu thụ trả lỗi, không replay thành công. |
 | Request verify/reset | 202 chung cả email không đủ điều kiện/cooldown/lỗi SMTP; không bảo đảm đã gửi. Cooldown 60 giây theo tài khoản/mục đích. |
-| SMTP lỗi register | 503 và rollback DB. SMTP đã gửi nhưng DB commit lỗi vẫn có thể để lại email có link không dùng được. |
+| SMTP lỗi | API xác nhận đã lưu hàng đợi; worker gửi sau commit và retry đến hết hạn. Lỗi enqueue DB vẫn rollback nghiệp vụ. |
+| Quota xác thực | 429 `AUTH_RATE_LIMITED` + `Retry-After`; các alias dùng chung quota theo IP/nhóm. |
 | Dependency Profile → Identity lỗi | Fail closed 503; 404 user được coi disabled. Không cache/retry tự động để cấp quyền. |
 
-Đây là transaction cục bộ Identity; không gọi SMTP + DB là ACID xuyên hệ thống. Chưa có Saga/giao dịch bù trừ tự động hay email Outbox. Các request đã qua xác thực không được bảo đảm hủy khi revoke đồng thời.
+Đây là transaction cục bộ Identity; không gọi SMTP + DB là ACID xuyên hệ thống. Có hàng đợi SMTP bền vững, payload mã hóa; không có Saga/giao dịch phân tán. Các request đã qua xác thực không được bảo đảm hủy khi revoke đồng thời.
 
 ## Contract Identity–Profile và hiệu lực thu hồi
 
@@ -110,7 +111,7 @@ Build/test Profile đã đạt trong workspace local, nhưng nhánh phát hành 
 
 ## Phần chưa triển khai
 
-OAuth/OIDC server; phát provision event tin cậy và quyết định nguồn fullName/onboarding; Identity Outbox/email worker; production hardening, rate limit toàn hệ thống, vận hành key rotation và deployment production/Gateway. API client-logs là platform có sẵn, không tính vào 45 thao tác này.
+OAuth/OIDC server; phát provision event tin cậy và quyết định nguồn fullName/onboarding; Identity provision Outbox; production hardening, rate limit toàn hệ thống, vận hành key rotation và deployment production/Gateway. API client-logs là platform có sẵn, không tính vào 45 thao tác này.
 
 
 ## Thay đổi sau đợt 24 API
@@ -120,3 +121,6 @@ Các giới hạn trước đây về Google, username và permission động đ
 cho phép permission vận hành tương ứng; quản lý role/permission vẫn chỉ ADMIN.
 Google-only không có mật khẩu LOCAL; thao tác yêu cầu `currentPassword` không áp dụng
 cho Google-only. Không tự tạo mật khẩu hoặc tự ghép user theo email.
+
+Hardening 04/11: reset token hợp lệ xác minh email LOCAL; thay đổi permission giữ phiên
+và có hiệu lực ở lần kiểm tra tiếp theo. Xem [ADR 0004](../../../../docs/adr/0004-identity-security-and-delivery-hardening.md).

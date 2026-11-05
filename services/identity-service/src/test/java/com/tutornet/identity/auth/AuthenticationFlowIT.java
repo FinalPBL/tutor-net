@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.identity.application.port.in.AuthOperations;
-import com.tutornet.identity.application.port.out.IdentityMail;
+import com.tutornet.identity.application.port.in.IdentityMailDelivery;
+import com.tutornet.identity.application.port.out.IdentityMailTransport;
 import com.tutornet.identity.application.usecase.AuthFailure;
 import com.tutornet.identity.application.usecase.RefreshReuseException;
 import java.net.URI;
@@ -47,6 +48,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
             "identity.auth.mail-from=identity@example.test",
             "identity.auth.verification-url=http://localhost:3000/verify-email",
             "identity.auth.reset-url=http://localhost:3000/reset-password",
+            "identity.auth.mail-encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            "identity.auth.mail-delivery-initial-delay=1h",
+            "identity.auth.rate-limit.attempts-per-minute=10000",
+            "identity.auth.rate-limit.mail-attempts-per-minute=10000",
+            "identity.auth.rate-limit.total-per-minute=100000",
             "logging.file.name=target/test-logs/auth-flow.log",
             "platform.observability.client-logging.enabled=false"
         })
@@ -132,12 +138,110 @@ class AuthenticationFlowIT {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    org.springframework.transaction.PlatformTransactionManager transactions;
+
+    @Autowired
+    com.tutornet.identity.application.port.out.IdentityMailQueue mailQueue;
+
+    @Autowired
+    com.tutornet.identity.application.port.in.AccountOperations accountOps;
+
+    @Test
+    void mailQueueRollsBackWithBusinessMutationAndRejectsStaleAcknowledgement() {
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        String rolledBack = email();
+        long before = jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries", Long.class);
+        tx.executeWithoutResult(status -> {
+            auth.register(rolledBack, PASSWORD);
+            status.setRollbackOnly();
+        });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries", Long.class))
+                .isEqualTo(before);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?",
+                        Long.class,
+                        rolledBack))
+                .isZero();
+        // Isolate this claim from other tests' retryable deliveries without deleting them.
+        jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()+interval '1 hour'");
+        auth.register(email(), PASSWORD);
+        var first = mailQueue.claim(java.time.Instant.now()).orElseThrow();
+        byte[] encrypted = jdbc.queryForObject(
+                "SELECT payload FROM identity_mail_deliveries WHERE id=?", byte[].class, first.id());
+        assertThat(new String(encrypted, java.nio.charset.StandardCharsets.ISO_8859_1))
+                .doesNotContain(first.token(), first.email());
+        assertThat(mailQueue.claim(java.time.Instant.now())).isEmpty();
+        jdbc.update("UPDATE identity_mail_deliveries SET lease_until=now()-interval '1 second' WHERE id=?", first.id());
+        var second = mailQueue.claim(java.time.Instant.now()).orElseThrow();
+        assertThat(second.id()).isEqualTo(first.id());
+        assertThat(second.claim()).isNotEqualTo(first.claim());
+        mailQueue.complete(first);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_mail_deliveries WHERE id=?", Long.class, first.id()))
+                .isEqualTo(1);
+        mailQueue.complete(second);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_mail_deliveries WHERE id=?", Long.class, first.id()))
+                .isZero();
+        jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()");
+    }
+
+    @Test
+    void cleanupPreservesConsumedRefreshTokensUntilExpiryAndReplayStillRevokesFamily() {
+        String email = verifiedUser();
+        var first = auth.login(email, PASSWORD);
+        var second = auth.refresh(first.refreshToken());
+        auth.purgeExpiredTokens();
+        assertThatThrownBy(() -> auth.refresh(first.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.refresh(second.refreshToken())).isInstanceOf(AuthFailure.class);
+        UUID id = userId(email);
+        jdbc.update("UPDATE identity_refresh_tokens SET expires_at=now()-interval '1 second' WHERE user_id=?", id);
+        jdbc.update("UPDATE identity_action_tokens SET expires_at=now()-interval '1 second' WHERE user_id=?", id);
+        auth.purgeExpiredTokens();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_refresh_tokens WHERE user_id=?", Long.class, id))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_action_tokens WHERE user_id=?", Long.class, id))
+                .isZero();
+    }
+
+    @Test
+    void readApisDoNotWaitForUserOrAdministrationWriteLocks() throws Exception {
+        String email = adminEmail();
+        UUID id = userId(email);
+        var token = auth.login(email, PASSWORD);
+        var decoded = json.readTree(
+                java.util.Base64.getUrlDecoder().decode(token.accessToken().split("\\.")[1]));
+        var caller = new com.tutornet.identity.application.port.in.AccountOperations.Caller(
+                id,
+                UUID.fromString(decoded.get("sid").asText()),
+                decoded.get("auth_version").asLong());
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            tx.executeWithoutResult(status -> {
+                jdbc.execute("SELECT pg_advisory_xact_lock(73194001)");
+                jdbc.queryForList("SELECT id FROM users WHERE id=? FOR UPDATE", id);
+                var read = executor.submit(() -> {
+                    assertThat(auth.me(id).userId()).isEqualTo(id);
+                    assertThat(accountOps.accessContext(id).accountEnabled()).isTrue();
+                    assertThat(accountOps.users(caller, email, 0, 10).items()).hasSize(1);
+                    assertThat(accountOps.user(caller, id).roles()).contains("ADMIN");
+                });
+                try {
+                    read.get(3, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError("Reads waited for write locks", e);
+                }
+            });
+        }
+    }
+
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry p) {
         p.add(
                 "identity.integration.secret-hash",
-                () -> new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(12)
-                        .encode("integration-test-only-secret"));
+                () -> new com.tutornet.identity.adapter.out.security.InternalServiceSecretEncoder()
+                        .encode("integration-test-only-secret-0123456789abcdefg"));
         p.add("spring.datasource.url", postgres::getJdbcUrl);
         p.add("spring.datasource.username", postgres::getUsername);
         p.add("spring.datasource.password", postgres::getPassword);
@@ -299,7 +403,7 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void resetDoesNotVerifyEmailOrAcceptWeakPassword() {
+    void resetProvesEmailOwnershipButRejectsWeakPassword() {
         String email = email();
         auth.register(email, PASSWORD);
         auth.requestReset(email);
@@ -307,14 +411,14 @@ class AuthenticationFlowIT {
         assertThatThrownBy(() -> auth.reset(reset, "weak"))
                 .isInstanceOf(com.tutornet.identity.domain.InvalidPasswordException.class);
         auth.reset(reset, NEW_PASSWORD);
-        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.reset(reset, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
     }
 
     @Test
-    void duplicateRegistrationAndMailFailureRollbackWholeMutation() {
-        String email = email();
-        var registered = auth.register(email, PASSWORD);
-        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+    void duplicateRegistrationRollsBackButSmtpFailureKeepsCommittedAccountAndDelivery() {
+        String email = verifiedUser();
         long users = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
         assertThatThrownBy(() -> auth.register(email.toUpperCase(Locale.ROOT), PASSWORD))
                 .isInstanceOf(AuthFailure.class);
@@ -322,13 +426,16 @@ class AuthenticationFlowIT {
                 .isEqualTo(users);
         String failed = "fail-" + email();
         mail.failFor.add(failed);
-        assertThatThrownBy(() -> auth.register(failed, PASSWORD)).isInstanceOf(AuthFailure.class);
+        var registration = auth.register(failed, PASSWORD);
+        mail.deliver();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
-                .isEqualTo(users);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, failed))
-                .isZero();
-        assertThat(registered.userId()).isNotNull();
+                .isEqualTo(users + 1);
+        assertThat(registration.userId()).isNotNull();
+        assertThat(mail.messages).doesNotContainKey(failed + ":VERIFY_EMAIL");
+        mail.failFor.remove(failed);
+        jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()");
+        auth.verify(mail.token(failed, "VERIFY_EMAIL"));
+        assertThat(auth.login(failed, PASSWORD).accessToken()).isNotBlank();
     }
 
     @Test
@@ -402,7 +509,7 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void smtpFailureOnRequestDoesNotRevealAccountAndRollsBackToken() throws Exception {
+    void smtpFailureOnRequestDoesNotRevealAccountAndKeepsTokenForRetry() throws Exception {
         String email = verifiedUser();
         mail.failFor.add(email);
         var response = post("password/reset/request", Map.of("email", email));
@@ -412,7 +519,10 @@ class AuthenticationFlowIT {
                         "SELECT count(*) FROM identity_action_tokens t JOIN accounts a ON a.user_id=t.user_id JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=? AND t.purpose='RESET_PASSWORD'",
                         Long.class,
                         email))
-                .isZero();
+                .isEqualTo(1);
+        mail.deliver();
+        assertThat(post("password/reset/request", Map.of("email", email())).statusCode())
+                .isEqualTo(202);
     }
 
     @Test
@@ -649,7 +759,7 @@ class AuthenticationFlowIT {
         String path = "/internal/v1/users/" + id + "/access-context";
         assertThat(get(path, null).statusCode()).isEqualTo(401);
         assertThat(get(path, token.accessToken()).statusCode()).isEqualTo(401);
-        var response = internal(path, "integration-test-only-secret");
+        var response = internal(path, "integration-test-only-secret-0123456789abcdefg");
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode body = json.readTree(response.body());
         assertThat(body.get("userId").asText()).isEqualTo(id.toString());
@@ -658,7 +768,7 @@ class AuthenticationFlowIT {
         assertThat(internal(path, "wrong").statusCode()).isEqualTo(401);
         assertThat(internal(
                                 "/internal/v1/users/" + UUID.randomUUID() + "/access-context",
-                                "integration-test-only-secret")
+                                "integration-test-only-secret-0123456789abcdefg")
                         .statusCode())
                 .isEqualTo(404);
         assertThat(get("/actuator/health", null).statusCode()).isEqualTo(200);
@@ -824,7 +934,7 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void permissionChangesAffectAuthorizationAndInvalidateTokens() throws Exception {
+    void permissionChangesTakeEffectWithoutInvalidatingSessions() throws Exception {
         String admin = adminEmail(), user = verifiedUser();
         jdbc.update(
                 "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,CURRENT_TIMESTAMP FROM roles WHERE code='TUTOR'",
@@ -841,14 +951,14 @@ class AuthenticationFlowIT {
                 .isEqualTo(403);
         assertThat(call("PUT", path, at, Map.of("reason", "delegate read")).statusCode())
                 .isEqualTo(204);
-        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(401);
-        ut = auth.login(user, PASSWORD).accessToken();
+        assertThat(get("/api/v1/auth/me", ut).statusCode()).isEqualTo(200);
         assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(200);
         assertThat(get("/api/v1/admin/permissions", ut).statusCode()).isEqualTo(403);
         assertThat(call("DELETE", path, at, Map.of("reason", "remove delegation"))
                         .statusCode())
                 .isEqualTo(204);
-        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(401);
+        assertThat(get("/api/v1/admin/users", ut).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/auth/me", ut).statusCode()).isEqualTo(200);
         assertThat(get("/api/v1/admin/users", auth.login(user, PASSWORD).accessToken())
                         .statusCode())
                 .isEqualTo(403);
@@ -909,7 +1019,7 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void emailChangeExpiryReplacementAndSmtpRollback() throws Exception {
+    void emailChangeExpiryReplacementAndSmtpRetry() throws Exception {
         String email = verifiedUser(), next = email(), failed = email();
         String token = auth.login(email, PASSWORD).accessToken();
         mail.failFor.add(failed);
@@ -919,10 +1029,15 @@ class AuthenticationFlowIT {
                                 token,
                                 Map.of("email", failed, "currentPassword", PASSWORD))
                         .statusCode())
-                .isEqualTo(503);
+                .isEqualTo(202);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_email_changes WHERE user_id=?", Long.class, userId(email)))
-                .isZero();
+                .isEqualTo(1);
+        mail.deliver();
+        assertThat(mail.messages).doesNotContainKey(failed + ":CHANGE_EMAIL");
+        jdbc.update(
+                "UPDATE identity_email_changes SET created_at=now()-interval '2 minutes' WHERE user_id=?",
+                userId(email));
         assertThat(call(
                                 "POST",
                                 "/api/v1/users/me/email-change-requests",
@@ -1100,7 +1215,13 @@ class AuthenticationFlowIT {
         @Bean
         @org.springframework.context.annotation.Primary
         com.tutornet.identity.application.port.out.GoogleIdentity testGoogleIdentity() {
-            return GoogleTokenFixture.verifier();
+            var verifier = GoogleTokenFixture.verifier();
+            return raw -> {
+                assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
+                                .isActualTransactionActive())
+                        .isFalse();
+                return verifier.verify(raw);
+            };
         }
 
         @Bean
@@ -1110,17 +1231,29 @@ class AuthenticationFlowIT {
         }
     }
 
-    static class CapturingMail implements IdentityMail {
+    static class CapturingMail implements IdentityMailTransport {
         private final Map<String, String> messages = new ConcurrentHashMap<>();
         final Set<String> failFor = ConcurrentHashMap.newKeySet();
 
         @Override
         public void send(String email, String purpose, String token) {
+            assertThat(
+                            org.springframework.transaction.support.TransactionSynchronizationManager
+                                    .isActualTransactionActive())
+                    .isFalse();
             if (failFor.contains(email)) throw new AuthFailure(AuthFailure.Code.MAIL_UNAVAILABLE);
             messages.put(email + ":" + purpose, token);
         }
 
+        @org.springframework.beans.factory.annotation.Autowired
+        org.springframework.beans.factory.ObjectProvider<IdentityMailDelivery> delivery;
+
+        void deliver() {
+            delivery.getObject().deliverBatch();
+        }
+
         String token(String email, String purpose) {
+            deliver();
             return Objects.requireNonNull(messages.get(email + ":" + purpose));
         }
     }
