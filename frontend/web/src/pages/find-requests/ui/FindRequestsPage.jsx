@@ -11,6 +11,7 @@ import { SearchIcon, RequestSkeleton } from '@/shared/ui'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
+import { CreateTutorRequestModal, canCreateTutorRequest } from '@/features/create-tutor-request'
 import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
 import { PeopleYouMayKnow } from '@/widgets/home-sidebar/ui/PeopleYouMayKnow'
 import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedOpportunities'
@@ -44,6 +45,8 @@ export function FindRequestsPage() {
   const isLoading = navigation.state === 'loading'
   const [focusSection, setFocusSection] = useState('')
   const [toolbarScrolled, setToolbarScrolled] = useState(false)
+  const [requestOpen, setRequestOpen] = useState(false)
+  const [status, setStatus] = useState('')
   useEffect(() => {
     const updateToolbar = () => setToolbarScrolled(window.scrollY > 0)
     updateToolbar()
@@ -75,19 +78,21 @@ export function FindRequestsPage() {
   const handleSearch = event => updateQuery(REQUESTS_QUERY.SEARCH, event.target.value)
   const handleFiltersChange = updateFilters
   const canApply = user.roles.includes(ROLES.TUTOR)
+  const canCreate = canCreateTutorRequest(user)
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.REQUESTS} userInitials={user.initials} />
   const right = canApply
     ? <RecommendedOpportunities title="Matching your profile" opportunities={getRecommendedOpportunities(allRequests, applications)} applications={applications} onApply={opportunity => openDetail(opportunity.id)} />
-    : <><Card padding="compact"><h2 className="text-lg font-semibold">Create a tutor request</h2><p className="mt-2 text-sm text-stone-500">Find the right tutor for your next learning goal.</p><PillButton variant="solid" className="mt-4 w-full">Create request</PillButton></Card><PeopleYouMayKnow title="Top rated tutors" people={getSuggestedPeople()} /></>
+    : <><Card padding="compact"><h2 className="text-lg font-semibold">Create a tutor request</h2><p className="mt-2 text-sm text-stone-500">Find the right tutor for your next learning goal.</p>{canCreate && <PillButton variant="solid" className="mt-4 w-full" onClick={() => setRequestOpen(true)}>Create request</PillButton>}</Card><PeopleYouMayKnow title="Top rated tutors" people={getSuggestedPeople()} /></>
 
   return (
-    <HomeLayout
-      header={header}
-      left={<div data-testid="applications-filter-rail" className={HOME_LAYOUT_TOKENS.applicationRail}><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
-      mobileLeft={<OpportunityFilters mode="mobile" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} />}
-      center={
-        <section className="relative space-y-4" aria-busy={isLoading}>
+    <>
+      <HomeLayout
+        header={header}
+        left={<div data-testid="applications-filter-rail" className={HOME_LAYOUT_TOKENS.applicationRail}><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
+        mobileLeft={<OpportunityFilters mode="mobile" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} />}
+        center={
+          <section className="relative space-y-4" aria-busy={isLoading}>
           {isLoading && <div className="absolute inset-0 z-20 overflow-hidden bg-stone-100"><RequestSkeleton variant="detail" /></div>}
           <div data-testid="find-requests-toolbar" className={`sticky top-[var(--home-header-height)] z-20 border-b border-stone-200 bg-stone-100 py-2 [clip-path:inset(0_0_-12px_0)] ${toolbarScrolled ? HOME_LAYOUT_TOKENS.toolbarShadow : ''}`}>
           <div className="flex flex-wrap items-center gap-2">
@@ -113,9 +118,12 @@ export function FindRequestsPage() {
             </Card>
           ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
           {visibleCount < sortedRequests.length && <PillButton onClick={() => updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))} className="w-full">Load more</PillButton>}
-        </section>
-      }
-      right={right}
-    />
+          </section>
+        }
+        right={right}
+      />
+      {requestOpen && <CreateTutorRequestModal user={user} onClose={() => setRequestOpen(false)} onSuccess={setStatus} />}
+      <div role="status" aria-live="polite">{status && <p>{status}</p>}</div>
+    </>
   )
 }
