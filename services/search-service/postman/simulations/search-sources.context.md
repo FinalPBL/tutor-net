@@ -31,3 +31,9 @@ Evidence: `target/test-logs/search-simulation.ndjson` for automatically owned ru
 `target/failsafe-reports/TEST-com.tutornet.search.feature.SearchServiceIT.xml` for
 assertion results. Tokens are ephemeral and omitted from checked-in artifacts.
 See `docs/search/verification.md` for observed results and remaining failure modes.
+
+2026-11-06 dependency-patch verification: the existing `SearchServiceIT` scenarios
+passed again (19 tests, zero failures/errors/skips) with Jackson 2.21.7/3.1.7 and
+Tomcat 11.0.25. This revalidates the caller against these same draft stand-ins;
+it adds no evidence of production owner compatibility or real JWT ACLs. Test
+reports and simulation traffic remain at the evidence paths above.

@@ -1,5 +1,5 @@
 # Package the JAR produced by the preceding clean verify gate.
-FROM gcr.io/distroless/java21-debian13:nonroot@sha256:f3ac871fb5802c2739bb23b67212e67f341cbe754131528d2e9849072f9efb9a
+FROM gcr.io/distroless/java21-debian13:nonroot@sha256:b22857e939bd95abd69d9d747f0421a274f9f70855ecfc335f7d97f6eeef578d
 
 WORKDIR /app
 COPY --chown=65532:65532 target/search-service-*.jar /app/app.jar

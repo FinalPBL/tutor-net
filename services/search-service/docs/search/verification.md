@@ -123,3 +123,22 @@ Artifact sinh lại trong `target/` (gitignored):
 Toàn bộ Maven stdout của gate bàn giao tại `/tmp/search-delivery-verify.log` trong
 session này; file tạm không phải artifact version control. Root contracts, Gateway,
 Identity/Profile, template và hạ tầng không bị sửa. Chưa chạy deploy hoặc E2E owner thật.
+
+## Search image security maintenance — 2026-11-06
+
+CI run `42230084161` passed the application gate and container smoke but rejected
+the image for fixable HIGH/CRITICAL vulnerabilities. Search now overrides the Boot
+4.1.1 BOM with Tomcat 11.0.25, Jackson 2.21.7/3.1.7, Snappy 1.1.10.9 and LZ4
+1.11.4. Remove these overrides when the parent BOM supplies equivalent or newer
+patches. The Dockerfile pins a refreshed Distroless digest for the libbrotli fix;
+security scan thresholds and ignore rules are unchanged.
+
+After the dependency update, `bash scripts/ci/verify.sh` passed 150 unit/architecture
+and 30 integration tests with zero skips and 87.63% instruction coverage. The
+packaged-image smoke also passed with non-root execution, a read-only filesystem
+and real PostgreSQL. Owner HTTP integration remains tested against the existing
+draft Postman stand-ins, not deployed owner services.
+
+Trivy 0.70.0 scanning the exported runtime image with `--scanners vuln
+--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` passed: zero findings
+at that gate threshold for both Debian packages and the application JAR.
