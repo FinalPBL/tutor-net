@@ -1,1 +1,0 @@
--- Core platform database schema baseline

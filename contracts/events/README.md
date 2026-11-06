@@ -34,4 +34,6 @@ Populate this directory when the first cross-service event contract is establish
 
 ## Profile integration proposal
 
-[Profile/Identity EventEnvelope proposal](../../services/profile-service/docs/profile/integration-contract.proposal.md) describes the implemented local producer/consumer contracts. Identity and Search team agreement is still pending. [ADR](../../docs/adr/0001-profile-template-conversion.md) records the breaking change from v2.
+[Profile/Identity EventEnvelope proposal](https://github.com/FinalPBL/tutor-net/blob/96120a6/services/profile-service/docs/profile/integration-contract.proposal.md) describes the implemented local producer/consumer contracts. Identity and Search team agreement is still pending. [ADR](../../docs/adr/0001-profile-template-conversion.md) records the breaking change from v2.
+
+Profile implementation is excluded from `feat/identity-service`; the links above reference its historical snapshot before removal.

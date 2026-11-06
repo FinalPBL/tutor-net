@@ -18,4 +18,6 @@ The user requested conversion of profile-service-v2 to the TutorNET structure, a
 
 The new service must pass its own tests. Existing v2 results cannot be reused. No automatic data migration, gateway deployment or real Search integration is implied. Platform outbox retries can eventually reach DEAD, requiring operator intervention. Delivery is at least once, not exactly once.
 
-Implementation details: [conversion](../../services/profile-service/docs/profile/conversion.md). Verification: [results](../../services/profile-service/docs/profile/verification.md).
+Implementation details: [conversion](https://github.com/FinalPBL/tutor-net/blob/96120a6/services/profile-service/docs/profile/conversion.md). Verification: [results](https://github.com/FinalPBL/tutor-net/blob/96120a6/services/profile-service/docs/profile/verification.md).
+
+Profile implementation is excluded from `feat/identity-service`; the links above reference its historical snapshot before removal.

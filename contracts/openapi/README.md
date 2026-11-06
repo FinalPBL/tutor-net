@@ -22,4 +22,6 @@ Populate this directory when the first stable service API is ready for publicati
 
 ## Profile Service conversion
 
-The current service-owned draft is [Profile OpenAPI](../../services/profile-service/docs/openapi.json). It describes the converted service, not the original v2 error envelope. Acceptance is tracked in [verification](../../services/profile-service/docs/profile/verification.md).
+The current service-owned draft is [Profile OpenAPI](https://github.com/FinalPBL/tutor-net/blob/96120a6/services/profile-service/docs/openapi.json). It describes the converted service, not the original v2 error envelope. Acceptance is tracked in [verification](https://github.com/FinalPBL/tutor-net/blob/96120a6/services/profile-service/docs/profile/verification.md).
+
+Profile implementation is excluded from `feat/identity-service`; the links above reference its historical snapshot before removal.

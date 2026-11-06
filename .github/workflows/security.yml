@@ -102,7 +102,7 @@ jobs:
 
 
       - name: Generate SBOM
-        working-directory: services/profile-service
+        working-directory: services/identity-service
         run: |
           ./mvnw -B -ntp cyclonedx:makeAggregateBom
 
@@ -127,4 +127,4 @@ jobs:
           trivy sbom \
             --severity HIGH,CRITICAL \
             --ignore-unfixed \
-            services/profile-service/target/bom.json
+            services/identity-service/target/bom.json

@@ -3,6 +3,9 @@
 This directory will contain **deployable business microservices** — runtime services
 that implement TutorNET's bounded contexts.
 
+On `feat/identity-service`, only `identity-service` is included. Profile implementation
+is maintained separately on `feat/profile-service`.
+
 ---
 
 ## How to Create a New Service
@@ -40,8 +43,8 @@ Flyway migrations, and deployment configuration.
 
 | # | Service | Bounded Context | Status |
 |---|---|---|---|
-| 01 | `identity-service` | Identity & Access | 🔲 Not yet instantiated |
-| 02 | `profile-service` | Profile | Local verification passed; Identity mocked |
+| 01 | `identity-service` | Identity & Access | Implemented; see [service documentation](identity-service/README.md) |
+| 02 | `profile-service` | Profile | Maintained on `feat/profile-service`; excluded from this branch |
 | 03 | `skill-service` | Skill / Subject / Grade | 🔲 Not yet instantiated |
 | 04 | `social-graph-service` | Social Graph | 🔲 Not yet instantiated |
 | 05 | `social-content-service` | Social Content | 🔲 Not yet instantiated |
