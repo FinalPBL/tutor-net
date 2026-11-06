@@ -1,0 +1,8 @@
+all:
+  hosts:
+    vm3:
+      # Supply connection values only in an owner-controlled private inventory.
+      # Do not commit ansible_host, user, password, or private-key material.
+      # ansible_host: UNKNOWN
+      # ansible_user: UNKNOWN
+      # ansible_ssh_private_key_file: UNKNOWN

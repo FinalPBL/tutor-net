@@ -1,0 +1,18 @@
+# TutorNET VM3 Kafka KRaft contract template.
+# Phase 1 only: not rendered, installed, formatted, or applied.
+# Cluster ID is intentionally absent; never copy or reformat a live cluster.
+process.roles={{ vm3_kafka_process_roles }}
+node.id={{ vm3_kafka_node_id }}
+controller.quorum.voters={{ vm3_kafka_controller_quorum_voters }}
+metadata.log.dir={{ vm3_kafka_metadata_log_dir }}
+log.dirs={{ vm3_kafka_log_dirs | join(',') }}
+listeners={{ vm3_kafka_listeners }}
+advertised.listeners={{ vm3_kafka_advertised_listeners }}
+listener.security.protocol.map={{ vm3_kafka_listener_security_protocol_map }}
+inter.broker.listener.name={{ vm3_kafka_inter_broker_listener_name }}
+controller.listener.names={{ vm3_kafka_controller_listener_names }}
+offsets.topic.replication.factor={{ vm3_kafka_offsets_topic_replication_factor }}
+transaction.state.log.replication.factor={{ vm3_kafka_transaction_state_log_replication_factor }}
+transaction.state.log.min.isr={{ vm3_kafka_transaction_state_log_min_isr }}
+# One-node internal-topic settings remain null until the future apply+authorization gate.
+# No ZooKeeper, external metadata database, or storage plugin is implied.

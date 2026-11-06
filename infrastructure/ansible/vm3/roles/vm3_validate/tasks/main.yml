@@ -1,0 +1,67 @@
+---
+- name: Keep Phase 1 assertion-only and require one VM3 owner
+  ansible.builtin.assert:
+    that:
+      - vm3_apply_enabled is boolean and not vm3_apply_enabled
+      - vm3_owner | default('', true) == 'ansible-systemd'
+    fail_msg: >-
+      Phase 1 is assertion-only and rejects apply even with authorization flags set.
+      A future deployment requires a separately reviewed package, not a variable override.
+
+- name: Require evidence-backed future Kafka, network and backup values
+  ansible.builtin.assert:
+    that:
+      - vm3_kafka_metadata_mount | default('', true) | length > 0
+      - vm3_kafka_logs_mount | default('', true) | length > 0
+      - vm3_kafka_metadata_mount_persistent | default(false, true) | bool
+      - vm3_kafka_logs_mount_persistent | default(false, true) | bool
+      - vm3_kafka_metadata_log_dir | default('', true) | length > 0
+      - vm3_kafka_log_dirs | default([], true) | length > 0
+      - vm3_kafka_metadata_mount | default('', true) is match('^/')
+      - vm3_kafka_logs_mount | default('', true) is match('^/')
+      - vm3_kafka_metadata_log_dir | default('', true) is match('^/')
+      - (vm3_kafka_log_dirs | map('regex_search', '^/') | select('string') | list | length) == (vm3_kafka_log_dirs | length)
+      - vm3_kafka_metadata_mount | default('', true) is not match('^/tmp(/|$)')
+      - vm3_kafka_logs_mount | default('', true) is not match('^/tmp(/|$)')
+      - vm3_kafka_metadata_log_dir | default('', true) is not match('^/tmp(/|$)')
+      - (vm3_kafka_log_dirs | select('match', '^/tmp(/|$)') | list | length) == 0
+      - vm3_kafka_metadata_mount | default('', true) != vm3_kafka_logs_mount | default('', true)
+      - vm3_kafka_metadata_log_dir | default('', true) is regex('^' ~ (vm3_kafka_metadata_mount | default('', true) | regex_escape) ~ '(/|$)')
+      - (vm3_kafka_log_dirs | map('regex_search', '^' ~ (vm3_kafka_logs_mount | default('', true) | regex_escape) ~ '(/|$)') | select('string') | list | length) == (vm3_kafka_log_dirs | length)
+      - (vm3_kafka_log_dirs | select('equalto', vm3_kafka_metadata_log_dir | default('', true)) | list | length) == 0
+      - vm3_kafka_metadata_log_dir | default('', true) is not match('(?i)(overlay|docker|podman)')
+      - vm3_kafka_process_roles | default('', true) == 'broker,controller'
+      - vm3_kafka_node_id | default('', true) | length > 0
+      - vm3_kafka_controller_quorum_voters | default('', true) | length > 0
+      - vm3_kafka_listeners | default('', true) | length > 0
+      - vm3_kafka_advertised_listeners | default('', true) | length > 0
+      - vm3_kafka_server_properties_path | default('', true) | length > 0
+      - vm3_kafka_listener_security_protocol_map | default('', true) | length > 0
+      - vm3_kafka_inter_broker_listener_name | default('', true) | length > 0
+      - vm3_kafka_controller_listener_names | default('', true) | length > 0
+      - vm3_kafka_inter_broker_listener_name | default('', true) is not search('://|:')
+      - vm3_kafka_controller_listener_names | default('', true) is not search('://|:')
+      - vm3_kafka_tls_policy | default('', true) | length > 0
+      - vm3_kafka_auth_policy | default('', true) | length > 0
+      - vm3_kafka_acl_policy | default('', true) | length > 0
+      - vm3_kafka_version | default('', true) | length > 0
+      - vm3_kafka_artifact_digest | default('', true) | length > 0
+      - vm3_backup_offhost_target | default('', true) | length > 0
+      - vm3_backup_encryption_policy | default('', true) | length > 0
+      - vm3_external_source_cidrs | default([], true) | length > 0
+    fail_msg: >-
+      Future apply requires verified separate persistent Kafka paths, KRaft identity,
+      reachable client listener, security policy, backup encryption/off-host target,
+      and explicit VM2 source CIDRs.
+  when: vm3_apply_enabled | default(false, true) | bool and vm3_apply_authorized | default(false, true) | bool and vm3_live_inventory_authorized | default(false, true) | bool
+
+- name: Require one-node Kafka internal-topic values only at the future apply gate
+  ansible.builtin.assert:
+    that:
+      - vm3_kafka_offsets_topic_replication_factor | default('', true) | length > 0
+      - vm3_kafka_transaction_state_log_replication_factor | default('', true) | length > 0
+      - vm3_kafka_transaction_state_log_min_isr | default('', true) | length > 0
+    fail_msg: >-
+      Future authorized apply requires explicit one-node Kafka internal-topic settings;
+      checked-in examples intentionally leave these variables null.
+  when: vm3_apply_enabled | default(false, true) | bool and vm3_apply_authorized | default(false, true) | bool and vm3_live_inventory_authorized | default(false, true) | bool

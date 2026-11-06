@@ -39,5 +39,5 @@ What are the trade-offs? What becomes easier or harder?
 
 ## Current State
 
-No ADRs have been written yet. Create the first ADR when the first significant
-architectural decision is made.
+- [Profile template conversion](0001-profile-template-conversion.md).
+- [VM3 stateful runtime ownership](0002-vm3-stateful-runtime-ownership.md) — proposed; no live deployment authorization.
