@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Static GitOps declarations only. Chart index, schema, render, and live sync
+# verification remain pending; see infrastructure/observability/README.md.
+resources:
+  - observability-config.yaml
+  - prometheus.yaml
+  - grafana.yaml
+  - loki.yaml
+  - tempo.yaml
+  - otel-collector.yaml

@@ -1,0 +1,17 @@
+{
+  "timestamp": "2026-01-01T00:00:00Z",
+  "level": "INFO",
+  "severity": "INFO",
+  "service": "profile-service",
+  "event": "http.request",
+  "http": {
+    "method": "GET",
+    "path": "/actuator/prometheus",
+    "status_code": 200
+  },
+  "traceId": null,
+  "spanId": null,
+  "requestId": "fixture-request-id",
+  "correlationId": "fixture-correlation-id",
+  "message": "static fixture only"
+}
