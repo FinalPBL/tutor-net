@@ -1,0 +1,21 @@
+[Unit]
+Description=TutorNET VM3 PgBouncer (Ansible-owned, not installed in Phase 1)
+After=network-online.target postgresql.service
+Wants=network-online.target
+RequiresMountsFor={{ vm3_pgbouncer_config_mount | default('UNKNOWN', true) }}
+
+[Service]
+Type=simple
+User={{ vm3_pgbouncer_service_user | default('UNKNOWN', true) }}
+Group={{ vm3_pgbouncer_service_user | default('UNKNOWN', true) }}
+ExecStart={{ vm3_pgbouncer_exec | default('UNKNOWN', true) }} {{ vm3_pgbouncer_config_path | default('UNKNOWN', true) }}
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths={{ vm3_pgbouncer_config_mount | default('UNKNOWN', true) }}
+
+[Install]
+WantedBy=multi-user.target

@@ -17,6 +17,14 @@ infrastructure/
 
 ---
 
+## VM3 Phase 1 ownership
+
+VM3 business PostgreSQL, PgBouncer, Redis, Kafka and MinIO remain outside K3s
+and Argo CD. The [VM3 validation package](ansible/vm3/README.md) and
+[ownership ADR](../docs/adr/0002-vm3-stateful-runtime-ownership.md) contain the
+source-only contract. They install nothing and authorize no live operation.
+H3 telemetry and its approved VM2 PVCs retain their existing ownership.
+
 ## What Lives Here
 
 ### infrastructure/compose/
