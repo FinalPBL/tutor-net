@@ -229,6 +229,7 @@ jobs:
             services/search-service/target/classes/META-INF/sbom/application.cdx.json
             services/search-service/target/postman/run.log
             services/search-service/target/postman/http-samples.json
+            services/search-service/target/container-smoke/
 
   search-publish:
     name: Search Publish to GHCR

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "Image smoke failed at line $LINENO" >&2' ERR
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 image="${1:?Usage: smoke-image.sh IMAGE}"
 suffix="$(python3 -c 'import uuid; print(uuid.uuid4().hex[:12])')"
@@ -13,22 +14,31 @@ cleanup() {
   status=$?
   trap - EXIT
   docker logs "$application" > target/container-smoke/application.log 2>&1 || true
+  docker logs "$database" > target/container-smoke/database.log 2>&1 || true
+  if (( status != 0 )); then
+    cat target/container-smoke/application.log >&2
+    cat target/container-smoke/database.log >&2
+  fi
   docker rm -f "$application" "$database" > /dev/null 2>&1 || true
   docker network rm "$network" > /dev/null 2>&1 || true
   exit "$status"
 }
 trap cleanup EXIT
 
-[[ "$(docker image inspect "$image" --format '{{.Config.User}}')" == '65532:65532' ]]
+image_user="$(docker image inspect "$image" --format '{{.Config.User}}')"
+echo "Image runtime user: $image_user"
+[[ "$image_user" == '65532:65532' ]]
 docker network create "$network" > /dev/null
 docker run -d --name "$database" --network "$network" --network-alias database \
   -e POSTGRES_DB=search_ci -e POSTGRES_USER=search_ci -e POSTGRES_PASSWORD="$password" \
   --tmpfs /var/lib/postgresql postgres:18-alpine > /dev/null
 for attempt in {1..60}; do
-  if docker exec "$database" pg_isready -U search_ci -d search_ci > /dev/null 2>&1; then break; fi
+  # The initialization-only PostgreSQL server accepts Unix sockets before the
+  # final TCP listener starts. Wait for the listener the application will use.
+  if docker exec "$database" pg_isready -h 127.0.0.1 -U search_ci -d search_ci > /dev/null 2>&1; then break; fi
   sleep 1
 done
-docker exec "$database" pg_isready -U search_ci -d search_ci > /dev/null
+docker exec "$database" pg_isready -h 127.0.0.1 -U search_ci -d search_ci > /dev/null
 docker run -d --name "$application" --network "$network" \
   --read-only --tmpfs /tmp:rw,noexec,nosuid,size=128m --cap-drop ALL \
   --security-opt no-new-privileges --memory 512m -p 127.0.0.1::8080 \
