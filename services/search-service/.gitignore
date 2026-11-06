@@ -8,3 +8,4 @@ logs/
 *.log.gz
 .DS_Store
 .local/
+__pycache__/

@@ -1,10 +1,5 @@
-target/
-.git/
-.idea/
-.vscode/
-*.iml
-.env
-logs/
-*.log
-*.log.gz
-Backend Microservice Template - Usage Guide.docx
+# Only the verified executable JAR enters the runtime build context.
+**
+!Dockerfile
+!target/
+!target/search-service-*.jar
