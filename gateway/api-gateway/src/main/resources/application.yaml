@@ -1,0 +1,50 @@
+server:
+  port: 8080
+  forward-headers-strategy: none
+  shutdown: graceful
+  max-http-request-header-size: 32KB
+spring:
+  application:
+    name: api-gateway
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  data:
+    redis:
+      connect-timeout: 500ms
+      timeout: 500ms
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery.locator.enabled: false
+          forwarded.enabled: false
+          x-forwarded.enabled: false
+          httpclient:
+            connect-timeout: 1000
+            response-timeout: 5s
+            pool:
+              type: fixed
+              max-connections: 200
+              acquire-timeout: 1000
+              max-idle-time: 30s
+management:
+  logging:
+    export.otlp.enabled: false
+  otlp:
+    metrics:
+      export.enabled: false
+  tracing:
+    baggage.enabled: false
+    propagation.type: w3c
+    export.enabled: false
+    sampling.probability: 1.0
+  endpoints:
+    web:
+      exposure.include: health
+  endpoint:
+    health:
+      probes.enabled: true
+      show-details: never
+logging:
+  structured:
+    format.console: logstash
