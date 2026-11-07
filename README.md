@@ -175,8 +175,8 @@ The following patterns are **explicitly excluded** unless justified by an ADR:
 
 | # | Service | Status |
 |---|---|---|
-| 01 | identity-service | Implemented; see [service documentation](services/identity-service/README.md) |
-| 02 | profile-service | Maintained on `feat/profile-service`; excluded from this branch |
+| 01 | identity-service | Not yet instantiated |
+| 02 | profile-service | Not yet instantiated |
 | 03 | skill-service | Not yet instantiated |
 | 04 | social-graph-service | Not yet instantiated |
 | 05 | social-content-service | Not yet instantiated |

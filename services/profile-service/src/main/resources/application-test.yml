@@ -1,0 +1,10 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+platform:
+  cache:
+    enabled: false
+  http-client:
+    connect-timeout: 1s
+    read-timeout: 2s
