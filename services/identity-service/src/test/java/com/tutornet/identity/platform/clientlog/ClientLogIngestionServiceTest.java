@@ -102,6 +102,24 @@ class ClientLogIngestionServiceTest {
     }
 
     @Test
+    void ignoresUnauthenticatedActorIdentity() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        CurrentActorProvider actorProvider = () -> new CurrentActor("stale-actor", Set.of(), false);
+        ClientLogIngestionService service = new ClientLogIngestionService(
+                logger,
+                new LogSanitizer(),
+                Clock.systemUTC(),
+                new ObservabilityProperties(null, null, null),
+                actorProvider);
+
+        service.ingest(List.of(new ClientLogEntryRequest(null, "info", "message", "action", Map.of())));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().actorId()).isNull();
+    }
+
+    @Test
     void handlesTimestampSanityRange() {
         PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
         LogSanitizer sanitizer = new LogSanitizer();

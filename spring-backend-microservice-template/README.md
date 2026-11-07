@@ -30,7 +30,7 @@ uses `postgres:18-alpine`; if Docker is unavailable, report that integration ver
   are **FOUNDATION_ONLY** until an actual IdP registration, audience, and scopes exist
 - RFC 9457 `ProblemDetail`, request context/MDC, structured logs, metrics/tracing
 - CORE TEMPLATE: logging, exception handling, security foundation, request context, validation, configuration, observability, REST conventions, async/scheduling, ETags
-- OPTIONAL CAPABILITIES: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`), Cache (`platform.cache.enabled=true`), Kafka (`platform.messaging.kafka.enabled=true`). Core migration (`db/migration/core/V1__init_core.sql`) applies by default; optional database tables (`platform_idempotency_record`, `platform_outbox_event`, `platform_inbox_event`), Spring beans, and JPA entities are loaded and created ONLY when their respective capabilities are enabled (`db/migration/optional/*`).
+- OPTIONAL CAPABILITIES: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`), Cache (`platform.cache.enabled=true`), Kafka (`platform.messaging.kafka.enabled=true`), Client Log Ingestion (`platform.observability.client-logging.enabled=true`). Core migration (`db/migration/core/V1__init_core.sql`) applies by default; optional database tables (`platform_idempotency_record`, `platform_outbox_event`, `platform_inbox_event`), Spring beans, and JPA entities are loaded and created ONLY when their respective capabilities are enabled (`db/migration/optional/*`).
 
 ## Important contracts
 

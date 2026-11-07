@@ -11,6 +11,7 @@ import com.tutornet.identity.platform.security.CurrentActorProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +70,7 @@ public class ClientLogIngestionService {
         String resolvedActorId = null;
         if (actorProvider != null
                 && actorProvider.current() != null
+                && actorProvider.current().authenticated()
                 && actorProvider.current().id() != null) {
             resolvedActorId = actorProvider.current().id();
         } else if (context != null) {
@@ -104,7 +106,7 @@ public class ClientLogIngestionService {
                     null,
                     null,
                     null,
-                    java.util.Collections.unmodifiableMap(enrichedMetadata)));
+                    Collections.unmodifiableMap(enrichedMetadata)));
         }
     }
 

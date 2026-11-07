@@ -76,14 +76,17 @@ public class ClientLogController {
     }
 
     private String resolveClientIp(HttpServletRequest request) {
-        if (request == null) return "unknown";
+        if (request == null) return null;
         String remoteAddr = request.getRemoteAddr();
-        return (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr : "unknown";
+        return (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr : null;
     }
 
     private String resolveActorId() {
-        if (actorProvider != null && actorProvider.current() != null) {
-            return actorProvider.current().id();
+        if (actorProvider != null) {
+            var actor = actorProvider.current();
+            if (actor != null && actor.authenticated()) {
+                return actor.id();
+            }
         }
         return RequestContextHolder.current().map(RequestContext::actorId).orElse(null);
     }

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.tutornet.identity.platform.clientlog.ClientLogIngestionService;
 import com.tutornet.identity.platform.clientlog.ClientLogRateLimiter;
@@ -18,6 +20,7 @@ import com.tutornet.identity.platform.persistence.outbox.OutboxEventRepository;
 import com.tutornet.identity.platform.persistence.outbox.OutboxPersistenceService;
 import com.tutornet.identity.platform.persistence.outbox.OutboxPublisherJob;
 import com.tutornet.identity.platform.persistence.outbox.OutboxService;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.boot.jpa.autoconfigure.EntityManagerFactoryBuilderCustomizer;
@@ -29,6 +32,46 @@ class CapabilityActivationIntegrationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(FlywayCapabilityConfiguration.class, CapabilityJpaConfiguration.class);
+
+    @Test
+    void clientLoggingIsDisabledWhenObservabilityPropertiesAreUnconfigured() {
+        assertThat(new ObservabilityProperties(null, null, null).clientLogging().enabled())
+                .isFalse();
+    }
+
+    @Test
+    void flywayCustomizerPreservesServiceLocationsAndAddsCore() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(false, false, false);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-a"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-b")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {
+            "classpath:db/migration/service-a", "classpath:db/migration/service-b", "classpath:db/migration/core"
+        });
+    }
+
+    @Test
+    void flywayCustomizerRemovesDisabledOptionalLocations() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(false, false, false);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/idempotency"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/inbox")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {"classpath:db/migration/service", "classpath:db/migration/core"});
+    }
 
     @Test
     void optionalCapabilitiesDisabledByDefault() {
