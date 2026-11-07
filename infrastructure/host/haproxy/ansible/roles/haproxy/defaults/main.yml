@@ -1,0 +1,22 @@
+---
+haproxy_package_name: haproxy
+haproxy_service_name: haproxy
+haproxy_config_path: /etc/haproxy/haproxy.cfg
+
+haproxy_bind_address: null
+haproxy_http_bind_port: 80
+haproxy_https_bind_port: 443
+haproxy_maxconn: 2000
+haproxy_timeout_connect: 5s
+haproxy_timeout_client: 60s
+haproxy_timeout_server: 60s
+haproxy_timeout_tunnel: 1h
+haproxy_hard_stop_after: 30s
+haproxy_tcp_check_inter: 5s
+haproxy_tcp_check_fall: 3
+haproxy_tcp_check_rise: 2
+
+haproxy_traefik_http_host: null
+haproxy_traefik_http_port: null
+haproxy_traefik_https_host: null
+haproxy_traefik_https_port: null

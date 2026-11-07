@@ -1,0 +1,12 @@
+# This is an explicit operator action.
+# Phase 1 does not execute this playbook remotely.
+# Phase 2 is NOT_AUTHORIZED.
+# --syntax-check is offline/static; --check --diff is target-connected and
+# requires an approved reachable inventory and approved variables.
+
+- name: Prepare VM1 HAProxy
+  hosts: vm1_edge
+  become: true
+  gather_facts: false
+  roles:
+    - haproxy
