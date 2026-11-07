@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tutornet-api-gateway
+  namespace: argocd
+  annotations:
+    tutornet.io/activation: phase2-owner-approval-required
+spec:
+  project: ops2-gateway
+  source:
+    repoURL: https://github.com/FinalPBL/tutor-net.git
+    targetRevision: dev
+    path: infrastructure/kubernetes/ops2/gateway
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tutornet-gateway
+  syncPolicy:
+    syncOptions: [ApplyOutOfSyncOnly=true]
