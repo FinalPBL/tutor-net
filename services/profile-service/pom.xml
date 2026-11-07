@@ -36,22 +36,24 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- Patch transitive dependencies flagged by the image security gate. -->
+            <!-- Security pins for unmanaged Kafka/MinIO transitives; keep their parent versions unchanged. -->
+            <!-- CVE-2026-106451: https://github.com/advisories/GHSA-mcr4-qmvw-px4g -->
             <dependency>
-                <groupId>org.xerial.snappy</groupId>
-                <artifactId>snappy-java</artifactId>
-                <version>1.1.10.9</version>
+                <groupId>at.yawk.lz4</groupId>
+                <artifactId>lz4-java</artifactId>
+                <version>1.11.4</version>
             </dependency>
+            <!-- CVE-2026-102554: https://github.com/advisories/GHSA-xxph-c9ww-hj94 -->
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
                 <version>33.7.2-jre</version>
             </dependency>
-            <!-- Fix CVE-2026-106451 in the Kafka transitive dependency. -->
+            <!-- CVE-2026-108106 / CVE-2026-93451: GHSA-q233-g92q-qxp6 / GHSA-gwq9-9ffj-mvrv -->
             <dependency>
-                <groupId>at.yawk.lz4</groupId>
-                <artifactId>lz4-java</artifactId>
-                <version>1.11.4</version>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.9</version>
             </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>

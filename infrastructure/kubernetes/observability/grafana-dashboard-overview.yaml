@@ -1,0 +1,107 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tutornet-grafana-dashboard-overview
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    tutornet.io/dashboard-scope: observability
+    app.kubernetes.io/part-of: tutornet
+  annotations:
+    grafana.com/dashboard-title: TutorNET service health
+    tutornet.io/verification: static-json-only
+data:
+  tutornet-service-health.json: |
+      {
+        "annotations": {"list": []},
+        "editable": false,
+        "graphTooltip": 0,
+        "panels": [
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 0, "y": 0},
+            "id": 1,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "up", "legendFormat": "{{job}} / {{service}}", "refId": "A"}],
+            "title": "Target availability (when scrape metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "reqps"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 12, "y": 0},
+            "id": 2,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "sum by (service) (rate(http_server_requests_seconds_count[5m]))", "legendFormat": "{{service}}", "refId": "A"}],
+            "title": "HTTP request rate (when Micrometer metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "percent"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 0, "y": 7},
+            "id": 3,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "100 * sum by (service) (rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum by (service) (rate(http_server_requests_seconds_count[5m]))", "legendFormat": "{{service}}", "refId": "A"}],
+            "title": "HTTP 5xx error rate (when Micrometer status metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 12, "y": 7},
+            "id": 4,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "histogram_quantile(0.95, sum by (le, service) (rate(http_server_requests_seconds_bucket[5m])))", "legendFormat": "{{service}}", "refId": "A"}],
+            "title": "HTTP p95 latency (when Micrometer histogram metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "bytes"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 0, "y": 14},
+            "id": 5,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "sum by (service, instance) (jvm_memory_used_bytes{area=\"heap\"})", "legendFormat": "used {{service}} / {{instance}}", "refId": "A"}, {"expr": "sum by (service, instance) (jvm_memory_max_bytes{area=\"heap\"})", "legendFormat": "max {{service}} / {{instance}}", "refId": "B"}],
+            "title": "JVM heap used / max (when JVM metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "percentunit"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 12, "y": 14},
+            "id": 6,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "sum by (service, instance) (rate(process_cpu_seconds_total[5m]))", "legendFormat": "{{service}} / {{instance}}", "refId": "A"}],
+            "title": "Process CPU (when process metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "prometheus", "uid": "tutornet-prometheus"},
+            "fieldConfig": {"defaults": {"unit": "ops"}, "overrides": []},
+            "gridPos": {"h": 7, "w": 12, "x": 0, "y": 21},
+            "id": 7,
+            "options": {"legend": {"displayMode": "list", "placement": "bottom"}, "tooltip": {"mode": "single"}},
+            "targets": [{"expr": "sum by (service, exporter) (rate(otelcol_exporter_send_failed_spans[5m]))", "legendFormat": "failed spans {{service}} / {{exporter}}", "refId": "A"}, {"expr": "sum by (service, exporter) (rate(otelcol_exporter_send_failed_log_records[5m]))", "legendFormat": "failed log records {{service}} / {{exporter}}", "refId": "B"}],
+            "title": "Collector exporter send failures (when Collector metrics are available)",
+            "type": "timeseries"
+          },
+          {
+            "datasource": {"type": "text", "uid": "-100"},
+            "fieldConfig": {"defaults": {}, "overrides": []},
+            "gridPos": {"h": 5, "w": 12, "x": 12, "y": 21},
+            "id": 8,
+            "options": {"content": "Kafka and storage pressure panels are pending exporter/node-metric evidence. No business, Kafka, or storage metric is asserted by this dashboard.", "mode": "markdown"},
+            "title": "Pending exporter evidence",
+            "type": "text"
+          }
+        ],
+        "schemaVersion": 39,
+        "tags": ["tutornet", "observability", "metrics-pending"],
+        "templating": {"list": []},
+        "time": {"from": "now-1h", "to": "now"},
+        "timepicker": {},
+        "title": "TutorNET service health",
+        "version": 2
+      }

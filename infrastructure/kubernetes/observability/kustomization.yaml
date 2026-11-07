@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# This is static desired state for the observability config Argo Application.
+# No live sync or telemetry proof is implied.
+resources:
+  - collector-rbac.yaml
+  - network-policies.yaml
+  - grafana-tailscale.yaml
+  - grafana-dashboard-overview.yaml
+  - grafana-dashboard-logs.yaml

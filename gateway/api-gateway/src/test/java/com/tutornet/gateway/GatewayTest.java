@@ -1,0 +1,312 @@
+package com.tutornet.gateway;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.*;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.*;
+import java.net.URI;
+import java.net.http.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.*;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.testcontainers.containers.GenericContainer;
+import reactor.core.publisher.Mono;
+import reactor.netty.DisposableServer;
+import reactor.netty.http.server.HttpServer;
+
+class GatewayTest {
+  @Test
+  void absoluteFormProxyRequestsAreRejected() throws Exception {
+    try (var socket = new java.net.Socket("127.0.0.1", port)) {
+      socket.setSoTimeout(3000);
+      var request =
+          "GET http://untrusted.invalid/api/test HTTP/1.1\r\nHost: untrusted.invalid\r\nAuthorization: Bearer "
+              + token("absolute-form", "gateway-test")
+              + "\r\nConnection: close\r\n\r\n";
+      socket.getOutputStream().write(request.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+      var status =
+          new java.io.BufferedReader(new java.io.InputStreamReader(socket.getInputStream()))
+              .readLine();
+      assertTrue(status.contains("400"), status);
+    }
+  }
+
+  @Test
+  void w3cParentAndBoundedCorrelationReachBackend() throws Exception {
+    String trace = "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01";
+    var r =
+        get(
+            "/api/test",
+            token("traces", "gateway-test"),
+            "traceparent",
+            trace,
+            "X-Correlation-Id",
+            "x".repeat(100));
+    assertEquals(200, r.statusCode());
+    assertTrue(
+        r.headers()
+            .firstValue("X-Seen-Traceparent")
+            .orElseThrow()
+            .contains("0123456789abcdef0123456789abcdef"));
+    assertEquals(
+        "0123456789abcdef0123456789abcdef", r.headers().firstValue("X-Trace-Id").orElse("absent"));
+    assertTrue(r.headers().firstValue("X-Correlation-Id").orElseThrow().length() <= 64);
+  }
+
+  static GenericContainer<?> redis;
+  static DisposableServer backend;
+  static RSAKey key;
+  static ConfigurableApplicationContext app;
+  static HttpClient client =
+      HttpClient.newBuilder()
+          .version(HttpClient.Version.HTTP_1_1)
+          .connectTimeout(Duration.ofSeconds(3))
+          .build();
+  static int port;
+
+  @BeforeAll
+  static void start() throws Exception {
+    key = new RSAKeyGenerator(2048).keyID("test-key").generate();
+    redis = new GenericContainer<>("redis:7.4.2-alpine").withExposedPorts(6379);
+    redis.start();
+    backend =
+        HttpServer.create()
+            .host("127.0.0.1")
+            .port(0)
+            .route(
+                r ->
+                    r.get(
+                            "/jwks",
+                            (q, s) ->
+                                s.header("Content-Type", "application/json")
+                                    .sendString(
+                                        Mono.just(new JWKSet(key.toPublicJWK()).toString())))
+                        .get(
+                            "/api/slow",
+                            (q, s) ->
+                                Mono.delay(Duration.ofSeconds(6))
+                                    .thenMany(s.sendString(Mono.just("late"))))
+                        .get(
+                            "/api/test",
+                            (q, s) ->
+                                s.header(
+                                        "X-Seen-Traceparent",
+                                        Objects.toString(
+                                            q.requestHeaders().get("traceparent"), "absent"))
+                                    .sendString(
+                                        Mono.just(
+                                            "ok|"
+                                                + q.requestHeaders().get("X-Forwarded-For")
+                                                + "|"
+                                                + q.requestHeaders().get("X-Correlation-Id")
+                                                + "|"
+                                                + q.requestHeaders().get("Authorization")))))
+            .bindNow();
+    app =
+        new SpringApplicationBuilder(GatewayApplication.class)
+            .profiles("local-test")
+            .properties(
+                Map.ofEntries(
+                    Map.entry("server.port", "0"),
+                    Map.entry("spring.data.redis.host", redis.getHost()),
+                    Map.entry("spring.data.redis.port", redis.getMappedPort(6379).toString()),
+                    Map.entry("gateway.issuer", "https://issuer.test"),
+                    Map.entry("gateway.audience", "gateway-test"),
+                    Map.entry("gateway.jwks", "http://127.0.0.1:" + backend.port() + "/jwks"),
+                    Map.entry("gateway.key-secret", "test-only-32-byte-key-material-123456789"),
+                    Map.entry("gateway.origins[0]", "https://frontend.test"),
+                    Map.entry("gateway.routes[0].id", "test"),
+                    Map.entry("gateway.routes[0].path", "/api/test"),
+                    Map.entry("gateway.routes[0].methods[0]", "GET"),
+                    Map.entry("gateway.routes[0].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[0].limit", "3"),
+                    Map.entry("gateway.routes[0].window-ms", "1000"),
+                    Map.entry("gateway.routes[1].id", "slow"),
+                    Map.entry("gateway.routes[1].path", "/api/slow"),
+                    Map.entry("gateway.routes[1].methods[0]", "GET"),
+                    Map.entry("gateway.routes[1].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[1].limit", "10"),
+                    Map.entry("gateway.routes[1].window-ms", "1000"),
+                    Map.entry("management.tracing.export.enabled", "false"),
+                    Map.entry("logging.level.root", "INFO")))
+            .run();
+    port = ((WebServerApplicationContext) app).getWebServer().getPort();
+  }
+
+  @AfterAll
+  static void stop() {
+    if (app != null) app.close();
+    if (backend != null) backend.disposeNow();
+    if (redis != null) redis.stop();
+  }
+
+  static String token(String actor, String audience) throws Exception {
+    var jwt =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(),
+            new JWTClaimsSet.Builder()
+                .issuer("https://issuer.test")
+                .audience(audience)
+                .subject(actor)
+                .expirationTime(Date.from(Instant.now().plusSeconds(60)))
+                .issueTime(new Date())
+                .build());
+    jwt.sign(new RSASSASigner(key));
+    return jwt.serialize();
+  }
+
+  static HttpResponse<String> get(String path, String bearer, String... headers) throws Exception {
+    var b = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).GET();
+    if (bearer != null) b.header("Authorization", "Bearer " + bearer);
+    for (int i = 0; i < headers.length; i += 2) b.header(headers[i], headers[i + 1]);
+    return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void routesAuthenticatedRequestAndStripsSpoofedHeadersAndToken() throws Exception {
+    var r =
+        get(
+            "/api/test",
+            token("route-user", "gateway-test"),
+            "X-Forwarded-For",
+            "1.2.3.4",
+            "X-Correlation-Id",
+            "safe-id");
+    assertEquals(200, r.statusCode());
+    assertEquals("ok|null|safe-id|null", r.body());
+    assertEquals("nosniff", r.headers().firstValue("X-Content-Type-Options").orElseThrow());
+  }
+
+  @Test
+  void deniesMissingInvalidAndWrongAudienceTokens() throws Exception {
+    assertEquals(401, get("/api/test", null).statusCode());
+    assertEquals(401, get("/api/test", "invalid").statusCode());
+    var r = get("/api/test", token("a", "other"));
+    assertEquals(401, r.statusCode());
+    assertTrue(
+        r.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+  }
+
+  @Test
+  void deniesUnknownPathsMethodsAndActuator() throws Exception {
+    assertEquals(403, get("/internal/v1/profiles/a", token("a", "gateway-test")).statusCode());
+    assertEquals(403, get("/actuator/env", token("a", "gateway-test")).statusCode());
+    assertEquals(200, get("/actuator/health/liveness", null).statusCode());
+  }
+
+  @Test
+  void corsAllowsOnlyExplicitOrigins() throws Exception {
+    var allowed =
+        get("/api/test", token("cors", "gateway-test"), "Origin", "https://frontend.test");
+    assertEquals(
+        "https://frontend.test",
+        allowed.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+    assertEquals(
+        403,
+        get("/api/test", token("cors", "gateway-test"), "Origin", "https://evil.test")
+            .statusCode());
+  }
+
+  @Test
+  void rejectsExpiredTokensAndDoesNotTrustSessionCookies() throws Exception {
+    var expired =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(),
+            new JWTClaimsSet.Builder()
+                .issuer("https://issuer.test")
+                .audience("gateway-test")
+                .subject("expired")
+                .expirationTime(Date.from(Instant.now().minusSeconds(300)))
+                .build());
+    expired.sign(new RSASSASigner(key));
+    assertEquals(401, get("/api/test", expired.serialize()).statusCode());
+    assertEquals(401, get("/api/test", null, "Cookie", "SESSION=untrusted").statusCode());
+  }
+
+  @Test
+  void forwardedIdentityCannotEvadeActorQuota() throws Exception {
+    var t = token("spoof-quota", "gateway-test");
+    for (int i = 0; i < 3; i++)
+      assertEquals(200, get("/api/test", t, "X-Forwarded-For", "198.51.100." + i).statusCode());
+    assertEquals(429, get("/api/test", t, "X-Forwarded-For", "203.0.113.99").statusCode());
+    assertEquals(200, get("/api/test", token("other-actor", "gateway-test")).statusCode());
+  }
+
+  @Test
+  void quotaRejectsWithoutCallingBackendAndExpires() throws Exception {
+    var t = token("quota", "gateway-test");
+    for (int i = 0; i < 3; i++) assertEquals(200, get("/api/test", t).statusCode());
+    var r = get("/api/test", t);
+    assertEquals(429, r.statusCode());
+    assertEquals("1", r.headers().firstValue("Retry-After").orElseThrow());
+    assertTrue(r.body().contains("TOO_MANY_REQUESTS"));
+    Thread.sleep(1100);
+    assertEquals(200, get("/api/test", t).statusCode());
+  }
+
+  @Test
+  void upstreamTimeoutIsBoundedAndReturnedAsProblemDetails() throws Exception {
+    long start = System.nanoTime();
+    var r = get("/api/slow", token("slow", "gateway-test"));
+    assertEquals(504, r.statusCode());
+    assertTrue(
+        r.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
+    assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 7);
+  }
+
+  @Test
+  void streamsRequireASeparateApprovedRoute() throws Exception {
+    assertEquals(
+        400,
+        get("/api/test", token("stream", "gateway-test"), "Accept", "text/event-stream")
+            .statusCode());
+  }
+
+  @Test
+  void distributedLimiterUsesOneAtomicWindowAcrossInstances() throws Exception {
+    var factory =
+        new org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory(
+            redis.getHost(), redis.getMappedPort(6379));
+    factory.afterPropertiesSet();
+    factory.start();
+    try {
+      var template = new org.springframework.data.redis.core.ReactiveStringRedisTemplate(factory);
+      assertEquals("PONG", template.getConnectionFactory().getReactiveConnection().ping().block());
+      var a = new SlidingWindowLimiter(template);
+      var b = new SlidingWindowLimiter(template);
+      var decisions =
+          reactor.core.publisher.Flux.range(0, 80)
+              .flatMap(i -> (i % 2 == 0 ? a : b).check("rl:v1:concurrent", 7, 500), 80)
+              .collectList()
+              .block();
+      assertEquals(7, decisions.stream().filter(SlidingWindowLimiter.Decision::allowed).count());
+      assertTrue(template.getExpire("rl:v1:concurrent").block().toMillis() > 0);
+      Thread.sleep(600);
+      assertEquals(Boolean.FALSE, template.hasKey("rl:v1:concurrent").block());
+      assertTrue(a.check("rl:v1:concurrent", 7, 500).block().allowed());
+    } finally {
+      factory.destroy();
+    }
+  }
+
+  @Test
+  void redisOutageFailsClosed() throws Exception {
+    redis.getDockerClient().pauseContainerCmd(redis.getContainerId()).exec();
+    try {
+      long start = System.nanoTime();
+      var r = get("/api/test", token("outage", "gateway-test"));
+      assertEquals(503, r.statusCode());
+      assertTrue(r.body().contains("RATE_LIMIT_UNAVAILABLE"));
+      assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 4);
+    } finally {
+      redis.getDockerClient().unpauseContainerCmd(redis.getContainerId()).exec();
+    }
+  }
+}

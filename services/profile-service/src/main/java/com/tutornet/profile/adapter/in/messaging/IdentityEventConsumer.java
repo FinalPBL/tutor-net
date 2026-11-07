@@ -4,11 +4,13 @@ import com.tutornet.profile.application.port.in.ProvisioningServicePort;
 import com.tutornet.profile.application.port.in.command.InvalidEventException;
 import com.tutornet.profile.application.port.in.command.ProvisionedEvent;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 @Component
+@ConditionalOnProperty(name = "platform.messaging.kafka.enabled", havingValue = "true")
 public class IdentityEventConsumer {
     private final ObjectMapper json;
     private final ProvisioningServicePort service;

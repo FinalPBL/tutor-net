@@ -1,0 +1,5 @@
+{
+  "traefik": {"version": "41.6.0", "sha256": "cd7254ea853da73bdb88edc896f079b88d43ffa0bfe699fdbf21081361eac365"},
+  "argo-cd": {"version": "10.9.4", "sha256": "96af84287b40fc6bcd147b811d677b822b811e2ee38fca6beedf2b5e15a44a3d"},
+  "tailscale-operator": {"version": "1.104.4", "sha256": "971ff11ecc285613cd29d6f48a8ada180d7bdf716ac3301a1e663837f6419998"}
+}

@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.configuration.SecurityProperties;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +25,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
+import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(
         classes = {
@@ -49,9 +49,9 @@ class SecurityHeaderAndAuthTest {
     @EnableConfigurationProperties(SecurityProperties.class)
     static class TestConfig {
         @Bean
-        @SuppressWarnings("removal")
         public ObjectMapper objectMapper() {
-            return org.springframework.http.converter.json.Jackson2ObjectMapperBuilder.json()
+            return tools.jackson.databind.json.JsonMapper.builder()
+                    .findAndAddModules()
                     .build();
         }
     }

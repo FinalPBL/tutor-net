@@ -1,6 +1,5 @@
 package com.tutornet.profile.adapter.in.web.clientlog;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.configuration.ObservabilityProperties;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import jakarta.servlet.FilterChain;
@@ -22,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Endpoint-local byte limit for client-log ingestion.
