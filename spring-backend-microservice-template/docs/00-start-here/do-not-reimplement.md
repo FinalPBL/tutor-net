@@ -162,7 +162,7 @@ NEED → EXISTING CAPABILITY → SOURCE LOCATION → DO NOT CREATE → WHY
 
 **NEED**: Wrap a payload for Kafka publication
 
-**USE**: `EventEnvelopeFactory.create(eventType, version, payload)` → `EventEnvelope<T>`
+**USE**: `EventEnvelopeFactory.create(eventType, eventVersion, causationId, payload)` → `EventEnvelope<T>`
 
 **SOURCE**: `platform/messaging/EventEnvelopeFactory.java`, `platform/messaging/EventEnvelope.java`
 
@@ -184,13 +184,17 @@ NEED → EXISTING CAPABILITY → SOURCE LOCATION → DO NOT CREATE → WHY
 
 ## Deduplicate Consumed Events
 
-**NEED**: Ensure a Kafka event is processed exactly once (logical idempotency)
+**NEED**: Deduplicate a consumed Kafka event (logical idempotency)
 
-**USE**: `InboxService.executeOnce(consumer, eventId, Runnable)` — records processed events in `platform_inbox_event`
+**USE**: `InboxService.executeOnce(consumer, eventId, Runnable)` — records the consumer/event pair in
+`platform_inbox_event` before running the action; duplicate or concurrent uniqueness conflicts return
+`false` and skip the action
 
-**SOURCE**: `platform/persistence/inbox/InboxService.java`
+**SOURCE**: `platform/persistence/inbox/InboxService.java`, `platform/persistence/inbox/InboxEventRepository.java`,
+`db/migration/optional/inbox/V300__create_inbox_table.sql`
 
-**DO NOT CREATE**: Custom deduplication table or logic
+**DO NOT CREATE**: Custom deduplication table or logic. Enable the optional capability with
+`platform.messaging.inbox.enabled=true` before using its bean or table.
 
 ---
 
@@ -217,6 +221,18 @@ NEED → EXISTING CAPABILITY → SOURCE LOCATION → DO NOT CREATE → WHY
 **SOURCE**: `platform/idempotency/IdempotencyFilter.java`, `platform/idempotency/IdempotencyStore.java`, `platform/idempotency/IdempotentOperation.java`, `platform/idempotency/IdempotencyScope.java`
 
 **DO NOT CREATE**: A second idempotency mechanism, global keyed-mutation behavior, another idempotency table, or use idempotency/outbox/inbox tables, beans, or JPA entities unless explicitly enabled in service configuration (`platform.idempotency.enabled=true`, `platform.messaging.outbox.enabled=true`, `platform.messaging.inbox.enabled=true`). Core migrations (`db/migration/core`) run by default; optional capability migrations (`db/migration/optional/*`), beans, and JPA entities are loaded and created only when enabled.
+
+---
+
+## Client Log Ingestion
+
+**NEED**: Accept bounded browser/client diagnostic logs
+
+**USE**: `POST /api/v1/client-logs/batch` with `ClientLogController`; enable only with `platform.observability.client-logging.enabled=true`
+
+**SOURCE**: `adapter/in/web/clientlog/ClientLogController.java`, `platform/clientlog/ClientLogIngestionService.java`, `platform/clientlog/DefaultClientLogRateLimiter.java`
+
+**DO NOT CREATE**: Another client-log endpoint, rate limiter, or raw metadata logger. Reuse the sanitizer and actor/remote-address/anonymous rate-limit fallback; never trust raw `X-Forwarded-For`.
 
 ---
 
@@ -248,7 +264,7 @@ NEED → EXISTING CAPABILITY → SOURCE LOCATION → DO NOT CREATE → WHY
 
 **NEED**: Cache expensive or frequently-read data
 
-**USE**: Spring `@Cacheable` / `@CacheEvict` — `CacheConfiguration` provides Caffeine (L1) and optional Redis (L2)
+**USE**: Spring `@Cacheable` / `@CacheEvict` — `CacheConfiguration` enables the selected cache provider when `platform.cache.enabled=true`
 
 **SOURCE**: `platform/cache/CacheConfiguration.java`
 

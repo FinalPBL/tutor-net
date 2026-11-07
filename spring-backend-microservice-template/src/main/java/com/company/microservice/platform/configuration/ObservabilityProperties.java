@@ -10,7 +10,7 @@ public record ObservabilityProperties(
     public ObservabilityProperties {
         if (slowRequestThreshold == null) slowRequestThreshold = Duration.ofSeconds(1);
         if (slowMethodThreshold == null) slowMethodThreshold = Duration.ofMillis(500);
-        if (clientLogging == null) clientLogging = new ClientLogging(true, 100, 524_288, 4096);
+        if (clientLogging == null) clientLogging = new ClientLogging(false, 100, 524_288, 4096);
     }
 
     public record ClientLogging(boolean enabled, int maxBatchSize, long maxBodyBytes, int maxMessageLength) {}
