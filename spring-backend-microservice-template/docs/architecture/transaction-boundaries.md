@@ -62,7 +62,7 @@ Event may be republished
 
 `FOR UPDATE SKIP LOCKED` prevents workers from simultaneously claiming the same row **during a claim transaction**. Claim-token/lease fencing prevents a stale worker from changing a later claim. Neither mechanism makes delivery exactly-once.
 
-Consumers that need logical once-only processing must use `InboxService` or business idempotency.
+Consumers that need logical deduplication must use `InboxService` or business idempotency.
 
 ## CQRS Clarification
 
