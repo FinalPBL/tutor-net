@@ -16,7 +16,8 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/tutors")
 public class TutorCapabilityController {
 
-    private static final String OWN_CAPABILITY = "#tutorUserId.toString() == authentication.name";
+    private static final String OWN_CAPABILITY =
+            "hasRole('ADMIN') or (hasRole('TUTOR') and #tutorUserId.toString() == authentication.name)";
 
     private final TutorCapabilityServicePort tutorCapabilityService;
 
@@ -25,7 +26,7 @@ public class TutorCapabilityController {
     }
 
     // A tutor may change only their own capability; the JWT subject is the Identity user id.
-    @PutMapping("/{tutorUserId}/teaching-pairs")
+    @PutMapping({"/{tutorUserId}/teaching-pairs", "/{tutorUserId}/capabilities"})
     @PreAuthorize(OWN_CAPABILITY)
     public ResponseEntity<TutorCapabilityDto.TutorCapabilityResponse> declareTeachingPairs(
             @PathVariable UUID tutorUserId,
@@ -46,7 +47,7 @@ public class TutorCapabilityController {
         return ResponseEntity.ok(TutorCapabilityDto.TutorCapabilityResponse.from(capability));
     }
 
-    @GetMapping("/{tutorUserId}/capability")
+    @GetMapping({"/{tutorUserId}/capability", "/{tutorUserId}/capabilities"})
     public ResponseEntity<TutorCapabilityDto.TutorCapabilityResponse> getCapability(@PathVariable UUID tutorUserId) {
         TutorCapability capability = tutorCapabilityService.getCapabilityByTutor(tutorUserId);
         return ResponseEntity.ok(TutorCapabilityDto.TutorCapabilityResponse.from(capability));

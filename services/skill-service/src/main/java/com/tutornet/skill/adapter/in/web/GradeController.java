@@ -24,15 +24,17 @@ public class GradeController {
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<GradeDto.GradeResponse> createGrade(@Valid @RequestBody GradeDto.CreateGradeRequest request) {
-        Grade created = gradeService.createGrade(request.code(), request.name());
+        Grade created = gradeService.createGrade(request.code(), request.name(), request.sortOrder());
         return ResponseEntity.status(HttpStatus.CREATED).body(GradeDto.GradeResponse.from(created));
     }
 
-    @PatchMapping("/{id}")
+    @RequestMapping(
+            value = "/{id}",
+            method = {RequestMethod.PUT, RequestMethod.PATCH})
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<GradeDto.GradeResponse> updateGrade(
             @PathVariable UUID id, @Valid @RequestBody GradeDto.UpdateGradeRequest request) {
-        Grade updated = gradeService.updateGrade(id, request.name(), request.active());
+        Grade updated = gradeService.updateGrade(id, request.name(), request.sortOrder(), request.active());
         return ResponseEntity.ok(GradeDto.GradeResponse.from(updated));
     }
 

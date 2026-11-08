@@ -2,6 +2,7 @@ package com.tutornet.skill.application.usecase;
 
 import com.tutornet.skill.application.port.in.TutorCapabilityServicePort;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
+import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
@@ -13,9 +14,12 @@ import com.tutornet.skill.domain.TeachingPair;
 import com.tutornet.skill.domain.TutorCapability;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,6 +31,7 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
     private final GradeRepositoryPort gradeRepository;
     private final SkillRepositoryPort skillRepository;
     private final Clock clock;
+    private final Optional<SkillEventPublisher> events;
 
     public TutorCapabilityService(
             TutorCapabilityRepositoryPort capabilityRepository,
@@ -34,11 +39,23 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
             GradeRepositoryPort gradeRepository,
             SkillRepositoryPort skillRepository,
             Clock clock) {
+        this(capabilityRepository, subjectRepository, gradeRepository, skillRepository, clock, Optional.empty());
+    }
+
+    @Autowired
+    public TutorCapabilityService(
+            TutorCapabilityRepositoryPort capabilityRepository,
+            SubjectRepositoryPort subjectRepository,
+            GradeRepositoryPort gradeRepository,
+            SkillRepositoryPort skillRepository,
+            Clock clock,
+            Optional<SkillEventPublisher> events) {
         this.capabilityRepository = capabilityRepository;
         this.subjectRepository = subjectRepository;
         this.gradeRepository = gradeRepository;
         this.skillRepository = skillRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -68,7 +85,10 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
                 .orElseGet(() -> TutorCapability.createEmpty(tutorUserId, now));
 
         capability.updateTeachingPairs(pairs != null ? pairs : Set.of(), now);
-        return capabilityRepository.save(capability);
+        TutorCapability saved = capabilityRepository.save(capability);
+        events.ifPresent(e -> e.publish(
+                "skill.tutor.capability.updated", tutorUserId.toString(), Map.of("tutorUserId", tutorUserId)));
+        return saved;
     }
 
     @Override
@@ -94,7 +114,10 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
                 .orElseGet(() -> TutorCapability.createEmpty(tutorUserId, now));
 
         capability.updateSkills(skillIds != null ? skillIds : Set.of(), now);
-        return capabilityRepository.save(capability);
+        TutorCapability saved = capabilityRepository.save(capability);
+        events.ifPresent(e ->
+                e.publish("skill.tutor.skills.updated", tutorUserId.toString(), Map.of("tutorUserId", tutorUserId)));
+        return saved;
     }
 
     @Override

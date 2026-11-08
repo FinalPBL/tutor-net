@@ -5,6 +5,7 @@ import com.tutornet.skill.platform.web.error.ConfigurationException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,13 +15,14 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -92,18 +94,49 @@ public class SecurityConfiguration {
         require(properties.jwtAudience(), "platform.security.jwt-audience");
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwtJwkSetUri())
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .validateType(false)
+                .jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier((type, context) -> {}))
                 .build();
         decoder.setJwtValidator(tokenValidator(properties.jwtIssuerUri(), properties.jwtAudience()));
         return decoder;
     }
 
-    // Signature is checked by the decoder; this checks expiry, issuer, audience and that a subject is present.
+    // Signature is checked by the decoder; this checks Identity's access-token contract.
     static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
         return new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
+                new org.springframework.security.oauth2.jwt.JwtTimestampValidator(),
+                new org.springframework.security.oauth2.jwt.JwtIssuerValidator(issuer),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
-                new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
-                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
+                new JwtClaimValidator<String>(JwtClaimNames.SUB, SecurityConfiguration::isUuid),
+                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)),
+                jwt -> {
+                    try {
+                        boolean validType = "at+jwt".equals(jwt.getHeaders().get("typ"));
+                        boolean validSession = isUuid(jwt.getClaimAsString("sid"));
+                        boolean validVersion =
+                                jwt.getClaim("auth_version") instanceof Number number && number.longValue() > 0;
+                        List<String> roles = jwt.getClaimAsStringList("roles");
+                        boolean validRoles =
+                                roles != null && roles.stream().allMatch(role -> role != null && !role.isBlank());
+                        if (validType && validSession && validVersion && validRoles) {
+                            return OAuth2TokenValidatorResult.success();
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Malformed claims fail closed as invalid bearer tokens.
+                    }
+                    return OAuth2TokenValidatorResult.failure(
+                            new OAuth2Error("invalid_token", "Invalid Identity access token claims", null));
+                });
+    }
+
+    private static boolean isUuid(String value) {
+        if (value == null || value.isBlank()) return false;
+        try {
+            UUID.fromString(value);
+            return true;
+        } catch (IllegalArgumentException ex) {
+            return false;
+        }
     }
 
     private static void require(String value, String property) {

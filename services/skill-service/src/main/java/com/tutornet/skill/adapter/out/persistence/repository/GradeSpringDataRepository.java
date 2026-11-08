@@ -13,7 +13,9 @@ public interface GradeSpringDataRepository extends JpaRepository<GradeJpaEntity,
 
     Optional<GradeJpaEntity> findByCode(String code);
 
-    List<GradeJpaEntity> findByStatus(EntityStatus status);
+    List<GradeJpaEntity> findByStatusOrderBySortOrderAscCodeAsc(EntityStatus status);
+
+    List<GradeJpaEntity> findAllByOrderBySortOrderAscCodeAsc();
 
     boolean existsByCode(String code);
 }
