@@ -7,8 +7,12 @@ const MAX_METADATA_STRING_LENGTH = 256
 const SLOW_REQUEST_THRESHOLD_MS = 1000
 const DEFAULT_MAX_RETRIES = 2
 const DEFAULT_RETRY_DELAY_MS = 250
+const DEFAULT_FLUSH_INTERVAL_MS = 5_000
 const SAFE_METADATA_KEYS = new Set([
   'code', 'column', 'durationMs', 'kind', 'line', 'method', 'reason', 'source', 'status', 'url',
+])
+const SAFE_PATH_SEGMENTS = new Set([
+  'api', 'v1', 'auth', 'login', 'refresh', 'profiles', 'me', 'opportunities', 'client-logs', 'batch', 'path',
 ])
 const SENSITIVE_ASSIGNMENT = /(?:access[_-]?token|refresh[_-]?token|authorization|cookie|password|secret|api[_-]?key|request[_-]?body|response[_-]?body)\s*[:=]\s*[^\s,;]+/gi
 
@@ -22,10 +26,23 @@ function redactText(value, maxLength = MAX_MESSAGE_LENGTH) {
 function safeUrl(value) {
   try {
     const parsed = new URL(String(value), globalThis.location?.origin || 'http://localhost')
-    return `${parsed.origin}${parsed.pathname}`.slice(0, MAX_METADATA_STRING_LENGTH)
+    const pathname = parsed.pathname.split('/').filter(Boolean).map(segment => {
+      let decoded
+      try { decoded = decodeURIComponent(segment) } catch { decoded = segment }
+      return SAFE_PATH_SEGMENTS.has(decoded.toLowerCase()) ? decoded.toLowerCase() : ':param'
+    })
+    return `/${pathname.join('/')}`.slice(0, MAX_METADATA_STRING_LENGTH)
   } catch {
     return undefined
   }
+}
+
+function safeReason(reason) {
+  if (typeof reason === 'string') return 'string'
+  if (reason instanceof Error) return 'error'
+  if (reason === null) return 'null'
+  if (typeof reason === 'object') return 'object'
+  return typeof reason
 }
 
 function sanitizeMetadata(metadata) {
@@ -66,15 +83,26 @@ export function createClientTelemetry({
   maxQueueSize = DEFAULT_MAX_QUEUE_SIZE,
   maxRetries = DEFAULT_MAX_RETRIES,
   retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+  flushIntervalMs = DEFAULT_FLUSH_INTERVAL_MS,
   now = Date.now,
 } = {}) {
   const queue = []
   let flushing = null
+  let scheduledFlush = null
+
+  const scheduleFlush = () => {
+    if (flushIntervalMs <= 0 || scheduledFlush || !queue.length) return
+    scheduledFlush = setTimeout(() => {
+      scheduledFlush = null
+      void flush()
+    }, flushIntervalMs)
+  }
 
   const enqueue = input => {
     if (!enabled || !input) return false
     if (queue.length >= maxQueueSize) queue.shift()
     queue.push(sanitizeEvent(input, now))
+    scheduleFlush()
     return true
   }
 
@@ -92,15 +120,23 @@ export function createClientTelemetry({
 
   const flush = () => {
     if (!enabled || typeof sendBatch !== 'function' || flushing) return flushing || Promise.resolve()
+    if (scheduledFlush) {
+      clearTimeout(scheduledFlush)
+      scheduledFlush = null
+    }
     flushing = (async () => {
       while (queue.length) {
         const batch = queue.splice(0, MAX_BATCH_SIZE)
         if (!(await sendWithRetry(batch))) {
           queue.unshift(...batch)
+          while (queue.length > maxQueueSize) queue.shift()
           break
         }
       }
-    })().catch(() => undefined).finally(() => { flushing = null })
+    })().catch(() => undefined).finally(() => {
+      flushing = null
+      scheduleFlush()
+    })
     return flushing
   }
 
@@ -108,6 +144,10 @@ export function createClientTelemetry({
     record: enqueue,
     flush,
     size: () => queue.length,
+    dispose: () => {
+      if (scheduledFlush) clearTimeout(scheduledFlush)
+      scheduledFlush = null
+    },
     observeRequest: config => {
       if (!enabled || config?.__clientTelemetry) return config
       return { ...config, __clientTelemetryStartedAt: now() }
@@ -152,7 +192,7 @@ export function installGlobalTelemetryHandlers(target, telemetry) {
   const onRejection = event => {
     telemetry.record({
       level: 'error', action: 'browser.unhandledrejection', message: 'Unhandled promise rejection',
-      metadata: { reason: typeof event?.reason === 'string' ? redactText(event.reason, MAX_METADATA_STRING_LENGTH) : 'error' },
+      metadata: { reason: safeReason(event?.reason) },
     })
     void telemetry.flush()
   }
