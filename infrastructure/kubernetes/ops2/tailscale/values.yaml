@@ -1,0 +1,15 @@
+# Chart 1.104.4, matching H3's tested ProxyGroup API. No OAuth material in Git.
+installCRDs: true
+oauthSecretVolume:
+  secret:
+    secretName: operator-oauth
+operatorConfig:
+  logging: info
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+ingressClass:
+  enabled: true
+  name: tailscale
+apiServerProxyConfig:
+  mode: 'false'

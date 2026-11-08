@@ -1,0 +1,18 @@
+# Phase 3 provisional pins. Local Helm lint/template passed; runtime is not verified.
+status: provisional
+local_validation:
+  helm_lint: passed
+  helm_template: passed
+runtime_validation: not_verified
+
+charts:
+  prometheus-community/prometheus:
+    version: 25.27.0
+  grafana/grafana:
+    version: 8.5.12
+  grafana/loki:
+    version: 6.23.0
+  grafana/tempo:
+    version: 1.18.1
+  open-telemetry/opentelemetry-collector:
+    version: 0.111.0

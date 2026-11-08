@@ -6,3 +6,4 @@ resources:
   - cluster/rbac
   - environments/staging
   - cluster/network-zones
+  - gitops/observability

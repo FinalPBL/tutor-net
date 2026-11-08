@@ -7,9 +7,51 @@ import com.tutornet.profile.platform.web.error.ConfigurationException;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.env.MockEnvironment;
 
 class StartupConfigurationValidatorTest {
+    @ParameterizedTest
+    @CsvSource({
+        "prod,true,true,false",
+        "prod,false,true,true",
+        "prod,true,false,true",
+        "local,false,false,false",
+        "test,false,false,false",
+        "local|prod,false,false,true",
+        "'',false,false,true"
+    })
+    void enforcesMessagingForEveryNonLocalTestConfiguration(
+            String profiles, boolean kafkaEnabled, boolean outboxEnabled, boolean shouldFail) {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("platform.messaging.kafka.enabled", Boolean.toString(kafkaEnabled))
+                .withProperty("platform.messaging.outbox.enabled", Boolean.toString(outboxEnabled));
+        if (!profiles.isBlank()) env.setActiveProfiles(profiles.split("\\|"));
+
+        StartupConfigurationValidator validator = validator(env);
+
+        if (shouldFail) {
+            assertThatThrownBy(() -> validator.run(null)).isInstanceOf(ConfigurationException.class);
+        } else {
+            assertThatCode(() -> validator.run(null)).doesNotThrowAnyException();
+        }
+    }
+
+    private StartupConfigurationValidator validator(MockEnvironment env) {
+        SecurityProperties securityProperties =
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
+        ObservabilityProperties observabilityProperties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 100, 524_288, 4096));
+        IdempotencyProperties idempotencyProperties = new IdempotencyProperties(Duration.ofHours(24), 262_144, 262_144);
+        HttpClientProperties httpClientProperties =
+                new HttpClientProperties(Duration.ofSeconds(5), Duration.ofSeconds(5));
+        return new StartupConfigurationValidator(
+                securityProperties, observabilityProperties, httpClientProperties, idempotencyProperties, env);
+    }
+
     @Test
     void rejectsPermitAllOutsideLocalAndTestProfiles() {
         MockEnvironment env = new MockEnvironment();

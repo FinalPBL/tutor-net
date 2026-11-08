@@ -1,0 +1,7 @@
+springdoc:
+  packages-to-scan: com.tutornet.identity.adapter.in.web.auth
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+    persist-authorization: false

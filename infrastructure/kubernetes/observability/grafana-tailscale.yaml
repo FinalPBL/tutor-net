@@ -1,0 +1,30 @@
+apiVersion: tailscale.com/v1alpha1
+kind: ProxyGroup
+metadata:
+  name: tutornet-grafana-ingress
+spec:
+  type: ingress
+  replicas: 1
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tutornet-grafana
+  namespace: observability
+  annotations:
+    tailscale.com/proxy-group: tutornet-grafana-ingress
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        - grafana
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tutornet-grafana
+                port:
+                  number: 80

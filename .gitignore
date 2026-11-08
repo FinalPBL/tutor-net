@@ -3,3 +3,4 @@
 ops/.env
 ops/*.env
 !ops/.env.example
+frontend/app/.idea/planningMode.xml

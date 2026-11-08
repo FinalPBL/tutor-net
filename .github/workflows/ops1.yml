@@ -1,0 +1,27 @@
+name: OPS1 VM1 edge source gates
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/host/haproxy/**'
+      - 'infrastructure/host/network/**'
+      - 'infrastructure/host/systemd/**'
+      - '.github/workflows/ops1.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  haproxy-contract:
+    name: Validate VM1 edge contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Run offline contract tests
+        run: python3 -m unittest discover -s infrastructure/host/haproxy/tests -p 'test_*.py' -v
+
+      - name: Check patch whitespace
+        run: git diff --check
