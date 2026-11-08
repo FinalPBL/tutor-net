@@ -6,7 +6,7 @@ import {
   observeAxiosRequest,
   observeAxiosResponse,
 } from '@/shared/observability/clientTelemetry'
-import { shouldRefreshAfterUnauthorized } from '@/shared/api/client'
+import { api, shouldRefreshAfterUnauthorized, tokenStore } from '@/shared/api/client'
 
 const flushPromises = () => new Promise(resolve => queueMicrotask(resolve))
 
@@ -42,6 +42,72 @@ describe('client telemetry', () => {
       response: { status: 401 },
       config: { __clientTelemetry: true },
     }, { refresh: 'refresh-token' })).toBe(false)
+  })
+
+  test('requires a request config before refreshing an unauthorized response', () => {
+    expect(shouldRefreshAfterUnauthorized({ response: { status: 401 } }, { refresh: 'refresh-token' })).toBe(false)
+  })
+
+  test('bounds automatic retry cycles for an always-failing sender', async () => {
+    vi.useFakeTimers()
+    const sendBatch = vi.fn().mockRejectedValue({ response: { status: 503 } })
+    const telemetry = createClientTelemetry({
+      enabled: true,
+      sendBatch,
+      maxRetries: 0,
+      maxAutomaticFlushRetries: 2,
+      flushIntervalMs: 100,
+    })
+    telemetry.record({ level: 'error', message: 'will recover safely' })
+
+    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(sendBatch).toHaveBeenCalledTimes(2)
+    expect(telemetry.size()).toBe(0)
+    telemetry.dispose()
+    vi.useRealTimers()
+  })
+
+  test.each([401, 403, 404])('does not automatically repeat telemetry after HTTP %s', async status => {
+    vi.useFakeTimers()
+    const sendBatch = vi.fn().mockRejectedValue({ response: { status } })
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch, maxRetries: 0, flushIntervalMs: 100 })
+    telemetry.record({ level: 'error', message: `status-${status}` })
+
+    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(sendBatch).toHaveBeenCalledOnce()
+    expect(telemetry.size()).toBe(0)
+    telemetry.dispose()
+    vi.useRealTimers()
+  })
+
+  test('honors a bounded Retry-After delay for HTTP 429', async () => {
+    vi.useFakeTimers()
+    const sendBatch = vi.fn()
+      .mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': '60' } } })
+      .mockResolvedValueOnce(undefined)
+    const telemetry = createClientTelemetry({
+      enabled: true,
+      sendBatch,
+      maxRetries: 0,
+      maxAutomaticFlushRetries: 2,
+      maxRetryAfterMs: 200,
+      flushIntervalMs: 100,
+    })
+    telemetry.record({ level: 'warn', message: 'rate limited' })
+
+    await vi.advanceTimersByTimeAsync(100)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(199)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sendBatch).toHaveBeenCalledTimes(2)
+    telemetry.dispose()
+    vi.useRealTimers()
   })
 
   test('automatically flushes queued events within the configured bound', async () => {
@@ -153,5 +219,37 @@ describe('client telemetry', () => {
     await enabled.flush()
     expect(enabled.size()).toBe(1)
     await flushPromises()
+  })
+
+  test('does not refresh, redirect, or clear session for a telemetry HTTP 401', async () => {
+    const originalWindow = globalThis.window
+    const originalStorage = globalThis.localStorage
+    const storage = new Map([['access_token', 'access'], ['refresh_token', 'refresh']])
+    globalThis.localStorage = {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
+    }
+    globalThis.window = { location: { href: '/before' } }
+    tokenStore.set('access', 'refresh')
+    const adapter = vi.fn().mockRejectedValue({
+      response: { status: 401 },
+      config: { url: '/api/v1/client-logs/batch', __clientTelemetry: true },
+    })
+    const clear = vi.spyOn(tokenStore, 'clear')
+    const refresh = vi.spyOn((await import('axios')).default, 'post')
+
+    api.defaults.adapter = adapter
+    await expect(api.post('/api/v1/client-logs/batch', {}, { __clientTelemetry: true })).rejects.toMatchObject({ response: { status: 401 } })
+
+    expect(refresh).not.toHaveBeenCalled()
+    expect(clear).not.toHaveBeenCalled()
+    expect(tokenStore.access).toBe('access')
+    expect(tokenStore.refresh).toBe('refresh')
+    expect(window.location.href).toBe('/before')
+    clear.mockRestore()
+    refresh.mockRestore()
+    globalThis.window = originalWindow
+    globalThis.localStorage = originalStorage
   })
 })
