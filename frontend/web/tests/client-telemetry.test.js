@@ -73,7 +73,7 @@ describe('client telemetry', () => {
   test.each([401, 403, 404])('does not automatically repeat telemetry after HTTP %s', async status => {
     vi.useFakeTimers()
     const sendBatch = vi.fn().mockRejectedValue({ response: { status } })
-    const telemetry = createClientTelemetry({ enabled: true, sendBatch, maxRetries: 0, flushIntervalMs: 100 })
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch, flushIntervalMs: 100 })
     telemetry.record({ level: 'error', message: `status-${status}` })
 
     await vi.advanceTimersByTimeAsync(100)
@@ -85,24 +85,54 @@ describe('client telemetry', () => {
     vi.useRealTimers()
   })
 
-  test('honors a bounded Retry-After delay for HTTP 429', async () => {
+  test('honors a valid delta-seconds Retry-After without retrying early', async () => {
     vi.useFakeTimers()
     const sendBatch = vi.fn()
       .mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': '60' } } })
       .mockResolvedValueOnce(undefined)
-    const telemetry = createClientTelemetry({
-      enabled: true,
-      sendBatch,
-      maxRetries: 0,
-      maxAutomaticFlushRetries: 2,
-      maxRetryAfterMs: 200,
-      flushIntervalMs: 100,
-    })
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch })
     telemetry.record({ level: 'warn', message: 'rate limited' })
 
-    await vi.advanceTimersByTimeAsync(100)
+    await vi.advanceTimersByTimeAsync(5_000)
     expect(sendBatch).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(199)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    expect(telemetry.size()).toBe(0)
+    telemetry.dispose()
+    vi.useRealTimers()
+  })
+
+  test('honors a valid HTTP-date Retry-After without retrying early', async () => {
+    vi.useFakeTimers()
+    const retryAt = new Date(Math.ceil(Date.now() / 1_000) * 1_000 + 10_000).toUTCString()
+    const retryDelay = Date.parse(retryAt) - Date.now()
+    const sendBatch = vi.fn()
+      .mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': retryAt } } })
+      .mockResolvedValueOnce(undefined)
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch })
+    telemetry.record({ level: 'warn', message: 'date rate limited' })
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(retryDelay - 5_000 - 1)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sendBatch).toHaveBeenCalledTimes(2)
+    telemetry.dispose()
+    vi.useRealTimers()
+  })
+
+  test('uses bounded fallback behavior for an invalid Retry-After header', async () => {
+    vi.useFakeTimers()
+    const sendBatch = vi.fn()
+      .mockRejectedValueOnce({ response: { status: 429, headers: { 'retry-after': 'not-a-delay' } } })
+      .mockResolvedValueOnce(undefined)
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch })
+    telemetry.record({ level: 'warn', message: 'invalid rate limit header' })
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(249)
     expect(sendBatch).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(1)
     expect(sendBatch).toHaveBeenCalledTimes(2)
@@ -224,6 +254,7 @@ describe('client telemetry', () => {
   test('does not refresh, redirect, or clear session for a telemetry HTTP 401', async () => {
     const originalWindow = globalThis.window
     const originalStorage = globalThis.localStorage
+    const originalAdapter = api.defaults.adapter
     const storage = new Map([['access_token', 'access'], ['refresh_token', 'refresh']])
     globalThis.localStorage = {
       getItem: key => storage.get(key) ?? null,
@@ -239,17 +270,21 @@ describe('client telemetry', () => {
     const clear = vi.spyOn(tokenStore, 'clear')
     const refresh = vi.spyOn((await import('axios')).default, 'post')
 
-    api.defaults.adapter = adapter
-    await expect(api.post('/api/v1/client-logs/batch', {}, { __clientTelemetry: true })).rejects.toMatchObject({ response: { status: 401 } })
+    try {
+      api.defaults.adapter = adapter
+      await expect(api.post('/api/v1/client-logs/batch', {}, { __clientTelemetry: true })).rejects.toMatchObject({ response: { status: 401 } })
 
-    expect(refresh).not.toHaveBeenCalled()
-    expect(clear).not.toHaveBeenCalled()
-    expect(tokenStore.access).toBe('access')
-    expect(tokenStore.refresh).toBe('refresh')
-    expect(window.location.href).toBe('/before')
-    clear.mockRestore()
-    refresh.mockRestore()
-    globalThis.window = originalWindow
-    globalThis.localStorage = originalStorage
+      expect(refresh).not.toHaveBeenCalled()
+      expect(clear).not.toHaveBeenCalled()
+      expect(tokenStore.access).toBe('access')
+      expect(tokenStore.refresh).toBe('refresh')
+      expect(window.location.href).toBe('/before')
+    } finally {
+      api.defaults.adapter = originalAdapter
+      clear.mockRestore()
+      refresh.mockRestore()
+      globalThis.window = originalWindow
+      globalThis.localStorage = originalStorage
+    }
   })
 })

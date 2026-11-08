@@ -84,11 +84,19 @@ function responseStatus(error) {
   return error?.response?.status
 }
 
-function retryAfterMs(error, maxRetryAfterMs) {
+function retryAfterPolicy(error, maxRetryAfterMs, now) {
   if (responseStatus(error) !== 429) return undefined
   const value = error?.response?.headers?.['retry-after'] ?? error?.response?.headers?.get?.('retry-after')
-  const seconds = Number(value)
-  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(maxRetryAfterMs, seconds * 1_000) : undefined
+  if (typeof value !== 'string' || !value.trim()) return { valid: false }
+
+  let delayMs
+  if (/^\d+$/.test(value.trim())) delayMs = Number(value.trim()) * 1_000
+  else {
+    const retryAt = Date.parse(value)
+    if (Number.isFinite(retryAt)) delayMs = Math.max(0, retryAt - now())
+  }
+  if (!Number.isFinite(delayMs) || delayMs < 0) return { valid: false }
+  return { valid: true, delayMs, exceedsBudget: delayMs > maxRetryAfterMs }
 }
 
 export function createClientTelemetry({
@@ -133,9 +141,13 @@ export function createClientTelemetry({
         return { ok: true }
       } catch (error) {
         lastError = error
+        const status = responseStatus(error)
+        const retryAfter = retryAfterPolicy(error, maxRetryAfterMs, now)
+        if ([401, 403, 404].includes(status) || retryAfter?.exceedsBudget) {
+          return { ok: false, error, terminal: true }
+        }
         if (attempt < maxRetries) {
-          const retryAfter = retryAfterMs(error, maxRetryAfterMs)
-          await wait(retryAfter ?? retryDelayMs * (attempt + 1))
+          await wait(retryAfter?.delayMs ?? retryDelayMs * (attempt + 1))
         }
       }
     }
@@ -157,16 +169,16 @@ export function createClientTelemetry({
           const status = responseStatus(result.error)
           const permanentFailure = [401, 403, 404].includes(status)
           automaticFlushFailures += 1
-          if (permanentFailure || automaticFlushFailures >= maxAutomaticFlushRetries) {
+          if (result.terminal || permanentFailure || automaticFlushFailures >= maxAutomaticFlushRetries) {
             automaticFlushDisabled = true
             queue.length = 0
             break
           }
           queue.unshift(...batch)
           while (queue.length > maxQueueSize) queue.shift()
-          const retryAfter = retryAfterMs(result.error, maxRetryAfterMs)
+          const retryAfter = retryAfterPolicy(result.error, maxRetryAfterMs, now)
           const backoff = Math.min(maxBackoffMs, flushIntervalMs * (2 ** (automaticFlushFailures - 1)))
-          nextFlushDelay = retryAfter ?? backoff
+          nextFlushDelay = retryAfter?.delayMs ?? backoff
           break
         }
         automaticFlushFailures = 0
