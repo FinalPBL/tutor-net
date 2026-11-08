@@ -1,0 +1,9 @@
+platform:
+  security:
+    mode: ${SECURITY_MODE:PERMIT_ALL}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
