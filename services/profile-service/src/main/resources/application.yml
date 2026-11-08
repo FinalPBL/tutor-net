@@ -141,7 +141,7 @@ identity:
   base-url: ${IDENTITY_BASE_URL}
   issuer: ${IDENTITY_ISSUER}
   jwks-uri: ${IDENTITY_JWKS_URI}
-  audience: profile-service
+  audience: ${IDENTITY_AUDIENCE:tutornet-api}
   client-id: ${IDENTITY_CLIENT_ID}
   client-secret: ${IDENTITY_CLIENT_SECRET}
 profile:
