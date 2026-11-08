@@ -24,6 +24,14 @@ export const clientTelemetry = createClientTelemetry({
   sendBatch: payload => api.post('/api/v1/client-logs/batch', payload, { __clientTelemetry: true }),
 })
 
+export function shouldRefreshAfterUnauthorized(error, store = tokenStore) {
+  const original = error?.config
+  return error?.response?.status === 401
+    && !original?.__clientTelemetry
+    && !original?._retry
+    && Boolean(store.refresh)
+}
+
 api.interceptors.request.use((config) => {
   if (tokenStore.access) {
     config.headers.Authorization = `Bearer ${tokenStore.access}`
@@ -41,7 +49,7 @@ api.interceptors.response.use(
   async (error) => {
     clientTelemetry.observeError(error)
     const original = error.config
-    if (error.response?.status !== 401 || !original || original._retry || !tokenStore.refresh) {
+    if (!shouldRefreshAfterUnauthorized(error)) {
       return Promise.reject(error)
     }
     original._retry = true

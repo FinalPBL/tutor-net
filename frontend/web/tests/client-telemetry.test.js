@@ -6,6 +6,7 @@ import {
   observeAxiosRequest,
   observeAxiosResponse,
 } from '@/shared/observability/clientTelemetry'
+import { shouldRefreshAfterUnauthorized } from '@/shared/api/client'
 
 const flushPromises = () => new Promise(resolve => queueMicrotask(resolve))
 
@@ -33,7 +34,26 @@ describe('client telemetry', () => {
     expect(payload.events[0].timestamp).toMatch(/Z$/)
     expect(payload.events[0].message).not.toContain('super-secret')
     expect(payload.events[0].message).not.toContain('access_token=secret')
-    expect(payload.events[0].metadata).toEqual({ method: 'GET', url: 'https://example.test/path' })
+    expect(payload.events[0].metadata).toEqual({ method: 'GET', url: '/path' })
+  })
+
+  test('does not use ClientLog 401s for refresh or forced logout', () => {
+    expect(shouldRefreshAfterUnauthorized({
+      response: { status: 401 },
+      config: { __clientTelemetry: true },
+    }, { refresh: 'refresh-token' })).toBe(false)
+  })
+
+  test('automatically flushes queued events within the configured bound', async () => {
+    vi.useFakeTimers()
+    const sendBatch = vi.fn().mockResolvedValue(undefined)
+    const telemetry = createClientTelemetry({ enabled: true, sendBatch, flushIntervalMs: 100 })
+    telemetry.record({ level: 'info', message: 'scheduled event' })
+
+    await vi.advanceTimersByTimeAsync(100)
+    expect(sendBatch).toHaveBeenCalledOnce()
+    telemetry.dispose()
+    vi.useRealTimers()
   })
 
   test('bounds queue memory and sends batches of at most 100 events', async () => {
@@ -57,13 +77,14 @@ describe('client telemetry', () => {
     const onError = target.addEventListener.mock.calls.find(([name]) => name === 'error')[1]
     const onRejection = target.addEventListener.mock.calls.find(([name]) => name === 'unhandledrejection')[1]
     onError({ message: 'token=private', filename: 'https://example.test/app.js?secret=x', lineno: 4, colno: 2 })
-    onRejection({ reason: { message: 'password=private' } })
+    onRejection({ reason: 'Error for user@example.test password=private' })
     await telemetry.flush()
 
     const events = sendBatch.mock.calls.flatMap(([payload]) => payload.events)
     expect(events).toHaveLength(2)
     expect(events.map(event => event.action)).toEqual(['browser.error', 'browser.unhandledrejection'])
     expect(JSON.stringify(events)).not.toContain('private')
+    expect(events[1].metadata.reason).toBe('string')
   })
 
   test('records permitted Axios timing and rejection metadata while skipping telemetry requests', async () => {
@@ -74,7 +95,7 @@ describe('client telemetry', () => {
     clock = 2_000
     observeAxiosResponse({ config: request, status: 200 }, telemetry, 2_000)
     observeAxiosError({
-      config: { url: '/api/v1/opportunities?email=user@example.test', method: 'post' },
+      config: { url: '/api/v1/opportunities/student@example.test?email=user@example.test', method: 'post' },
       message: 'network password=hidden',
       response: { status: 503 },
     }, telemetry, 2_000)
@@ -87,6 +108,24 @@ describe('client telemetry', () => {
     expect(events[1].metadata).toMatchObject({ status: 503, method: 'POST' })
     expect(JSON.stringify(events)).not.toContain('hidden')
     expect(JSON.stringify(events)).not.toContain('email=user@example.test')
+    expect(events[1].metadata.url).toBe('/api/v1/opportunities/:param')
+  })
+
+  test('requeues failed in-flight batches without exceeding the queue limit', async () => {
+    let rejectBatch
+    const sendBatch = vi.fn().mockImplementation(() => new Promise((resolve, reject) => {
+      rejectBatch = reject
+    }))
+    const telemetry = createClientTelemetry({ enabled: true, maxQueueSize: 3, sendBatch, maxRetries: 0 })
+    telemetry.record({ level: 'info', message: 'old-1' })
+    telemetry.record({ level: 'info', message: 'old-2' })
+    const flushing = telemetry.flush()
+    telemetry.record({ level: 'info', message: 'new-1' })
+    telemetry.record({ level: 'info', message: 'new-2' })
+    rejectBatch(new Error('offline'))
+    await flushing
+
+    expect(telemetry.size()).toBeLessThanOrEqual(3)
   })
 
   test('retries failed batches and retains bounded events after final failure', async () => {
