@@ -28,7 +28,9 @@ public class SkillController {
         return ResponseEntity.status(HttpStatus.CREATED).body(SkillDto.SkillResponse.from(created));
     }
 
-    @PatchMapping("/{id}")
+    @RequestMapping(
+            value = "/{id}",
+            method = {RequestMethod.PUT, RequestMethod.PATCH})
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<SkillDto.SkillResponse> updateSkill(
             @PathVariable UUID id, @Valid @RequestBody SkillDto.UpdateSkillRequest request) {
@@ -56,5 +58,19 @@ public class SkillController {
         List<SkillDto.SkillResponse> responses =
                 skills.stream().map(SkillDto.SkillResponse::from).toList();
         return ResponseEntity.ok(responses);
+    }
+
+    @PostMapping("/link-subject")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<SkillDto.SkillResponse> linkSubject(@Valid @RequestBody SkillDto.LinkSubjectRequest request) {
+        return ResponseEntity.ok(
+                SkillDto.SkillResponse.from(skillService.linkSubject(request.skillId(), request.subjectId())));
+    }
+
+    @DeleteMapping("/subjects/{subjectId}/skills/{skillId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> unlinkSubject(@PathVariable UUID subjectId, @PathVariable UUID skillId) {
+        skillService.unlinkSubject(skillId, subjectId);
+        return ResponseEntity.noContent().build();
     }
 }

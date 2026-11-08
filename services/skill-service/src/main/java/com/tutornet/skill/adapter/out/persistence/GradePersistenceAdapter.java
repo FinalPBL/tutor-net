@@ -39,8 +39,9 @@ public class GradePersistenceAdapter implements GradeRepositoryPort {
 
     @Override
     public List<Grade> findAll(boolean activeOnly) {
-        List<GradeJpaEntity> entities =
-                activeOnly ? repository.findByStatus(EntityStatus.ACTIVE) : repository.findAll();
+        List<GradeJpaEntity> entities = activeOnly
+                ? repository.findByStatusOrderBySortOrderAscCodeAsc(EntityStatus.ACTIVE)
+                : repository.findAllByOrderBySortOrderAscCodeAsc();
         return entities.stream().map(GradePersistenceMapper::toDomain).toList();
     }
 

@@ -55,16 +55,20 @@ class IdentityTokenValidationTest {
                 .subject("7d4f3c1e-0000-4000-8000-000000000001")
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(600))
+                .claim("sid", "7d4f3c1e-0000-4000-8000-000000000002")
+                .claim("auth_version", 1)
                 .claim("roles", List.of("ADMIN"));
         claims.accept(builder);
         return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(key)))
                 .encode(JwtEncoderParameters.from(
-                        JwsHeader.with(SignatureAlgorithm.RS256).build(), builder.build()))
+                        JwsHeader.with(SignatureAlgorithm.RS256).type("at+jwt").build(), builder.build()))
                 .getTokenValue();
     }
 
     private static Jwt decode(String token) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) identityKeys.getPublic())
+                .validateType(false)
+                .jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier((type, context) -> {}))
                 .build();
         decoder.setJwtValidator(SecurityConfiguration.tokenValidator(ISSUER, AUDIENCE));
         return decoder.decode(token);
@@ -111,6 +115,30 @@ class IdentityTokenValidationTest {
         assertThatThrownBy(() -> decode(sign(identityKeys, c -> c.claims(m -> m.remove("sub")))))
                 .isInstanceOf(JwtException.class)
                 .hasMessageContaining("sub");
+    }
+
+    @Test
+    void rejectsTokenWithWrongType() {
+        String token = new NimbusJwtEncoder(
+                        new ImmutableJWKSet<>(new JWKSet(new RSAKey.Builder((RSAPublicKey) identityKeys.getPublic())
+                                .privateKey((RSAPrivateKey) identityKeys.getPrivate())
+                                .keyID("test-key")
+                                .build())))
+                .encode(JwtEncoderParameters.from(
+                        JwsHeader.with(SignatureAlgorithm.RS256).type("JWT").build(),
+                        JwtClaimsSet.builder()
+                                .issuer(ISSUER)
+                                .audience(List.of(AUDIENCE))
+                                .subject("7d4f3c1e-0000-4000-8000-000000000001")
+                                .issuedAt(Instant.now())
+                                .expiresAt(Instant.now().plusSeconds(600))
+                                .claim("sid", "7d4f3c1e-0000-4000-8000-000000000002")
+                                .claim("auth_version", 1)
+                                .claim("roles", List.of("ADMIN"))
+                                .build()))
+                .getTokenValue();
+
+        assertThatThrownBy(() -> decode(token)).isInstanceOf(JwtException.class);
     }
 
     @Test

@@ -106,7 +106,7 @@ platform:
     slow-request-threshold: ${SLOW_REQUEST_THRESHOLD:1s}
     slow-method-threshold: ${SLOW_METHOD_THRESHOLD:500ms}
     client-logging:
-      enabled: ${CLIENT_LOGGING_ENABLED:true}
+      enabled: ${CLIENT_LOGGING_ENABLED:false}
       max-batch-size: ${CLIENT_LOG_MAX_BATCH_SIZE:100}
       max-body-bytes: ${CLIENT_LOG_MAX_BODY_BYTES:524288}
       max-message-length: ${CLIENT_LOG_MAX_MESSAGE_LENGTH:4096}
@@ -124,7 +124,7 @@ platform:
     kafka:
       enabled: ${KAFKA_ENABLED:false}
     outbox:
-      enabled: ${OUTBOX_ENABLED:false}
+      enabled: ${OUTBOX_ENABLED:true}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}

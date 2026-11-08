@@ -137,16 +137,69 @@ class AccessRulesTest {
                 .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
 
         mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "LEARNER"))
+                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "TUTOR"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(DECLARE_SKILLS))
                 .andExpect(status().isOk());
     }
 
     @Test
+    void learnerCannotDeclareOwnSkills() throws Exception {
+        UUID learnerId = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/tutors/" + learnerId + "/skills")
+                        .header(HttpHeaders.AUTHORIZATION, token(learnerId, "LEARNER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isForbidden());
+        verify(capabilityService, never()).declareSkills(any(), any());
+    }
+
+    @Test
+    void adminCanDeclareTutorSkillsWithoutOwnership() throws Exception {
+        UUID tutorId = UUID.randomUUID();
+        when(capabilityService.declareSkills(any(), any()))
+                .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
+
+        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
+                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "ADMIN"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void unauthenticatedUserCannotDeclareSkills() throws Exception {
+        UUID tutorId = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isUnauthorized());
+        verify(capabilityService, never()).declareSkills(any(), any());
+    }
+
+    @Test
+    void invalidTokenCannotDeclareSkills() throws Exception {
+        String value = "invalid-token";
+        when(jwtDecoder.decode(value))
+                .thenThrow(new org.springframework.security.oauth2.jwt.JwtValidationException(
+                        "invalid", List.of(new org.springframework.security.oauth2.core.OAuth2Error("invalid_token"))));
+        UUID tutorId = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + value)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(DECLARE_SKILLS))
+                .andExpect(status().isUnauthorized());
+        verify(capabilityService, never()).declareSkills(any(), any());
+    }
+
+    @Test
     void userCannotDeclareAnotherTutorsSkills() throws Exception {
+        UUID owner = UUID.randomUUID();
         mockMvc.perform(put("/api/v1/tutors/" + UUID.randomUUID() + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER"))
+                        .header(HttpHeaders.AUTHORIZATION, token(owner, "TUTOR"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(DECLARE_SKILLS))
                 .andExpect(status().isForbidden());

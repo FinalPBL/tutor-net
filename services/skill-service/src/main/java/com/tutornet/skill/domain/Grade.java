@@ -17,11 +17,23 @@ public class Grade {
 
     private final String code;
     private String name;
+    private int sortOrder;
     private EntityStatus status;
     private final Instant createdAt;
     private Instant updatedAt;
 
     public Grade(UUID id, String code, String name, EntityStatus status, Instant createdAt, Instant updatedAt) {
+        this(id, code, name, 0, status, createdAt, updatedAt);
+    }
+
+    public Grade(
+            UUID id,
+            String code,
+            String name,
+            int sortOrder,
+            EntityStatus status,
+            Instant createdAt,
+            Instant updatedAt) {
         if (id == null) {
             throw new IllegalArgumentException("Grade ID cannot be null");
         }
@@ -31,13 +43,18 @@ public class Grade {
         this.id = id;
         this.code = code.trim().toUpperCase();
         this.name = name.trim();
+        this.sortOrder = sortOrder;
         this.status = status != null ? status : EntityStatus.ACTIVE;
         this.createdAt = createdAt != null ? createdAt : Instant.now();
         this.updatedAt = updatedAt != null ? updatedAt : this.createdAt;
     }
 
     public static Grade create(UUID id, String code, String name, Instant now) {
-        return new Grade(id, code, name, EntityStatus.ACTIVE, now, now);
+        return create(id, code, name, 0, now);
+    }
+
+    public static Grade create(UUID id, String code, String name, int sortOrder, Instant now) {
+        return new Grade(id, code, name, sortOrder, EntityStatus.ACTIVE, now, now);
     }
 
     private void validateCode(String code) {
@@ -62,6 +79,13 @@ public class Grade {
         validateName(name);
         this.name = name.trim();
         this.updatedAt = updatedAt;
+    }
+
+    public void updateSortOrder(Integer sortOrder, Instant updatedAt) {
+        if (sortOrder != null) {
+            this.sortOrder = sortOrder;
+            this.updatedAt = updatedAt;
+        }
     }
 
     public void activate(Instant updatedAt) {
