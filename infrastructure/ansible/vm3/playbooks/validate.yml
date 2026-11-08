@@ -1,0 +1,7 @@
+---
+- name: Validate VM3 Phase 1 contract without mutation
+  hosts: vm3
+  gather_facts: false
+  become: false
+  roles:
+    - role: vm3_validate

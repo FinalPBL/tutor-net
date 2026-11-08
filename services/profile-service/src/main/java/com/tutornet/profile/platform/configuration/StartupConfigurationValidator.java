@@ -59,6 +59,20 @@ public class StartupConfigurationValidator implements ApplicationRunner {
                         "PERMIT_ALL security mode is restricted to exclusively local or test profiles.");
             }
         }
+
+        boolean localOnlyProfile = !activeProfiles.isEmpty()
+                && activeProfiles.stream().allMatch(p -> p.equalsIgnoreCase("local") || p.equalsIgnoreCase("test"));
+        if (!localOnlyProfile) {
+            requireEnabled("platform.messaging.kafka.enabled");
+            requireEnabled("platform.messaging.outbox.enabled");
+        }
+    }
+
+    private void requireEnabled(String property) {
+        if (!Boolean.parseBoolean(environment.getProperty(property, "true"))) {
+            throw new ConfigurationException(
+                    property + "=true is required in Profile environments that honor the integration contract.");
+        }
     }
 
     private void requirePositive(Duration value, String property) {

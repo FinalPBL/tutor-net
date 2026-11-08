@@ -1,0 +1,6 @@
+---
+# Reload follows Ansible template validation; no hard restart/network changes are performed.
+- name: Reload haproxy gracefully
+  ansible.builtin.systemd_service:
+    name: "{{ haproxy_service_name }}"
+    state: reloaded

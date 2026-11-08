@@ -1,0 +1,63 @@
+name: OPS2 Phase 1 source gates
+on:
+  pull_request:
+    paths:
+      - 'gateway/**'
+      - 'infrastructure/kubernetes/ops2/**'
+      - 'infrastructure/kubernetes/platform/**'
+      - '.github/workflows/ops2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gateway:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: gateway/api-gateway/pom.xml
+      - name: Verify Gateway and real Redis tests
+        working-directory: gateway/api-gateway
+        run: mvn -U -B -ntp clean verify
+      - name: Build tested Gateway image
+        run: docker build -t tutor-net/api-gateway:phase1 gateway/api-gateway
+      - name: Scan image
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: tutor-net/api-gateway:phase1
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gateway-phase1-evidence
+          path: |
+            gateway/api-gateway/target/surefire-reports/
+            gateway/api-gateway/target/classes/META-INF/sbom/
+          if-no-files-found: error
+  prepared-infrastructure:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install small validation dependencies
+        run: |
+          python3 -m venv .venv-ops2
+          .venv-ops2/bin/pip install -r infrastructure/kubernetes/ops2/tests/requirements.txt
+          curl -fsSLo helm.tar.gz https://get.helm.sh/helm-v3.18.6-linux-amd64.tar.gz
+          echo '3f43c0aa57243852dd542493a0f54f1396c0bc8ec7296bbb2c01e802010819ce  helm.tar.gz' | sha256sum -c -
+          tar -xzf helm.tar.gz
+      - name: Fetch exact chart inputs (no cluster connection)
+        run: |
+          mkdir charts-ops2
+          linux-amd64/helm pull traefik --repo https://traefik.github.io/charts --version 41.6.0 --destination charts-ops2
+          linux-amd64/helm pull argo-cd --repo https://argoproj.github.io/argo-helm --version 10.9.4 --destination charts-ops2
+          linux-amd64/helm pull tailscale-operator --repo https://pkgs.tailscale.com/helmcharts --version 1.104.4 --destination charts-ops2
+      - name: Run source safety gates
+        run: |
+          .venv-ops2/bin/python -m unittest discover -s infrastructure/kubernetes/ops2/tests -v
+          .venv-ops2/bin/python infrastructure/kubernetes/ops2/tests/verify_source.py --helm "$PWD/linux-amd64/helm" --charts charts-ops2
+          git diff --check

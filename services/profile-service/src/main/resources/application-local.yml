@@ -9,7 +9,7 @@ identity:
   base-url: http://localhost:58083
   issuer: http://localhost:58083
   jwks-uri: http://localhost:58083/.well-known/jwks.json
-  client-id: profile-local
+  client-id: profile-service
   client-secret: local-only-secret
 
 profile:

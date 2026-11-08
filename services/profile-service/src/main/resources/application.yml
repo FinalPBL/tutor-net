@@ -89,7 +89,8 @@ logging:
       console: logstash
       file: logstash
   file:
-    name: ${LOG_FILE:logs/application.log}
+    # Kubernetes defaults to one structured stdout stream; file logging is an explicit opt-in.
+    name: ${LOG_FILE:}
   logback:
     rollingpolicy:
       file-name-pattern: ${LOG_FILE_PATTERN:logs/application-%d{yyyy-MM-dd}.%i.log.gz}
@@ -113,7 +114,7 @@ platform:
     slow-request-threshold: ${SLOW_REQUEST_THRESHOLD:1s}
     slow-method-threshold: ${SLOW_METHOD_THRESHOLD:500ms}
     client-logging:
-      enabled: ${CLIENT_LOGGING_ENABLED:true}
+      enabled: ${CLIENT_LOGGING_ENABLED:false}
       max-batch-size: ${CLIENT_LOG_MAX_BATCH_SIZE:100}
       max-body-bytes: ${CLIENT_LOG_MAX_BODY_BYTES:524288}
       max-message-length: ${CLIENT_LOG_MAX_MESSAGE_LENGTH:4096}
@@ -140,7 +141,7 @@ identity:
   base-url: ${IDENTITY_BASE_URL}
   issuer: ${IDENTITY_ISSUER}
   jwks-uri: ${IDENTITY_JWKS_URI}
-  audience: profile-service
+  audience: ${IDENTITY_AUDIENCE:tutornet-api}
   client-id: ${IDENTITY_CLIENT_ID}
   client-secret: ${IDENTITY_CLIENT_SECRET}
 profile:

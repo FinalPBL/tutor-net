@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tutornet-loki
+  namespace: argocd
+  annotations:
+    # VERIFY_BEFORE_DEPLOY: chart index/schema/render validation is pending.
+    tutornet.io/verification: pending
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: loki
+      targetRevision: 6.23.0
+      helm:
+        releaseName: tutornet-loki
+        valueFiles:
+          - $values/infrastructure/observability/helm/loki/values.yaml
+    - repoURL: https://github.com/FinalPBL/tutor-net.git
+      targetRevision: dev
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - PruneLast=true

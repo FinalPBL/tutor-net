@@ -2,6 +2,9 @@
 # Fixtures, signing keys and local tokens must never enter the build context.
 *
 !Dockerfile
+!docker/
+!docker/logs/
+!docker/logs/.keep
 !target/
 target/*
 !target/profile-service-0.1.0-SNAPSHOT.jar

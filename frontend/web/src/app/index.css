@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #6a1b15;
+  --color-primary-dark: #521510;
+  --color-surface: #f5f8fc;
+  --color-field: #f4f4f4;
+  --font-sans: Inter, system-ui, -apple-system, sans-serif;
+}
+
+body {
+  @apply bg-surface text-neutral-900 font-sans;
+}
+
+@keyframes feed-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.feed-content {
+  animation: feed-content-enter 220ms ease-out;
+}
+
+.feed-tab {
+  position: relative;
+}
+
+.feed-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0.75rem;
+  bottom: -2px;
+  left: 0.75rem;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--color-primary);
+  transform-origin: center;
+  animation: feed-tab-indicator 200ms ease-out;
+}
+
+@keyframes feed-tab-indicator {
+  from {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes save-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.save-pulse {
+  animation: save-pulse 160ms ease-out;
+}
+
+@container (max-width: 300px) {
+  .compact-pending-text {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-content,
+  .feed-tab[aria-selected="true"]::after,
+  .save-pulse {
+    animation: none;
+  }
+}
+
+@container (min-width: 45rem) {
+  .details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--details-grid-gap);
+  }
+}

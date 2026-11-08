@@ -54,6 +54,28 @@ DB uniqueness `UNIQUE(operation_scope, caller_scope, idempotency_key)` is the co
 authority. Do not add Redis or distributed locks. The response contract intentionally does
 not promise arbitrary response-header replay and does not add an `Idempotency-Replayed` header.
 
+## Response lifecycle
+
+The filter buffers at most `platform.idempotency.max-response-bytes`. A bounded synchronous
+response is completed in the store after the downstream transaction returns and before the
+captured bytes are delivered to the client. A delivery failure therefore does not strand a
+successful mutation in `IN_PROGRESS`, and a retry can replay the stored outcome.
+
+Jackson and other message converters may flush their output stream while serializing. Such an
+ordinary low-level flush remains capture-local while the response is bounded; it does not by
+itself opt the response out of replay. `HttpServletResponse.flushBuffer()`, `sendError`,
+`sendRedirect`, an asynchronous request, or crossing the configured response limit transitions
+the wrapper out of replay capture and no successful replay is stored. `sendError` and
+buffer-clearing redirects discard superseded bytes, including pending writer data, and leave
+replacement bodies to the container. All Servlet 6.1 redirect overloads are handled. A redirect
+with `clearBuffer=false` stages its retained body once in a bounded servlet buffer before the
+container sets the redirect status/Location; the container recalculates Content-Length. Terminal
+error/redirect responses are never flushed again by filter completion. Operations on an already
+committed response retain the container's normal exception behavior. Streaming and async
+endpoints must not be annotated with `@IdempotentOperation`; their record remains `IN_PROGRESS`
+until normal TTL reclamation because no bounded final outcome is available. The filter never
+buffers beyond the configured maximum.
+
 ## Configuration and migration
 
 - `platform.idempotency.enabled` (default `false`)
@@ -72,5 +94,8 @@ generic controller because aggregate version ownership is service-specific.
 
 ## Tests
 
-See `IdempotencyFilterTest` and `IdempotencyStoreTest` for opt-in, scope, replay, conflict,
-raw-body preservation, bounded body, expiry, and concurrent-claim behavior.
+See `IdempotencyFilterTest`, `IdempotencyMvcIntegrationTest`, `IdempotencyServletResponseTest`,
+and `IdempotencyStoreTest` for
+opt-in, real Jackson 3 serialization/replay, scope, client-disconnect ordering, explicit
+commit/async policy, real Tomcat error/redirect lifecycle, servlet writer/stream rules, size
+boundaries, expiry, and concurrent claims.
