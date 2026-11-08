@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { ROUTES } from '@/shared/config'
+import { CLIENT_TELEMETRY_ENABLED, createClientTelemetry } from '@/shared/observability/clientTelemetry'
 
 export const tokenStore = {
   get access() { return localStorage.getItem('access_token') },
@@ -18,20 +19,29 @@ export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
 })
 
+export const clientTelemetry = createClientTelemetry({
+  enabled: CLIENT_TELEMETRY_ENABLED,
+  sendBatch: payload => api.post('/api/v1/client-logs/batch', payload, { __clientTelemetry: true }),
+})
+
 api.interceptors.request.use((config) => {
   if (tokenStore.access) {
     config.headers.Authorization = `Bearer ${tokenStore.access}`
   }
-  return config
+  return clientTelemetry.observeRequest(config)
 })
 
 let refreshing = null
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    clientTelemetry.observeResponse(res)
+    return res
+  },
   async (error) => {
+    clientTelemetry.observeError(error)
     const original = error.config
-    if (error.response?.status !== 401 || original._retry || !tokenStore.refresh) {
+    if (error.response?.status !== 401 || !original || original._retry || !tokenStore.refresh) {
       return Promise.reject(error)
     }
     original._retry = true
