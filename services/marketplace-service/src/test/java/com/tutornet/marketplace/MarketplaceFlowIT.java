@@ -16,6 +16,7 @@ import com.tutornet.marketplace.domain.DomainException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
@@ -185,6 +186,7 @@ class MarketplaceFlowIT {
                         "marketplace.offer.created",
                         "marketplace.offer.rejected:OTHER_OFFER_ACCEPTED",
                         "marketplace.offer.accepted");
+        assertThat(timePreferenceRows(opportunity)).hasSize(1);
     }
 
     @Test
@@ -207,6 +209,7 @@ class MarketplaceFlowIT {
                         "marketplace.offer.created",
                         "marketplace.offer.rejected:REQUEST_CANCELLED",
                         "marketplace.opportunity.cancelled");
+        assertThat(timePreferenceRows(opportunity)).hasSize(1);
     }
 
     @Test
@@ -240,6 +243,65 @@ class MarketplaceFlowIT {
                                 .content(replacement),
                         learner)
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void timePreferencesAreReconciledByNaturalKeyAndRepeatedSaveIsStable() throws Exception {
+        String subjectId = UUID.randomUUID().toString();
+        String gradeId = UUID.randomUUID().toString();
+        String opportunity = createOpportunityWithTimes(subjectId, gradeId, """
+                [{"dayOfWeek":"MONDAY","startTime":"18:00","endTime":"20:00"},
+                 {"dayOfWeek":"TUESDAY","startTime":"18:00","endTime":"19:00"}]
+                """);
+
+        List<Map<String, Object>> initialRows = timePreferenceRows(opportunity);
+        assertThat(initialRows).hasSize(2);
+        Map<String, Object> initialMonday = rowForDay(initialRows, "MONDAY");
+
+        String replacement = opportunityRequest(subjectId, gradeId, """
+                [{"dayOfWeek":"MONDAY","startTime":"18:00","endTime":"20:00"},
+                 {"dayOfWeek":"WEDNESDAY","startTime":"19:00","endTime":"20:00"}]
+                """);
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(replacement),
+                        learner)
+                .andExpect(status().isOk());
+
+        List<Map<String, Object>> replacementRows = timePreferenceRows(opportunity);
+        assertThat(replacementRows).hasSize(2);
+        assertThat(replacementRows)
+                .extracting(row -> row.get("day_of_week"))
+                .containsExactlyInAnyOrder("MONDAY", "WEDNESDAY");
+        Map<String, Object> replacementMonday = rowForDay(replacementRows, "MONDAY");
+        assertThat(replacementMonday.get("id")).isEqualTo(initialMonday.get("id"));
+        assertThat(replacementMonday.get("created_at")).isEqualTo(initialMonday.get("created_at"));
+
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(replacement),
+                        learner)
+                .andExpect(status().isOk());
+        List<Map<String, Object>> repeatedRows = timePreferenceRows(opportunity);
+        assertThat(repeatedRows)
+                .extracting(row -> row.get("id"))
+                .containsExactlyInAnyOrderElementsOf(
+                        replacementRows.stream().map(row -> row.get("id")).toList());
+        assertThat(repeatedRows)
+                .extracting(row -> row.get("created_at"))
+                .containsExactlyInAnyOrderElementsOf(replacementRows.stream()
+                        .map(row -> row.get("created_at"))
+                        .toList());
+
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(opportunityRequest(subjectId, gradeId, "[]")),
+                        learner)
+                .andExpect(status().isOk());
+        assertThat(timePreferenceRows(opportunity)).isEmpty();
     }
 
     @Test
@@ -301,5 +363,46 @@ class MarketplaceFlowIT {
         call(get("/api/v1/learning-relationships/mine"), learner)
                 .andExpect(jsonPath("$.length()").value(1));
         assertThat(events(opportunity)).containsOnlyOnce("marketplace.offer.accepted");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM tutor_offers WHERE opportunity_id = ? AND status = 'ACCEPTED'",
+                        Integer.class,
+                        UUID.fromString(opportunity)))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM learning_relationships r "
+                                + "JOIN tutor_offers o ON o.id = r.accepted_offer_id WHERE o.opportunity_id = ?",
+                        Integer.class,
+                        UUID.fromString(opportunity)))
+                .isEqualTo(1);
+        assertThat(timePreferenceRows(opportunity)).hasSize(1);
+    }
+
+    private String createOpportunityWithTimes(String subjectId, String gradeId, String timePreferences)
+            throws Exception {
+        return id(postJson("/api/v1/opportunities", learner, opportunityRequest(subjectId, gradeId, timePreferences))
+                .andExpect(status().isCreated()));
+    }
+
+    private String opportunityRequest(String subjectId, String gradeId, String timePreferences) {
+        return """
+                {"subjectId":"%s","gradeId":"%s","title":"Grade 10 maths","description":"Algebra help",
+                 "teachingMode":"ONLINE","onlinePlatform":"Google Meet","feeAmount":150000.00,
+                 "feeUnit":"SESSION","timePreferences":%s}
+                """.formatted(subjectId, gradeId, timePreferences);
+    }
+
+    private List<Map<String, Object>> timePreferenceRows(String opportunityId) {
+        return jdbc.queryForList(
+                "SELECT id, day_of_week, start_time, end_time, created_at "
+                        + "FROM tutoring_opportunity_time_preferences WHERE opportunity_id = ? "
+                        + "ORDER BY day_of_week, start_time, end_time",
+                UUID.fromString(opportunityId));
+    }
+
+    private Map<String, Object> rowForDay(List<Map<String, Object>> rows, String dayOfWeek) {
+        return rows.stream()
+                .filter(row -> dayOfWeek.equals(row.get("day_of_week")))
+                .findFirst()
+                .orElseThrow();
     }
 }
