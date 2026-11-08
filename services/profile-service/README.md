@@ -1,6 +1,6 @@
 # TutorNET Profile Service
 
-Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở service này; bản v2 và database cũ được giữ riêng. Identity là WireMock local, hợp đồng liên dịch vụ chưa phải tích hợp production.
+Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở service này; bản v2 và database cũ được giữ riêng. Identity integration uses the merged private API-45 Basic-auth contract; local HTTP is only allowed on loopback and non-local deployments must use HTTPS.
 
 ## Technology Stack
 

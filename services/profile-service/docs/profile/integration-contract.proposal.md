@@ -1,14 +1,14 @@
 # Hợp đồng tích hợp Profile — đề xuất local
 
-Đây là hợp đồng của bản chuyển đổi tutor-net, chưa phải thỏa thuận với Identity/Search thật. [ADR](../../../../docs/adr/0001-profile-template-conversion.md) ghi nhận thay đổi so với v2.
+Đây là hợp đồng Profile với Identity đã được triển khai trong nhánh hiện tại. [ADR](../../../../docs/adr/0003-identity-account-management-and-profile-access.md) là nguồn quyết định phía Identity; tài liệu này chỉ mô tả phần Profile sử dụng.
 
 ## Identity qua HTTP
 
-Profile xác minh JWT RS256 bằng JWKS, issuer, audience `profile-service`, thời hạn và subject. Quyền không lấy từ role do client gửi.
+Profile xác minh JWT RS256 bằng JWKS, issuer, audience `tutornet-api`, thời hạn và subject. Quyền không lấy từ role do client gửi.
 
-1. `POST /oauth2/token`: Basic Auth bằng service credential; form `grant_type=client_credentials&scope=identity.users.access-context.read`. Response phải có `access_token` không rỗng.
-2. `GET /internal/v1/users/{userId}/access-context`: Bearer service token. Response: `{"userId":"UUID","roles":["TUTOR"],"accountEnabled":true,"version":1}`. Role hỗ trợ: ADMIN, TUTOR, LEARNER. Chính sách đa vai trò do Identity quyết định.
-3. HTTP 404 từ access-context được coi là tài khoản không có quyền. Lỗi dependency/response sai trả 503 `DEPENDENCY_UNAVAILABLE`. Local đặt connect timeout 1 giây, read timeout 2 giây; không cache hoặc retry HTTP tự động.
+1. `GET /internal/v1/users/{userId}/access-context`: HTTP Basic bằng credential riêng của machine client `profile-service`. OAuth `/oauth2/token` và client-credentials exchange không thuộc Identity contract.
+2. Identity authorizes only the `profile-service` credential with `ACCESS_CONTEXT_READ`; user bearer tokens are rejected. Response: `{"userId":"UUID","roles":["TUTOR"],"accountEnabled":true,"version":1}`. Role hỗ trợ: ADMIN, TUTOR, LEARNER. Chính sách đa vai trò do Identity quyết định.
+3. HTTP 404 từ access-context được coi là tài khoản không có quyền. Lỗi dependency, sai credential hoặc response sai trả 503 `DEPENDENCY_UNAVAILABLE`; không trả credential trong lỗi. Local đặt connect timeout 1 giây, read timeout 2 giây; không cache hoặc retry HTTP tự động. Ngoài loopback, `IDENTITY_BASE_URL` phải dùng HTTPS, không có userinfo/query/fragment.
 
 ## Nhận provision qua Kafka
 

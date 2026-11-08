@@ -137,6 +137,7 @@ class ProfileApiIT {
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final Map<String, Map<String, Object>> identities = new ConcurrentHashMap<>();
     static final Set<String> timeouts = ConcurrentHashMap.newKeySet();
+    static volatile boolean invalidIdentityCredentials;
     static final RSAKey KEY = key();
     static HttpServer identity;
     static ExecutorService identityThreads;
@@ -178,14 +179,9 @@ class ProfileApiIT {
             String body;
             String path = exchange.getRequestURI().getPath();
             if (path.equals("/.well-known/jwks.json")) body = new JWKSet(KEY.toPublicJWK()).toString();
-            else if (path.equals("/oauth2/token")) {
-                if (!("Basic " + Base64.getEncoder().encodeToString("test:test".getBytes(StandardCharsets.UTF_8)))
-                        .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                    status = 401;
-                    body = "{}";
-                } else body = "{\"access_token\":\"test-service-token\"}";
-            } else if (!"Bearer test-service-token"
-                    .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            else if (!("Basic " + Base64.getEncoder().encodeToString("test:test".getBytes(StandardCharsets.UTF_8)))
+                            .equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    || invalidIdentityCredentials) {
                 status = 401;
                 body = "{}";
             } else {
@@ -228,6 +224,7 @@ class ProfileApiIT {
         r.add("identity.base-url", () -> issuer);
         r.add("identity.issuer", () -> issuer);
         r.add("identity.jwks-uri", () -> issuer + "/.well-known/jwks.json");
+        r.add("identity.audience", () -> "tutornet-api");
         r.add("identity.client-id", () -> "test");
         r.add("identity.client-secret", () -> "test");
     }
@@ -247,7 +244,7 @@ class ProfileApiIT {
     }
 
     String token(UUID user) throws Exception {
-        return token(user, KEY, "profile-service", issuer, Instant.now().plusSeconds(3600));
+        return token(user, KEY, "tutornet-api", issuer, Instant.now().plusSeconds(3600));
     }
 
     String token(UUID user, RSAKey key, String aud, String iss, Instant exp) throws Exception {
@@ -553,14 +550,14 @@ class ProfileApiIT {
                 request(
                         "GET",
                         me,
-                        token(t, KEY, "profile-service", issuer, Instant.now().minusSeconds(1000)),
+                        token(t, KEY, "tutornet-api", issuer, Instant.now().minusSeconds(1000)),
                         null),
                 401);
         expect(
                 request(
                         "GET",
                         me,
-                        token(t, key(), "profile-service", issuer, Instant.now().plusSeconds(1000)),
+                        token(t, key(), "tutornet-api", issuer, Instant.now().plusSeconds(1000)),
                         null),
                 401);
         expect(
@@ -570,7 +567,7 @@ class ProfileApiIT {
                         token(
                                 t,
                                 KEY,
-                                "profile-service",
+                                "tutornet-api",
                                 "http://wrong",
                                 Instant.now().plusSeconds(1000)),
                         null),
@@ -585,6 +582,17 @@ class ProfileApiIT {
             expect(request("GET", me, token(timeout), null), 503);
         } finally {
             timeouts.remove(timeout.toString());
+        }
+    }
+
+    @Test
+    void identityRejectsInvalidMachineCredentialsAndProfileFailsClosed() throws Exception {
+        UUID t = tutor();
+        invalidIdentityCredentials = true;
+        try {
+            expect(request("GET", me, token(t), null), 503);
+        } finally {
+            invalidIdentityCredentials = false;
         }
     }
 
@@ -821,11 +829,12 @@ class ProfileApiIT {
     @Test
     void internalProjectionRejectsUserTokensAndRevalidatesCurrentRole() throws Exception {
         UUID t = tutor();
+        expect(request("GET", "/internal/v1/profiles/" + t, null, null), 401);
         expect(request("GET", "/internal/v1/profiles/" + t, token(t), null), 403);
         var claims = new JWTClaimsSet.Builder()
                 .subject(UUID.randomUUID().toString())
                 .issuer(issuer)
-                .audience("profile-service")
+                .audience("tutornet-api")
                 .issueTime(new Date())
                 .expirationTime(Date.from(Instant.now().plusSeconds(600)))
                 .claim("client_id", "search-local")
@@ -838,6 +847,19 @@ class ProfileApiIT {
                         .get("tutorPublic")
                         .asBoolean())
                 .isTrue();
+        var wrongClient = new JWTClaimsSet.Builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer(issuer)
+                .audience("tutornet-api")
+                .issueTime(new Date())
+                .expirationTime(Date.from(Instant.now().plusSeconds(600)))
+                .claim("client_id", "wrong-client")
+                .claim("scope", "profile.projection.read")
+                .build();
+        var wrongClientJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), wrongClient);
+        wrongClientJwt.sign(new RSASSASigner(KEY));
+        expect(request("GET", "/internal/v1/profiles/" + t, wrongClientJwt.serialize(), null), 403);
         identities.put(t.toString(), Map.of("userId", t, "roles", List.of(), "accountEnabled", true, "version", 2));
         assertThat(expect(request("GET", "/internal/v1/profiles/" + t, jwt.serialize(), null), 200)
                         .get("tutorPublic")
