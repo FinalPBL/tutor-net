@@ -8,8 +8,12 @@ import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
 import com.tutornet.marketplace.domain.TutoringOpportunity;
 import com.tutornet.marketplace.platform.id.IdGenerator;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
@@ -48,10 +52,17 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
             existing.expectedStartDate = d.expectedStartDate();
             existing.status = opportunity.status();
             existing.updatedAt = opportunity.updatedAt();
-            existing.timePreferences.clear();
+            Set<TimePreferenceKey> desiredKeys = d.timePreferences().stream()
+                    .map(OpportunityPersistenceAdapter::key)
+                    .collect(Collectors.toSet());
+            existing.timePreferences.removeIf(child -> !desiredKeys.contains(key(child)));
+            Set<TimePreferenceKey> existingKeys = new HashSet<>();
+            existing.timePreferences.forEach(child -> existingKeys.add(key(child)));
             for (TimePreference p : d.timePreferences()) {
-                existing.timePreferences.add(new TimePreferenceJpaEntity(
-                        ids.nextId(), p.dayOfWeek(), p.startTime(), p.endTime(), opportunity.updatedAt()));
+                if (existingKeys.add(key(p))) {
+                    existing.timePreferences.add(new TimePreferenceJpaEntity(
+                            ids.nextId(), p.dayOfWeek(), p.startTime(), p.endTime(), opportunity.updatedAt()));
+                }
             }
             return opportunity;
         }
@@ -133,4 +144,14 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
                         .collect(Collectors.toSet()));
         return new TutoringOpportunity(e.id, e.learnerUserId, details, e.status, e.createdAt, e.updatedAt);
     }
+
+    private static TimePreferenceKey key(TimePreference preference) {
+        return new TimePreferenceKey(preference.dayOfWeek(), preference.startTime(), preference.endTime());
+    }
+
+    private static TimePreferenceKey key(TimePreferenceJpaEntity preference) {
+        return new TimePreferenceKey(preference.dayOfWeek, preference.startTime, preference.endTime);
+    }
+
+    private record TimePreferenceKey(DayOfWeek dayOfWeek, LocalTime startTime, LocalTime endTime) {}
 }
