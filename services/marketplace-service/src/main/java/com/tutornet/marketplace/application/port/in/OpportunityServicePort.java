@@ -15,6 +15,8 @@ public interface OpportunityServicePort {
 
     List<TutoringOpportunity> listMine(UUID learnerUserId);
 
+    TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details);
+
     /** Learner withdraws an open request; its pending offers are rejected. */
     TutoringOpportunity cancel(UUID learnerUserId, UUID id);
 }

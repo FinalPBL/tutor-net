@@ -79,6 +79,17 @@ class IdentityTokenValidationTest {
     }
 
     @Test
+    void convertsIdentityRolesToSpringRoleAuthorities() {
+        Jwt jwt = decode(sign(identityKeys, c -> c.claim("roles", List.of("LEARNER", "TUTOR"))));
+
+        assertThat(SecurityConfiguration.jwtAuthenticationConverter()
+                        .convert(jwt)
+                        .getAuthorities())
+                .extracting(Object::toString)
+                .contains("ROLE_LEARNER", "ROLE_TUTOR");
+    }
+
+    @Test
     void rejectsTokenSignedByAnotherKey() {
         assertThatThrownBy(() -> decode(sign(otherKeys, c -> {}))).isInstanceOf(JwtException.class);
     }

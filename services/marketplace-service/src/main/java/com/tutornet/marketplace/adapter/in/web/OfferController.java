@@ -27,33 +27,35 @@ public class OfferController {
     public ResponseEntity<OfferResponse> submit(
             @PathVariable UUID opportunityId, @RequestBody(required = false) SubmitOfferRequest request) {
         String message = request == null ? null : request.message();
-        OfferResponse body = OfferResponse.from(service.submit(currentUser.id(), opportunityId, message));
+        OfferResponse body =
+                OfferResponse.from(service.submit(currentUser.requireRole("TUTOR"), opportunityId, message));
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     /** The learner who posted the request sees its offers. */
     @GetMapping("/opportunities/{opportunityId}/offers")
     public List<OfferResponse> listForOpportunity(@PathVariable UUID opportunityId) {
-        return service.listForOpportunity(currentUser.id(), opportunityId).stream()
+        return service.listForOpportunity(currentUser.requireRole("LEARNER"), opportunityId).stream()
                 .map(OfferResponse::from)
                 .toList();
     }
 
     @GetMapping("/offers/mine")
     public List<OfferResponse> listMine() {
-        return service.listMine(currentUser.id()).stream()
+        return service.listMine(currentUser.requireRole("TUTOR")).stream()
                 .map(OfferResponse::from)
                 .toList();
     }
 
     @PostMapping("/offers/{offerId}/accept")
     public ResponseEntity<RelationshipResponse> accept(@PathVariable UUID offerId) {
-        RelationshipResponse body = RelationshipResponse.from(service.accept(currentUser.id(), offerId));
+        RelationshipResponse body =
+                RelationshipResponse.from(service.accept(currentUser.requireRole("LEARNER"), offerId));
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
     @PostMapping("/offers/{offerId}/reject")
     public OfferResponse reject(@PathVariable UUID offerId) {
-        return OfferResponse.from(service.reject(currentUser.id(), offerId));
+        return OfferResponse.from(service.reject(currentUser.requireRole("LEARNER"), offerId));
     }
 }

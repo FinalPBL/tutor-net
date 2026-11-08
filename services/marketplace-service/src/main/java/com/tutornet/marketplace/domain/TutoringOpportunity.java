@@ -17,7 +17,7 @@ public class TutoringOpportunity {
 
     private final UUID id;
     private final UUID learnerUserId;
-    private final OpportunityDetails details;
+    private OpportunityDetails details;
     private Status status;
     private final Instant createdAt;
     private Instant updatedAt;
@@ -65,6 +65,14 @@ public class TutoringOpportunity {
         requireOwner(userId);
         requireOpen();
         status = Status.CANCELLED;
+        updatedAt = now;
+    }
+
+    public void update(UUID userId, OpportunityDetails replacement, Instant now) {
+        requireOwner(userId);
+        requireOpen();
+        if (replacement == null) throw DomainException.invalid("opportunity", "details are required");
+        details = replacement;
         updatedAt = now;
     }
 
