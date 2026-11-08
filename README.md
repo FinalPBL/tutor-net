@@ -104,6 +104,8 @@ Use the instantiation script:
     -Package com.tutornet.profile
 ```
 
+On macOS/Linux without PowerShell: `./scripts/create-service.sh profile-service com.tutornet.profile`.
+
 After creation:
 1. Add service-owned business Flyway migrations
 2. Implement domain / application / adapter layers
