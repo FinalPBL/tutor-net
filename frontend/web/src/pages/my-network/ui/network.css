@@ -1,0 +1,56 @@
+.network-page button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+.network-link { color: var(--color-primary); font-size: .875rem; min-height: 44px; border-radius: .5rem; padding-inline: .5rem; }
+.network-dismiss { display: grid; place-items: center; position: absolute; right: .25rem; top: .25rem; width: 44px; height: 44px; border-radius: 50%; color: #78716c; }
+.network-dismiss:hover, .network-link:hover { background: #fafaf9; color: var(--color-primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .network-card { animation: feed-content-enter 200ms ease-out; transition: border-color 180ms, box-shadow 180ms; }
+  .network-card:hover { border-color: #d6d3d1; box-shadow: 0 2px 8px rgb(28 25 23 / .04); }
+  .network-page button { transition: color 180ms, background-color 180ms, border-color 180ms; }
+}
+
+/* Respond to the center column rather than the overall viewport. */
+.network-recommendations { container: recommendations / inline-size; }
+.network-recommendation-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.network-recommendation {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: .75rem;
+  row-gap: .5rem;
+  padding: .75rem;
+}
+.network-recommendation-avatar { grid-row: 1 / span 2; }
+.network-recommendation-details { min-width: 0; margin-right: 2.25rem; }
+.network-recommendation-follow { grid-column: 2; }
+.network-invitations { container: invitations / inline-size; }
+.network-invitation { display: grid; grid-template-columns: 3rem minmax(0, 1fr); gap: .5rem .75rem; align-items: center; }
+.network-invitation-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: .5rem; }
+
+@container recommendations (min-width: 30rem) {
+  .network-recommendation-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .network-recommendation { display: flex; flex-direction: column; align-items: center; gap: .375rem; padding: .75rem; text-align: center; }
+  .network-recommendation-details { width: 100%; margin-right: 0; }
+  .network-recommendation-follow { margin-top: auto; padding-top: .25rem; }
+}
+
+@container invitations (min-width: 24rem) {
+  .network-invitation { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+  .network-invitation-actions { grid-column: 3; flex-wrap: nowrap; justify-self: end; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .network-page button { transition: none; }
+}
+
+.network-page { color: #292524; }
+.network-page p, .network-page h3, .network-page h4 { overflow-wrap: anywhere; }
+.network-avatar.network-avatar-0 { background: #e7e5e4; color: #44403c; }
+.network-avatar.network-avatar-1 { background: #dce7e5; color: #304b46; }
+.network-avatar.network-avatar-2 { background: #e5e2ed; color: #48405e; }
+.network-avatar.network-avatar-3 { background: #ece3d8; color: #594737; }
+.network-avatar-image { width: 3rem; height: 3rem; border-radius: 50%; object-fit: cover; }
+.network-invitation { opacity: 1; max-height: 32rem; }
+.network-invitation-leaving { opacity: 0; max-height: 0; overflow: hidden; pointer-events: none; padding-block: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .network-invitation { transition: opacity 150ms ease-out, max-height 180ms ease-out, padding 180ms ease-out; }
+}
