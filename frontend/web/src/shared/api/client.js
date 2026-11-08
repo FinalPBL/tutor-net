@@ -27,6 +27,7 @@ export const clientTelemetry = createClientTelemetry({
 export function shouldRefreshAfterUnauthorized(error, store = tokenStore) {
   const original = error?.config
   return error?.response?.status === 401
+    && Boolean(original)
     && !original?.__clientTelemetry
     && !original?._retry
     && Boolean(store.refresh)

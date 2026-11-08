@@ -8,6 +8,9 @@ const SLOW_REQUEST_THRESHOLD_MS = 1000
 const DEFAULT_MAX_RETRIES = 2
 const DEFAULT_RETRY_DELAY_MS = 250
 const DEFAULT_FLUSH_INTERVAL_MS = 5_000
+const DEFAULT_MAX_AUTOMATIC_FLUSH_RETRIES = 3
+const DEFAULT_MAX_RETRY_AFTER_MS = 30_000
+const DEFAULT_MAX_BACKOFF_MS = 60_000
 const SAFE_METADATA_KEYS = new Set([
   'code', 'column', 'durationMs', 'kind', 'line', 'method', 'reason', 'source', 'status', 'url',
 ])
@@ -77,6 +80,17 @@ function sanitizeEvent(input, now) {
 
 const wait = milliseconds => milliseconds > 0 ? new Promise(resolve => setTimeout(resolve, milliseconds)) : Promise.resolve()
 
+function responseStatus(error) {
+  return error?.response?.status
+}
+
+function retryAfterMs(error, maxRetryAfterMs) {
+  if (responseStatus(error) !== 429) return undefined
+  const value = error?.response?.headers?.['retry-after'] ?? error?.response?.headers?.get?.('retry-after')
+  const seconds = Number(value)
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.min(maxRetryAfterMs, seconds * 1_000) : undefined
+}
+
 export function createClientTelemetry({
   enabled = false,
   sendBatch,
@@ -84,18 +98,23 @@ export function createClientTelemetry({
   maxRetries = DEFAULT_MAX_RETRIES,
   retryDelayMs = DEFAULT_RETRY_DELAY_MS,
   flushIntervalMs = DEFAULT_FLUSH_INTERVAL_MS,
+  maxAutomaticFlushRetries = DEFAULT_MAX_AUTOMATIC_FLUSH_RETRIES,
+  maxRetryAfterMs = DEFAULT_MAX_RETRY_AFTER_MS,
+  maxBackoffMs = DEFAULT_MAX_BACKOFF_MS,
   now = Date.now,
 } = {}) {
   const queue = []
   let flushing = null
   let scheduledFlush = null
+  let automaticFlushFailures = 0
+  let automaticFlushDisabled = false
 
-  const scheduleFlush = () => {
-    if (flushIntervalMs <= 0 || scheduledFlush || !queue.length) return
+  const scheduleFlush = (delayMs = flushIntervalMs) => {
+    if (flushIntervalMs <= 0 || scheduledFlush || !queue.length || automaticFlushDisabled) return
     scheduledFlush = setTimeout(() => {
       scheduledFlush = null
-      void flush()
-    }, flushIntervalMs)
+      void flush({ automatic: true })
+    }, delayMs)
   }
 
   const enqueue = input => {
@@ -107,35 +126,56 @@ export function createClientTelemetry({
   }
 
   const sendWithRetry = async events => {
+    let lastError
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
       try {
         await sendBatch({ events })
-        return true
-      } catch {
-        if (attempt < maxRetries) await wait(retryDelayMs * (attempt + 1))
+        return { ok: true }
+      } catch (error) {
+        lastError = error
+        if (attempt < maxRetries) {
+          const retryAfter = retryAfterMs(error, maxRetryAfterMs)
+          await wait(retryAfter ?? retryDelayMs * (attempt + 1))
+        }
       }
     }
-    return false
+    return { ok: false, error: lastError }
   }
 
-  const flush = () => {
+  const flush = ({ automatic = false } = {}) => {
     if (!enabled || typeof sendBatch !== 'function' || flushing) return flushing || Promise.resolve()
     if (scheduledFlush) {
       clearTimeout(scheduledFlush)
       scheduledFlush = null
     }
+    let nextFlushDelay = flushIntervalMs
     flushing = (async () => {
       while (queue.length) {
         const batch = queue.splice(0, MAX_BATCH_SIZE)
-        if (!(await sendWithRetry(batch))) {
+        const result = await sendWithRetry(batch)
+        if (!result.ok) {
+          const status = responseStatus(result.error)
+          const permanentFailure = [401, 403, 404].includes(status)
+          automaticFlushFailures += 1
+          if (permanentFailure || automaticFlushFailures >= maxAutomaticFlushRetries) {
+            automaticFlushDisabled = true
+            queue.length = 0
+            break
+          }
           queue.unshift(...batch)
           while (queue.length > maxQueueSize) queue.shift()
+          const retryAfter = retryAfterMs(result.error, maxRetryAfterMs)
+          const backoff = Math.min(maxBackoffMs, flushIntervalMs * (2 ** (automaticFlushFailures - 1)))
+          nextFlushDelay = retryAfter ?? backoff
           break
         }
+        automaticFlushFailures = 0
+        automaticFlushDisabled = false
       }
     })().catch(() => undefined).finally(() => {
       flushing = null
-      scheduleFlush()
+      if (!automatic && !automaticFlushDisabled) automaticFlushFailures = 0
+      scheduleFlush(nextFlushDelay)
     })
     return flushing
   }
