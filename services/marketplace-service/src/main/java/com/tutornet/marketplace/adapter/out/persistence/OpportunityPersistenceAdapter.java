@@ -28,11 +28,31 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
 
     @Override
     public TutoringOpportunity save(TutoringOpportunity opportunity) {
-        // Details are fixed once posted; only the lifecycle changes afterwards.
+        // Existing rows are updated only after the use case has locked the aggregate and validated ownership/state.
         OpportunityJpaEntity existing = repository.findById(opportunity.id()).orElse(null);
         if (existing != null) {
+            OpportunityDetails d = opportunity.details();
+            existing.subjectId = d.subjectId();
+            existing.gradeId = d.gradeId();
+            existing.title = d.title();
+            existing.description = d.description();
+            existing.teachingMode = d.teachingMode();
+            existing.province = d.province();
+            existing.district = d.district();
+            existing.onlinePlatform = d.onlinePlatform();
+            existing.sessionsPerWeek = d.sessionsPerWeek();
+            existing.tutorRequirements = d.tutorRequirements();
+            existing.feeAmount = d.feeAmount();
+            existing.feeUnit = d.feeUnit();
+            existing.feeNegotiable = d.feeNegotiable();
+            existing.expectedStartDate = d.expectedStartDate();
             existing.status = opportunity.status();
             existing.updatedAt = opportunity.updatedAt();
+            existing.timePreferences.clear();
+            for (TimePreference p : d.timePreferences()) {
+                existing.timePreferences.add(new TimePreferenceJpaEntity(
+                        ids.nextId(), p.dayOfWeek(), p.startTime(), p.endTime(), opportunity.updatedAt()));
+            }
             return opportunity;
         }
         return toDomain(repository.saveAndFlush(toNewEntity(opportunity)));

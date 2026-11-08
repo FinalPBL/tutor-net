@@ -23,7 +23,8 @@ public class OpportunityController {
 
     @PostMapping
     public ResponseEntity<OpportunityResponse> create(@RequestBody CreateOpportunityRequest request) {
-        OpportunityResponse body = OpportunityResponse.from(service.create(currentUser.id(), request.toDetails()));
+        OpportunityResponse body =
+                OpportunityResponse.from(service.create(currentUser.requireRole("LEARNER"), request.toDetails()));
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
@@ -38,9 +39,14 @@ public class OpportunityController {
 
     @GetMapping("/mine")
     public List<OpportunityResponse> listMine() {
-        return service.listMine(currentUser.id()).stream()
+        return service.listMine(currentUser.requireRole("LEARNER")).stream()
                 .map(OpportunityResponse::from)
                 .toList();
+    }
+
+    @PutMapping("/{id}")
+    public OpportunityResponse update(@PathVariable UUID id, @RequestBody CreateOpportunityRequest request) {
+        return OpportunityResponse.from(service.update(currentUser.requireRole("LEARNER"), id, request.toDetails()));
     }
 
     @GetMapping("/{id}")
@@ -50,6 +56,6 @@ public class OpportunityController {
 
     @PostMapping("/{id}/cancel")
     public OpportunityResponse cancel(@PathVariable UUID id) {
-        return OpportunityResponse.from(service.cancel(currentUser.id(), id));
+        return OpportunityResponse.from(service.cancel(currentUser.requireRole("LEARNER"), id));
     }
 }

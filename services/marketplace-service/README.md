@@ -1,64 +1,49 @@
-# Spring Backend Microservice Template
+# TutorNET Marketplace Service
 
-Business-free Spring Boot 4.1 / Java 21 foundation for a backend microservice. It supplies
-reusable technical infrastructure, not TutorNET or other business-domain code.
+Marketplace owns learner tutoring opportunities, tutor offers, and the accepted-offer learning
+relationship. It is a deployable Spring Boot 4.1 / Java 21 service built from the golden platform.
 
-## Start here
+## FR-06 API
 
-1. Read [`AGENTS.md`](AGENTS.md) before making automated or AI-assisted changes.
-2. Read the [documentation entry point](docs/00-start-here/README.md),
-   [capability map](docs/00-start-here/template-capability-map.md), and
-   [anti-duplication index](docs/00-start-here/do-not-reimplement.md).
-3. Use the code-placement matrix before adding code.
+All endpoints require a signed Identity JWT. The actor id comes from `sub`; role claims are mapped
+to `ROLE_LEARNER` and `ROLE_TUTOR` after RS256, issuer, audience, expiry, and JWKS validation.
 
-## Verify
+| Method | Endpoint | Authorized actor | Purpose |
+|---|---|---|---|
+| POST | `/api/v1/opportunities` | LEARNER | Create an opportunity |
+| GET | `/api/v1/opportunities` | authenticated | List open opportunities |
+| GET | `/api/v1/opportunities/mine` | LEARNER | List the learner's own opportunities |
+| GET | `/api/v1/opportunities/{id}` | authenticated | View an opportunity |
+| PUT | `/api/v1/opportunities/{id}` | owning LEARNER | Replace details while `OPEN` |
+| POST | `/api/v1/opportunities/{id}/cancel` | owning LEARNER | Cancel while `OPEN` |
+| POST | `/api/v1/opportunities/{id}/offers` | TUTOR | Submit one offer |
+| GET | `/api/v1/opportunities/{id}/offers` | owning LEARNER | List offers |
+| POST | `/api/v1/offers/{id}/accept` | owning LEARNER | Accept one offer and create a relationship |
+| POST | `/api/v1/offers/{id}/reject` | owning LEARNER | Reject a pending offer |
+
+Opportunity details include `subjectId`, `gradeId`, title, learning requirements, teaching mode,
+location/platform, sessions per week, fee, expected start date, and preferred time windows.
+
+## Workflow and consistency
+
+The opportunity row is pessimistically locked before offer submission, cancellation, or acceptance.
+The database also enforces one accepted offer per opportunity and one offer per tutor/request.
+Acceptance saves the accepted offer, rejects other pending offers, closes the opportunity, creates
+the learning relationship, and appends outbox events in one transaction. A rollback publishes none
+of those events.
+
+## Controlled contract gap
+
+`subjectId` and `gradeId` are stored as logical references only. Skill Service is pending and no live
+Skill endpoint or production dependency is invented here. Until the approved Skill contract exists,
+Marketplace validates that both identifiers are present and well-formed; reference existence and
+authorization remain a follow-up integration task.
+
+## Verification
 
 ```cmd
-.\mvnw.cmd --version
 .\mvnw.cmd -U -B -ntp clean verify
 ```
 
-Docker is required for Testcontainers integration execution. The migration integration baseline
-uses `postgres:18-alpine`; if Docker is unavailable, report that integration verification as
-`NOT_RUN`, never as a pass.
-
-## Technical baseline
-
-- Java 21 source target; Spring Boot 4.1.1
-- PostgreSQL + Flyway + JPA/Hibernate validation
-- inbound JWT resource-server foundation; outbound service-to-service OAuth2 client credentials
-  are **FOUNDATION_ONLY** until an actual IdP registration, audience, and scopes exist
-- RFC 9457 `ProblemDetail`, request context/MDC, structured logs, metrics/tracing
-- CORE TEMPLATE: logging, exception handling, security foundation, request context, validation, configuration, observability, REST conventions, async/scheduling, ETags
-- OPTIONAL CAPABILITIES: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`), Cache (`platform.cache.enabled=true`), Kafka (`platform.messaging.kafka.enabled=true`). Core migration (`db/migration/core/V1__init_core.sql`) applies by default; optional database tables (`platform_idempotency_record`, `platform_outbox_event`, `platform_inbox_event`), Spring beans, and JPA entities are loaded and created ONLY when their respective capabilities are enabled (`db/migration/optional/*`).
-
-## Important contracts
-
-- The template's transactional outbox is **at-least-once**, never exactly-once. Its publisher
-  preserves raw stored event JSON and fences claims with a token/lease.
-- REST idempotency is provisioned platform infrastructure but applies only to operations annotated
-  with `@IdempotentOperation`; an `Idempotency-Key` alone does not alter arbitrary mutations.
-  See [`docs/api/idempotency.md`](docs/api/idempotency.md).
-- Idempotency is not optimistic concurrency. `VersionEtag` is a reusable utility; services own
-  their resource/version wiring. See REST conventions.
-- Trust proxy forwarding only through deployment/server configuration; application code does not
-  trust raw `X-Forwarded-For` as client identity.
-
-- CQRS is a future-service convention, not template runtime infrastructure: where justified it is logical command/query separation using the same service-owned PostgreSQL database. It does not imply separate stores, Kafka, CDC, Event Sourcing, or Outbox. See [`docs/architecture/cqrs.md`](docs/architecture/cqrs.md).
-
-## Local development
-
-Use [`compose.yaml`](compose.yaml) for local infrastructure if appropriate:
-
-```cmd
-docker compose up -d
-.\mvnw.cmd spring-boot:run -Dspring-boot.run.profiles=local
-```
-
-Do not commit secrets. Copy [`.env.example`](.env.example) only for local use.
-
-## Contributions
-
-Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). In particular: search/reuse before creating a
-capability, retain architecture boundaries, add forward Flyway migrations for applied databases,
-update source-anchored docs, and run the complete verification gate before requesting review.
+The full gate includes unit tests, ArchUnit, Spotless, JaCoCo, CycloneDX SBOM, and Testcontainers
+PostgreSQL/Kafka integration tests. If Docker is unavailable, those integration tests are `NOT_RUN`.

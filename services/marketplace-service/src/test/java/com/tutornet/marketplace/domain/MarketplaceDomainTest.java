@@ -73,6 +73,21 @@ class MarketplaceDomainTest {
     }
 
     @Test
+    void onlyOwnerUpdatesOpenOpportunityAndClosedRequestsCannotChange() {
+        TutoringOpportunity opportunity = open();
+        OpportunityDetails replacement = details(null, null, Set.of());
+
+        assertThat(codeOf(() -> opportunity.update(tutor, replacement, now))).isEqualTo("FORBIDDEN");
+        opportunity.update(learner, replacement, now);
+        assertThat(opportunity.details()).isEqualTo(replacement);
+        assertThat(opportunity.updatedAt()).isEqualTo(now);
+
+        opportunity.close(now);
+        assertThat(codeOf(() -> opportunity.update(learner, details(null, null, Set.of()), now)))
+                .isEqualTo("INVALID_STATE");
+    }
+
+    @Test
     void offersOnlyOnOpenRequestsAndNotOnYourOwn() {
         TutoringOpportunity opportunity = open();
 

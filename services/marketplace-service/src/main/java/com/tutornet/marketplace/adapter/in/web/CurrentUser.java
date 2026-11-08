@@ -1,5 +1,6 @@
 package com.tutornet.marketplace.adapter.in.web;
 
+import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.platform.security.CurrentActorProvider;
 import java.util.UUID;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
@@ -21,5 +22,14 @@ public class CurrentUser {
         } catch (RuntimeException e) {
             throw new AuthenticationCredentialsNotFoundException("A signed-in user is required");
         }
+    }
+
+    public UUID requireRole(String role) {
+        UUID userId = id();
+        if (!actors.current().authorities().contains(role)
+                && !actors.current().authorities().contains("ROLE_" + role)) {
+            throw DomainException.forbidden("This operation requires the " + role + " role");
+        }
+        return userId;
     }
 }

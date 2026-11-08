@@ -69,6 +69,16 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     @Transactional
+    public TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details) {
+        TutoringOpportunity opportunity = opportunities
+                .findByIdForUpdate(id)
+                .orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+        opportunity.update(learnerUserId, details, now());
+        return opportunities.save(opportunity);
+    }
+
+    @Override
+    @Transactional
     public TutoringOpportunity cancel(UUID learnerUserId, UUID id) {
         TutoringOpportunity opportunity = opportunities
                 .findByIdForUpdate(id)

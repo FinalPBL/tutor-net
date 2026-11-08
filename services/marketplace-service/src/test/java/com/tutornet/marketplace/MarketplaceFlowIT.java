@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -86,6 +87,7 @@ class MarketplaceFlowIT {
         when(jwtDecoder.decode(anyString())).thenAnswer(call -> Jwt.withTokenValue(call.getArgument(0))
                 .header("alg", "none")
                 .subject(call.getArgument(0))
+                .claim("roles", List.of(call.getArgument(0).equals(learner.toString()) ? "LEARNER" : "TUTOR"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(600))
                 .build());
@@ -205,6 +207,56 @@ class MarketplaceFlowIT {
                         "marketplace.offer.created",
                         "marketplace.offer.rejected:REQUEST_CANCELLED",
                         "marketplace.opportunity.cancelled");
+    }
+
+    @Test
+    void learnerCanUpdateOwnOpenOpportunityButOthersAndClosedRequestsCannot() throws Exception {
+        String opportunity = createOpportunity();
+        String replacement = """
+                {"subjectId":"%s","gradeId":"%s","title":"Updated title","description":"Updated requirements",
+                 "teachingMode":"BOTH","sessionsPerWeek":3,"feeNegotiable":true}
+                """.formatted(UUID.randomUUID(), UUID.randomUUID());
+
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(replacement),
+                        tutorA)
+                .andExpect(status().isForbidden());
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(replacement),
+                        learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated title"))
+                .andExpect(jsonPath("$.teachingMode").value("BOTH"));
+
+        String offerId = offer(opportunity, tutorA);
+        call(post("/api/v1/offers/" + offerId + "/accept"), learner).andExpect(status().isCreated());
+        call(
+                        put("/api/v1/opportunities/" + opportunity)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(replacement),
+                        learner)
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void rolesAreRequiredForBusinessCommands() throws Exception {
+        UUID admin = UUID.randomUUID();
+        when(jwtDecoder.decode(admin.toString()))
+                .thenReturn(Jwt.withTokenValue(admin.toString())
+                        .header("alg", "none")
+                        .subject(admin.toString())
+                        .claim("roles", List.of("ADMIN"))
+                        .issuedAt(Instant.now())
+                        .expiresAt(Instant.now().plusSeconds(600))
+                        .build());
+
+        postJson("/api/v1/opportunities", admin, "{}").andExpect(status().isForbidden());
+        postJson("/api/v1/opportunities/" + UUID.randomUUID() + "/offers", admin, "{}")
+                .andExpect(status().isForbidden());
     }
 
     @Test
