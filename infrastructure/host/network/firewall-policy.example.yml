@@ -1,0 +1,33 @@
+---
+# Non-deployable Phase 1 policy contract.
+# Replace all OWNER_SUPPLIED_* values in an approved external copy only.
+# This file intentionally has no renderer or apply path.
+status: PHASE1_BLOCKED
+activation: NOT_AUTHORIZED
+management_sources:
+  - OWNER_SUPPLIED_TAILSCALE_OR_MANAGEMENT_CIDR
+vm1:
+  public_ingress:
+    - {protocol: tcp, port: 80, source: OWNER_SUPPLIED_CLIENT_SOURCE}
+    - {protocol: tcp, port: 443, source: OWNER_SUPPLIED_CLIENT_SOURCE}
+  management:
+    - {protocol: tcp, port: 22, source: OWNER_SUPPLIED_MANAGEMENT_SOURCE}
+vm1_to_vm2:
+  source: OWNER_SUPPLIED_VM1_EGRESS_CIDR
+  destination: OWNER_SUPPLIED_VM2_TRAEFIK_ADDRESS
+  ports: [80, 443]
+vm2_to_vm3:
+  source: OWNER_SUPPLIED_VM2_WORKLOAD_CIDR
+  destination: OWNER_SUPPLIED_VM3_PRIVATE_ADDRESS
+  ports: [OWNER_SUPPLIED_APPROVED_DATA_PORTS]
+denied_public_destinations:
+  - kubernetes-api
+  - argocd
+  - grafana
+  - metrics
+  - postgresql
+  - pgbouncer
+  - redis
+  - kafka
+  - minio
+  - internal-microservices

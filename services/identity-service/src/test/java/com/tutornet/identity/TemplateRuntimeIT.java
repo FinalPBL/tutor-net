@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.identity.platform.clientlog.ClientLogIngestionService;
 import com.tutornet.identity.platform.configuration.IdempotencyProperties;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,7 +43,7 @@ class TemplateRuntimeIT {
     ObjectMapper objectMapper;
 
     @Autowired
-    ClientLogIngestionService clientLogs;
+    ObjectProvider<ClientLogIngestionService> clientLogs;
 
     @Autowired
     IdempotencyProperties idempotency;
@@ -62,7 +63,7 @@ class TemplateRuntimeIT {
 
     @Test
     void defaultTemplateStartsWithRealPlatformWiringAndHealthyDatabase() {
-        assertThat(clientLogs).isNotNull();
+        assertThat(clientLogs.getIfAvailable()).isNull();
         assertThat(objectMapper).isNotNull();
         assertThat(idempotency.enabled()).isFalse();
         String response = platformRestClient
