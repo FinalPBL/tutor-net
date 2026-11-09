@@ -12,6 +12,7 @@ import java.net.http.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
@@ -64,6 +65,7 @@ class GatewayTest {
   static DisposableServer backend;
   static RSAKey key;
   static ConfigurableApplicationContext app;
+  static AtomicReference<String> relayedAuthorization;
   static HttpClient client =
       HttpClient.newBuilder()
           .version(HttpClient.Version.HTTP_1_1)
@@ -93,6 +95,7 @@ class GatewayTest {
                             (q, s) ->
                                 Mono.delay(Duration.ofSeconds(6))
                                     .thenMany(s.sendString(Mono.just("late"))))
+                        .get("/api/relay", (q, s) -> relayAndCapture(q, s))
                         .get(
                             "/api/test",
                             (q, s) ->
@@ -107,8 +110,17 @@ class GatewayTest {
                                                 + "|"
                                                 + q.requestHeaders().get("X-Correlation-Id")
                                                 + "|"
-                                                + q.requestHeaders().get("Authorization")))))
+                                                + q.requestHeaders().get("Authorization"))))
+                        .get("/api/role", (q, s) -> s.sendString(Mono.just("role-ok")))
+                        .post(
+                            "/api/v1/auth/register",
+                            (q, s) -> s.sendString(Mono.just("registered")))
+                        .post("/api/v1/auth/login", (q, s) -> s.sendString(Mono.just("logged-in")))
+                        .post(
+                            "/api/v1/auth/token/refresh",
+                            (q, s) -> s.sendString(Mono.just("refreshed"))))
             .bindNow();
+    relayedAuthorization = new AtomicReference<>();
     app =
         new SpringApplicationBuilder(GatewayApplication.class)
             .profiles("local-test")
@@ -134,6 +146,41 @@ class GatewayTest {
                     Map.entry("gateway.routes[1].target", "http://127.0.0.1:" + backend.port()),
                     Map.entry("gateway.routes[1].limit", "10"),
                     Map.entry("gateway.routes[1].window-ms", "1000"),
+                    Map.entry("gateway.routes[2].id", "relay"),
+                    Map.entry("gateway.routes[2].path", "/api/relay"),
+                    Map.entry("gateway.routes[2].methods[0]", "GET"),
+                    Map.entry("gateway.routes[2].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[2].relay-token", "true"),
+                    Map.entry("gateway.routes[2].limit", "10"),
+                    Map.entry("gateway.routes[2].window-ms", "1000"),
+                    Map.entry("gateway.routes[3].id", "identity-register"),
+                    Map.entry("gateway.routes[3].path", "/api/v1/auth/register"),
+                    Map.entry("gateway.routes[3].methods[0]", "POST"),
+                    Map.entry("gateway.routes[3].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[3].public-route", "true"),
+                    Map.entry("gateway.routes[3].limit", "10"),
+                    Map.entry("gateway.routes[3].window-ms", "1000"),
+                    Map.entry("gateway.routes[4].id", "identity-login"),
+                    Map.entry("gateway.routes[4].path", "/api/v1/auth/login"),
+                    Map.entry("gateway.routes[4].methods[0]", "POST"),
+                    Map.entry("gateway.routes[4].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[4].public-route", "true"),
+                    Map.entry("gateway.routes[4].limit", "10"),
+                    Map.entry("gateway.routes[4].window-ms", "1000"),
+                    Map.entry("gateway.routes[5].id", "identity-refresh"),
+                    Map.entry("gateway.routes[5].path", "/api/v1/auth/token/refresh"),
+                    Map.entry("gateway.routes[5].methods[0]", "POST"),
+                    Map.entry("gateway.routes[5].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[5].public-route", "true"),
+                    Map.entry("gateway.routes[5].limit", "10"),
+                    Map.entry("gateway.routes[5].window-ms", "1000"),
+                    Map.entry("gateway.routes[6].id", "role-test"),
+                    Map.entry("gateway.routes[6].path", "/api/role"),
+                    Map.entry("gateway.routes[6].methods[0]", "GET"),
+                    Map.entry("gateway.routes[6].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[6].role", "TUTOR"),
+                    Map.entry("gateway.routes[6].limit", "10"),
+                    Map.entry("gateway.routes[6].window-ms", "1000"),
                     Map.entry("management.tracing.export.enabled", "false"),
                     Map.entry("logging.level.root", "INFO")))
             .run();
@@ -148,18 +195,193 @@ class GatewayTest {
   }
 
   static String token(String actor, String audience) throws Exception {
+    var now = Instant.now();
+    return signedToken("at+jwt", validClaims(actor, audience, now.plusSeconds(60)).build(), key);
+  }
+
+  static String tokenWithRole(String actor, String audience, String role) throws Exception {
+    return signedToken(
+        "at+jwt",
+        validClaims(actor, audience, Instant.now().plusSeconds(60))
+            .claim("roles", List.of(role))
+            .build(),
+        key);
+  }
+
+  static JWTClaimsSet.Builder validClaims(String actor, String audience, Instant expiration) {
+    var now = Instant.now();
+    return new JWTClaimsSet.Builder()
+        .issuer("https://issuer.test")
+        .audience(audience)
+        .subject(
+            UUID.nameUUIDFromBytes(actor.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString())
+        .expirationTime(Date.from(expiration))
+        .notBeforeTime(Date.from(now.minusSeconds(1)))
+        .issueTime(Date.from(now))
+        .claim(
+            "sid",
+            UUID.nameUUIDFromBytes(
+                    (actor + ":sid").getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString())
+        .claim("auth_version", 1)
+        .claim("roles", List.of("TUTOR"))
+        .jwtID(
+            UUID.nameUUIDFromBytes(
+                    (actor + ":jti").getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString());
+  }
+
+  static String signedToken(String type, JWTClaimsSet claims, RSAKey signingKey) throws Exception {
     var jwt =
         new SignedJWT(
-            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(),
+            new JWSHeader.Builder(JWSAlgorithm.RS256)
+                .keyID("test-key")
+                .type(new JOSEObjectType(type))
+                .build(),
+            claims);
+    jwt.sign(new RSASSASigner(signingKey));
+    return jwt.serialize();
+  }
+
+  @Test
+  void rejectsMalformedIdentityClaimsEvenWithValidSignature() throws Exception {
+    var now = Instant.now();
+    var malformed =
+        new SignedJWT(
+            new JWSHeader.Builder(JWSAlgorithm.RS256)
+                .keyID("test-key")
+                .type(new JOSEObjectType("at+jwt"))
+                .build(),
             new JWTClaimsSet.Builder()
                 .issuer("https://issuer.test")
-                .audience(audience)
-                .subject(actor)
-                .expirationTime(Date.from(Instant.now().plusSeconds(60)))
-                .issueTime(new Date())
+                .audience("gateway-test")
+                .subject("not-a-uuid")
+                .expirationTime(Date.from(now.plusSeconds(60)))
+                .notBeforeTime(Date.from(now.minusSeconds(1)))
+                .issueTime(Date.from(now))
+                .claim("sid", "not-a-uuid")
+                .claim("auth_version", 0)
+                .claim("roles", List.of("not a role"))
                 .build());
-    jwt.sign(new RSASSASigner(key));
-    return jwt.serialize();
+    malformed.sign(new RSASSASigner(key));
+    assertEquals(401, get("/api/test", malformed.serialize()).statusCode());
+  }
+
+  @Test
+  void rejectsEachJwtValidationCauseIndependently() throws Exception {
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "JWT",
+                    validClaims("wrong-type", "gateway-test", Instant.now().plusSeconds(60))
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("wrong-issuer", "gateway-test", Instant.now().plusSeconds(60))
+                        .issuer("https://other.test")
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("wrong-audience", "gateway-test", Instant.now().plusSeconds(60))
+                        .audience("other")
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("expired", "gateway-test", Instant.now().minusSeconds(60)).build(),
+                    key))
+            .statusCode());
+    var otherKey = new RSAKeyGenerator(2048).keyID("test-key").generate();
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("wrong-signature", "gateway-test", Instant.now().plusSeconds(60))
+                        .build(),
+                    otherKey))
+            .statusCode());
+  }
+
+  @Test
+  void rejectsMalformedClaimTypesAndMissingOrEmptyRoles() throws Exception {
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("bad-sid", "gateway-test", Instant.now().plusSeconds(60))
+                        .claim("sid", 7)
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("bad-version", "gateway-test", Instant.now().plusSeconds(60))
+                        .claim("auth_version", "one")
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("bad-roles-type", "gateway-test", Instant.now().plusSeconds(60))
+                        .claim("roles", "TUTOR")
+                        .build(),
+                    key))
+            .statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("empty-roles", "gateway-test", Instant.now().plusSeconds(60))
+                        .claim("roles", List.of())
+                        .build(),
+                    key))
+            .statusCode());
+    var missingRoles =
+        new JWTClaimsSet.Builder()
+            .issuer("https://issuer.test")
+            .audience("gateway-test")
+            .subject(UUID.randomUUID().toString())
+            .expirationTime(Date.from(Instant.now().plusSeconds(60)))
+            .notBeforeTime(Date.from(Instant.now().minusSeconds(1)))
+            .issueTime(new Date())
+            .claim("sid", UUID.randomUUID().toString())
+            .claim("auth_version", 1)
+            .build();
+    assertEquals(401, get("/api/test", signedToken("at+jwt", missingRoles, key)).statusCode());
   }
 
   static HttpResponse<String> get(String path, String bearer, String... headers) throws Exception {
@@ -167,6 +389,22 @@ class GatewayTest {
     if (bearer != null) b.header("Authorization", "Bearer " + bearer);
     for (int i = 0; i < headers.length; i += 2) b.header(headers[i], headers[i + 1]);
     return client.send(b.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  static HttpResponse<String> post(String path, String body) throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .build();
+    return client.send(request, HttpResponse.BodyHandlers.ofString());
+  }
+
+  static reactor.core.publisher.Mono<Void> relayAndCapture(
+      reactor.netty.http.server.HttpServerRequest request,
+      reactor.netty.http.server.HttpServerResponse response) {
+    relayedAuthorization.set(request.requestHeaders().get("Authorization"));
+    return response.sendString(Mono.just("relayed")).then();
   }
 
   @Test
@@ -182,6 +420,30 @@ class GatewayTest {
     assertEquals(200, r.statusCode());
     assertEquals("ok|null|safe-id|null", r.body());
     assertEquals("nosniff", r.headers().firstValue("X-Content-Type-Options").orElseThrow());
+  }
+
+  @Test
+  void relaysOnlyTheValidatedBearerTokenOnExplicitRelayRoute() throws Exception {
+    var bearer = token("relay", "gateway-test");
+    var r = get("/api/relay", bearer);
+    assertEquals(200, r.statusCode());
+    assertEquals("Bearer " + bearer, relayedAuthorization.get());
+  }
+
+  @Test
+  void allowsOnlyTheApprovedAnonymousIdentityPostRoutes() throws Exception {
+    assertEquals("registered", post("/api/v1/auth/register", "{}").body());
+    assertEquals("logged-in", post("/api/v1/auth/login", "{}").body());
+    assertEquals("refreshed", post("/api/v1/auth/token/refresh", "{}").body());
+    assertEquals(401, post("/api/test", "{}").statusCode());
+  }
+
+  @Test
+  void enforcesConfiguredIdentityRoles() throws Exception {
+    assertEquals(
+        200, get("/api/role", tokenWithRole("tutor", "gateway-test", "TUTOR")).statusCode());
+    assertEquals(
+        403, get("/api/role", tokenWithRole("learner", "gateway-test", "LEARNER")).statusCode());
   }
 
   @Test
@@ -216,17 +478,15 @@ class GatewayTest {
 
   @Test
   void rejectsExpiredTokensAndDoesNotTrustSessionCookies() throws Exception {
-    var expired =
-        new SignedJWT(
-            new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(),
-            new JWTClaimsSet.Builder()
-                .issuer("https://issuer.test")
-                .audience("gateway-test")
-                .subject("expired")
-                .expirationTime(Date.from(Instant.now().minusSeconds(300)))
-                .build());
-    expired.sign(new RSASSASigner(key));
-    assertEquals(401, get("/api/test", expired.serialize()).statusCode());
+    assertEquals(
+        401,
+        get(
+                "/api/test",
+                signedToken(
+                    "at+jwt",
+                    validClaims("expired", "gateway-test", Instant.now().minusSeconds(300)).build(),
+                    key))
+            .statusCode());
     assertEquals(401, get("/api/test", null, "Cookie", "SESSION=untrusted").statusCode());
   }
 
