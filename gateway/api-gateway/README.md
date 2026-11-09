@@ -26,22 +26,42 @@ Never put secrets into target URIs or Git. Enabling routes requires:
 - `gateway.origins`: exact approved HTTPS origins. No wildcard or credentialed
   cookies; bearer authorization only, no session persistence or login.
 - `gateway.routes`: reviewed entries with `id`, `path`, `methods`, `target`,
-  `limit`, `window-ms`; optional `scope`, `public-route` and `relay-token`.
-  Defaults are protected, no relay, no routes. Add required scopes explicitly.
+  `limit`, `window-ms`; optional `role`, `public-route` and `relay-token`.
+  Defaults are protected, no relay, no routes. Add required Identity roles explicitly.
   Numeric quotas require owner approval; no production quota is inferred here.
 
 Targets must be HTTP(S) Service DNS in `tutornet-staging` on 8080, without query,
 userinfo, fragment or path. Paths are preserved. No discovery locator, wildcard
 catch-all, Identity/internal/admin default route, or client-controlled target.
-Startup rejects overlapping literal/parameterized route paths and methods. Route review owns least-privilege scopes.
+Startup rejects overlapping literal/parameterized route paths and methods. Route review owns least-privilege roles.
 The `local-test` profile permits loopback HTTP fixtures; deployment preflight
 must reject that profile. It is never a deployed runtime profile.
 
-JWT validation pins RS256 and enforces signature, issuer, audience, subject and
-expiry, with Spring's default timestamp skew and bounded JWKS connect/response
-timeouts (1s/2s). JWKS caching/rotation follows Nimbus; require Phase 2 rotation
+JWT validation pins RS256 and enforces signature, issuer, audience, `typ=at+jwt`,
+UUID subject/session, positive `auth_version`, roles and timestamps, with bounded
+JWKS connect/response timeouts (1s/2s). JWKS caching/rotation follows Nimbus; require Phase 2 rotation
 and outage evidence before activating Identity. Tokens are stripped unless a
 route explicitly approves relay. Services retain their own authorization.
+
+### JWT clock policy
+
+The Gateway currently allows a fixed 30-second timestamp skew for `iat`, `nbf`
+and `exp`. This is an edge compatibility allowance, not a token-lifetime
+extension policy. Identity currently validates with zero skew; Profile's custom
+decoder delegates timestamp validation to Spring Security's default validator.
+These settings are not interoperable at the boundary: a token within the
+Gateway's 30-second allowance can receive a Gateway success but a downstream
+401 if the downstream validator rejects the same timestamp.
+
+Before enabling a route in a deployed environment, all JWT consumers must use
+one documented skew value and synchronized NTP clocks. The preferred policy is
+zero skew everywhere; if measured clock drift requires an allowance, use the
+same bounded value everywhere and record it in the service security
+configuration. The release test matrix must exercise `iat`, `nbf` and `exp` at
+the exact boundary and one second beyond it (`-31`, `-30`, `0`, `+30`, `+31`)
+against the Gateway and every downstream consumer, with identical accept/reject
+results. The current Gateway tests cover the 30-second boundary; downstream
+parity remains a prerequisite for route activation.
 
 All inbound Forwarded/X-Forwarded headers, client identity headers, baggage and raw
 tracestate are removed; the W3C propagator regenerates validated trace state. The gateway trusts no forwarded client IP yet; anonymous

@@ -1,17 +1,21 @@
 package com.tutornet.gateway;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.cloud.gateway.route.*;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
 import org.springframework.http.*;
+import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.core.*;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
+import org.springframework.security.oauth2.server.resource.authentication.*;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.cors.*;
@@ -20,6 +24,9 @@ import reactor.core.publisher.Mono;
 
 @Configuration(proxyBeanMethods = false)
 class GatewayConfiguration {
+  // Identity and Gateway run on separate machines; permit only bounded 30-second clock drift.
+  static final Duration JWT_CLOCK_SKEW = Duration.ofSeconds(30);
+
   // Boot gates its default propagator on export; propagation must survive disabled export.
   @Bean
   io.opentelemetry.context.propagation.TextMapPropagator w3cPropagation() {
@@ -54,8 +61,7 @@ class GatewayConfiguration {
                       f ->
                           f.filter((x, chain) -> limiter.filter(x, chain, r))
                               .setRequestSize(11L * 1024 * 1024)
-                              .removeRequestHeader(
-                                  r.relayToken() ? "X-Gateway-Unused" : "Authorization"))
+                              .filter((x, chain) -> relayOrStrip(x, chain, r)))
                   .uri(r.target()));
     return routes.build();
   }
@@ -75,22 +81,117 @@ class GatewayConfiguration {
     var decoder =
         NimbusReactiveJwtDecoder.withJwkSetUri(settings.jwks())
             .webClient(webClient)
+            .validateType(false)
+            .jwtProcessorCustomizer(
+                processor -> processor.setJWSTypeVerifier((type, context) -> {}))
             .jwsAlgorithm(SignatureAlgorithm.RS256)
             .build();
-    decoder.setJwtValidator(
-        new DelegatingOAuth2TokenValidator<>(
-            JwtValidators.createDefaultWithIssuer(settings.issuer()),
-            jwt -> {
-              boolean valid =
-                  jwt.getAudience().contains(settings.audience())
-                      && jwt.getSubject() != null
-                      && jwt.getSubject().matches("[A-Za-z0-9:_@.-]{1,128}")
-                      && jwt.getExpiresAt() != null;
-              return valid
-                  ? OAuth2TokenValidatorResult.success()
-                  : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
-            }));
+    decoder.setJwtValidator(jwtValidator(settings, Clock.systemUTC()));
     return decoder;
+  }
+
+  static OAuth2TokenValidator<Jwt> jwtValidator(GatewaySettings settings, Clock clock) {
+    var timestampValidator = new JwtTimestampValidator(JWT_CLOCK_SKEW);
+    timestampValidator.setClock(clock);
+    timestampValidator.setAllowEmptyExpiryClaim(false);
+    timestampValidator.setAllowEmptyNotBeforeClaim(false);
+    return new DelegatingOAuth2TokenValidator<>(
+        timestampValidator,
+        new JwtIssuerValidator(settings.issuer()),
+        jwt -> {
+          boolean valid;
+          try {
+            var roles = jwt.getClaimAsStringList("roles");
+            var rawRoles = jwt.getClaim("roles");
+            Instant now = clock.instant();
+            valid =
+                "at+jwt".equals(jwt.getHeaders().get("typ"))
+                    && jwt.getAudience().contains(settings.audience())
+                    && jwt.getSubject() != null
+                    && isUuid(jwt.getSubject())
+                    && isUuid(jwt.getClaimAsString("sid"))
+                    && jwt.getClaim("auth_version") instanceof Number n
+                    && n.longValue() > 0
+                    && jwt.getExpiresAt() != null
+                    && jwt.getIssuedAt() != null
+                    && !jwt.getIssuedAt().isAfter(now.plus(JWT_CLOCK_SKEW))
+                    && jwt.getNotBefore() != null
+                    && rawRoles instanceof List<?> rawRoleList
+                    && rawRoleList.stream().allMatch(String.class::isInstance)
+                    && roles != null
+                    && !roles.isEmpty()
+                    && roles.stream()
+                        .allMatch(role -> role != null && role.matches("[A-Z][A-Z0-9_]{0,63}"));
+          } catch (RuntimeException malformedClaim) {
+            valid = false;
+          }
+          return valid
+              ? OAuth2TokenValidatorResult.success()
+              : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
+        });
+  }
+
+  private static boolean isUuid(String value) {
+    try {
+      java.util.UUID.fromString(value);
+      return value != null;
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  static Mono<Void> relayOrStrip(
+      org.springframework.web.server.ServerWebExchange exchange,
+      org.springframework.cloud.gateway.filter.GatewayFilterChain chain,
+      GatewaySettings.Route route) {
+    if (!route.relayToken()) {
+      var request =
+          exchange
+              .getRequest()
+              .mutate()
+              .headers(headers -> headers.remove(HttpHeaders.AUTHORIZATION))
+              .build();
+      return chain.filter(exchange.mutate().request(request).build());
+    }
+    return exchange
+        .getPrincipal()
+        .ofType(JwtAuthenticationToken.class)
+        .flatMap(
+            principal -> {
+              var request =
+                  exchange
+                      .getRequest()
+                      .mutate()
+                      .headers(
+                          headers ->
+                              headers.set(
+                                  HttpHeaders.AUTHORIZATION,
+                                  "Bearer " + principal.getToken().getTokenValue()))
+                      .build();
+              return chain
+                  .filter(exchange.mutate().request(request).build())
+                  .thenReturn(Boolean.TRUE);
+            })
+        .switchIfEmpty(
+            Mono.defer(
+                () -> Problems.send(exchange, 401, "UNAUTHORIZED").thenReturn(Boolean.FALSE)))
+        .then();
+  }
+
+  @Bean
+  org.springframework.core.convert.converter.Converter<Jwt, Mono<AbstractAuthenticationToken>>
+      jwtAuthenticationConverter() {
+    var converter = new JwtAuthenticationConverter();
+    converter.setJwtGrantedAuthoritiesConverter(
+        jwt ->
+            Optional.ofNullable(jwt.getClaimAsStringList("roles")).orElseGet(List::of).stream()
+                .filter(role -> role != null && role.matches("[A-Z][A-Z0-9_]{0,63}"))
+                .<org.springframework.security.core.GrantedAuthority>map(
+                    role ->
+                        new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                            "ROLE_" + role))
+                .toList());
+    return new ReactiveJwtAuthenticationConverterAdapter(converter);
   }
 
   @Bean
@@ -157,16 +258,16 @@ class GatewayConfiguration {
                                       user ->
                                           new AuthorizationDecision(
                                               user.isAuthenticated()
-                                                  && (route.get().scope() == null
+                                                  && (route.get().role() == null
                                                       || user.getAuthorities().stream()
                                                           .anyMatch(
                                                               g ->
                                                                   g.getAuthority()
                                                                       .equals(
-                                                                          "SCOPE_"
+                                                                          "ROLE_"
                                                                               + route
                                                                                   .get()
-                                                                                  .scope())))))
+                                                                                  .role())))))
                               .defaultIfEmpty(new AuthorizationDecision(false));
                         }))
         .exceptionHandling(
@@ -175,7 +276,10 @@ class GatewayConfiguration {
                     .accessDeniedHandler((x, err) -> Problems.send(x, 403, "FORBIDDEN")))
         .oauth2ResourceServer(
             o ->
-                o.jwt(j -> j.jwtDecoder(decoder))
+                o.jwt(
+                        j ->
+                            j.jwtDecoder(decoder)
+                                .jwtAuthenticationConverter(jwtAuthenticationConverter()))
                     .authenticationEntryPoint((x, err) -> Problems.send(x, 401, "UNAUTHORIZED")))
         .build();
   }
