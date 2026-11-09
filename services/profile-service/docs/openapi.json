@@ -5587,7 +5587,23 @@
             "format": "uuid"
           },
           "fullName": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 150
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "onboardingStatus": {
+            "type": "string",
+            "enum": [
+              "PENDING",
+              "COMPLETED"
+            ]
           },
           "bio": {
             "anyOf": [

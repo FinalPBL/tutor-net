@@ -41,6 +41,27 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void v2DatabaseUpgradesToNullableFullName() throws Exception {
+        Flyway baseline = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .target("2")
+                .cleanDisabled(false)
+                .load();
+        baseline.clean();
+        baseline.migrate();
+        assertThat(columnNullable("user_profiles", "full_name")).isEqualTo("NO");
+
+        Flyway current = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .cleanDisabled(false)
+                .load();
+        current.migrate();
+        assertThat(columnNullable("user_profiles", "full_name")).isEqualTo("YES");
+    }
+
+    @Test
     void optionalCapabilityMigrationsApplyWhenEnabled() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
@@ -159,5 +180,19 @@ class DatabaseMigrationIT {
             }
         }
         return names;
+    }
+
+    private String columnNullable(String tableName, String columnName) throws Exception {
+        try (Connection conn = DriverManager.getConnection(
+                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                var statement = conn.prepareStatement(
+                        "SELECT is_nullable FROM information_schema.columns WHERE table_name=? AND column_name=?")) {
+            statement.setString(1, tableName);
+            statement.setString(2, columnName);
+            try (ResultSet rs = statement.executeQuery()) {
+                assertThat(rs.next()).isTrue();
+                return rs.getString(1);
+            }
+        }
     }
 }
