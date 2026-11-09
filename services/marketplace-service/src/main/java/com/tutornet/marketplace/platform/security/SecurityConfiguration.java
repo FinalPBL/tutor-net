@@ -14,13 +14,16 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
@@ -93,15 +96,22 @@ public class SecurityConfiguration {
         require(properties.jwtAudience(), "platform.security.jwt-audience");
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwtJwkSetUri())
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .validateType(false) // Identity types its access tokens "at+jwt"; tokenValidator checks that
                 .build();
         decoder.setJwtValidator(tokenValidator(properties.jwtIssuerUri(), properties.jwtAudience()));
         return decoder;
     }
 
-    // Signature is checked by the decoder; this checks expiry, issuer, audience and that a subject is present.
+    // Signature is checked by the decoder; this checks the token type, expiry, issuer, audience and that a
+    // subject is present.
     static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
-        return new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
+        return new DelegatingOAuth2TokenValidator<Jwt>(
+                jwt -> "at+jwt".equals(jwt.getHeaders().get("typ"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error("invalid_token", "Access token type must be at+jwt", null)),
+                new JwtTimestampValidator(),
+                new JwtIssuerValidator(issuer),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
                 new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
                 new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
