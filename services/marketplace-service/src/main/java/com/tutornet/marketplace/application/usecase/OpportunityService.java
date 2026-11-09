@@ -55,10 +55,10 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutoringOpportunity> listOpen(int page, int size) {
+    public List<TutoringOpportunity> listOpen(int page, int size, UUID subjectId, UUID gradeId) {
         if (page < 0) throw DomainException.invalid("page", "page must not be negative");
         if (size < 1 || size > 50) throw DomainException.invalid("size", "size must be between 1 and 50");
-        return opportunities.findOpen(page, size);
+        return opportunities.findOpen(page, size, subjectId, gradeId);
     }
 
     @Override

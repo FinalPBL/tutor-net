@@ -11,7 +11,8 @@ public interface OpportunityServicePort {
 
     TutoringOpportunity get(UUID id);
 
-    List<TutoringOpportunity> listOpen(int page, int size);
+    /** Open requests, newest first; a null subjectId or gradeId does not filter. */
+    List<TutoringOpportunity> listOpen(int page, int size, UUID subjectId, UUID gradeId);
 
     List<TutoringOpportunity> listMine(UUID learnerUserId);
 

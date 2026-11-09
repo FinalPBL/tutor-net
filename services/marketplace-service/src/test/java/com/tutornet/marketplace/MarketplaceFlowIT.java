@@ -190,6 +190,30 @@ class MarketplaceFlowIT {
     }
 
     @Test
+    void openListFiltersBySubjectAndGrade() throws Exception {
+        String first = createOpportunity();
+        String second = createOpportunity();
+        String body = call(get("/api/v1/opportunities/" + first), stranger)
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String subjectId = JsonPath.read(body, "$.subjectId");
+        String gradeId = JsonPath.read(body, "$.gradeId");
+        String filtered = "/api/v1/opportunities?subjectId=%s&gradeId=%s";
+
+        call(get("/api/v1/opportunities?subjectId=" + subjectId), stranger)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(first));
+        call(get(filtered.formatted(subjectId, gradeId)), stranger)
+                .andExpect(jsonPath("$.length()").value(1));
+        call(get(filtered.formatted(subjectId, UUID.randomUUID())), stranger)
+                .andExpect(jsonPath("$.length()").value(0));
+        call(get("/api/v1/opportunities?size=50"), stranger)
+                .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(second)).exists());
+    }
+
+    @Test
     void cancellingRejectsPendingOffersAndKeepsChatOpenOnlyWhileLive() throws Exception {
         String opportunity = createOpportunity();
         offer(opportunity, tutorA);

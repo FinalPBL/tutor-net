@@ -80,9 +80,9 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
     }
 
     @Override
-    public List<TutoringOpportunity> findOpen(int page, int size) {
+    public List<TutoringOpportunity> findOpen(int page, int size, UUID subjectId, UUID gradeId) {
         return repository
-                .findByStatusOrderByCreatedAtDescIdDesc(TutoringOpportunity.Status.OPEN, PageRequest.of(page, size))
+                .findOpen(TutoringOpportunity.Status.OPEN, subjectId, gradeId, PageRequest.of(page, size))
                 .stream()
                 .map(OpportunityPersistenceAdapter::toDomain)
                 .toList();

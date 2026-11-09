@@ -17,8 +17,8 @@ public interface OpportunityRepositoryPort {
      */
     Optional<TutoringOpportunity> findByIdForUpdate(UUID id);
 
-    /** Open requests, newest first. */
-    List<TutoringOpportunity> findOpen(int page, int size);
+    /** Open requests, newest first; a null subjectId or gradeId does not filter. */
+    List<TutoringOpportunity> findOpen(int page, int size, UUID subjectId, UUID gradeId);
 
     List<TutoringOpportunity> findByLearner(UUID learnerUserId);
 }

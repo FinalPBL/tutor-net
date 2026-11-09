@@ -18,7 +18,17 @@ public interface OpportunitySpringDataRepository extends JpaRepository<Opportuni
     @Query("select o from OpportunityJpaEntity o where o.id = :id")
     Optional<OpportunityJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
-    List<OpportunityJpaEntity> findByStatusOrderByCreatedAtDescIdDesc(Status status, Pageable page);
+    @Query("""
+            select o from OpportunityJpaEntity o
+            where o.status = :status
+              and (:subjectId is null or o.subjectId = :subjectId)
+              and (:gradeId is null or o.gradeId = :gradeId)
+            order by o.createdAt desc, o.id desc""")
+    List<OpportunityJpaEntity> findOpen(
+            @Param("status") Status status,
+            @Param("subjectId") UUID subjectId,
+            @Param("gradeId") UUID gradeId,
+            Pageable page);
 
     List<OpportunityJpaEntity> findByLearnerUserIdOrderByCreatedAtDesc(UUID learnerUserId);
 }

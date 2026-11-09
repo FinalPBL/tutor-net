@@ -28,11 +28,14 @@ public class OpportunityController {
         return ResponseEntity.status(HttpStatus.CREATED).body(body);
     }
 
-    /** Open requests, newest first. */
+    /** Open requests, newest first, optionally narrowed to one subject and/or grade. */
     @GetMapping
     public List<OpportunityResponse> listOpen(
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        return service.listOpen(page, size).stream()
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(required = false) UUID gradeId) {
+        return service.listOpen(page, size, subjectId, gradeId).stream()
                 .map(OpportunityResponse::from)
                 .toList();
     }
