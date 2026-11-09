@@ -1,0 +1,1860 @@
+{
+  "info": {
+    "_postman_id": "6f1c2b8e-0d3a-4b8e-9a51-2f6c0e7d4a06",
+    "name": "TutorNET Marketplace - FR-06 API",
+    "description": "Black-box API tests for FR-06 (Tutoring Opportunity). Folder 00 creates fresh users through Identity's public API; FR-06 then runs against Marketplace. Run with scripts/run-api-tests.sh.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Chuẩn bị dữ liệu",
+      "description": "Tạo nguyen_van_a, tran_thi_b (learner) và le_van_c (gia sư). Cần adminEmail/adminPassword trong environment.",
+      "item": [
+        {
+          "name": "Identity đang chạy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{identityUrl}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set(\"subjectId\", pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.environment.set(\"gradeId\", pm.variables.replaceIn('{{$guid}}'));",
+                  "pm.environment.set(\"otherSubjectId\", pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marketplace đang chạy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{marketplaceUrl}}/actuator/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3100); // tối đa 20 lần đăng nhập mỗi phút"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"adminToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tạo nguyen_van_a (learner)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{learnerAEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 12500); // Identity cho tối đa 5 lần đăng ký/gửi lại mỗi phút",
+                  "pm.environment.set(\"learnerAEmail\", \"nguyen_van_a.\" + Date.now() + \"@local.test\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"learnerAId\", pm.response.json().userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác minh email nguyen_van_a",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/email-verifications/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get(\"learnerAEmail\");",
+                  "const mailpit = pm.environment.get(\"mailpitUrl\");",
+                  "function find(triesLeft) {",
+                  "  pm.sendRequest(mailpit + \"/api/v1/messages\", (err, res) => {",
+                  "    const msg = !err && res.json().messages.find(m =>",
+                  "      m.Subject.includes(\"verify\") && m.To.some(t => t.Address.toLowerCase() === email.toLowerCase()));",
+                  "    if (msg) {",
+                  "      pm.sendRequest(mailpit + \"/api/v1/message/\" + msg.ID, (e2, r2) => {",
+                  "        const match = r2.json().Text.match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "        pm.environment.set(\"emailToken\", match ? match[1] : \"missing-token\");",
+                  "      });",
+                  "    } else if (triesLeft > 0) {",
+                  "      setTimeout(() => find(triesLeft - 1), 500);",
+                  "    } else {",
+                  "      pm.environment.set(\"emailToken\", \"missing-token\");",
+                  "    }",
+                  "  });",
+                  "}",
+                  "find(60);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập nguyen_van_a",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{learnerAEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3100); // tối đa 20 lần đăng nhập mỗi phút"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"learnerAToken\", pm.response.json().accessToken);",
+                  "pm.environment.set(\"learnerARefresh\", pm.response.json().refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tạo tran_thi_b (learner thứ hai)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{learnerBEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 12500); // Identity cho tối đa 5 lần đăng ký/gửi lại mỗi phút",
+                  "pm.environment.set(\"learnerBEmail\", \"tran_thi_b.\" + Date.now() + \"@local.test\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"learnerBId\", pm.response.json().userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác minh email tran_thi_b",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/email-verifications/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get(\"learnerBEmail\");",
+                  "const mailpit = pm.environment.get(\"mailpitUrl\");",
+                  "function find(triesLeft) {",
+                  "  pm.sendRequest(mailpit + \"/api/v1/messages\", (err, res) => {",
+                  "    const msg = !err && res.json().messages.find(m =>",
+                  "      m.Subject.includes(\"verify\") && m.To.some(t => t.Address.toLowerCase() === email.toLowerCase()));",
+                  "    if (msg) {",
+                  "      pm.sendRequest(mailpit + \"/api/v1/message/\" + msg.ID, (e2, r2) => {",
+                  "        const match = r2.json().Text.match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "        pm.environment.set(\"emailToken\", match ? match[1] : \"missing-token\");",
+                  "      });",
+                  "    } else if (triesLeft > 0) {",
+                  "      setTimeout(() => find(triesLeft - 1), 500);",
+                  "    } else {",
+                  "      pm.environment.set(\"emailToken\", \"missing-token\");",
+                  "    }",
+                  "  });",
+                  "}",
+                  "find(60);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập tran_thi_b",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{learnerBEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3100); // tối đa 20 lần đăng nhập mỗi phút"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"learnerBToken\", pm.response.json().accessToken);",
+                  "pm.environment.set(\"learnerBRefresh\", pm.response.json().refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tạo le_van_c (sẽ làm gia sư)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tutorTEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 12500); // Identity cho tối đa 5 lần đăng ký/gửi lại mỗi phút",
+                  "pm.environment.set(\"tutorTEmail\", \"le_van_c.\" + Date.now() + \"@local.test\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                  "pm.environment.set(\"tutorTId\", pm.response.json().userId);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Xác minh email le_van_c",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/email-verifications/confirm",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{emailToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.environment.get(\"tutorTEmail\");",
+                  "const mailpit = pm.environment.get(\"mailpitUrl\");",
+                  "function find(triesLeft) {",
+                  "  pm.sendRequest(mailpit + \"/api/v1/messages\", (err, res) => {",
+                  "    const msg = !err && res.json().messages.find(m =>",
+                  "      m.Subject.includes(\"verify\") && m.To.some(t => t.Address.toLowerCase() === email.toLowerCase()));",
+                  "    if (msg) {",
+                  "      pm.sendRequest(mailpit + \"/api/v1/message/\" + msg.ID, (e2, r2) => {",
+                  "        const match = r2.json().Text.match(/#token=([A-Za-z0-9_-]{43})/);",
+                  "        pm.environment.set(\"emailToken\", match ? match[1] : \"missing-token\");",
+                  "      });",
+                  "    } else if (triesLeft > 0) {",
+                  "      setTimeout(() => find(triesLeft - 1), 500);",
+                  "    } else {",
+                  "      pm.environment.set(\"emailToken\", \"missing-token\");",
+                  "    }",
+                  "  });",
+                  "}",
+                  "find(60);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập le_van_c",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tutorTEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3100); // tối đa 20 lần đăng nhập mỗi phút"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"tutorTToken\", pm.response.json().accessToken);",
+                  "pm.environment.set(\"tutorTRefresh\", pm.response.json().refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin gán TUTOR cho le_van_c",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/admin/users/{{tutorTId}}/roles/TUTOR",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"API test\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin bỏ LEARNER của le_van_c (chỉ còn TUTOR)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/admin/users/{{tutorTId}}/roles/LEARNER",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"API test\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"2xx\", () => pm.expect(pm.response.code).to.be.within(200, 299));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập lại le_van_c để token có role TUTOR",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{identityUrl}}/api/v1/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tutorTEmail}}\",\n  \"password\": \"{{testPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3100); // tối đa 20 lần đăng nhập mỗi phút"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                  "pm.environment.set(\"tutorTToken\", pm.response.json().accessToken);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "FR-06 Quản lý Tutoring Opportunity",
+      "description": "",
+      "item": [
+        {
+          "name": "1. Luồng chính",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-001 Learner tạo Opportunity hợp lệ",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                      "",
+                      "const o = pm.response.json();",
+                      "pm.test(\"OPEN, đúng chủ sở hữu\", () => {",
+                      "  pm.expect(o.status).to.eql(\"OPEN\");",
+                      "  pm.expect(o.learnerUserId).to.eql(pm.environment.get(\"learnerAId\"));",
+                      "  pm.expect(o.title).to.eql(\"Tìm gia sư Toán lớp 10\");",
+                      "});",
+                      "pm.environment.set(\"oppId\", o.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-018a (chuẩn bị) tran_thi_b tạo Opportunity",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerBToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Văn\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                      "pm.environment.set(\"oppB\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-018b Chỉ thấy Opportunity của mình",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/mine"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "",
+                      "const ids = pm.response.json().map(o => o.id);",
+                      "pm.test(\"có của mình, không có của tran_thi_b\", () => {",
+                      "  pm.expect(ids).to.include(pm.environment.get(\"oppId\"));",
+                      "  pm.expect(ids).to.not.include(pm.environment.get(\"oppB\"));",
+                      "});",
+                      "pm.test(\"mọi phần tử thuộc nguyen_van_a\", () => pm.response.json().forEach(o =>",
+                      "  pm.expect(o.learnerUserId).to.eql(pm.environment.get(\"learnerAId\"))));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-021 Hủy Opportunity của mình",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppId}}/cancel"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"CANCELLED\", () => pm.expect(pm.response.json().status).to.eql(\"CANCELLED\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-025a (chuẩn bị) nguyen_van_a tạo Opportunity mới",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Lý\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                      "pm.environment.set(\"oppE\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-025b (chuẩn bị) le_van_c gửi offer",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppE}}/offers",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"message\": \"Tôi có 3 năm dạy Lý\"\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"2xx\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
+                      "pm.environment.set(\"offerE\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-025c Hủy khi đang có offer chờ",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppE}}/cancel"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-025d Offer đang chờ chuyển REJECTED",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/offers/mine"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "",
+                      "const offer = pm.response.json().find(o => o.id === pm.environment.get(\"offerE\"));",
+                      "pm.test(\"offer REJECTED\", () => { pm.expect(offer).to.exist; pm.expect(offer.status).to.eql(\"REJECTED\"); });"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-026 Danh sách chỉ gồm Opportunity OPEN",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities?page=0&size=50"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "",
+                      "const list = pm.response.json();",
+                      "pm.test(\"tất cả OPEN\", () => list.forEach(o => pm.expect(o.status).to.eql(\"OPEN\")));",
+                      "pm.test(\"không có Opportunity đã hủy\", () =>",
+                      "  pm.expect(list.map(o => o.id)).to.not.include(pm.environment.get(\"oppId\")));",
+                      "pm.test(\"có Opportunity OPEN của tran_thi_b\", () =>",
+                      "  pm.expect(list.map(o => o.id)).to.include(pm.environment.get(\"oppB\")));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "2. Kiểm tra dữ liệu đầu vào",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-004 Thiếu subjectId",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường subjectId\", () => pm.expect(pm.response.text()).to.include(\"subjectId\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-005 Thiếu gradeId",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường gradeId\", () => pm.expect(pm.response.text()).to.include(\"gradeId\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-006 Thiếu teachingMode",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường teachingMode\", () => pm.expect(pm.response.text()).to.include(\"teachingMode\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-007a Thiếu title",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường title\", () => pm.expect(pm.response.text()).to.include(\"title\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-007b Title chỉ có khoảng trắng",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"   \",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường title\", () => pm.expect(pm.response.text()).to.include(\"title\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-007c Thiếu description",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường description\", () => pm.expect(pm.response.text()).to.include(\"description\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-008a Title 255 ký tự",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-008b Title 256 ký tự",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường title\", () => pm.expect(pm.response.text()).to.include(\"title\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-009a Học phí âm",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": -1,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường feeAmount\", () => pm.expect(pm.response.text()).to.include(\"feeAmount\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-009b Học phí bằng 0",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 0,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-010 Có học phí nhưng thiếu đơn vị",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường feeUnit\", () => pm.expect(pm.response.text()).to.include(\"feeUnit\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-011 Học phí 3 chữ số thập phân",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 100.123,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường feeAmount\", () => pm.expect(pm.response.text()).to.include(\"feeAmount\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-012 Số buổi/tuần bằng 0",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 0,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường sessionsPerWeek\", () => pm.expect(pm.response.text()).to.include(\"sessionsPerWeek\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-013 Khung giờ bắt đầu sau kết thúc",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"21:00\",\n      \"endTime\": \"19:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+                      "pm.test(\"code VALIDATION_FAILED\", () => pm.expect(pm.response.json().code).to.eql(\"VALIDATION_FAILED\"));",
+                      "pm.test(\"lỗi ở trường timePreferences\", () => pm.expect(pm.response.text()).to.include(\"timePreferences\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-014a teachingMode không hợp lệ",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"XYZ\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-014b Body không phải JSON",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "not json"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-027a size=0",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities?page=0&size=0"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-027b size=51",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities?page=0&size=51"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-027c page=-1",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities?page=-1&size=20"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "3. Xác thực",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-003 Không có token",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-019 /mine không có token",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/mine"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-028 Không có token",
+              "request": {
+                "method": "GET",
+                "header": [],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "4. Phân quyền",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-015 Tutor tạo Opportunity (BR-01)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-022a (chuẩn bị) nguyen_van_a tạo Opportunity",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Hóa\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+                      "pm.environment.set(\"oppG\", pm.response.json().id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-022b Hủy Opportunity của người khác",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerBToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppG}}/cancel"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+                      "",
+                      "pm.sendRequest({url: pm.environment.get(\"marketplaceUrl\") + \"/api/v1/opportunities/\" + pm.environment.get(\"oppG\"),",
+                      "                header: {Authorization: \"Bearer \" + pm.environment.get(\"learnerAToken\")}}, (err, res) => {",
+                      "  pm.test(\"vẫn OPEN sau request bị từ chối\", () => pm.expect(res.json().status).to.eql(\"OPEN\"));",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "5. Toàn vẹn dữ liệu & trạng thái",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-002 Dữ liệu được lưu đúng",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "",
+                      "const o = pm.response.json();",
+                      "pm.test(\"khớp dữ liệu đã tạo\", () => {",
+                      "  pm.expect(o.id).to.eql(pm.environment.get(\"oppId\"));",
+                      "  pm.expect(o.subjectId).to.eql(pm.environment.get(\"subjectId\"));",
+                      "  pm.expect(o.teachingMode).to.eql(\"ONLINE\");",
+                      "  pm.expect(Number(o.feeAmount)).to.eql(200000);",
+                      "  pm.expect(o.timePreferences).to.have.length(1);",
+                      "  pm.expect(o.createdAt).to.be.a(\"string\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-020 Opportunity không tồn tại",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{$guid}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+                      "pm.test(\"code RESOURCE_NOT_FOUND\", () => pm.expect(pm.response.json().code).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-023 Hủy hai lần",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{oppId}}/cancel"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+                      "pm.test(\"code INVALID_STATE\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_STATE\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-024 Hủy Opportunity không tồn tại",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities/{{$guid}}/cancel"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "6. Quy tắc nghiệp vụ chưa hỗ trợ",
+          "description": "",
+          "item": [
+            {
+              "name": "FR06-API-016 subjectId không có trong danh mục",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{learnerAToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"subjectId\": \"{{otherSubjectId}}\",\n  \"gradeId\": \"{{gradeId}}\",\n  \"title\": \"Tìm gia sư Toán lớp 10\",\n  \"description\": \"Con cần ôn thi học kỳ 1, học buổi tối\",\n  \"teachingMode\": \"ONLINE\",\n  \"sessionsPerWeek\": 2,\n  \"feeAmount\": 200000,\n  \"feeUnit\": \"SESSION\",\n  \"timePreferences\": [\n    {\n      \"dayOfWeek\": \"MONDAY\",\n      \"startTime\": \"19:00\",\n      \"endTime\": \"21:00\"\n    }\n  ]\n}"
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "if (pm.response.code === 201) pm.environment.set(\"oppOtherSubject\", pm.response.json().id);",
+                      "pm.test(\"bị từ chối (4xx)\", () => pm.expect(pm.response.code).to.be.within(400, 499));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "FR06-API-029 Lọc theo môn học",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{tutorTToken}}"
+                  }
+                ],
+                "url": "{{marketplaceUrl}}/api/v1/opportunities?page=0&size=50&subjectId={{subjectId}}"
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+                      "",
+                      "pm.test(\"chỉ trả Opportunity đúng môn\", () => pm.response.json().forEach(o =>",
+                      "  pm.expect(o.subjectId).to.eql(pm.environment.get(\"subjectId\"))));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
