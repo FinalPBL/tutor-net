@@ -13,7 +13,7 @@ public class UserProfile {
     @Column(name = "user_id", nullable = false, unique = true)
     public UUID userId;
 
-    @Column(name = "full_name", length = 150, nullable = false)
+    @Column(name = "full_name", length = 150)
     public String fullName;
 
     @Column(columnDefinition = "text")
