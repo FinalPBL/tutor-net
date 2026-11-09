@@ -44,6 +44,11 @@ class IdentityTokenValidationTest {
     }
 
     private static String sign(KeyPair keys, Consumer<JwtClaimsSet.Builder> claims) {
+        return sign(keys, "at+jwt", claims);
+    }
+
+    /** Identity sends its access tokens with the header typ "at+jwt". */
+    private static String sign(KeyPair keys, String type, Consumer<JwtClaimsSet.Builder> claims) {
         RSAKey key = new RSAKey.Builder((RSAPublicKey) keys.getPublic())
                 .privateKey((RSAPrivateKey) keys.getPrivate())
                 .keyID("test-key")
@@ -59,12 +64,13 @@ class IdentityTokenValidationTest {
         claims.accept(builder);
         return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(key)))
                 .encode(JwtEncoderParameters.from(
-                        JwsHeader.with(SignatureAlgorithm.RS256).build(), builder.build()))
+                        JwsHeader.with(SignatureAlgorithm.RS256).type(type).build(), builder.build()))
                 .getTokenValue();
     }
 
     private static Jwt decode(String token) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) identityKeys.getPublic())
+                .validateType(false)
                 .build();
         decoder.setJwtValidator(SecurityConfiguration.tokenValidator(ISSUER, AUDIENCE));
         return decoder.decode(token);
@@ -122,6 +128,13 @@ class IdentityTokenValidationTest {
         assertThatThrownBy(() -> decode(sign(identityKeys, c -> c.claims(m -> m.remove("sub")))))
                 .isInstanceOf(JwtException.class)
                 .hasMessageContaining("sub");
+    }
+
+    @Test
+    void rejectsTokenThatIsNotAnAccessToken() {
+        assertThatThrownBy(() -> decode(sign(identityKeys, "JWT", c -> {})))
+                .isInstanceOf(JwtException.class)
+                .hasMessageContaining("at+jwt");
     }
 
     @Test
