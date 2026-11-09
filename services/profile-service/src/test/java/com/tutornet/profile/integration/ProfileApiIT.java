@@ -256,7 +256,11 @@ class ProfileApiIT {
                 .expirationTime(Date.from(exp))
                 .build();
         SignedJWT jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                claims);
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }
@@ -841,7 +845,11 @@ class ProfileApiIT {
                 .claim("scope", "profile.projection.read")
                 .build();
         var jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                claims);
         jwt.sign(new RSASSASigner(KEY));
         assertThat(expect(request("GET", "/internal/v1/profiles/" + t, jwt.serialize(), null), 200)
                         .get("tutorPublic")
@@ -857,7 +865,11 @@ class ProfileApiIT {
                 .claim("scope", "profile.projection.read")
                 .build();
         var wrongClientJwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), wrongClient);
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                wrongClient);
         wrongClientJwt.sign(new RSASSASigner(KEY));
         expect(request("GET", "/internal/v1/profiles/" + t, wrongClientJwt.serialize(), null), 403);
         identities.put(t.toString(), Map.of("userId", t, "roles", List.of(), "accountEnabled", true, "version", 2));
