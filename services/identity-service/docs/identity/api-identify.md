@@ -111,7 +111,7 @@ Build/test Profile đã đạt trong workspace local, nhưng nhánh phát hành 
 
 ## Phần chưa triển khai
 
-OAuth/OIDC server; phát provision event tin cậy và quyết định nguồn fullName/onboarding; Identity provision Outbox; production hardening, rate limit toàn hệ thống, vận hành key rotation và deployment production/Gateway. API client-logs là platform có sẵn, không tính vào 45 thao tác này.
+OAuth/OIDC server; phát `identity.user.created` event tin cậy qua Identity Outbox; production hardening, rate limit toàn hệ thống, vận hành key rotation và deployment production/Gateway. API client-logs là platform có sẵn, không tính vào 45 thao tác này.
 
 
 ## Thay đổi sau đợt 24 API
