@@ -1,0 +1,93 @@
+package com.tutornet.identity.application.usecase;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+import com.tutornet.identity.application.port.in.AuthOperations;
+import com.tutornet.identity.application.port.out.*;
+import com.tutornet.identity.domain.IdentityAccount;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+
+class AuthenticationProvisioningEventTest {
+    private final IdentityStore store = mock(IdentityStore.class);
+    private final PasswordHasher passwords = mock(PasswordHasher.class);
+    private final AuthTokens tokens = mock(AuthTokens.class);
+    private final IdentityMail mail = mock(IdentityMail.class);
+    private final IdentityProvisioningEventPublisher publisher = mock(IdentityProvisioningEventPublisher.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+    private final AuthenticationUseCase auth = new AuthenticationUseCase(
+            store,
+            passwords,
+            tokens,
+            mail,
+            publisher,
+            clock,
+            Duration.ofMinutes(10),
+            Duration.ofDays(30),
+            Duration.ofDays(1),
+            Duration.ofMinutes(15));
+
+    @Test
+    void publishesCreatedEventForNewRegistration() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        when(passwords.encode(any())).thenReturn("hash");
+        when(store.register("a@example.test", "hash", clock.instant()))
+                .thenReturn(new IdentityStore.RegistrationResult(
+                        new IdentityAccount(
+                                userId, accountId, "a@example.test", "hash", false, "ACTIVE", 1, List.of("LEARNER")),
+                        true));
+        when(tokens.opaque()).thenReturn("token");
+        when(tokens.hash("token")).thenReturn("token-hash");
+
+        AuthOperations.Registration result = auth.register("a@example.test", "A strong passphrase 2026!");
+
+        org.assertj.core.api.Assertions.assertThat(result.userId()).isEqualTo(userId);
+        verify(publisher).publish(eq(userId), isNull());
+    }
+
+    @Test
+    void doesNotPublishCreatedEventWhenRegistrationReclaimsUnverifiedAccount() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        when(passwords.encode(any())).thenReturn("hash");
+        when(store.register("a@example.test", "hash", clock.instant()))
+                .thenReturn(
+                        new IdentityStore.RegistrationResult(
+                                new IdentityAccount(
+                                        userId,
+                                        accountId,
+                                        "a@example.test",
+                                        "hash",
+                                        false,
+                                        "ACTIVE",
+                                        1,
+                                        List.of("LEARNER")),
+                                true),
+                        new IdentityStore.RegistrationResult(
+                                new IdentityAccount(
+                                        userId,
+                                        accountId,
+                                        "a@example.test",
+                                        "hash",
+                                        false,
+                                        "ACTIVE",
+                                        1,
+                                        List.of("LEARNER")),
+                                false));
+        when(tokens.opaque()).thenReturn("token");
+        when(tokens.hash("token")).thenReturn("token-hash");
+
+        auth.register("a@example.test", "A strong passphrase 2026!");
+        auth.register("a@example.test", "A strong passphrase 2026!");
+
+        verify(publisher).publish(eq(userId), isNull());
+    }
+}
