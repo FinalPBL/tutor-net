@@ -37,6 +37,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
         properties = {
             "platform.messaging.inbox.enabled=true",
             "platform.messaging.outbox.enabled=true",
+            "platform.scheduling.enabled=false",
             "spring.jpa.hibernate.ddl-auto=validate",
             "spring.flyway.locations=classpath:db/migration/optional/inbox,classpath:db/migration/optional/outbox"
         })

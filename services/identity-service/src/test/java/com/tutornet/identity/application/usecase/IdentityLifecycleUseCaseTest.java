@@ -18,6 +18,7 @@ class IdentityLifecycleUseCaseTest {
     final PasswordHasher passwords = mock(PasswordHasher.class);
     final AuthTokens tokens = mock(AuthTokens.class);
     final IdentityMail mail = mock(IdentityMail.class);
+    final IdentityProvisioningEventPublisher provisioningEvents = mock(IdentityProvisioningEventPublisher.class);
     final Clock clock = Clock.fixed(Instant.parse("2026-11-04T00:00:00Z"), ZoneOffset.UTC);
     final Caller caller = new Caller(UUID.randomUUID(), UUID.randomUUID(), 1);
     final IdentityAccount account = new IdentityAccount(
@@ -29,6 +30,7 @@ class IdentityLifecycleUseCaseTest {
             passwords,
             tokens,
             mail,
+            provisioningEvents,
             clock,
             Duration.ofMinutes(10),
             Duration.ofDays(30),
@@ -91,5 +93,63 @@ class IdentityLifecycleUseCaseTest {
         var order = inOrder(google, lifecycle);
         order.verify(google).verify("good");
         order.verify(lifecycle).completeGoogleLogin(proof);
+    }
+
+    @Test
+    void freshGoogleLoginPublishesCreatedEvent() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var googleAccount = new IdentityAccount(
+                userId, accountId, "google@example.test", null, true, "ACTIVE", 1, List.of("LEARNER"));
+        var proof = new GoogleIdentity.Proof("subject", "google@example.test", true);
+        when(store.googleUser("subject")).thenReturn(Optional.empty());
+        when(store.identifierExists("EMAIL", "google@example.test")).thenReturn(false);
+        when(store.createGoogle("subject", "google@example.test", clock.instant()))
+                .thenReturn(new IdentityLifecycleStore.GoogleCreation(userId, true));
+        when(identity.lockUser(userId)).thenReturn(Optional.of(googleAccount));
+        when(tokens.familyId()).thenReturn(UUID.randomUUID());
+        when(tokens.opaque()).thenReturn("refresh");
+        when(tokens.hash("refresh")).thenReturn("refresh-hash");
+        when(tokens.access(eq(googleAccount), any(), eq(clock.instant()))).thenReturn("access");
+
+        use.completeGoogleLogin(proof);
+
+        verify(provisioningEvents).publish(userId, null);
+    }
+
+    @Test
+    void returningGoogleLoginDoesNotPublishCreatedEvent() {
+        UUID userId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        var googleAccount = new IdentityAccount(
+                userId, accountId, "google@example.test", null, true, "ACTIVE", 1, List.of("LEARNER"));
+        var proof = new GoogleIdentity.Proof("subject", "google@example.test", true);
+        when(store.googleUser("subject")).thenReturn(Optional.of(userId));
+        when(identity.lockUser(userId)).thenReturn(Optional.of(googleAccount));
+        when(tokens.familyId()).thenReturn(UUID.randomUUID());
+        when(tokens.opaque()).thenReturn("refresh");
+        when(tokens.hash("refresh")).thenReturn("refresh-hash");
+        when(tokens.access(eq(googleAccount), any(), eq(clock.instant()))).thenReturn("access");
+
+        use.completeGoogleLogin(proof);
+
+        verifyNoInteractions(provisioningEvents);
+        verify(store, never()).createGoogle(any(), any(), any());
+    }
+
+    @Test
+    void linkingAndUnlinkingGoogleDoNotPublishCreatedEvent() {
+        caller();
+        var proof = new GoogleIdentity.Proof("subject", "google@example.test", true);
+        when(passwords.matches("password", "hash")).thenReturn(true);
+        when(store.googleUser("subject")).thenReturn(Optional.empty());
+        when(store.accounts(caller.userId())).thenReturn(List.of());
+
+        use.completeGoogleLink(caller, proof, "password");
+        use.unlinkGoogle(caller, "password");
+
+        verify(provisioningEvents, never()).publish(any(), any());
+        verify(store).linkGoogle(caller.userId(), "subject", clock.instant());
+        verify(store).unlinkGoogle(caller.userId());
     }
 }
