@@ -8,6 +8,8 @@ public interface IdentityLifecycleStore {
     record EmailChange(
             String email, String hash, long version, Instant createdAt, Instant expiresAt, boolean consumed) {}
 
+    record GoogleCreation(UUID userId, boolean created) {}
+
     boolean identifierExists(String type, String normalized);
 
     void username(UUID account, String username, Instant now);
@@ -22,7 +24,7 @@ public interface IdentityLifecycleStore {
 
     Optional<UUID> googleUser(String subject);
 
-    UUID createGoogle(String subject, String email, Instant now);
+    GoogleCreation createGoogle(String subject, String email, Instant now);
 
     void linkGoogle(UUID user, String subject, Instant now);
 

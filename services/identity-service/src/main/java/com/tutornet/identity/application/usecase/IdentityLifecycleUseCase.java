@@ -17,6 +17,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     private final PasswordHasher passwords;
     private final AuthTokens tokens;
     private final IdentityMail mail;
+    private final IdentityProvisioningEventPublisher provisioningEvents;
     private final Clock clock;
     private final Duration accessTtl, refreshTtl, emailChangeTtl;
 
@@ -27,6 +28,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
+            IdentityProvisioningEventPublisher provisioningEvents,
             Clock clock,
             Duration accessTtl,
             Duration refreshTtl,
@@ -37,6 +39,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
         this.passwords = passwords;
         this.tokens = tokens;
         this.mail = mail;
+        this.provisioningEvents = provisioningEvents;
         this.clock = clock;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
@@ -138,11 +141,19 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     public AuthOperations.Tokens completeGoogleLogin(GoogleIdentity.Proof p) {
         // Serialize subject creation/linking with administrative account mutations.
         accounts.lockAdministration();
-        UUID id = store.googleUser(p.subject()).orElseGet(() -> {
+        Optional<UUID> existing = store.googleUser(p.subject());
+        UUID id;
+        boolean created = false;
+        if (existing.isPresent()) {
+            id = existing.get();
+        } else {
             if (!p.authoritativeEmail() || store.identifierExists("EMAIL", p.email()))
                 throw new AccountFailure(STATE_CONFLICT);
-            return store.createGoogle(p.subject(), p.email(), clock.instant());
-        });
+            var result = store.createGoogle(p.subject(), p.email(), clock.instant());
+            id = result.userId();
+            created = result.created();
+        }
+        if (created) provisioningEvents.publish(id, null);
         IdentityAccount a =
                 identity.lockUser(id).orElseThrow(() -> new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED));
         if (!a.active() || !a.verified()) throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);

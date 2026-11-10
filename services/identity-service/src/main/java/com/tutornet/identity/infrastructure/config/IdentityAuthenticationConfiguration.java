@@ -162,6 +162,7 @@ public class IdentityAuthenticationConfiguration {
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
+            IdentityProvisioningEventPublisher provisioningEvents,
             Clock clock,
             IdentityAuthProperties p,
             PlatformTransactionManager manager) {
@@ -170,6 +171,7 @@ public class IdentityAuthenticationConfiguration {
                 passwords,
                 tokens,
                 mail,
+                provisioningEvents,
                 clock,
                 p.accessTtl(),
                 p.refreshTtl(),

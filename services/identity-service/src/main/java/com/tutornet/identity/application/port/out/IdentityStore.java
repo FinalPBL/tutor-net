@@ -6,7 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface IdentityStore {
-    IdentityAccount register(String email, String hash, Instant now);
+    record RegistrationResult(IdentityAccount account, boolean created) {}
+
+    RegistrationResult register(String email, String hash, Instant now);
 
     Optional<IdentityAccount> lockByEmail(String normalized);
 
