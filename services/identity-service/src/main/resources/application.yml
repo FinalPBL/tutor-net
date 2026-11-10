@@ -141,6 +141,9 @@ platform:
       enabled: ${INBOX_ENABLED:false}
 
 identity:
+  provisioning:
+    enabled: ${IDENTITY_PROVISIONING_ENABLED:false}
+    topic: ${IDENTITY_PROVISIONING_TOPIC:identity.user-events.v1}
   outbox:
     # Explicit service decision: ERD storage only; inherited Kafka publisher remains disabled.
     schema-enabled: true

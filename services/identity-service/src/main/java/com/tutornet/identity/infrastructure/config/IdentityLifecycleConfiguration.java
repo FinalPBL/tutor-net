@@ -54,6 +54,7 @@ public class IdentityLifecycleConfiguration {
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
+            IdentityProvisioningEventPublisher provisioningEvents,
             Clock clock,
             IdentityAuthProperties p,
             PlatformTransactionManager manager) {
@@ -73,6 +74,7 @@ public class IdentityLifecycleConfiguration {
                 passwords,
                 tokens,
                 mail,
+                provisioningEvents,
                 clock,
                 p.accessTtl(),
                 p.refreshTtl(),

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.*;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 
 /** Uses the same DataSource and transaction manager as the inherited JPA infrastructure. */
 public final class JdbcIdentityStore implements IdentityStore {
@@ -21,10 +22,17 @@ public final class JdbcIdentityStore implements IdentityStore {
     }
 
     @Override
-    public IdentityAccount register(String email, String hash, Instant now) {
-        // Checked before inserting: a duplicate-key error would abort the PostgreSQL transaction.
+    public RegistrationResult register(String email, String hash, Instant now) {
+        // Serialize registrations for this normalized identifier inside the database transaction.
+        jdbc.execute(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (PreparedStatementCallback<Void>) statement -> {
+                    statement.setString(1, email);
+                    statement.execute();
+                    return null;
+                });
         Optional<IdentityAccount> existing = lockByEmail(email);
-        if (existing.isPresent()) return reclaimUnverified(existing.get(), email, hash, now);
+        if (existing.isPresent())
+            return new RegistrationResult(reclaimUnverified(existing.get(), email, hash, now), false);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -57,7 +65,8 @@ public final class JdbcIdentityStore implements IdentityStore {
                 "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,? FROM roles WHERE code='LEARNER'",
                 user,
                 at);
-        return new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER"));
+        return new RegistrationResult(
+                new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER")), true);
     }
 
     /**
