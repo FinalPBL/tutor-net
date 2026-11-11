@@ -15,7 +15,7 @@ permissions:
 jobs:
   e2e:
     name: Java 21 / real Identity and Profile processes
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - name: Check out source
@@ -38,6 +38,10 @@ jobs:
           docker version
           docker info
           docker compose version
+          $osType = docker info --format '{{.OSType}}'
+          if ($LASTEXITCODE -ne 0 -or $osType.Trim() -ne 'linux') {
+            throw "A04 requires a Linux Docker Engine. Detected: $osType"
+          }
           docker compose -f integration-tests/identity-profile-e2e/compose.yaml config --quiet
       - name: Run A04 harness
         shell: pwsh

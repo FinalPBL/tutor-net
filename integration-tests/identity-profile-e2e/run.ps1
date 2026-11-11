@@ -15,6 +15,51 @@ $profileErr = Join-Path $artifacts 'profile-service.stderr.log'
 $composeProject = 'tutornet-a04-' + $PID
 $identityProcess = $null
 $profileProcess = $null
+$composeStarted = $false
+$testLocationPushed = $false
+
+function Test-IsWindowsPlatform {
+    $isWindowsVariable = Get-Variable IsWindows -ErrorAction SilentlyContinue
+    if ($isWindowsVariable) { return [bool]$isWindowsVariable.Value }
+    return $env:OS -eq 'Windows_NT'
+}
+
+function Invoke-MavenPackage([string]$servicePath, [string]$serviceName) {
+    Push-Location $servicePath
+    try {
+        $wrapper = if (Test-IsWindowsPlatform) { Join-Path (Get-Location) 'mvnw.cmd' } else { Join-Path (Get-Location) 'mvnw' }
+        if (-not (Test-Path -LiteralPath $wrapper -PathType Leaf)) {
+            throw "Maven wrapper is missing for ${serviceName}: $wrapper"
+        }
+        if (Test-IsWindowsPlatform) {
+            & $wrapper -B -ntp -DskipTests package
+        } else {
+            if (-not (Get-Command bash -ErrorAction SilentlyContinue)) { throw 'bash is required to run the Maven wrapper on Linux' }
+            & bash $wrapper -B -ntp -DskipTests package
+        }
+        if ($LASTEXITCODE -ne 0) { throw "$serviceName build failed" }
+    } finally {
+        Pop-Location
+    }
+}
+
+function Get-PowerShellExecutable {
+    if (Get-Command pwsh -ErrorAction SilentlyContinue) { return 'pwsh' }
+    if ((Test-IsWindowsPlatform) -and (Get-Command powershell.exe -ErrorAction SilentlyContinue)) { return 'powershell.exe' }
+    throw 'PowerShell executable not found; expected pwsh or powershell.exe'
+}
+
+function Stop-TrackedProcess([System.Diagnostics.Process]$process) {
+    if ($null -eq $process) { return }
+    try {
+        if (-not $process.HasExited) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            $process.WaitForExit(10000)
+        }
+    } catch {
+        Write-Warning "Failed to stop process $($process.Id): $($_.Exception.Message)"
+    }
+}
 
 function Wait-Http($url, $seconds = 120) {
     $deadline = (Get-Date).AddSeconds($seconds)
@@ -98,14 +143,8 @@ function Write-RsaPemFiles([string]$privatePath, [string]$publicPath) {
 
 try {
     New-Item -ItemType Directory -Force -Path $artifacts, $keys | Out-Null
-    Push-Location "$root/services/identity-service"
-    & .\mvnw.cmd -B -ntp -DskipTests package
-    Pop-Location
-    if ($LASTEXITCODE -ne 0) { throw 'Identity build failed' }
-    Push-Location "$root/services/profile-service"
-    & .\mvnw.cmd -B -ntp -DskipTests package
-    Pop-Location
-    if ($LASTEXITCODE -ne 0) { throw 'Profile build failed' }
+    Invoke-MavenPackage (Join-Path $root 'services/identity-service') 'Identity'
+    Invoke-MavenPackage (Join-Path $root 'services/profile-service') 'Profile'
     Copy-Item "$root/services/identity-service/target/*-SNAPSHOT.jar" $identityJar -Force
     Copy-Item "$root/services/profile-service/target/*-SNAPSHOT.jar" $profileJar -Force
 
@@ -115,6 +154,7 @@ try {
     $hash = ([BitConverter]::ToString($sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($serviceSecret)))).Replace('-', '').ToLowerInvariant()
     $sha256.Dispose()
 
+    $composeStarted = $true
     & docker compose -p $composeProject -f $compose up -d --wait
     if ($LASTEXITCODE -ne 0) { throw 'Dependency startup failed' }
 
@@ -131,6 +171,7 @@ try {
     $env:A04_COMPOSE_PROJECT = $composeProject; $env:A04_COMPOSE_FILE = $compose; $env:A04_PROFILE_PID = [string]$profileProcess.Id; $env:A04_PROFILE_JAR = $profileJar; $env:A04_PROFILE_STDOUT = $profileOut; $env:A04_PROFILE_STDERR = $profileErr
     $env:A04_EVIDENCE_DIR = Join-Path $artifacts 'evidence'
     Push-Location $here
+    $testLocationPushed = $true
     $python = if (Get-Command py -ErrorAction SilentlyContinue) { 'py' } else { 'python' }
     & $python -m pytest tests --junitxml (Join-Path $artifacts 'junit.xml') -q
     $pytestExit = $LASTEXITCODE
@@ -140,13 +181,17 @@ try {
     )
     $secretsJson = $sanitizerSecrets | ConvertTo-Json -Compress
     $secretsJsonBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($secretsJson))
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $validator -JUnitPath (Join-Path $artifacts 'junit.xml') -CiSafeDirectory $ciSafe -SecretsJsonBase64 $secretsJsonBase64
+    $powerShellExecutable = Get-PowerShellExecutable
+    & $powerShellExecutable -NoProfile -ExecutionPolicy Bypass -File $validator -JUnitPath (Join-Path $artifacts 'junit.xml') -CiSafeDirectory $ciSafe -SecretsJsonBase64 $secretsJsonBase64
     $validationExit = $LASTEXITCODE
     if ($pytestExit -ne 0) { throw 'A04 pytest suite failed' }
     if ($validationExit -ne 0) { throw 'A04 JUnit validation or artifact sanitization failed' }
 } finally {
-    Pop-Location -ErrorAction SilentlyContinue
-    if ($profileProcess -and !$profileProcess.HasExited) { Stop-Process -Id $profileProcess.Id -Force }
-    if ($identityProcess -and !$identityProcess.HasExited) { Stop-Process -Id $identityProcess.Id -Force }
-    & docker compose -p $composeProject -f $compose down --remove-orphans
+    if ($testLocationPushed) { Pop-Location -ErrorAction SilentlyContinue }
+    Stop-TrackedProcess $profileProcess
+    Stop-TrackedProcess $identityProcess
+    if ($composeStarted) {
+        & docker compose -p $composeProject -f $compose down --remove-orphans
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'A04 dependency cleanup failed' }
+    }
 }
