@@ -17,21 +17,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.admin.AdminClient;
+import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.serialization.StringDeserializer;
-import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -60,9 +60,12 @@ import org.testcontainers.kafka.KafkaContainer;
             "platform.messaging.kafka.enabled=true",
             "identity.provisioning.enabled=true",
             "identity.provisioning.topic=identity.user-events.v1",
+            "spring.kafka.producer.properties[max.block.ms]=3000",
+            "spring.kafka.producer.properties[delivery.timeout.ms]=5000",
+            "spring.kafka.producer.properties[request.timeout.ms]=1000",
+            "spring.kafka.producer.properties[retries]=0",
             "spring.jpa.hibernate.ddl-auto=validate"
         })
-@Import(KafkaOutboxDeliveryIT.TestAdapters.class)
 class KafkaOutboxDeliveryIT {
     private static final String TOPIC = "identity.user-events.v1";
     private static final String PASSWORD = "A strong passphrase 2026!";
@@ -94,6 +97,23 @@ class KafkaOutboxDeliveryIT {
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    DefaultKafkaProducerFactory<String, String> kafkaProducerFactory;
+
+    @Autowired
+    KafkaTemplate<String, String> kafkaTemplate;
+
+    @BeforeEach
+    void ensureKafkaTopicExists() throws Exception {
+        ensureTopicExists();
+    }
+
+    @Test
+    void springBootAutoConfiguresTheRealKafkaTemplate() {
+        assertThat(kafkaTemplate).isNotNull();
+        assertThat(kafkaProducerFactory).isNotNull();
+    }
 
     @Autowired
     OutboxPublisherJob publisher;
@@ -140,7 +160,10 @@ class KafkaOutboxDeliveryIT {
         assertThat(failed.get("payload")).isEqualTo(before.get("payload"));
 
         kafka.start();
-        refreshKafkaProducer();
+        kafkaProducerFactory.updateConfigs(
+                Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()));
+        kafkaProducerFactory.reset();
+        ensureTopicExists();
         await().atMost(Duration.ofSeconds(20))
                 .pollInterval(Duration.ofSeconds(1))
                 .untilAsserted(() -> {
@@ -155,17 +178,30 @@ class KafkaOutboxDeliveryIT {
     }
 
     @AfterEach
-    void restoreKafkaForTheNextTest() {
+    void restoreKafkaForTheNextTest() throws Exception {
         if (!kafka.isRunning()) {
             kafka.start();
-            refreshKafkaProducer();
+            kafkaProducerFactory.updateConfigs(
+                    Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()));
+            kafkaProducerFactory.reset();
+            ensureTopicExists();
         }
     }
 
-    private void refreshKafkaProducer() {
-        TestAdapters.kafkaProducerFactory.updateConfigs(
-                Map.of(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()));
-        TestAdapters.kafkaProducerFactory.reset();
+    private void ensureTopicExists() throws Exception {
+        Properties properties = new Properties();
+        properties.put("bootstrap.servers", kafka.getBootstrapServers());
+        try (AdminClient admin = AdminClient.create(properties)) {
+            try {
+                admin.createTopics(List.of(new NewTopic(TOPIC, 1, (short) 1)))
+                        .all()
+                        .get(15, TimeUnit.SECONDS);
+            } catch (ExecutionException ex) {
+                if (!(ex.getCause() instanceof TopicExistsException)) {
+                    throw ex;
+                }
+            }
+        }
     }
 
     private ConsumerRecord<String, String> consume(UUID userId) {
@@ -218,23 +254,5 @@ class KafkaOutboxDeliveryIT {
         return "-----BEGIN " + type + "-----\n"
                 + Base64.getMimeEncoder(64, new byte[] {'\n'}).encodeToString(bytes)
                 + "\n-----END " + type + "-----\n";
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestAdapters {
-        static DefaultKafkaProducerFactory kafkaProducerFactory;
-
-        @Bean
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        KafkaTemplate kafkaTemplate(Environment environment) {
-            var producerProperties = new Properties();
-            producerProperties.put(
-                    ProducerConfig.BOOTSTRAP_SERVERS_CONFIG,
-                    environment.getRequiredProperty("spring.kafka.bootstrap-servers"));
-            producerProperties.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-            producerProperties.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
-            kafkaProducerFactory = new DefaultKafkaProducerFactory(producerProperties);
-            return new KafkaTemplate(kafkaProducerFactory);
-        }
     }
 }
