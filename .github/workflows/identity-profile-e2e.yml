@@ -1,0 +1,69 @@
+name: A04 Identity Profile E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'integration-tests/identity-profile-e2e/**'
+      - 'services/identity-service/**'
+      - 'services/profile-service/**'
+      - '.github/workflows/identity-profile-e2e.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Java 21 / real Identity and Profile processes
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Install Python dependencies
+        shell: pwsh
+        working-directory: integration-tests/identity-profile-e2e
+        run: python -m pip install -r requirements.txt
+      - name: Verify Docker and Compose
+        shell: pwsh
+        run: |
+          docker version
+          docker info
+          docker compose version
+          docker compose -f integration-tests/identity-profile-e2e/compose.yaml config --quiet
+      - name: Run A04 harness
+        shell: pwsh
+        working-directory: integration-tests/identity-profile-e2e
+        run: .\run.ps1
+      - name: Independently verify sanitized evidence
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path integration-tests/identity-profile-e2e/artifacts/junit.xml) {
+            pwsh -NoProfile -File integration-tests/identity-profile-e2e/validate.ps1 `
+              -JUnitPath integration-tests/identity-profile-e2e/artifacts/junit.xml `
+              -CiSafeDirectory integration-tests/identity-profile-e2e/artifacts/ci-safe `
+              -ValidateOnly
+          } else {
+            throw 'A04 JUnit XML is missing'
+          }
+      - name: Upload sanitized A04 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a04-sanitized-test-evidence
+          path: |
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/junit.xml
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/summary.md
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/logs/**
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/kafka-outage-recovery.json
+          if-no-files-found: warn
+          retention-days: 7
