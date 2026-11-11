@@ -173,8 +173,14 @@ try {
     Push-Location $here
     $testLocationPushed = $true
     $python = if (Get-Command py -ErrorAction SilentlyContinue) { 'py' } else { 'python' }
-    & $python -m pytest tests --junitxml (Join-Path $artifacts 'junit.xml') -q
-    $pytestExit = $LASTEXITCODE
+    $pytestExit = 1
+    $pytestError = $null
+    try {
+        & $python -m pytest tests --junitxml (Join-Path $artifacts 'junit.xml') -q
+        $pytestExit = $LASTEXITCODE
+    } catch {
+        $pytestError = $_.Exception.Message
+    }
     $sanitizerSecrets = @(
         $serviceSecret, 'identity_e2e_only', 'profile_e2e_only', 'a04_minio_only_password',
         'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', $env:IDENTITY_PRIVATE_KEY, $env:IDENTITY_PUBLIC_KEY
@@ -182,9 +188,19 @@ try {
     $secretsJson = $sanitizerSecrets | ConvertTo-Json -Compress
     $secretsJsonBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($secretsJson))
     $powerShellExecutable = Get-PowerShellExecutable
-    & $powerShellExecutable -NoProfile -ExecutionPolicy Bypass -File $validator -JUnitPath (Join-Path $artifacts 'junit.xml') -CiSafeDirectory $ciSafe -SecretsJsonBase64 $secretsJsonBase64
-    $validationExit = $LASTEXITCODE
-    if ($pytestExit -ne 0) { throw 'A04 pytest suite failed' }
+    $validationExit = 1
+    $validationError = $null
+    try {
+        & $powerShellExecutable -NoProfile -ExecutionPolicy Bypass -File $validator -JUnitPath (Join-Path $artifacts 'junit.xml') -CiSafeDirectory $ciSafe -SecretsJsonBase64 $secretsJsonBase64
+        $validationExit = $LASTEXITCODE
+    } catch {
+        $validationError = $_.Exception.Message
+    }
+    if ($pytestExit -ne 0) {
+        if ($pytestError) { throw "A04 pytest suite failed: $pytestError" }
+        throw 'A04 pytest suite failed'
+    }
+    if ($validationError) { throw "A04 JUnit validation or artifact sanitization failed: $validationError" }
     if ($validationExit -ne 0) { throw 'A04 JUnit validation or artifact sanitization failed' }
 } finally {
     if ($testLocationPushed) { Pop-Location -ErrorAction SilentlyContinue }
