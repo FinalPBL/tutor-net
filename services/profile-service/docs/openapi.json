@@ -6055,7 +6055,14 @@
             "format": "uuid"
           },
           "fullName": {
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "verificationStatus": {
             "anyOf": [
