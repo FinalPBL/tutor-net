@@ -2,6 +2,8 @@ import base64
 import json
 import os
 import re
+import signal
+import shutil
 import subprocess
 import time
 import uuid
@@ -33,6 +35,108 @@ EVIDENCE_DIR = os.getenv("A04_EVIDENCE_DIR")
 _restarted_profile = None
 _restarted_stdout = None
 _restarted_stderr = None
+
+
+class ProcessTerminationError(RuntimeError):
+    """Raised when a tracked process cannot be safely terminated."""
+
+
+def _is_windows():
+    return os.name == "nt"
+
+
+def _termination_command(pid):
+    """Return the platform command used for an externally-owned process."""
+    if _is_windows():
+        return ["taskkill", "/PID", str(pid), "/T", "/F"]
+    return ["kill", "-TERM", str(pid)]
+
+
+def _process_command_line(pid):
+    """Read a process command line without assuming a third-party package."""
+    if _is_windows():
+        jcmd = shutil.which("jcmd")
+        if not jcmd:
+            raise ProcessTerminationError("jcmd is required to validate the Windows Profile JVM PID")
+        result = subprocess.run(
+            [jcmd, str(pid), "VM.command_line"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if result.returncode != 0:
+            raise ProcessTerminationError(f"Unable to inspect Profile JVM PID {pid}: {result.stderr.strip()}")
+        return result.stdout
+    command_line = Path(f"/proc/{pid}/cmdline")
+    try:
+        return command_line.read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    except FileNotFoundError as exc:
+        raise ProcessTerminationError(f"Profile JVM PID {pid} is no longer present") from exc
+
+
+def _validate_external_profile_pid(pid, expected_jar):
+    try:
+        numeric_pid = int(pid)
+    except (TypeError, ValueError) as exc:
+        raise ProcessTerminationError(f"Invalid Profile JVM PID: {pid}") from exc
+    if numeric_pid <= 0 or not expected_jar:
+        raise ProcessTerminationError(f"Invalid Profile JVM process identity: pid={pid}, jar={expected_jar}")
+    command_line = _process_command_line(numeric_pid)
+    if "java" not in command_line.lower() or os.path.basename(expected_jar).lower() not in command_line.lower():
+        raise ProcessTerminationError(f"PID {numeric_pid} is not the expected Profile JVM")
+    return numeric_pid
+
+
+def _wait_for_pid_exit(pid, timeout=20):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if not Path(f"/proc/{pid}").exists():
+            return True
+        time.sleep(0.2)
+    return not Path(f"/proc/{pid}").exists()
+
+
+def terminate_owned_process(process, timeout=20):
+    """Terminate and reap a Python-owned Popen, closing its redirected handles."""
+    if process is None:
+        return
+    try:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=timeout)
+    finally:
+        for stream in (getattr(process, "stdout", None), getattr(process, "stderr", None)):
+            if stream is not None:
+                stream.close()
+
+
+def terminate_external_profile(pid, expected_jar, timeout=20):
+    """Safely terminate the Profile JVM started outside Python."""
+    try:
+        numeric_pid = _validate_external_profile_pid(pid, expected_jar)
+    except ProcessTerminationError as exc:
+        if "no longer present" in str(exc):
+            return
+        raise
+    if _is_windows():
+        result = subprocess.run(_termination_command(numeric_pid), capture_output=True, text=True, timeout=timeout)
+        if result.returncode != 0:
+            raise ProcessTerminationError(f"taskkill failed for Profile JVM PID {numeric_pid}: {result.stderr.strip()}")
+        return
+
+    try:
+        os.kill(numeric_pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+    if _wait_for_pid_exit(numeric_pid, timeout):
+        return
+    os.kill(numeric_pid, signal.SIGKILL)
+    if not _wait_for_pid_exit(numeric_pid, timeout):
+        raise ProcessTerminationError(f"Profile JVM PID {numeric_pid} did not terminate after SIGKILL")
 
 
 def wait_for(url, timeout=120):
@@ -91,9 +195,10 @@ def compose(*args):
 def stop_profile_process():
     global _restarted_profile, _restarted_stdout, _restarted_stderr
     if _restarted_profile is not None:
-        subprocess.run(["taskkill", "/PID", str(_restarted_profile.pid), "/T", "/F"], capture_output=True, text=True, timeout=20)
-        _restarted_profile.wait(timeout=20)
+        terminate_owned_process(_restarted_profile)
         _restarted_profile = None
+        _restarted_stdout = None
+        _restarted_stderr = None
     if _restarted_stdout is not None:
         _restarted_stdout.close()
         _restarted_stdout = None
@@ -101,8 +206,7 @@ def stop_profile_process():
         _restarted_stderr.close()
         _restarted_stderr = None
     assert PROFILE_PID
-    subprocess.run(["taskkill", "/PID", PROFILE_PID, "/T", "/F"], capture_output=True, text=True, timeout=20)
-    time.sleep(2)
+    terminate_external_profile(PROFILE_PID, PROFILE_JAR, timeout=20)
 
 
 def restart_profile_process():
@@ -117,9 +221,10 @@ def restart_profile_process():
 def stop_restarted_profile():
     global _restarted_profile, _restarted_stdout, _restarted_stderr
     if _restarted_profile is not None:
-        subprocess.run(["taskkill", "/PID", str(_restarted_profile.pid), "/T", "/F"], capture_output=True, text=True, timeout=20)
-        _restarted_profile.wait(timeout=20)
+        terminate_owned_process(_restarted_profile)
         _restarted_profile = None
+        _restarted_stdout = None
+        _restarted_stderr = None
     if _restarted_stdout is not None:
         _restarted_stdout.close()
         _restarted_stdout = None

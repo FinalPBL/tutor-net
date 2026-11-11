@@ -28,20 +28,22 @@ def test_suite_asserts_real_service_processes():
         assert marker in suite
 
 
-def run_validator(junit_xml, ci_safe_dir):
+def run_validator(junit_xml, ci_safe_dir, validate_only=True):
     helper = ROOT / "validate.ps1"
+    args = [
+        "pwsh",
+        "-NoProfile",
+        "-File",
+        str(helper),
+        "-JUnitPath",
+        str(junit_xml),
+        "-CiSafeDirectory",
+        str(ci_safe_dir),
+    ]
+    if validate_only:
+        args.append("-ValidateOnly")
     return subprocess.run(
-        [
-            "pwsh",
-            "-NoProfile",
-            "-File",
-            str(helper),
-            "-JUnitPath",
-            str(junit_xml),
-            "-CiSafeDirectory",
-            str(ci_safe_dir),
-            "-ValidateOnly",
-        ],
+        args,
         capture_output=True,
         text=True,
         timeout=30,
@@ -96,6 +98,51 @@ def test_runner_accepts_complete_zero_skip_inventory():
         )
         result = run_validator(junit, Path(directory) / "ci-safe")
         assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_validator_exports_evidence_before_failed_verdict():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        junit = root / "junit.xml"
+        ci_safe = root / "ci-safe"
+        cases = [
+            f'<testcase classname="tests" name="{name}">' + ("<failure />" if name == next(iter(REQUIRED_TESTS)) else "") + "</testcase>"
+            for name in REQUIRED_TESTS
+        ]
+        junit.write_text(f'<testsuite tests="{len(cases)}" failures="1" errors="0" skipped="0">{"".join(cases)}</testsuite>')
+        (root / "profile-service.stdout.log").write_text("safe service evidence")
+        result = run_validator(junit, ci_safe, validate_only=False)
+        assert result.returncode != 0
+        assert (ci_safe / "junit.xml").exists()
+        assert (ci_safe / "summary.md").exists()
+        assert (ci_safe / "logs" / "profile-service.stdout.log").exists()
+
+
+def test_validator_malformed_junit_exports_logs_without_copying_junit():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        junit = root / "junit.xml"
+        ci_safe = root / "ci-safe"
+        junit.write_text("<testsuite>")
+        (root / "identity-service.stderr.log").write_text("startup evidence")
+        result = run_validator(junit, ci_safe, validate_only=False)
+        assert result.returncode != 0
+        assert (ci_safe / "summary.md").exists()
+        assert (ci_safe / "logs" / "identity-service.stderr.log").exists()
+        assert not (ci_safe / "junit.xml").exists()
+
+
+def test_validator_removes_unsafe_artifacts_when_unknown_secret_is_found():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        junit = root / "junit.xml"
+        ci_safe = root / "ci-safe"
+        cases = "".join(f'<testcase classname="tests" name="{name}" />' for name in REQUIRED_TESTS)
+        junit.write_text(f'<testsuite tests="{len(REQUIRED_TESTS)}" failures="0" errors="0" skipped="0">{cases}</testsuite>')
+        (root / "profile-service.stderr.log").write_text("clientSecret=unknown-value-123456")
+        result = run_validator(junit, ci_safe, validate_only=False)
+        assert result.returncode != 0
+        assert not ci_safe.exists()
 
 
 def test_ci_artifact_allowlist_excludes_sensitive_paths():

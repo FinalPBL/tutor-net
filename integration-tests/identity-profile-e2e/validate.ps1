@@ -82,19 +82,30 @@ function Assert-A04SafeArtifacts([string]$Directory) {
         $content = Get-Content -LiteralPath $file.FullName -Raw
         if ($content -match '-----BEGIN .*PRIVATE KEY-----') { throw "Private key detected in sanitized artifact: $($file.FullName)" }
         if ($content -match '(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?![A-Za-z0-9_-])') { throw "JWT detected in sanitized artifact: $($file.FullName)" }
+        if ($content -match '(?im)(?:password|secret|access[_-]?token|refresh[_-]?token|client[_-]?secret|authorization)\s*[:=]\s*(?!\[REDACTED[^\]]*\])[A-Za-z0-9_./+=:-]{8,}') { throw "Credential-like value detected in sanitized artifact: $($file.FullName)" }
     }
 }
 
 function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$SourceArtifacts, [string[]]$ConfiguredSecrets) {
     if (Test-Path -LiteralPath $Directory) { Remove-Item -LiteralPath $Directory -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Join-Path $Directory 'logs') | Out-Null
-    Copy-Item -LiteralPath $JUnit -Destination (Join-Path $Directory 'junit.xml') -Force
-    $stats = Get-A04JUnitStats $JUnit
-    $summary = @(
-        '# A04 sanitized evidence',
-        "tests=$($stats.Total) passed=$($stats.Passed) failed=$($stats.Failed) errors=$($stats.Errors) skipped=$($stats.Skipped)",
-        "generatedUtc=$([DateTime]::UtcNow.ToString('o'))"
-    ) -join [Environment]::NewLine
+    $stats = $null
+    $junitError = $null
+    try {
+        $stats = Get-A04JUnitStats $JUnit
+        $sanitizedJUnit = Redact-A04Log (Get-Content -LiteralPath $JUnit -Raw) $ConfiguredSecrets
+        Set-Content -LiteralPath (Join-Path $Directory 'junit.xml') -Value $sanitizedJUnit -Encoding UTF8
+    } catch {
+        $junitError = $_.Exception.Message
+    }
+    $summary = @('# A04 sanitized evidence')
+    if ($stats) {
+        $summary += "tests=$($stats.Total) passed=$($stats.Passed) failed=$($stats.Failed) errors=$($stats.Errors) skipped=$($stats.Skipped)"
+    } else {
+        $summary += "junitStatus=unavailable; $junitError"
+    }
+    $summary += "generatedUtc=$([DateTime]::UtcNow.ToString('o'))"
+    $summary = $summary -join [Environment]::NewLine
     Set-Content -LiteralPath (Join-Path $Directory 'summary.md') -Value $summary -Encoding UTF8
     foreach ($name in @('identity-service.stdout.log', 'identity-service.stderr.log', 'profile-service.stdout.log', 'profile-service.stderr.log')) {
         $source = Join-Path $SourceArtifacts $name
@@ -109,11 +120,20 @@ function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$
         Copy-Item -LiteralPath $recoveryEvidence -Destination (Join-Path $Directory 'evidence/kafka-outage-recovery.json') -Force
     }
     Assert-A04SafeArtifacts $Directory
+    if ($junitError) { throw $junitError }
+    return $stats
 }
 
 if (-not $ValidateOnly) {
-    Assert-A04JUnit $JUnitPath | Out-Null
-    Export-A04CiSafeArtifacts $JUnitPath $CiSafeDirectory (Split-Path -Parent $CiSafeDirectory) $Secrets
+    try {
+        $stats = Export-A04CiSafeArtifacts $JUnitPath $CiSafeDirectory (Split-Path -Parent $CiSafeDirectory) $Secrets
+        Assert-A04JUnit $JUnitPath | Out-Null
+    } catch {
+        if ($_.Exception.Message -match 'detected in sanitized artifact|Sensitive artifact filename') {
+            if (Test-Path -LiteralPath $CiSafeDirectory) { Remove-Item -LiteralPath $CiSafeDirectory -Recurse -Force }
+        }
+        throw
+    }
 } else {
     Assert-A04JUnit $JUnitPath | Out-Null
     Assert-A04SafeArtifacts $CiSafeDirectory
