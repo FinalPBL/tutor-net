@@ -1,48 +1,34 @@
-# Marketplace events (`marketplace-service`)
+# Marketplace service events
 
-Topic `marketplace.events.v1` (override: `marketplace.events-topic`). Key = `opportunityId`, so all events of one
-tutoring request arrive in order on one partition.
+The Marketplace service publishes version 1 events to `marketplace.events.v1` (override:
+`marketplace.events-topic`). The Kafka key is always `opportunityId`, preserving the
+business ordering of all events for one opportunity in one partition.
 
-Same `EventEnvelope` as profile-service; `eventVersion` = 1, `producer` = `marketplace-service`.
+The producer is `marketplace-service`. Each record uses the shared envelope with
+`eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, optional `traceId`,
+`correlationId`, `causationId`, and `payload`. The versioned JSON Schemas in this folder
+are authoritative and allow unknown payload fields for additive compatibility.
 
-```json
-{
-  "eventId": "UUID",
-  "eventType": "marketplace.offer.accepted",
-  "eventVersion": 1,
-  "occurredAt": "2026-11-02T08:00:00Z",
-  "producer": "marketplace-service",
-  "traceId": "string or null",
-  "correlationId": "string or null",
-  "causationId": null,
-  "payload": {
-    "opportunityId": "UUID",
-    "offerId": "UUID",
-    "learnerUserId": "UUID",
-    "tutorUserId": "UUID",
-    "relationshipId": "UUID"
-  }
-}
-```
-
-| eventType | When | Payload | Who to notify |
+| Event | Transactional point | Payload | Key |
 |---|---|---|---|
-| `marketplace.offer.created` | Tutor applies to a request | `opportunityId`, `offerId`, `learnerUserId`, `tutorUserId` | learner |
-| `marketplace.offer.accepted` | Learner accepts an offer | the four above + `relationshipId` | tutor |
-| `marketplace.offer.rejected` | An offer ends without being accepted | the four above + `reason` | tutor |
-| `marketplace.opportunity.cancelled` | Learner cancels a request | `opportunityId`, `learnerUserId` | nobody directly; tutors get `offer.rejected` |
+| `marketplace.offer.created` | offer saved | `opportunityId`, `offerId`, `learnerUserId`, `tutorUserId` | `opportunityId` |
+| `marketplace.offer.accepted` | chosen offer and relationship saved | the four fields above plus `relationshipId` | `opportunityId` |
+| `marketplace.offer.rejected` | pending offer rejected | the four fields above plus `reason` | `opportunityId` |
+| `marketplace.opportunity.cancelled` | opportunity cancelled | `opportunityId`, `learnerUserId` | `opportunityId` |
 
-`reason` for `offer.rejected`:
+Acceptance emits `offer.rejected(OTHER_OFFER_ACCEPTED)` for each other pending offer
+before `offer.accepted`. Cancellation emits one `offer.rejected(REQUEST_CANCELLED)` per
+pending offer before `opportunity.cancelled`. Learner rejection emits
+`REJECTED_BY_LEARNER`. These mutations and outbox insertions share one transaction, so a
+rollback publishes none of them.
 
-- `REJECTED_BY_LEARNER`: the learner rejected this offer.
-- `OTHER_OFFER_ACCEPTED`: the learner accepted a different offer on the same request.
-- `REQUEST_CANCELLED`: the learner cancelled the request.
+Delivery is at-least-once. Consumers must deduplicate by `eventId`, tolerate replay,
+ignore unknown optional fields, and implement their own retry/dead-letter policy.
+Notification is a planned consumer; this contract does not claim that a Notification,
+Search, or Feed consumer is implemented. A breaking payload change requires a new event
+version; do not silently change the topic, type, key, required fields, or reason enum.
+Kafka is disabled by default (`KAFKA_ENABLED=false`) while the outbox remains enabled
+(`OUTBOX_ENABLED=true`).
 
-## Delivery
-
-Written to the outbox in the same transaction as the change, so a rolled-back request publishes nothing.
-At-least-once: a consumer may see the same `eventId` twice and must deduplicate on it (the template Inbox does
-this). Unknown fields must be ignored so new payload fields are not breaking.
-
-The outbox is on by default (`OUTBOX_ENABLED=true`). Kafka sending is off by default (`KAFKA_ENABLED=false`):
-events then wait in `platform_outbox_event` as `PENDING` and go out once Kafka is enabled.
+Schemas: `marketplace.offer.created.v1.json`, `marketplace.offer.accepted.v1.json`,
+`marketplace.offer.rejected.v1.json`, and `marketplace.opportunity.cancelled.v1.json`.
