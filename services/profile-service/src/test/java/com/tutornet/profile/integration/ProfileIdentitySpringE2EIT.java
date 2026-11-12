@@ -439,7 +439,8 @@ class ProfileIdentitySpringE2EIT {
     }
 
     private static String javaExecutable() {
-        return Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+        String executable = System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java";
+        return Path.of(System.getProperty("java.home"), "bin", executable).toString();
     }
 
     private record Material(
@@ -609,7 +610,8 @@ class ProfileIdentitySpringE2EIT {
 
         private static void keytool(Object... args) throws Exception {
             var c = new java.util.ArrayList<String>();
-            c.add(Path.of(System.getProperty("java.home"), "bin", "keytool.exe").toString());
+            String executable = System.getProperty("os.name").toLowerCase().contains("win") ? "keytool.exe" : "keytool";
+            c.add(Path.of(System.getProperty("java.home"), "bin", executable).toString());
             for (Object a : args) c.add(String.valueOf(a));
             Process p = new ProcessBuilder(c).redirectErrorStream(true).start();
             String out = new String(p.getInputStream().readAllBytes());
