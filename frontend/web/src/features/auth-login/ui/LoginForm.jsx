@@ -37,9 +37,9 @@ export function LoginForm({ onSuccess }) {
       <p className="mb-8 mt-2 text-sm text-neutral-500">Enter your details to continue</p>
 
       <label htmlFor="identifier" className="mb-2 text-sm font-medium">
-        Email or phone number
+        Email
       </label>
-      <input id="identifier" className={inputClass + ' mb-4'} placeholder="you@example.com"
+      <input id="identifier" type="email" className={inputClass + ' mb-4'} placeholder="you@example.com"
         value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
 
       <label htmlFor="password" className="mb-2 text-sm font-medium">Password</label>
@@ -69,7 +69,7 @@ export function LoginForm({ onSuccess }) {
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600">Incorrect email/phone or password</p>
+        <p className="mb-4 text-sm text-red-600">Incorrect email or password</p>
       )}
 
       <button type="submit" disabled={isPending}

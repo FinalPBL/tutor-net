@@ -7,10 +7,11 @@ export function canCreateTutorRequest(user) {
   return !roles.includes(ROLES.TUTOR) && roles.some(role => role === ROLES.LEARNER || role === ROLES.PARENT)
 }
 
-export function validateTutorRequest(values) {
+export function validateTutorRequest(values, { subjects = SUBJECTS, grades = GRADES, requireActiveCatalog = false } = {}) {
   const errors = {}
-  if (!SUBJECTS.some(subject => subject.id === values.subjectId)) errors.subjectId = 'Choose a subject.'
-  if (!GRADES.some(grade => grade.id === values.gradeId)) errors.gradeId = 'Choose a grade.'
+  const isAllowedCatalogItem = item => requireActiveCatalog ? item.status === 'ACTIVE' : (!item.status || item.status === 'ACTIVE')
+  if (!subjects.some(subject => subject.id === values.subjectId && isAllowedCatalogItem(subject))) errors.subjectId = 'Choose a subject.'
+  if (!grades.some(grade => grade.id === values.gradeId && isAllowedCatalogItem(grade))) errors.gradeId = 'Choose a grade.'
   if (!Object.values(TEACHING_MODES).includes(values.teachingMode)) errors.teachingMode = 'Choose a teaching mode.'
   if (!LOCATION_OPTIONS.includes(values.area)) errors.area = 'Choose a Da Nang district.'
   const min = Number(values.budgetMin)

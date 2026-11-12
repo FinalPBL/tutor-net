@@ -1,5 +1,32 @@
 import { OFFER_STATUS, OPPORTUNITY_STATUS, CURRENCIES, RATE_UNITS, TUTOR_GRADE_IDS } from '@/shared/constants'
 import { getOpportunityViewState } from '@/entities/opportunity/model/getOpportunityViewState'
+import { api, tokenStore } from '@/shared/api'
+
+export async function createOpportunity(request) {
+  if (!tokenStore.access) {
+    const error = new Error('Authentication is required to create an opportunity.')
+    error.code = 'AUTH_REQUIRED'
+    throw error
+  }
+  if (![request.subjectId, request.gradeId].every(value =>
+    typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value))) {
+    const error = new Error('Marketplace requires published UUID subject and grade identifiers.')
+    error.code = 'BACKEND_CONTRACT_GAP'
+    throw error
+  }
+  const { data } = await api.post('/api/v1/opportunities', request)
+  return data
+}
+
+export async function getMyOpportunities() {
+  const { data } = await api.get('/api/v1/opportunities/mine')
+  return data
+}
+
+export async function getOpenOpportunities({ page = 0, size = 20 } = {}) {
+  const { data } = await api.get('/api/v1/opportunities', { params: { page, size } })
+  return data
+}
 
 const rate = (min, max = min) => ({ min, max, currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION })
 const APPLICATIONS = [

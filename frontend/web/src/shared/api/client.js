@@ -3,15 +3,15 @@ import { ROUTES } from '@/shared/config'
 import { CLIENT_TELEMETRY_ENABLED, createClientTelemetry } from '@/shared/observability/clientTelemetry'
 
 export const tokenStore = {
-  get access() { return localStorage.getItem('access_token') },
-  get refresh() { return localStorage.getItem('refresh_token') },
+  get access() { return globalThis.localStorage?.getItem?.('access_token') ?? null },
+  get refresh() { return globalThis.localStorage?.getItem?.('refresh_token') ?? null },
   set(access, refresh) {
-    localStorage.setItem('access_token', access)
-    if (refresh) localStorage.setItem('refresh_token', refresh)
+    globalThis.localStorage?.setItem?.('access_token', access)
+    if (refresh) globalThis.localStorage?.setItem?.('refresh_token', refresh)
   },
   clear() {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
+    globalThis.localStorage?.removeItem?.('access_token')
+    globalThis.localStorage?.removeItem?.('refresh_token')
   },
 }
 
@@ -56,9 +56,9 @@ api.interceptors.response.use(
     original._retry = true
     try {
       refreshing ??= axios
-        .post(`${import.meta.env.VITE_API_URL}/auth/refresh`, {
+        .post('/api/v1/auth/token/refresh', {
           refreshToken: tokenStore.refresh,
-        })
+        }, { baseURL: api.defaults.baseURL })
         .finally(() => { refreshing = null })
       const { data } = await refreshing
       tokenStore.set(data.accessToken, data.refreshToken)

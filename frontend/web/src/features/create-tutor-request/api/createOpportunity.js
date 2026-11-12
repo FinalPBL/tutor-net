@@ -1,7 +1,8 @@
-import { mockDelay } from '@/shared/utils/mockDelay'
-import { MOCK_REQUEST_DELAY_MS } from '@/features/create-tutor-request/model/constants'
+import { tokenStore } from '@/shared/api'
 
 export async function createOpportunity(opportunity) {
-  await mockDelay(MOCK_REQUEST_DELAY_MS)
-  return opportunity
+  if (!tokenStore.access) return opportunity
+  const error = new Error('Marketplace request creation is blocked until fee, description, teaching-mode and location semantics are approved.')
+  error.code = 'BACKEND_CONTRACT_GAP'
+  throw error
 }

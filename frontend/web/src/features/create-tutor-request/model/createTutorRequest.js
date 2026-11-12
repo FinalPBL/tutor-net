@@ -5,13 +5,13 @@ import { REQUEST_TIME_RANGES } from '@/features/create-tutor-request/model/const
 import { checkOpportunityQuota } from '@/features/create-tutor-request/api/checkOpportunityQuota'
 import { createOpportunity } from '@/features/create-tutor-request/api/createOpportunity'
 
-export async function createTutorRequest(user, values, { save = createOpportunity, checkQuota = checkOpportunityQuota } = {}) {
+export async function createTutorRequest(user, values, { save = createOpportunity, checkQuota = checkOpportunityQuota, subjects = SUBJECTS, grades = GRADES, requireActiveCatalog = false } = {}) {
   if (!canCreateTutorRequest(user)) throw new Error('Only learners and parents can create requests.')
-  if (Object.keys(validateTutorRequest(values)).length) throw new Error('Please complete the required request fields.')
+  if (Object.keys(validateTutorRequest(values, { subjects, grades, requireActiveCatalog })).length) throw new Error('Please complete the required request fields.')
   const reservation = await checkQuota(user)
   try {
-    const subject = SUBJECTS.find(item => item.id === values.subjectId)
-    const grade = GRADES.find(item => item.id === values.gradeId)
+    const subject = subjects.find(item => item.id === values.subjectId)
+    const grade = grades.find(item => item.id === values.gradeId)
     const opportunity = await save({
       id: crypto.randomUUID(), title: subject.name + ' Tutor · ' + grade.name,
       subjectId: subject.id, gradeId: grade.id, status: OPPORTUNITY_STATUS.OPEN,
