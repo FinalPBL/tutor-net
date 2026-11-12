@@ -3,6 +3,7 @@ package com.tutornet.marketplace.adapter.in.web;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.platform.web.error.ApiProblemFactory;
 import com.tutornet.marketplace.platform.web.error.FieldViolation;
+import com.tutornet.marketplace.platform.web.error.InfrastructureException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import java.util.Locale;
@@ -42,6 +43,16 @@ public class MarketplaceExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ResponseEntity<ProblemDetail> conflict(DataIntegrityViolationException e, HttpServletRequest request) {
         return problem(HttpStatus.CONFLICT, "CONFLICT", "The request conflicts with existing data", null, request);
+    }
+
+    @ExceptionHandler(InfrastructureException.class)
+    ResponseEntity<ProblemDetail> infrastructure(InfrastructureException e, HttpServletRequest request) {
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "DEPENDENCY_UNAVAILABLE",
+                "Skill validation is temporarily unavailable",
+                null,
+                request);
     }
 
     private ResponseEntity<ProblemDetail> problem(

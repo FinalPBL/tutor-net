@@ -1,6 +1,7 @@
 package com.tutornet.marketplace.application.usecase;
 
 import com.tutornet.marketplace.application.port.in.OpportunityServicePort;
+import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidationPort;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
@@ -25,25 +26,27 @@ public class OpportunityService implements OpportunityServicePort {
     private final MarketplaceEvents events;
     private final Clock clock;
     private final Supplier<UUID> ids;
+    private final ActiveSubjectGradeValidationPort skillValidation;
 
     public OpportunityService(
             OpportunityRepositoryPort opportunities,
             OfferRepositoryPort offers,
             MarketplaceEvents events,
             Clock clock,
-            Supplier<UUID> ids) {
+            Supplier<UUID> ids,
+            ActiveSubjectGradeValidationPort skillValidation) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
         this.clock = clock;
         this.ids = ids;
+        this.skillValidation = skillValidation;
     }
 
     @Override
     @Transactional
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
-        // ponytail: subject/grade ids are not checked against Skill yet; add a sync check or a
-        // projection when invalid ids become a real problem.
+        skillValidation.validate(details.subjectId(), details.gradeId());
         return opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now()));
     }
 
@@ -73,6 +76,10 @@ public class OpportunityService implements OpportunityServicePort {
         TutoringOpportunity opportunity = opportunities
                 .findByIdForUpdate(id)
                 .orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+        opportunity.requireOwner(learnerUserId);
+        opportunity.requireOpen();
+        if (details == null) throw DomainException.invalid("opportunity", "details are required");
+        skillValidation.validate(details.subjectId(), details.gradeId());
         opportunity.update(learnerUserId, details, now());
         return opportunities.save(opportunity);
     }

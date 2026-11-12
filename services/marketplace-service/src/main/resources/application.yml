@@ -130,3 +130,16 @@ platform:
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}
+
+tutornet:
+  grpc:
+    skill:
+      enabled: ${SKILL_GRPC_ENABLED:false}
+      target: ${SKILL_GRPC_TARGET:skill-service:9090}
+      authority: ${SKILL_GRPC_AUTHORITY:}
+      certificate-chain: ${SKILL_GRPC_CERTIFICATE_CHAIN:}
+      private-key: ${SKILL_GRPC_PRIVATE_KEY:}
+      trust-certificate-collection: ${SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION:}
+      client-identity: ${SKILL_GRPC_CLIENT_IDENTITY:spiffe://tutornet/marketplace-service}
+      deadline: ${SKILL_GRPC_DEADLINE:2s}
+      max-retries: ${SKILL_GRPC_MAX_RETRIES:2}

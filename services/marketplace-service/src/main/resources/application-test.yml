@@ -5,6 +5,11 @@ platform:
     client-logging:
       enabled: false
 
+tutornet:
+  grpc:
+    skill:
+      enabled: false
+
 logging:
   file:
     name: target/test-logs/application.log
