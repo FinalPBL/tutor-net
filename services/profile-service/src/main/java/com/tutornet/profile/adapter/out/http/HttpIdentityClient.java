@@ -6,10 +6,12 @@ import java.net.URI;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
+@ConditionalOnProperty(name = "identity.transport", havingValue = "rest", matchIfMissing = true)
 public class HttpIdentityClient implements IdentityClient {
     private final RestClient http;
     private final String base, client, secret;
