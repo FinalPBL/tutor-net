@@ -88,8 +88,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class MarketplaceSkillSpringE2EIT {
     private static final String PASSWORD = "changeit";
     private static final String ALLOWED = "spiffe://tutornet/marketplace-service";
-    private static final Path SKILL_JAR = Path.of(
-            "D:/tutor-net-h1-t05-c03-skill-runtime/services/skill-service/target/skill-service-0.1.0-SNAPSHOT.jar");
+    private static final Path SKILL_JAR =
+            resolveSkillJar(System.getProperty("c03.skill.jar"), Path.of(System.getProperty("user.dir")));
 
     @Container
     static final PostgreSQLContainer<?> marketplaceDb = new PostgreSQLContainer<>("postgres:18-alpine");
@@ -147,7 +147,10 @@ class MarketplaceSkillSpringE2EIT {
     @BeforeAll
     static void startSkill() throws Exception {
         if (!skillDb.isRunning()) skillDb.start();
-        if (!Files.isRegularFile(SKILL_JAR)) throw new IllegalStateException("C02 jar missing: " + SKILL_JAR);
+        if (!Files.isRegularFile(SKILL_JAR))
+            throw new IllegalStateException("C02 Skill provider JAR is missing: " + SKILL_JAR
+                    + ". Set -Dc03.skill.jar=<path-to-skill-service-0.1.0-SNAPSHOT.jar> "
+                    + "or build services/skill-service first.");
         skillProcess = new ProcessBuilder(
                         javaExecutable(),
                         "-jar",
@@ -640,7 +643,22 @@ class MarketplaceSkillSpringE2EIT {
     }
 
     private static String javaExecutable() {
-        return Path.of(System.getProperty("java.home"), "bin", "java.exe").toString();
+        String executable = System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java";
+        return Path.of(System.getProperty("java.home"), "bin", executable).toString();
+    }
+
+    static Path resolveSkillJar(String configured, Path marketplaceModule) {
+        Path jar = configured == null || configured.isBlank()
+                ? marketplaceModule
+                        .resolve("../skill-service/target/skill-service-0.1.0-SNAPSHOT.jar")
+                        .normalize()
+                : Path.of(configured).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(jar)) {
+            throw new IllegalStateException("C02 Skill provider JAR is missing: " + jar
+                    + ". Set -Dc03.skill.jar=<path-to-skill-service-0.1.0-SNAPSHOT.jar> "
+                    + "or build services/skill-service first.");
+        }
+        return jar;
     }
 
     private static int reservePort() throws IOException {
