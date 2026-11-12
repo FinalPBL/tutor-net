@@ -335,7 +335,7 @@ jobs:
       - name: Assert C02 Skill provider JAR
         if: matrix.service == 'marketplace-service'
         shell: bash
-        run: test -f services/skill-service/target/skill-service-0.1.0-SNAPSHOT.jar
+        run: test -f "${GITHUB_WORKSPACE}/services/skill-service/target/skill-service-0.1.0-SNAPSHOT.jar"
 
       - name: Build and verify C04 Identity provider
         if: matrix.service == 'profile-service'
@@ -348,7 +348,7 @@ jobs:
       - name: Assert C04 Identity provider JAR
         if: matrix.service == 'profile-service'
         shell: bash
-        run: test -f services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar
+        run: test -f "${GITHUB_WORKSPACE}/services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar"
 
       - name: Maven clean verify
         if: matrix.service != 'marketplace-service' && matrix.service != 'profile-service'
