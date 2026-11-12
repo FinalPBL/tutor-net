@@ -194,10 +194,7 @@ class MarketplaceSkillSpringE2EIT {
 
     @AfterAll
     static void stopSkill() throws Exception {
-        if (skillProcess != null) {
-            skillProcess.destroy();
-            if (!skillProcess.waitFor(10, TimeUnit.SECONDS)) skillProcess.destroyForcibly();
-        }
+        stopSkillProcess();
         skillDb.stop();
         if (tlsDirectory != null)
             try (Stream<Path> paths = Files.walk(tlsDirectory)) {
@@ -359,12 +356,22 @@ class MarketplaceSkillSpringE2EIT {
 
     @Test
     @Order(16)
-    void skillOutageFailsClosedWithoutMarketplaceMutation() {
-        skillProcess.destroy();
+    void skillOutageFailsClosedWithoutMarketplaceMutation() throws Exception {
+        stopSkillProcess();
+        assertThat(skillProcess.isAlive()).isFalse();
         Counts before = counts();
         ResponseEntity<String> response = create(activeSubject, activeGrade);
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(counts()).isEqualTo(before);
+    }
+
+    private static void stopSkillProcess() throws InterruptedException {
+        if (skillProcess == null || !skillProcess.isAlive()) return;
+        skillProcess.destroy();
+        if (skillProcess.waitFor(25, TimeUnit.SECONDS)) return;
+        skillProcess.destroyForcibly();
+        if (!skillProcess.waitFor(25, TimeUnit.SECONDS))
+            throw new IllegalStateException("Skill provider process did not terminate after forced shutdown");
     }
 
     private ResponseEntity<String> create(UUID subject, UUID grade) {
