@@ -414,13 +414,45 @@ class ProfileIdentitySpringE2EIT {
 
     private static void awaitPort(int port) throws Exception {
         Instant end = Instant.now().plusSeconds(120);
-        while (Instant.now().isBefore(end))
+        while (Instant.now().isBefore(end)) {
+            if (!identityProcess.isAlive()) {
+                throw identityStartupFailure("Identity gRPC process exited before opening port " + port
+                        + " with exit code " + identityProcess.exitValue());
+            }
             try (var socket = new java.net.Socket("127.0.0.1", port)) {
                 return;
             } catch (IOException ignored) {
                 Thread.sleep(250);
             }
-        throw new IllegalStateException("Identity gRPC process did not open port " + port);
+        }
+        throw identityStartupFailure("Identity gRPC process did not open port " + port);
+    }
+
+    private static IllegalStateException identityStartupFailure(String reason) {
+        return new IllegalStateException(reason + ". Sanitized Identity startup log:\n" + sanitizedIdentityLog());
+    }
+
+    private static String sanitizedIdentityLog() {
+        if (!Files.isRegularFile(identityLog)) return "<startup log unavailable>";
+        try {
+            List<String> lines = Files.readAllLines(identityLog);
+            StringBuilder excerpt = new StringBuilder();
+            int start = Math.max(0, lines.size() - 40);
+            for (int i = start; i < lines.size(); i++) {
+                String line = lines.get(i);
+                if (line.matches(
+                        "(?i).*\\b(password|secret|private[-.]key|public[-.]key|certificate|trust|token)\\b.*")) {
+                    continue;
+                }
+                line = line.replaceAll(
+                        "(?i)([A-Za-z]:)?[/\\\\][^\\s\\\"']+\\.(pem|key|p12|crt|jks)", "<redacted-tls-path>");
+                if (excerpt.length() + line.length() + 1 > 12000) break;
+                excerpt.append(line).append(System.lineSeparator());
+            }
+            return excerpt.length() == 0 ? "<no safe startup log lines>" : excerpt.toString();
+        } catch (IOException ex) {
+            return "<startup log unreadable>";
+        }
     }
 
     private static void awaitDatabase() throws Exception {
