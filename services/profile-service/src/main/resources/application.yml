@@ -138,12 +138,20 @@ platform:
       enabled: ${INBOX_ENABLED:false}
 
 identity:
+  transport: ${IDENTITY_TRANSPORT:rest}
   base-url: ${IDENTITY_BASE_URL}
   issuer: ${IDENTITY_ISSUER}
   jwks-uri: ${IDENTITY_JWKS_URI}
   audience: ${IDENTITY_AUDIENCE:tutornet-api}
   client-id: ${IDENTITY_CLIENT_ID}
   client-secret: ${IDENTITY_CLIENT_SECRET}
+  grpc:
+    target: ${IDENTITY_GRPC_TARGET:}
+    authority: ${IDENTITY_GRPC_AUTHORITY:}
+    trust-certificate-collection: ${IDENTITY_GRPC_TRUST_CERTIFICATE_COLLECTION:}
+    client-certificate-chain: ${IDENTITY_GRPC_CLIENT_CERTIFICATE_CHAIN:}
+    client-private-key: ${IDENTITY_GRPC_CLIENT_PRIVATE_KEY:}
+    deadline: ${IDENTITY_GRPC_DEADLINE:2s}
 profile:
   identity-topic: identity.user-events.v1
   events-topic: profile.events.v1
