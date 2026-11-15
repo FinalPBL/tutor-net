@@ -17,6 +17,7 @@ import { NotificationsPage } from '@/pages/notifications'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
+import { MyRequestsPage } from '@/pages/my-requests'
 import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
@@ -41,6 +42,7 @@ export const routeConfig = [
   { path: ROUTES.findRequests, element: protectedPage(<FindRequestsPage />) },
   { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailPage />) },
   { path: ROUTES.myApplications, element: protectedPage(<MyApplicationsPage />) },
+  { path: ROUTES.myRequests, element: protectedPage(<MyRequestsPage />) },
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },

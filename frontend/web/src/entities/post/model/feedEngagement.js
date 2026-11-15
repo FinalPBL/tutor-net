@@ -7,4 +7,5 @@ export const FEED_ENGAGEMENT = Object.freeze({
   'post-5': { likes: 24, comments: 4 },
   'post-6': { likes: 31, comments: 2 },
   'post-7': { likes: 12, comments: 5 },
+  'post-sample-learner-request': { likes: 0, comments: 0 },
 })

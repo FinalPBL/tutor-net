@@ -52,7 +52,7 @@ export function HomePage({ previewRole }) {
     <HomeLayout
       header={header}
       left={previewRole ? <Card><h2 className="text-lg font-semibold">Your {previewTitle.toLowerCase()} preview</h2><p className="mt-3 text-sm text-neutral-600">{learnerPreview ? 'Find tutors, post learning requests, and manage tutor applications.' : 'Discover teaching opportunities, apply to tutoring requests, and build your professional profile.'}</p></Card> : <ProfileSidebar user={user} applications={applications} />}
-      center={<>{previewRole && learnerPreview && <LearnerDashboardActions />}<HomeFeed userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={previewRole ? getMockLearnerUser(preview) : undefined} onCreateRequest={previewRole ? () => navigate(ROUTES.createLearningRequest) : undefined} /></>}
+      center={<>{previewRole && learnerPreview && <LearnerDashboardActions />}<HomeFeed user={user} userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={previewRole ? getMockLearnerUser(preview) : undefined} onCreateRequest={previewRole ? () => navigate(ROUTES.createLearningRequest) : undefined} /></>}
       right={learnerPreview ? <PeopleYouMayKnow people={getSuggestedPeople()} /> :
         <HomeSidebar
           opportunities={getRecommendedOpportunities(posts, applications)}

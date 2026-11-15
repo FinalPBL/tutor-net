@@ -111,7 +111,7 @@ export function FindRequestsPage() {
               <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">Try adjusting your search or filters to find more tutoring requests.</p>
               {activeCount > 0 && <button type="button" onClick={clearAll} className="mt-4 rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Clear all filters</button>}
             </Card>
-          ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
+          ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply && post.request.createdBy !== user.id} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
           {visibleCount < sortedRequests.length && <PillButton onClick={() => updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))} className="w-full">Load more</PillButton>}
         </section>
       }

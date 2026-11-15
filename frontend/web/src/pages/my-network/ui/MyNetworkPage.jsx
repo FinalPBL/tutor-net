@@ -87,11 +87,13 @@ export function MyNetworkPage() {
   const respond = useCallback((person, accept) => {
     if (resolveInvitation(person.id, accept)) setFeedback(accept ? `You and ${person.name} are now connected.` : `Invitation from ${person.name} ignored.`)
   }, [])
+  const pageHeading = <div><h1 className="text-xl font-semibold text-stone-900">My Network</h1><p className="mt-1 text-sm text-stone-600">Grow your learning community, one connection at a time.</p></div>
   return <HomeLayout
     header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
     left={<ProfileSidebar user={user} applications={applications} />}
+    centerHeader={pageHeading}
+    rightHeader={<div aria-hidden="true" className="invisible">{pageHeading}</div>}
     center={<div className="network-page space-y-4">
-      <div><h1 className="text-xl font-semibold text-stone-900">My Network</h1><p className="mt-1 text-sm text-stone-600">Grow your learning community, one connection at a time.</p></div>
       <p role="status" className="text-sm text-primary empty:hidden">{feedback}</p>
       <Card className="network-card network-invitations">
         <div className="mb-3 flex items-center justify-between gap-2"><h2 className={HOME_STYLES.cardTitle}>Connection invitations ({invitations.length})</h2>

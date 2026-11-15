@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { isLoggedIn } from '@/entities/session'
 import { ROLES } from '@/shared/constants'
+import { getActiveMockAccountId, getMockAccount } from '@/features/auth-login/model/mockAccounts'
 
 export const ONBOARDING_STATUS = Object.freeze({
   REGISTERED_UNVERIFIED: 'REGISTERED_UNVERIFIED',
@@ -44,10 +45,24 @@ function readPreview(key = MOCK_ONBOARDING_KEY) {
   } catch { return null }
 }
 let previewState = readPreview()
-let authenticatedDemoState = readPreview(AUTH_DEMO_KEY)
+const authenticatedKey = () => {
+  const accountId = getActiveMockAccountId()
+  return accountId ? `${AUTH_DEMO_KEY}.${accountId}` : AUTH_DEMO_KEY
+}
+const initialAuthenticatedState = () => {
+  const account = getMockAccount(getActiveMockAccountId())
+  if (!account) return null
+  return {
+    ...initialPreview(account.identifier, ONBOARDING_STATUS.EMAIL_VERIFIED),
+    personalProfile: { fullName: account.name, phone: '', location: account.location ?? '', bio: '' },
+    tutorApplication: account.tutorApplication,
+    tutorDraft: account.tutorDraft ?? {},
+  }
+}
+let authenticatedDemoState = readPreview(authenticatedKey()) ?? initialAuthenticatedState()
 const currentState = () => signedIn() ? authenticatedDemoState : previewState
 function setState(next) {
-  const key = signedIn() ? AUTH_DEMO_KEY : MOCK_ONBOARDING_KEY
+  const key = signedIn() ? authenticatedKey() : MOCK_ONBOARDING_KEY
   if (signedIn()) authenticatedDemoState = next
   else previewState = next
   try {
@@ -63,14 +78,24 @@ const subscribe = listener => { listeners.add(listener); return () => listeners.
 export const useMockOnboarding = () => useSyncExternalStore(subscribe, getMockOnboarding, () => null)
 export const resetMockOnboarding = () => {
   previewState = null; authenticatedDemoState = null
-  try { sessionStorage.removeItem(MOCK_ONBOARDING_KEY); sessionStorage.removeItem(AUTH_DEMO_KEY); sessionStorage.removeItem(LEGACY_KEY) } catch { /* In-memory reset remains available. */ }
+  try { sessionStorage.removeItem(MOCK_ONBOARDING_KEY); sessionStorage.removeItem(AUTH_DEMO_KEY); sessionStorage.removeItem(`${AUTH_DEMO_KEY}.learner`); sessionStorage.removeItem(`${AUTH_DEMO_KEY}.tutor`); sessionStorage.removeItem(LEGACY_KEY) } catch { /* In-memory reset remains available. */ }
   listeners.forEach(listener => listener())
 }
 // A separate local sandbox, never seeded from or written to authenticated account data.
 export function startAuthenticatedTutorDemo() {
   if (!signedIn() || authenticatedDemoState) return false
+  const account = getMockAccount(getActiveMockAccountId())
+  if (account) {
+    return setState({ ...initialAuthenticatedState(), tutorApplication: account.tutorApplication })
+  }
   return setState({ ...initialPreview('tutor-demo@example.invalid', ONBOARDING_STATUS.EMAIL_VERIFIED),
     personalProfile: cleanPersonal({ fullName: '' }), tutorApplication: TUTOR_APPLICATION.DRAFT })
+}
+export function activateAuthenticatedMockAccount() {
+  if (!signedIn()) return false
+  authenticatedDemoState = readPreview(authenticatedKey()) ?? initialAuthenticatedState()
+  listeners.forEach(listener => listener())
+  return Boolean(authenticatedDemoState)
 }
 export function registerMockAccount(email) {
   return validEmail(email) ? setState(initialPreview(email)) : false
@@ -93,7 +118,8 @@ export function startMockTutorApplication() {
 export function submitMockTutorApplication(values) {
   const state = currentState()
   if (state?.status !== ONBOARDING_STATUS.EMAIL_VERIFIED || state.tutorApplication !== TUTOR_APPLICATION.DRAFT) return false
-  return setState({ ...state, tutorApplication: TUTOR_APPLICATION.SUBMITTED, tutorDraft: cleanTutor(values ?? state.tutorDraft), submittedAt: new Date().toISOString(), rejectionReason: '' })
+  const tutorApplication = getActiveMockAccountId() === 'learner' ? TUTOR_APPLICATION.APPROVED : TUTOR_APPLICATION.SUBMITTED
+  return setState({ ...state, tutorApplication, tutorDraft: cleanTutor(values ?? state.tutorDraft), submittedAt: new Date().toISOString(), rejectionReason: '' })
 }
 
 // Local demo persona, never an authenticated identity or a source of permissions.

@@ -9,7 +9,7 @@ import { useNetwork, toggleFollow } from '@/entities/user'
 import { OpportunityActions } from '@/features/opportunity-actions'
 import { HOME_STYLES } from '@/shared/ui'
 
-export function OpportunityCard({ variant = 'feed', post, offer, applications, onOpen, onApply, onWithdraw, onDismiss, canApply = true }) {
+export function OpportunityCard({ variant = 'feed', post, offer, applications, onOpen, onApply, onWithdraw, onDismiss, canApply = true, extraActions }) {
   const navigate = useNavigate()
   const [saved, toggleSaved] = useSavedOpportunity(post.request.id)
   const network = useNetwork()
@@ -26,6 +26,7 @@ export function OpportunityCard({ variant = 'feed', post, offer, applications, o
             onWithdraw={onWithdraw} onMessage={() => navigate(ROUTES.messaging)} />} />
         <div className={variant === 'list' ? POST_HEADER_TOKENS.compactActionHeight : ''}>
           <OpportunityActions opportunityId={post.request.id} title={post.request.title} saved={saved} onToggleSaved={toggleSaved} />
+          {extraActions}
         </div>
       </div>
     </Card>

@@ -17,7 +17,9 @@ const page = () => render(React.createElement(MyNetworkPage))
 
 test('network renders its sections with the existing profile and applications sidebar', () => {
   const markup = page()
-  for (const text of ['Connection invitations (3)', 'People you may know', 'Learners &amp; parents near you', 'Follow tutors in Mathematics', 'Network overview', 'Your Connections', 'Quang Huy Nguyen', 'Your listed rate', 'Your Applications']) expect(markup).toContain(text)
+  for (const text of ['Connection invitations (3)', 'People you may know', 'Learners &amp; parents near you', 'Follow tutors in Mathematics', 'Network overview', 'Your Connections', 'Quang Huy Nguyen', 'Learner', 'My Requests']) expect(markup).toContain(text)
+  expect(markup).not.toContain('Your listed rate')
+  expect(markup).not.toContain('Your Applications')
   expect(markup).toContain('data-testid="three-column-layout"')
 })
 test('accept updates invitations, connections and sidebar counts exactly once', () => {
@@ -75,9 +77,9 @@ test('accepted users are excluded from recommendations', () => {
   resolveInvitation('mai-tran', true)
   expect(selectRecommendations(NETWORK_PEOPLE, getNetwork()).some(person => person.id === 'mai-tran')).toBe(false)
 })
-test.each(['/network', '/', '/find-requests'])('navigation derives active state from route %s over stale props', route => {
+test.each(['/network', '/', '/my-requests'])('navigation derives active state from route %s over stale props', route => {
   const markup = render(React.createElement(AppHeader, { activeId: NAV_IDS.MESSAGING }), route)
-  const label = { '/network': 'My Network', '/': 'Home', '/find-requests': 'Find Requests' }[route]
+  const label = { '/network': 'My Network', '/': 'Home', '/my-requests': 'My Requests' }[route]
   expect(markup).toContain(`aria-label="${label}" aria-current="page"`)
 })
 test('network connections sidebar uses the route active state', () => {
