@@ -44,7 +44,7 @@ Flyway migrations, and deployment configuration.
 | 02 | `profile-service` | Profile | Local verification passed; Identity mocked |
 | 03 | `skill-service` | Skill / Subject / Grade | 🔲 Not yet instantiated |
 | 04 | `social-graph-service` | Social Graph | 🔲 Not yet instantiated |
-| 05 | `social-content-service` | Social Content | 🔲 Not yet instantiated |
+| 05 | `social-content-service` | Social Content | Implementation in progress on `feat/social-content-service-v2` |
 | 06 | `marketplace-service` | Tutoring Marketplace | 🔲 Not yet instantiated |
 | 07 | `scheduling-service` | Scheduling & Session | 🔲 Not yet instantiated |
 | 08 | `messaging-service` | Messaging | 🔲 Not yet instantiated |

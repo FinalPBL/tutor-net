@@ -1,0 +1,16 @@
+platform:
+  security:
+    mode: ${SECURITY_MODE:PERMIT_ALL}
+  messaging:
+    kafka:
+      enabled: false
+
+social-content:
+  storage:
+    enabled: ${MINIO_ENABLED:false}
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

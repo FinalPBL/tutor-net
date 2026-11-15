@@ -383,10 +383,10 @@ if (Test-Path $NestedTemplate) {
 $ServiceAgentsMdPath = Join-Path $TargetDir 'AGENTS.md'
 $HumanNameForAgents  = (Get-Culture).TextInfo.ToTitleCase(($Name -replace '-', ' '))
 
-$ServiceAgentsMdContent = @"
+$ServiceAgentsMdContent = @'
 # AGENTS.md — AI Coding Agent Bootstrap Contract
 
-This file is the **AI entry point** for the **$HumanNameForAgents** business service.
+This file is the **AI entry point** for the **__SERVICE_NAME__** business service.
 Read this file **completely** before any other action.
 
 ---
@@ -552,12 +552,14 @@ Do not create any of these without at least two concrete justified usages:
 
 ## SERVICE CONSTRAINT
 
-This is the **$HumanNameForAgents** business service. The following MUST NOT enter this service:
+This is the **__SERVICE_NAME__** business service. The following MUST NOT enter this service:
 - Platform infrastructure code that belongs in the golden template
 - Business entities from other TutorNET services (use REST or events)
 - Another service's Flyway migrations or JPA schema
 - Actual secrets or credentials
-"@
+'@
+
+$ServiceAgentsMdContent = $ServiceAgentsMdContent.Replace('__SERVICE_NAME__', $HumanNameForAgents)
 
 $Utf8NoBomForAgents = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText($ServiceAgentsMdPath, $ServiceAgentsMdContent, $Utf8NoBomForAgents)
