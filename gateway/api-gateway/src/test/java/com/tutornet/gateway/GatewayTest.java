@@ -12,6 +12,7 @@ import java.net.http.*;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -66,6 +67,8 @@ class GatewayTest {
   static RSAKey key;
   static ConfigurableApplicationContext app;
   static AtomicReference<String> relayedAuthorization;
+  static AtomicInteger backendInvocations;
+  static AtomicInteger failedPostInvocations;
   static HttpClient client =
       HttpClient.newBuilder()
           .version(HttpClient.Version.HTTP_1_1)
@@ -95,22 +98,57 @@ class GatewayTest {
                             (q, s) ->
                                 Mono.delay(Duration.ofSeconds(6))
                                     .thenMany(s.sendString(Mono.just("late"))))
+                        .get(
+                            "/api/upstream-502",
+                            (q, s) ->
+                                s.status(io.netty.handler.codec.http.HttpResponseStatus.BAD_GATEWAY)
+                                    .header("Content-Type", "application/problem+json")
+                                    .sendString(Mono.just("{\"code\":\"UPSTREAM_502\"}")))
+                        .get(
+                            "/api/upstream-503",
+                            (q, s) ->
+                                s.status(
+                                        io.netty.handler.codec.http.HttpResponseStatus
+                                            .SERVICE_UNAVAILABLE)
+                                    .header("Content-Type", "application/problem+json")
+                                    .header("Retry-After", "9")
+                                    .sendString(Mono.just("{\"code\":\"UPSTREAM_503\"}")))
+                        .get(
+                            "/api/upstream-504",
+                            (q, s) ->
+                                s.status(
+                                        io.netty.handler.codec.http.HttpResponseStatus
+                                            .GATEWAY_TIMEOUT)
+                                    .header("Content-Type", "application/problem+json")
+                                    .sendString(Mono.just("{\"code\":\"UPSTREAM_504\"}")))
                         .get("/api/relay", (q, s) -> relayAndCapture(q, s))
                         .get(
                             "/api/test",
-                            (q, s) ->
-                                s.header(
-                                        "X-Seen-Traceparent",
-                                        Objects.toString(
-                                            q.requestHeaders().get("traceparent"), "absent"))
-                                    .sendString(
-                                        Mono.just(
-                                            "ok|"
-                                                + q.requestHeaders().get("X-Forwarded-For")
-                                                + "|"
-                                                + q.requestHeaders().get("X-Correlation-Id")
-                                                + "|"
-                                                + q.requestHeaders().get("Authorization"))))
+                            (q, s) -> {
+                              backendInvocations.incrementAndGet();
+                              return s.header(
+                                      "X-Seen-Traceparent",
+                                      Objects.toString(
+                                          q.requestHeaders().get("traceparent"), "absent"))
+                                  .sendString(
+                                      Mono.just(
+                                          "ok|"
+                                              + q.requestHeaders().get("X-Forwarded-For")
+                                              + "|"
+                                              + q.requestHeaders().get("X-Correlation-Id")
+                                              + "|"
+                                              + q.requestHeaders().get("Authorization")));
+                            })
+                        .post(
+                            "/api/replay",
+                            (q, s) -> {
+                              failedPostInvocations.incrementAndGet();
+                              return s.status(
+                                      io.netty.handler.codec.http.HttpResponseStatus
+                                          .SERVICE_UNAVAILABLE)
+                                  .header("Content-Type", "application/problem+json")
+                                  .sendString(Mono.just("{\"code\":\"UPSTREAM_503\"}"));
+                            })
                         .get("/api/role", (q, s) -> s.sendString(Mono.just("role-ok")))
                         .post(
                             "/api/v1/auth/register",
@@ -121,6 +159,8 @@ class GatewayTest {
                             (q, s) -> s.sendString(Mono.just("refreshed"))))
             .bindNow();
     relayedAuthorization = new AtomicReference<>();
+    backendInvocations = new AtomicInteger();
+    failedPostInvocations = new AtomicInteger();
     app =
         new SpringApplicationBuilder(GatewayApplication.class)
             .profiles("local-test")
@@ -146,6 +186,36 @@ class GatewayTest {
                     Map.entry("gateway.routes[1].target", "http://127.0.0.1:" + backend.port()),
                     Map.entry("gateway.routes[1].limit", "10"),
                     Map.entry("gateway.routes[1].window-ms", "1000"),
+                    Map.entry("gateway.routes[7].id", "upstream-502"),
+                    Map.entry("gateway.routes[7].path", "/api/upstream-502"),
+                    Map.entry("gateway.routes[7].methods[0]", "GET"),
+                    Map.entry("gateway.routes[7].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[7].limit", "10"),
+                    Map.entry("gateway.routes[7].window-ms", "1000"),
+                    Map.entry("gateway.routes[8].id", "upstream-503"),
+                    Map.entry("gateway.routes[8].path", "/api/upstream-503"),
+                    Map.entry("gateway.routes[8].methods[0]", "GET"),
+                    Map.entry("gateway.routes[8].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[8].limit", "10"),
+                    Map.entry("gateway.routes[8].window-ms", "1000"),
+                    Map.entry("gateway.routes[9].id", "upstream-504"),
+                    Map.entry("gateway.routes[9].path", "/api/upstream-504"),
+                    Map.entry("gateway.routes[9].methods[0]", "GET"),
+                    Map.entry("gateway.routes[9].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[9].limit", "10"),
+                    Map.entry("gateway.routes[9].window-ms", "1000"),
+                    Map.entry("gateway.routes[10].id", "replay"),
+                    Map.entry("gateway.routes[10].path", "/api/replay"),
+                    Map.entry("gateway.routes[10].methods[0]", "POST"),
+                    Map.entry("gateway.routes[10].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[10].limit", "10"),
+                    Map.entry("gateway.routes[10].window-ms", "1000"),
+                    Map.entry("gateway.routes[11].id", "refused"),
+                    Map.entry("gateway.routes[11].path", "/api/refused"),
+                    Map.entry("gateway.routes[11].methods[0]", "GET"),
+                    Map.entry("gateway.routes[11].target", "http://127.0.0.1:1"),
+                    Map.entry("gateway.routes[11].limit", "10"),
+                    Map.entry("gateway.routes[11].window-ms", "1000"),
                     Map.entry("gateway.routes[2].id", "relay"),
                     Map.entry("gateway.routes[2].path", "/api/relay"),
                     Map.entry("gateway.routes[2].methods[0]", "GET"),
@@ -392,11 +462,15 @@ class GatewayTest {
   }
 
   static HttpResponse<String> post(String path, String body) throws Exception {
-    var request =
+    return post(path, body, null);
+  }
+
+  static HttpResponse<String> post(String path, String body, String bearer) throws Exception {
+    var builder =
         HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build();
+            .header("Content-Type", "application/json");
+    if (bearer != null) builder.header("Authorization", "Bearer " + bearer);
+    var request = builder.POST(HttpRequest.BodyPublishers.ofString(body)).build();
     return client.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
@@ -442,16 +516,24 @@ class GatewayTest {
   void enforcesConfiguredIdentityRoles() throws Exception {
     assertEquals(
         200, get("/api/role", tokenWithRole("tutor", "gateway-test", "TUTOR")).statusCode());
-    assertEquals(
-        403, get("/api/role", tokenWithRole("learner", "gateway-test", "LEARNER")).statusCode());
+    var forbidden = get("/api/role", tokenWithRole("learner", "gateway-test", "LEARNER"));
+    assertEquals(403, forbidden.statusCode());
+    assertTrue(forbidden.headers().firstValue("WWW-Authenticate").isEmpty());
   }
 
   @Test
   void deniesMissingInvalidAndWrongAudienceTokens() throws Exception {
-    assertEquals(401, get("/api/test", null).statusCode());
-    assertEquals(401, get("/api/test", "invalid").statusCode());
+    var missing = get("/api/test", null);
+    assertEquals(401, missing.statusCode());
+    assertEquals("Bearer", missing.headers().firstValue("WWW-Authenticate").orElseThrow());
+    assertTrue(missing.body().contains("\"status\":401"));
+    assertFalse(missing.body().contains("Bearer "));
+    var invalid = get("/api/test", "invalid");
+    assertEquals(401, invalid.statusCode());
+    assertEquals("Bearer", invalid.headers().firstValue("WWW-Authenticate").orElseThrow());
     var r = get("/api/test", token("a", "other"));
     assertEquals(401, r.statusCode());
+    assertEquals("Bearer", r.headers().firstValue("WWW-Authenticate").orElseThrow());
     assertTrue(
         r.headers().firstValue("Content-Type").orElse("").contains("application/problem+json"));
   }
@@ -477,16 +559,97 @@ class GatewayTest {
   }
 
   @Test
-  void rejectsExpiredTokensAndDoesNotTrustSessionCookies() throws Exception {
+  void corsPreflightAllowsApprovedOriginAndRejectsUntrustedOrigin() throws Exception {
+    backendInvocations.set(0);
+    var allowed = preflight("https://frontend.test", "GET", "Authorization");
+    assertEquals(200, allowed.statusCode());
     assertEquals(
-        401,
+        "https://frontend.test",
+        allowed.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+    assertEquals("GET", allowed.headers().firstValue("Access-Control-Allow-Methods").orElseThrow());
+    assertTrue(allowed.headers().firstValue("Access-Control-Allow-Credentials").isEmpty());
+    assertEquals(0, backendInvocations.get());
+
+    for (var rejected :
+        List.of(
+            preflight("https://evil.test", "GET", "Authorization"),
+            preflight("https://frontend.test", "GET", "X-Unapproved"),
+            preflight("https://frontend.test", "TRACE", "Authorization"))) {
+      assertEquals(403, rejected.statusCode());
+      assertTrue(rejected.headers().firstValue("Access-Control-Allow-Origin").isEmpty());
+      assertTrue(rejected.headers().firstValue("Access-Control-Allow-Credentials").isEmpty());
+      assertEquals(0, backendInvocations.get());
+    }
+  }
+
+  static HttpResponse<String> preflight(String origin, String method, String headers)
+      throws Exception {
+    return client.send(
+        HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/test"))
+            .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+            .header("Origin", origin)
+            .header("Access-Control-Request-Method", method)
+            .header("Access-Control-Request-Headers", headers)
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
+  }
+
+  @Test
+  void preservesValidUpstreamGatewayErrorsWithoutRewritingThem() throws Exception {
+    var badGateway = get("/api/upstream-502", token("upstream-502", "gateway-test"));
+    assertEquals(502, badGateway.statusCode());
+    assertEquals("{\"code\":\"UPSTREAM_502\"}", badGateway.body());
+    assertTrue(
+        badGateway.headers().firstValue("Content-Type").orElseThrow().contains("problem+json"));
+    assertTrue(badGateway.headers().firstValue("WWW-Authenticate").isEmpty());
+    assertFalse(badGateway.body().contains("Exception"));
+
+    var unavailable = get("/api/upstream-503", token("upstream-503", "gateway-test"));
+    assertEquals(503, unavailable.statusCode());
+    assertEquals("9", unavailable.headers().firstValue("Retry-After").orElseThrow());
+    assertEquals("{\"code\":\"UPSTREAM_503\"}", unavailable.body());
+    assertTrue(unavailable.headers().firstValue("WWW-Authenticate").isEmpty());
+
+    var timeout = get("/api/upstream-504", token("upstream-504", "gateway-test"));
+    assertEquals(504, timeout.statusCode());
+    assertEquals("{\"code\":\"UPSTREAM_504\"}", timeout.body());
+    assertTrue(timeout.headers().firstValue("Content-Type").orElseThrow().contains("problem+json"));
+    assertTrue(timeout.headers().firstValue("WWW-Authenticate").isEmpty());
+    assertFalse(timeout.body().contains("Exception"));
+  }
+
+  @Test
+  void refusedUpstreamConnectionIsBoundedAndMappedWithoutBearerChallenge() throws Exception {
+    long start = System.nanoTime();
+    var refused = get("/api/refused", token("refused", "gateway-test"));
+    assertEquals(503, refused.statusCode());
+    assertTrue(refused.headers().firstValue("Content-Type").orElseThrow().contains("problem+json"));
+    assertTrue(refused.body().contains("UPSTREAM_UNAVAILABLE"));
+    assertTrue(refused.headers().firstValue("WWW-Authenticate").isEmpty());
+    assertFalse(refused.body().contains("Exception"));
+    assertTrue(Duration.ofNanos(System.nanoTime() - start).toSeconds() < 4);
+  }
+
+  @Test
+  void failedPostIsNotAutomaticallyReplayed() throws Exception {
+    failedPostInvocations.set(0);
+    var response = post("/api/replay", "{\"value\":\"once\"}", token("post", "gateway-test"));
+    assertEquals(503, response.statusCode());
+    assertEquals("{\"code\":\"UPSTREAM_503\"}", response.body());
+    assertEquals(1, failedPostInvocations.get());
+  }
+
+  @Test
+  void rejectsExpiredTokensAndDoesNotTrustSessionCookies() throws Exception {
+    var expired =
         get(
-                "/api/test",
-                signedToken(
-                    "at+jwt",
-                    validClaims("expired", "gateway-test", Instant.now().minusSeconds(300)).build(),
-                    key))
-            .statusCode());
+            "/api/test",
+            signedToken(
+                "at+jwt",
+                validClaims("expired", "gateway-test", Instant.now().minusSeconds(300)).build(),
+                key));
+    assertEquals(401, expired.statusCode());
+    assertEquals("Bearer", expired.headers().firstValue("WWW-Authenticate").orElseThrow());
     assertEquals(401, get("/api/test", null, "Cookie", "SESSION=untrusted").statusCode());
   }
 
