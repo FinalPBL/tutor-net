@@ -24,8 +24,8 @@ import reactor.core.publisher.Mono;
 
 @Configuration(proxyBeanMethods = false)
 class GatewayConfiguration {
-  // Identity and Gateway run on separate machines; permit only bounded 30-second clock drift.
-  static final Duration JWT_CLOCK_SKEW = Duration.ofSeconds(30);
+  // Match Identity and Profile: timestamp validation is strict and uses zero clock skew.
+  static final Duration JWT_CLOCK_SKEW = Duration.ZERO;
 
   // Boot gates its default propagator on export; propagation must survive disabled export.
   @Bean

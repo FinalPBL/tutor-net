@@ -206,9 +206,9 @@ class ConfigurationTest {
   static class BindingConfiguration {}
 
   @Test
-  void acceptsSmallClockDriftWithAnExplicitBoundedSkew() {
+  void acceptsTokenAtTheCurrentTimeWithZeroClockSkew() {
     var now = Instant.parse("2026-11-09T00:00:00Z");
-    var jwt = timestampJwt(now, 20, 20, 80);
+    var jwt = timestampJwt(now, 0, 0, 1);
 
     assertFalse(
         GatewayConfiguration.jwtValidator(
@@ -218,9 +218,9 @@ class ConfigurationTest {
   }
 
   @Test
-  void rejectsAnIssueTimeBeyondTheClockSkewBound() {
+  void rejectsFutureIssuedAtOneSecondBeyondTheClock() {
     var now = Instant.parse("2026-11-09T00:00:00Z");
-    var jwt = timestampJwt(now, 31, 0, 80);
+    var jwt = timestampJwt(now, 1, 0, 80);
 
     assertTrue(
         GatewayConfiguration.jwtValidator(
@@ -230,15 +230,65 @@ class ConfigurationTest {
   }
 
   @Test
-  void rejectsExpiredTokensThroughTheTimestampValidator() {
+  void rejectsExpiredTokensOneSecondBeforeTheClock() {
     var now = Instant.parse("2026-11-09T00:00:00Z");
-    var jwt = timestampJwt(now, -100, -100, -31);
+    var jwt = timestampJwt(now, -100, -100, -1);
 
     assertTrue(
         GatewayConfiguration.jwtValidator(
                 settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
             .validate(jwt)
             .hasErrors());
+  }
+
+  @Test
+  void rejectsFutureNotBeforeOneSecondBeyondTheClock() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 0, 1, 1);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsThePreviouslyAcceptedThirtySecondTimestampAllowance() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 30, 0, 80);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsTokensMissingMandatoryTimestampClaims() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    for (String missing : List.of("iat", "nbf", "exp")) {
+      var builder =
+          Jwt.withTokenValue("test-token")
+              .headers(headers -> headers.put("typ", "at+jwt"))
+              .claim("iss", "https://issuer.invalid")
+              .claim("aud", List.of("api"))
+              .claim("sub", "123e4567-e89b-12d3-a456-426614174000")
+              .claim("sid", "123e4567-e89b-12d3-a456-426614174001")
+              .claim("auth_version", 1)
+              .claim("roles", List.of("TUTOR"));
+      if (!missing.equals("iat")) builder.claim("iat", now);
+      if (!missing.equals("nbf")) builder.claim("nbf", now);
+      if (!missing.equals("exp")) builder.claim("exp", now.plusSeconds(1));
+
+      assertTrue(
+          GatewayConfiguration.jwtValidator(
+                  settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+              .validate(builder.build())
+              .hasErrors(),
+          missing);
+    }
   }
 
   private Jwt timestampJwt(Instant now, long iatOffset, long nbfOffset, long expOffset) {

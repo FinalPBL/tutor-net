@@ -2,8 +2,10 @@ package com.tutornet.gateway;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.buffer.*;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.web.server.ResponseStatusException;
@@ -78,4 +80,36 @@ class RequestBoundaryTest {
             })
         .block();
   }
+
+  @Test
+  void generatedProblemDetailsUseSafeAuthenticationChallengeContract() {
+    for (var problem :
+        List.of(new ProblemCase(401, "UNAUTHORIZED"), new ProblemCase(403, "FORBIDDEN"))) {
+      var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/v1/test").build());
+
+      Problems.send(exchange, problem.status(), problem.code()).block();
+
+      var response = exchange.getResponse();
+      assertEquals(problem.status(), response.getStatusCode().value());
+      assertTrue(
+          response
+              .getHeaders()
+              .getFirst(HttpHeaders.CONTENT_TYPE)
+              .contains("application/problem+json"));
+      assertEquals("no-store", response.getHeaders().getFirst(HttpHeaders.CACHE_CONTROL));
+      if (problem.status() == 401)
+        assertEquals("Bearer", response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
+      else assertNull(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
+
+      var body = response.getBodyAsString().block();
+      assertNotNull(body);
+      assertTrue(body.contains("\"status\":" + problem.status()));
+      assertFalse(body.contains("Bearer "));
+      assertFalse(body.contains("Exception"));
+      assertFalse(body.contains("stackTrace"));
+      assertFalse(body.contains("token"));
+    }
+  }
+
+  private record ProblemCase(int status, String code) {}
 }
