@@ -23,12 +23,33 @@ public class JdbcSocialContentStore implements SocialContentStore {
     }
 
     @Override
+    public void recordModeration(UUID actorId, String targetType, UUID targetId, String action, Instant occurredAt) {
+        jdbc.update(
+                "INSERT INTO moderation_audit(actor_user_id, target_type, target_id, action, occurred_at) VALUES (?, ?, ?, ?, ?)",
+                actorId,
+                targetType,
+                targetId,
+                action,
+                java.sql.Timestamp.from(occurredAt));
+    }
+
+    @Override
+    public void lockPost(UUID postId) {
+        jdbc.query("SELECT id FROM posts WHERE id = ? FOR UPDATE", (rs, row) -> rs.getObject(1), postId);
+    }
+
+    @Override
+    public void lockComment(UUID commentId) {
+        jdbc.query("SELECT id FROM comments WHERE id = ? FOR UPDATE", (rs, row) -> rs.getObject(1), commentId);
+    }
+
+    @Override
     public Optional<Post> findPost(UUID postId, UUID actorId, boolean includeHidden) {
         String sql = """
                 SELECT p.id, p.author_user_id, p.content, p.image_object_key, p.status, p.created_at, p.updated_at,
                        (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id) AS like_count,
                        (SELECT count(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'ACTIVE') AS comment_count,
-                       CASE WHEN ? IS NULL THEN false ELSE EXISTS
+                       CASE WHEN CAST(? AS UUID) IS NULL THEN false ELSE EXISTS
                             (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) END AS liked
                 FROM posts p WHERE p.id = ? AND (? OR p.status = 'ACTIVE')
                 """;
@@ -44,7 +65,7 @@ public class JdbcSocialContentStore implements SocialContentStore {
                 SELECT p.id, p.author_user_id, p.content, p.image_object_key, p.status, p.created_at, p.updated_at,
                        (SELECT count(*) FROM post_likes l WHERE l.post_id = p.id) AS like_count,
                        (SELECT count(*) FROM comments c WHERE c.post_id = p.id AND c.status = 'ACTIVE') AS comment_count,
-                       CASE WHEN ? IS NULL THEN false ELSE EXISTS
+                       CASE WHEN CAST(? AS UUID) IS NULL THEN false ELSE EXISTS
                             (SELECT 1 FROM post_likes l WHERE l.post_id = p.id AND l.user_id = ?) END AS liked
                 FROM posts p WHERE (? OR p.status = 'ACTIVE')
                 ORDER BY p.created_at DESC, p.id DESC LIMIT ? OFFSET ?
@@ -67,8 +88,8 @@ public class JdbcSocialContentStore implements SocialContentStore {
                 post.content(),
                 post.imageObjectKey(),
                 post.status().name(),
-                post.createdAt(),
-                post.updatedAt());
+                java.sql.Timestamp.from(post.createdAt()),
+                java.sql.Timestamp.from(post.updatedAt()));
         return post;
     }
 
@@ -114,8 +135,8 @@ public class JdbcSocialContentStore implements SocialContentStore {
                 comment.authorUserId(),
                 comment.content(),
                 comment.status().name(),
-                comment.createdAt(),
-                comment.updatedAt());
+                java.sql.Timestamp.from(comment.createdAt()),
+                java.sql.Timestamp.from(comment.updatedAt()));
         return comment;
     }
 
@@ -152,8 +173,20 @@ public class JdbcSocialContentStore implements SocialContentStore {
                         "INSERT INTO post_likes(post_id, user_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                         postId,
                         userId,
-                        createdAt)
+                        java.sql.Timestamp.from(createdAt))
                 == 1;
+    }
+
+    @Override
+    public void setLike(UUID postId, UUID userId, boolean liked, Instant createdAt) {
+        requireActivePost(postId);
+        if (liked)
+            jdbc.update(
+                    "INSERT INTO post_likes(post_id,user_id,created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                    postId,
+                    userId,
+                    java.sql.Timestamp.from(createdAt));
+        else jdbc.update("DELETE FROM post_likes WHERE post_id = ? AND user_id = ?", postId, userId);
     }
 
     @Override

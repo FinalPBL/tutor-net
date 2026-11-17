@@ -32,6 +32,20 @@ public class SocialContentController {
         this.useCase = useCase;
     }
 
+    @GetMapping("/moderation/posts")
+    public Page<Post> moderationPosts(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return useCase.moderationPosts(page, size);
+    }
+
+    @GetMapping("/moderation/posts/{postId}/comments")
+    public Page<Comment> moderationComments(
+            @PathVariable UUID postId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return useCase.moderationComments(postId, page, size);
+    }
+
     @GetMapping("/posts")
     public Page<Post> listPosts(
             @RequestParam(defaultValue = "0") @PositiveOrZero int page,
@@ -42,6 +56,11 @@ public class SocialContentController {
     @GetMapping("/posts/{postId}")
     public Post getPost(@PathVariable UUID postId) {
         return useCase.getPost(postId);
+    }
+
+    @GetMapping("/posts/{postId}/image-url")
+    public SocialContentUseCase.ImageReadUrl imageReadUrl(@PathVariable UUID postId) {
+        return useCase.imageReadUrl(postId);
     }
 
     @PostMapping("/posts")
@@ -109,6 +128,16 @@ public class SocialContentController {
     @PostMapping("/posts/{postId}/like")
     public LikeResult toggleLike(@PathVariable UUID postId) {
         return useCase.toggleLike(postId);
+    }
+
+    @PutMapping("/posts/{postId}/like")
+    public LikeResult like(@PathVariable UUID postId) {
+        return useCase.setLike(postId, true);
+    }
+
+    @DeleteMapping("/posts/{postId}/like")
+    public LikeResult unlike(@PathVariable UUID postId) {
+        return useCase.setLike(postId, false);
     }
 
     @PostMapping("/images/upload-url")

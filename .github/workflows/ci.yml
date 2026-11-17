@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - dev
+      - feat/social-content-service
   workflow_dispatch:
 
 permissions:
@@ -109,11 +110,13 @@ jobs:
             services_json='[]'
           fi
 
-          echo "template=$template" >> "$GITHUB_OUTPUT"
-          echo "generator=$generator" >> "$GITHUB_OUTPUT"
-          echo "ci=$ci" >> "$GITHUB_OUTPUT"
-          echo "minio_image=$minio_image" >> "$GITHUB_OUTPUT"
-          echo "services=$services_json" >> "$GITHUB_OUTPUT"
+          {
+            echo "template=$template"
+            echo "generator=$generator"
+            echo "ci=$ci"
+            echo "minio_image=$minio_image"
+            echo "services=$services_json"
+          } >> "$GITHUB_OUTPUT"
 
           echo "Template changed: $template"
           echo "Generator changed: $generator"
@@ -375,6 +378,13 @@ jobs:
             "-Dc05.identity.jar=${{ github.workspace }}/services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar" \
             clean verify
 
+      - name: Reject missing or skipped Social Content test suites
+        if: matrix.service == 'social-content-service'
+        shell: bash
+        run: |
+          python3 scripts/test_verify_test_reports.py
+          python3 scripts/verify-test-reports.py
+
       - name: Require DatabaseMigrationIT execution
         shell: bash
         run: |
@@ -441,7 +451,7 @@ jobs:
           image-ref: tutor-net/${{ matrix.service }}:${{ github.sha }}
           format: table
           exit-code: '1'
-          ignore-unfixed: true
+          ignore-unfixed: ${{ matrix.service != 'social-content-service' }}
           severity: CRITICAL,HIGH
 
       # ------------------------------------------------------------
@@ -452,7 +462,7 @@ jobs:
       # ------------------------------------------------------------
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         uses: docker/login-action@65b78e6e13532edd9afa3aa52ac7964289d1a9c1
         with:
           registry: ghcr.io
@@ -460,7 +470,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push Docker image
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         shell: bash
         run: |
           IMAGE_LOCAL="tutor-net/${{ matrix.service }}:${GITHUB_SHA}"

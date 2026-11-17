@@ -5,6 +5,7 @@ import com.tutornet.socialcontent.platform.id.IdGenerator;
 import io.minio.BucketExistsArgs;
 import io.minio.GetPresignedObjectUrlArgs;
 import io.minio.MinioClient;
+import io.minio.StatObjectArgs;
 import io.minio.http.Method;
 import java.time.Duration;
 import java.util.Map;
@@ -26,6 +27,46 @@ public class MinioImageUploadAdapter implements ImageUploadPort {
         this.client = clientProvider.getIfAvailable();
         this.properties = properties;
         this.ids = ids;
+    }
+
+    @Override
+    public void requireStoredImage(String objectKey) {
+        if (client == null || !properties.enabled())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage is not configured");
+        try {
+            var object = client.statObject(StatObjectArgs.builder()
+                    .bucket(properties.bucket())
+                    .object(objectKey)
+                    .build());
+            if (object.size() <= 0
+                    || object.size() > properties.maxUploadBytes()
+                    || !properties.allowedContentTypes().contains(object.contentType()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stored image is outside configured limits");
+        } catch (io.minio.errors.ErrorResponseException ex) {
+            if ("NoSuchKey".equals(ex.errorResponse().code())
+                    || "NoSuchObject".equals(ex.errorResponse().code()))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image has not been uploaded");
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage unavailable", ex);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Image storage unavailable", ex);
+        }
+    }
+
+    @Override
+    public String createReadUrl(String objectKey) {
+        requireStoredImage(objectKey);
+        try {
+            return client.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+                    .method(Method.GET)
+                    .bucket(properties.bucket())
+                    .object(objectKey)
+                    .expiry(Math.toIntExact(properties.presignDuration().toSeconds()))
+                    .build());
+        } catch (Exception ex) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Could not create image read URL", ex);
+        }
     }
 
     @Override

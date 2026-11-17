@@ -12,6 +12,12 @@ public interface SocialContentStore {
 
     Optional<Post> findPost(UUID postId, UUID actorId, boolean includeHidden);
 
+    void lockPost(UUID postId);
+
+    void lockComment(UUID commentId);
+
+    void recordModeration(UUID actorId, String targetType, UUID targetId, String action, Instant occurredAt);
+
     Page<Post> findPosts(UUID actorId, int page, int size, boolean includeHidden);
 
     Post savePost(Post post);
@@ -29,6 +35,8 @@ public interface SocialContentStore {
     boolean deleteComment(UUID commentId);
 
     boolean toggleLike(UUID postId, UUID userId, Instant createdAt);
+
+    void setLike(UUID postId, UUID userId, boolean liked, Instant createdAt);
 
     long countLikes(UUID postId);
 

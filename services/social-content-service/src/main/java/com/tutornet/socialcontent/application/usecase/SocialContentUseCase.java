@@ -100,7 +100,7 @@ public class SocialContentUseCase {
 
     @Transactional
     public Post moderatePost(UUID id, boolean hidden) {
-        requireRole(Set.of("ROLE_ADMIN"));
+        UUID admin = actorId(requireRole(Set.of("ROLE_ADMIN")));
         Post current = findPost(id, true);
         Status status = hidden ? Status.HIDDEN : Status.ACTIVE;
         if (current.status() == status) return current;
@@ -117,6 +117,7 @@ public class SocialContentUseCase {
                 current.likedByActor());
         Post saved = store.savePost(updated);
         events.postModerated(saved);
+        store.recordModeration(admin, "POST", id, hidden ? "HIDE" : "RESTORE", clock.instant());
         return saved;
     }
 
@@ -163,11 +164,11 @@ public class SocialContentUseCase {
 
     @Transactional
     public Comment moderateComment(UUID id, boolean hidden) {
-        requireRole(Set.of("ROLE_ADMIN"));
+        UUID admin = actorId(requireRole(Set.of("ROLE_ADMIN")));
         Comment current = findComment(id);
         Status status = hidden ? Status.HIDDEN : Status.ACTIVE;
         if (current.status() == status) return current;
-        return store.saveComment(new Comment(
+        Comment saved = store.saveComment(new Comment(
                 current.id(),
                 current.postId(),
                 current.authorUserId(),
@@ -175,6 +176,26 @@ public class SocialContentUseCase {
                 status,
                 current.createdAt(),
                 clock.instant()));
+        store.recordModeration(admin, "COMMENT", id, hidden ? "HIDE" : "RESTORE", clock.instant());
+        return saved;
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Post> moderationPosts(int page, int size) {
+        UUID admin = actorId(requireRole(Set.of("ROLE_ADMIN")));
+        return store.findPosts(admin, checkedPage(page), checkedSize(size), true);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<Comment> moderationComments(UUID postId, int page, int size) {
+        UUID admin = actorId(requireRole(Set.of("ROLE_ADMIN")));
+        store.findPost(postId, admin, true).orElseThrow(() -> notFound("Post not found"));
+        return store.findComments(postId, checkedPage(page), checkedSize(size), true);
+    }
+
+    private int checkedPage(int page) {
+        if (page < 0) throw failure(400, "page must be nonnegative");
+        return page;
     }
 
     @Transactional
@@ -191,14 +212,33 @@ public class SocialContentUseCase {
         return uploads.createUploadUrl(actor, contentType, contentLength);
     }
 
+    @Transactional
+    public LikeResult setLike(UUID postId, boolean liked) {
+        UUID actor = actorId(requireRole(AUTHOR_ROLES));
+        findPost(postId, false);
+        store.setLike(postId, actor, liked, clock.instant());
+        return new LikeResult(liked, store.countLikes(postId));
+    }
+
+    @Transactional(readOnly = true)
+    public ImageReadUrl imageReadUrl(UUID postId) {
+        Post post = findPost(postId, false);
+        if (post.imageObjectKey() == null) throw notFound("Post has no image");
+        return new ImageReadUrl(uploads.createReadUrl(post.imageObjectKey()));
+    }
+
+    public record ImageReadUrl(String url) {}
+
     private Post findPost(UUID id, boolean includeHidden) {
+        if (includeHidden) store.lockPost(id);
         return store.findPost(id, optionalActorId(), includeHidden).orElseThrow(() -> notFound("Post not found"));
     }
 
     private Comment findComment(UUID id) {
         Comment comment = store.findComment(id).orElseThrow(() -> notFound("Comment not found"));
         findPost(comment.postId(), true);
-        return comment;
+        store.lockComment(id);
+        return store.findComment(id).orElseThrow(() -> notFound("Comment not found"));
     }
 
     private Actor requireRole(Set<String> allowed) {
@@ -238,6 +278,7 @@ public class SocialContentUseCase {
         String ownerPrefix = "social-content/" + ownerId + "/";
         if (key.length() > 512 || key.startsWith("/") || key.contains("..") || !key.startsWith(ownerPrefix))
             throw failure(400, "Invalid image object key");
+        uploads.requireStoredImage(key);
         return key;
     }
 

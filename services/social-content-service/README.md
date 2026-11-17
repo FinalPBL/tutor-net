@@ -60,5 +60,61 @@ Comment and Like mutations do not emit Feed events in v1.
 .\mvnw.cmd -U -B -ntp clean verify
 ```
 
-Docker is required for the PostgreSQL/Testcontainers migration integration tests. If Docker is not
-available, those tests are reported as skipped by Testcontainers and must not be described as run.
+Docker is required. Migration and acceptance tests fail when Docker is unavailable;
+they must never silently skip. After Maven verification, run:
+
+```powershell
+python scripts/test_verify_test_reports.py
+python scripts/verify-test-reports.py
+```
+
+The report gate rejects missing/empty suites and any failures, errors or skips in
+Surefire and Failsafe. It requires both DatabaseMigrationIT and SocialContentAcceptanceIT.
+Root CI runs this gate for this service, builds/scans its image, and runs on PRs and
+pushes to `feat/social-content-service`, `dev` and `main`. Feature-branch pushes do
+not publish images. A local pass is not a GitHub CI result.
+
+## Completed API additions
+
+| Method | Route | Behavior |
+|---|---|---|
+| PUT | `/api/v1/posts/{postId}/like` | Set liked; safe to repeat |
+| DELETE | `/api/v1/posts/{postId}/like` | Set unliked; safe to repeat |
+| GET | `/api/v1/moderation/posts` | Admin-only paginated active and hidden posts |
+| GET | `/api/v1/moderation/posts/{postId}/comments` | Admin-only paginated active and hidden comments |
+| GET | `/api/v1/posts/{postId}/image-url` | Presigned GET URL for an active post's image |
+
+Use PUT/DELETE for retries. The existing POST toggle remains for compatibility and
+must not be retried automatically because a second toggle reverses the state.
+Pagination uses zero-based `page`, `size=1..100`, and returns `items`, `page`, `size`,
+`totalElements`. Missing/hidden public resources return 404; invalid data returns
+400; authentication/authorization failures return 401/403; editing hidden content
+returns 409. Infrastructure unavailability returns 503 where classified by adapters.
+Errors use the existing Problem Detail contract.
+
+Moderation state changes write actor, target, action and timestamp to the owned
+`moderation_audit` table in the same transaction. Repeating an unchanged state does
+not add a new state-change audit/event. Audit references are logical so deleting
+content preserves the record. Post/comment mutations lock parent before child;
+this serializes edits with hide/delete without requiring an API version contract.
+
+Attaching an image verifies its existence, reported content type and actual stored
+size. This checks storage metadata, not image decoding or malware scanning. The
+object key must belong to the authenticated author. Read URLs expire after the
+configured presign duration; an issued URL may remain usable until expiry after
+moderation. New read URLs are refused for hidden/deleted posts.
+
+Image objects are retained when a post is deleted or its image is replaced. No
+automated destructive cleanup is enabled; any retention/deletion policy requires
+an explicit product decision. Private bucket policy and object-store CORS must be
+configured for the deployed Web/Mobile origins. This service does not create a
+public bucket or store image bytes in PostgreSQL.
+
+## Requirement evidence
+
+`SocialContentAcceptanceIT` exercises real HTTP with RSA-signed Identity-shaped JWTs,
+PostgreSQL 18, Kafka 4.1 and MinIO. It covers FR-13 lifecycle/moderation, AC-11
+rejections without writes, AC-14 transactional failure/claim retry, image upload/read,
+and AC-15's initial 50-user concurrent workload with data consistency assertions.
+It does not implement Feed's consumer/deduplication or claim exactly-once delivery.
+Feed must follow `contracts/events/social-content-events-v1.md` and deduplicate by eventId.
