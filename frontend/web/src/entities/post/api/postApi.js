@@ -98,6 +98,30 @@ const FEED_CONTENT = [
       rate: { min: 140000, max: 180000, currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION },
     },
   },
+  {
+    id: 'post-sample-learner-request',
+    type: FEED_ITEM_TYPES.TUTORING_OPPORTUNITY,
+    author: { id: 'demo-learner-001', name: 'Demo Learner', initials: 'DL', action: 'is looking for a tutor', subtitle: `Learner · ${LOCATIONS.DA_NANG} · Just now` },
+    request: {
+      id: 'opportunity-sample-learner-math-10',
+      title: 'Looking for a Math Tutor – Grade 10',
+      status: OPPORTUNITY_STATUS.OPEN,
+      subjectId: 'math',
+      gradeId: '10',
+      location: LOCATIONS.DA_NANG,
+      teachingMode: TEACHING_MODES.HYBRID,
+      preferredTimes: [
+        { dayOfWeek: DAYS_OF_WEEK.TUESDAY, startTime: '18:00', endTime: '19:30' },
+        { dayOfWeek: DAYS_OF_WEEK.THURSDAY, startTime: '18:00', endTime: '19:30' },
+      ],
+      applicantCount: 0,
+      rate: { min: 180000, max: 220000, currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION },
+      description: 'Looking for a patient Math tutor to help improve Grade 10 algebra and geometry. Prefer someone with teaching experience and a clear lesson plan.',
+      createdBy: 'demo-learner-001',
+      createdAt: 1731322800000,
+      poster: { id: 'demo-learner-001', name: 'Demo Learner', initials: 'DL', action: 'is looking for a tutor', subtitle: `Learner · ${LOCATIONS.DA_NANG} · Just now` },
+    },
+  },
 ]
 
 const FEED_POSTS = FEED_CONTENT.map(post => ({

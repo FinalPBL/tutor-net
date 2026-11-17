@@ -1,3 +1,5 @@
+import { RequestRoleGuard } from '@/features/account-mode/ui/RequestRoleGuard'
+import { ROLES } from '@/shared/constants'
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
@@ -17,6 +19,7 @@ import { NotificationsPage } from '@/pages/notifications'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
+import { MyRequestsPage } from '@/pages/my-requests'
 import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
@@ -33,14 +36,15 @@ export const routeConfig = [
   { path: '/onboarding/profile', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: ROUTES.learnerCompletion, element: <OnboardingGuard><LearnerCompletionPage /></OnboardingGuard> },
   { path: ROUTES.findTutors, element: <OnboardingGuard><LearnerActionPage action="find-tutors" /></OnboardingGuard> },
-  { path: ROUTES.createLearningRequest, element: <OnboardingGuard><LearnerActionPage action="create-request" /></OnboardingGuard> },
+  { path: ROUTES.createLearningRequest, element: <OnboardingGuard><RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard></OnboardingGuard> },
   { path: ROUTES.becomeTutor, element: <OnboardingGuard tutorApplication><BecomeTutorPage /></OnboardingGuard> },
   { path: ROUTES.tutorProfile, element: <TutorProfilePage /> },
   { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
   { path: ROUTES.home, element: <HomeEntry />, errorElement: <RouterErrorPage /> },
-  { path: ROUTES.findRequests, element: protectedPage(<FindRequestsPage />) },
+  { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },
   { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailPage />) },
-  { path: ROUTES.myApplications, element: protectedPage(<MyApplicationsPage />) },
+  { path: ROUTES.myApplications, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><MyApplicationsPage /></RequestRoleGuard>) },
+  { path: ROUTES.myRequests, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><MyRequestsPage /></RequestRoleGuard>) },
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },

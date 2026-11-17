@@ -1,4 +1,7 @@
 import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GRADE_IDS, TEACHING_MODES, DAYS_OF_WEEK } from '@/shared/constants'
+import { getActiveMockAccountId, getMockAccount } from '@/features/auth-login/model/mockAccounts'
+import { getMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
+import { isLoggedIn } from '@/entities/session'
 const CURRENT_USER = {
   id: 'u-1',
   name: 'Quang Huy Nguyen',
@@ -30,5 +33,20 @@ const SUGGESTED_PEOPLE = [
   { role: 'Student', location: LOCATIONS.DA_NANG, id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
 ]
 
-export const getCurrentUser = () => CURRENT_USER
+export const getCurrentUser = () => {
+  const account = typeof localStorage !== 'undefined' && isLoggedIn()
+    ? getMockAccount(getActiveMockAccountId())
+    : null
+  if (!account) return CURRENT_USER
+  const onboarding = getMockOnboarding()
+  const approved = onboarding?.tutorApplication === TUTOR_APPLICATION.APPROVED
+  const tutor = onboarding?.tutorDraft ?? {}
+  return {
+    ...CURRENT_USER,
+    ...account,
+    ...(approved ? tutor : {}),
+    roles: approved ? [ROLES.LEARNER, ROLES.TUTOR] : account.roles,
+    verificationStatus: VERIFICATION_STATUS.VERIFIED,
+  }
+}
 export const getSuggestedPeople = () => SUGGESTED_PEOPLE

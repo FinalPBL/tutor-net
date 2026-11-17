@@ -41,3 +41,23 @@ test('authenticated onboarding demo shares status without assigning tutor permis
     applicationLabel: 'View Application Details', user: { roles: ['learner'] },
   })
 })
+
+test('Demo Tutor defaults to Tutor without a saved mode preference', () => {
+  expect(resolve(['learner', 'tutor'], 'APPROVED', { source: 'authenticated-account' })).toMatchObject({ mode: 'tutor', canSwitch: true })
+  expect(resolve(['learner'], 'NONE', { source: 'authenticated-account' }).mode).toBe('learner')
+})
+
+test.each(['SUBMITTED', 'REJECTED', 'DRAFT', 'NONE'])('mock %s status cannot grant Tutor even with stale roles', application => {
+  expect(resolve(['learner', 'tutor'], application, { source: 'authenticated-account', preferredMode: 'tutor' })).toMatchObject({
+    mode: 'learner', canSwitch: false, isAuthorizedTutor: false, user: { roles: ['learner'] },
+  })
+})
+
+test('approved mock roles and active mode remain separate without real authorization', () => {
+  for (const preferredMode of ['learner', 'tutor']) {
+    expect(resolve(['learner', 'tutor'], 'APPROVED', { source: 'authenticated-account', preferredMode })).toMatchObject({
+      mode: preferredMode, canSwitch: true, isAuthorizedTutor: false, user: { roles: ['learner', 'tutor'] },
+    })
+  }
+  expect(resolve(['learner', 'tutor'], 'APPROVED').mode).toBe('learner')
+})

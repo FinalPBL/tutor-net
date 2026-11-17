@@ -1,5 +1,5 @@
 export { CreateTutorRequestModal } from '@/features/create-tutor-request/ui/CreateTutorRequestModal'
-export { createTutorRequest } from '@/features/create-tutor-request/model/createTutorRequest'
+export { createTutorRequest, updateTutorRequest } from '@/features/create-tutor-request/model/createTutorRequest'
 export { validateTutorRequest, canCreateTutorRequest } from '@/features/create-tutor-request/model/validation'
 export { checkOpportunityQuota } from '@/features/create-tutor-request/api/checkOpportunityQuota'
 export * from '@/features/create-tutor-request/model/constants'

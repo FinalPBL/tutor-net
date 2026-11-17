@@ -4,6 +4,9 @@ import { useMutation } from '@tanstack/react-query'
 import { login } from '@/entities/session'
 import { GoogleIcon, EyeIcon } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
+import { mockLogin } from '@/features/auth-login/model/mockLogin'
+
+const loginFn = import.meta.env.DEV ? mockLogin : login
 
 const inputBase =
   'h-11 w-full rounded-lg border bg-field px-3.5 text-base placeholder:text-neutral-400 ' +
@@ -16,7 +19,7 @@ export function LoginForm({ onSuccess }) {
   const [showPassword, setShowPassword] = useState(false)
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: login,
+    mutationFn: loginFn,
     onSuccess,
   })
 
@@ -94,6 +97,15 @@ export function LoginForm({ onSuccess }) {
         Don't have an account?{' '}
         <Link to={ROUTES.register} className="font-medium text-primary hover:underline">Sign up</Link>
       </p>
+
+      {import.meta.env.DEV && (
+        <div className="mt-6 rounded-lg border border-dashed border-neutral-300 bg-neutral-50 px-4 py-3 text-xs text-neutral-500">
+          <p className="mb-1 font-semibold text-neutral-700">Dev — Mock credentials</p>
+          <p>Learner: <code className="font-mono">learner@tutornet.demo</code></p>
+          <p>Tutor: <code className="font-mono">tutor@tutornet.demo</code></p>
+          <p>Password: <code className="font-mono">Demo@123456</code></p>
+        </div>
+      )}
     </form>
   )
 }

@@ -182,3 +182,27 @@ post-approval role refresh to the published backend contract when available.
 No live fields or endpoints are assumed here. Until then real authenticated
 onboarding and real Tutor-mode verification remain blocked; the labeled preview
 flow can be exercised independently.
+
+## Tutor application and active mode audit
+
+Registration starts as Learner. Submitting a Tutor application always stores
+`SUBMITTED` (Pending/Under Review), including the signed-in Demo Learner account.
+Only the existing development review panel can simulate Approved or Rejected.
+Rejected applications retain their saved fields for Edit and Resubmit.
+
+Approved preview/demo accounts expose both Learner and Tutor presentation roles.
+The active mode is a separate in-memory preference scoped to the same account ID;
+switching modes leaves profile data, application status, identity and tokens intact.
+Profile badges distinguish the assigned roles from the active mode. Pending,
+Rejected and Draft mock accounts cannot activate Tutor even with stale Tutor roles.
+The existing Demo Tutor fixture represents an already approved demo account.
+
+Mock accounts and registration previews never set `isAuthorizedTutor`; that flag
+requires an authoritative authenticated role source. A signed-in onboarding sandbox
+without a mock account shows application status but cannot unlock Tutor mode.
+Missing optional Tutor data no longer crashes the profile sidebar.
+
+Backend integration is still required for real registration/verification, application
+submission and review, authoritative assigned roles, permission enforcement and
+account-scoped durable profile storage. No such API or server authorization is
+simulated by this frontend flow.

@@ -7,7 +7,7 @@ import { OpportunityCard } from '@/widgets/opportunity-card'
 import { PostAttachments } from '@/widgets/home-feed/ui/PostAttachments'
 import { TextBody } from '@/widgets/home-feed/ui/TextBody'
 
-export function PostCard({ post, onDismiss, offer, applications, onApply, onWithdraw, onSend, onOpen }) {
+export function PostCard({ post, onDismiss, offer, applications, onApply, onWithdraw, onSend, onOpen, canApply = true }) {
   const isTutorRequest = post.type === FEED_ITEM_TYPES.TUTORING_OPPORTUNITY
   const network = useNetwork()
   const followed = network.followedIds.includes(post.author.id)
@@ -16,7 +16,7 @@ export function PostCard({ post, onDismiss, offer, applications, onApply, onWith
 
   if (isTutorRequest) return (
     <OpportunityCard variant="feed" post={post} offer={offer} applications={applications}
-      onDismiss={() => onDismiss(post.id)} onOpen={onOpen} onApply={() => onApply(post.request)}
+      onDismiss={() => onDismiss(post.id)} onOpen={onOpen} onApply={onApply ? () => onApply(post.request) : undefined} canApply={canApply}
       onWithdraw={onWithdraw} />
   )
 

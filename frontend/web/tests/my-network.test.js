@@ -9,16 +9,32 @@ import { getFeedPosts } from '@/entities/post'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { getNetwork, getConnectionsCount, resolveInvitation, toggleFollow, dismissRecommendation, selectRecommendations, NETWORK_PEOPLE, getCurrentUser } from '@/entities/user'
 import { resetNetwork } from '@/entities/user/model/networkStore'
+import * as accountMode from '@/features/account-mode/model/accountMode'
 
 beforeEach(() => { vi.stubGlobal('React', React); resetNetwork() })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 const render = (element, route = '/network') => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [route] }, element))
 const page = () => render(React.createElement(MyNetworkPage))
 
-test('network renders its sections with the existing profile and applications sidebar', () => {
+test('network renders its sections with the learner profile and requests sidebar', () => {
   const markup = page()
-  for (const text of ['Connection invitations (3)', 'People you may know', 'Learners &amp; parents near you', 'Follow tutors in Mathematics', 'Network overview', 'Your Connections', 'Quang Huy Nguyen', 'Your listed rate', 'Your Applications']) expect(markup).toContain(text)
+  for (const text of ['Connection invitations (3)', 'People you may know', 'Learners &amp; parents near you', 'Follow tutors in Mathematics', 'Network overview', 'Your Connections', 'Quang Huy Nguyen', 'Learner', 'My Requests']) expect(markup).toContain(text)
+  expect(markup).not.toContain('Your listed rate')
+  expect(markup).not.toContain('Your Applications')
   expect(markup).toContain('data-testid="three-column-layout"')
+})
+test('tutor mode retains the applications sidebar and hides learner requests', () => {
+  vi.spyOn(accountMode, 'useAccountMode').mockReturnValue({ mode: 'tutor' })
+  const markup = page()
+  expect(markup).toContain('Your listed rate')
+  expect(markup).toContain('Your Applications')
+  expect(markup).not.toContain('My Requests')
+})
+test.each(['/network', '/', '/find-requests', '/my-applications'])('tutor navigation derives active state from route %s', route => {
+  vi.spyOn(accountMode, 'useAccountMode').mockReturnValue({ mode: 'tutor' })
+  const markup = render(React.createElement(AppHeader, { activeId: NAV_IDS.MESSAGING }), route)
+  const label = { '/network': 'My Network', '/': 'Home', '/find-requests': 'Find Requests', '/my-applications': 'Your Applications' }[route]
+  expect(markup).toContain(`aria-label="${label}" aria-current="page"`)
 })
 test('accept updates invitations, connections and sidebar counts exactly once', () => {
   expect(resolveInvitation('mai-tran', true)).toBe(true)
@@ -75,9 +91,9 @@ test('accepted users are excluded from recommendations', () => {
   resolveInvitation('mai-tran', true)
   expect(selectRecommendations(NETWORK_PEOPLE, getNetwork()).some(person => person.id === 'mai-tran')).toBe(false)
 })
-test.each(['/network', '/', '/find-requests'])('navigation derives active state from route %s over stale props', route => {
+test.each(['/network', '/', '/my-requests'])('navigation derives active state from route %s over stale props', route => {
   const markup = render(React.createElement(AppHeader, { activeId: NAV_IDS.MESSAGING }), route)
-  const label = { '/network': 'My Network', '/': 'Home', '/find-requests': 'Find Requests' }[route]
+  const label = { '/network': 'My Network', '/': 'Home', '/my-requests': 'My Requests' }[route]
   expect(markup).toContain(`aria-label="${label}" aria-current="page"`)
 })
 test('network connections sidebar uses the route active state', () => {

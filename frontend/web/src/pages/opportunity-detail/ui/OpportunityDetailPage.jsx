@@ -1,3 +1,4 @@
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import './opportunityDetail.css'
 import { openOpportunityConversation } from '@/entities/conversation'
 import { NETWORK_PEOPLE } from '@/entities/user'
@@ -6,7 +7,6 @@ import { useRef } from 'react'
 import { Link, useLoaderData, useLocation, useNavigate } from 'react-router-dom'
 import { OfferStatusBlock, SendOfferForm, OpportunityPrimaryAction, focusOfferForm } from '@/features/send-offer'
 import { OpportunityCardBody, getApplicantCount, getApplication, getAcceptedOffer, getApplications, getOpportunityViewState, useOffers, useSavedOpportunity, withdrawOffer } from '@/entities/opportunity'
-import { getCurrentUser } from '@/entities/user'
 import { OFFER_STATUS, OPPORTUNITY_STATUS, ROLES } from '@/shared/constants'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
@@ -24,7 +24,7 @@ export function OpportunityDetailPage() {
   const location = useLocation()
   const returnTo = getRequestsLocation(location.search)
   const requestedOrigin = location.state?.origin ?? (location.state?.applicationsReturnTo ? 'applications' : 'requests')
-  const origin = ['notifications', 'messaging', 'requests', 'applications', 'home'].includes(requestedOrigin) ? requestedOrigin : 'requests'
+  const origin = ['notifications', 'messaging', 'requests', 'my-requests', 'applications', 'home'].includes(requestedOrigin) ? requestedOrigin : 'requests'
   // Accept only the expected local list route; query values never become destinations.
   const requestsReturnTo = location.state?.requestsReturnTo
   const safeRequestsTarget = typeof requestsReturnTo === 'string' &&
@@ -41,6 +41,7 @@ export function OpportunityDetailPage() {
     messaging: ROUTES.messaging,
     applications: safeApplicationsTarget,
     requests: safeRequestsTarget,
+    'my-requests': ROUTES.myRequests,
     home: ROUTES.home,
   }[origin]
   const backLabel = {
@@ -48,6 +49,7 @@ export function OpportunityDetailPage() {
     messaging: 'Back to messaging',
     applications: 'Back to applications',
     requests: 'Back to requests',
+    'my-requests': 'Back to My Requests',
     home: 'Back to home',
   }[origin]
   usePageScrollRestoration(location.pathname + location.search)
@@ -60,7 +62,8 @@ export function OpportunityDetailPage() {
   }
   const applications = useOffers(getApplications())
   const [saved, toggleSaved] = useSavedOpportunity(post?.request?.id)
-  const user = getCurrentUser()
+  const account = useAccountMode()
+  const user = account.user
 
   if (!post) return <Card className="mx-auto mt-10 max-w-lg text-center"><h1 className="text-lg font-semibold">Request not found</h1><Link to={returnTo} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">Back to Find Requests</Link></Card>
 
@@ -68,11 +71,11 @@ export function OpportunityDetailPage() {
   const offer = getApplication(request.id, applications)
   const viewState = getOpportunityViewState(request, offer)
   const accepted = offer?.status === OFFER_STATUS.ACCEPTED
-  const canApply = user.roles.includes(ROLES.TUTOR)
+  const canApply = account.mode === ROLES.TUTOR && request.createdBy !== user.id
   const authorParts = post.author.subtitle.split(' · ')
   const postedTime = authorParts.at(-1)
   const profileMatch = <ProfileMatchCard opportunity={request} tutorProfile={user} compact={accepted} />
-  const header = <AppHeader logoSrc={logoSrc} activeId={origin === 'requests' ? NAV_IDS.REQUESTS : undefined} userInitials={user.initials} />
+  const header = <AppHeader logoSrc={logoSrc} activeId={origin === 'requests' ? NAV_IDS.REQUESTS : origin === 'my-requests' ? NAV_IDS.MY_REQUESTS : undefined} userInitials={user.initials} />
   const stats = <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}><Card padding="compact">
     <h2 className="text-lg font-semibold text-stone-900">Request stats</h2>
     <dl className="mt-4 grid grid-cols-2 gap-2 text-center text-xs">

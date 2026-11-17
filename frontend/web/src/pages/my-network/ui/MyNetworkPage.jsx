@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getCurrentUser, NETWORK_PEOPLE, useNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { FollowButton } from '@/features/follow-user'
-import { Avatar, CloseIcon, Card, PillButton, HOME_STYLES } from '@/shared/ui'
+import { Avatar, CloseIcon, Card, PageHeaderCard, PillButton, HOME_STYLES } from '@/shared/ui'
 import { AppHeader } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
@@ -91,7 +91,7 @@ export function MyNetworkPage() {
     header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
     left={<ProfileSidebar user={user} applications={applications} />}
     center={<div className="network-page space-y-4">
-      <div><h1 className="text-xl font-semibold text-stone-900">My Network</h1><p className="mt-1 text-sm text-stone-600">Grow your learning community, one connection at a time.</p></div>
+      <PageHeaderCard title="My Network" subtitle="Grow your learning community, one connection at a time." />
       <p role="status" className="text-sm text-primary empty:hidden">{feedback}</p>
       <Card className="network-card network-invitations">
         <div className="mb-3 flex items-center justify-between gap-2"><h2 className={HOME_STYLES.cardTitle}>Connection invitations ({invitations.length})</h2>

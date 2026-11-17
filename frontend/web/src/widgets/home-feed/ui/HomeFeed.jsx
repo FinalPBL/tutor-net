@@ -1,3 +1,5 @@
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
+import { ROLES } from '@/shared/constants'
 import { useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
@@ -9,7 +11,8 @@ import { PostCard } from '@/widgets/home-feed/ui/PostCard'
 import { FEED_TABS, filterFeedPosts } from '@/widgets/home-feed/model/feedTabs'
 import { HOME_STYLES } from '@/shared/ui/homeStyles'
 
-export function HomeFeed({ userInitials, posts, applications, onApply, composerUser, onCreateRequest }) {
+export function HomeFeed({ user, userInitials, posts, applications, onApply, composerUser, onCreateRequest }) {
+  const account = useAccountMode()
   const panelId = useId()
   const navigate = useNavigate()
   const [hiddenPostIds, setHiddenPostIds] = useState([])
@@ -39,7 +42,8 @@ export function HomeFeed({ userInitials, posts, applications, onApply, composerU
           onOpen={post.request ? () => navigate(ROUTES.opportunityDetail(post.request.id), { state: { origin: 'home' } }) : undefined}
           applications={applications}
           onWithdraw={() => withdrawOffer(post.request.id)}
-          onApply={onApply}
+          onApply={post.request?.createdBy === user?.id ? undefined : onApply}
+          canApply={account.mode === ROLES.TUTOR && post.request?.createdBy !== user?.id}
           onSend={() => handleSend(post)}
         />
         </div>
