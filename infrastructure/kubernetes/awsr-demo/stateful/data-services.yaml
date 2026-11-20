@@ -38,6 +38,7 @@ spec:
     metadata: {labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/component: stateful}}
     spec:
       terminationGracePeriodSeconds: 90
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: postgres
@@ -72,6 +73,7 @@ spec:
     metadata: {labels: {app.kubernetes.io/name: pgbouncer}}
     spec:
       terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: pgbouncer
