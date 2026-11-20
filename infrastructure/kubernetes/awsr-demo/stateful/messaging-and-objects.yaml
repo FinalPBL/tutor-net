@@ -14,6 +14,7 @@ spec:
     metadata: {labels: {app.kubernetes.io/name: redis}}
     spec:
       terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: redis
@@ -48,6 +49,7 @@ spec:
     metadata: {labels: {app.kubernetes.io/name: kafka}}
     spec:
       terminationGracePeriodSeconds: 90
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, fsGroup: 1001, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: kafka
@@ -94,6 +96,7 @@ spec:
     metadata: {labels: {app.kubernetes.io/name: minio}}
     spec:
       terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: minio
