@@ -17,6 +17,12 @@ frontend/web/dist/
 ops/.env
 ops/*.env
 
+# AWSR local emulator credentials and Terraform working state
+infrastructure/local/awsr/*.env
+infrastructure/terraform/awsr-demo/.terraform/
+infrastructure/terraform/awsr-demo/*.tfstate*
+infrastructure/terraform/awsr-demo/crash.log
+
 !ops/.env.example
 frontend/app/.idea/planningMode.xml
 

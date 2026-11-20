@@ -1,0 +1,62 @@
+# Migration-only Traefik values. The bundled K3s Traefik must be disabled
+# before this chart is installed; never run two ingress controllers.
+deployment:
+  kind: Deployment
+  replicas: 1
+
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+  name: traefik
+
+providers:
+  kubernetesCRD:
+    enabled: true
+    allowCrossNamespace: false
+    ingressClass: traefik
+    namespaces: [tutornet-gateway, tutornet-staging, observability]
+  kubernetesIngress:
+    enabled: true
+    ingressClass: traefik
+    namespaces: [tutornet-gateway, tutornet-staging, observability]
+  kubernetesGateway:
+    enabled: false
+
+ports:
+  web:
+    port: 8000
+    exposedPort: 80
+    expose: {default: true}
+    protocol: TCP
+  websecure:
+    port: 8443
+    exposedPort: 443
+    expose: {default: true}
+    protocol: TCP
+    http: {tls: {enabled: true}}
+  metrics:
+    expose: {default: false}
+
+service:
+  enabled: true
+  single: true
+  spec:
+    type: ClusterIP
+
+certificatesResolvers: {}
+persistence: {enabled: false}
+log: {level: INFO, format: json}
+accessLog: {enabled: true, format: json}
+metrics: {prometheus: {enabled: true}}
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities: {drop: [ALL]}
+  readOnlyRootFilesystem: true
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile: {type: RuntimeDefault}
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 300m, memory: 256Mi}
