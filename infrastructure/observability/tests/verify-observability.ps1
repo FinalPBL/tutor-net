@@ -180,7 +180,7 @@ if ((Get-YamlSection $loki 'rbac') -notmatch '(?m)^\s+namespaced:\s+true\s*$') {
 $lokiRuleSidecar = Get-YamlSection $loki 'rules' 2
 if ($lokiRuleSidecar -notmatch '(?m)^\s+enabled:\s+false\s*$') { Fail 'Loki Kubernetes rule sidecar must be disabled' }
 foreach ($probe in @('readinessProbe:', 'livenessProbe:')) {
-    if ($loki -notmatch "(?m)^$([regex]::Escape($probe))[ \t]*$") {
+    if ($loki -notmatch "(?m)^$([regex]::Escape($probe))[ \t]*\r?$") {
         Fail "Loki missing probe marker: $probe"
     }
 }
@@ -188,7 +188,7 @@ $tempo = Require-Text 'infrastructure/observability/helm/tempo/values.yaml' 'rep
 if ($tempo -notmatch '(?m)^\s+block_retention:\s+72h\s*$') { Fail 'Tempo local block retention target must remain 72h' }
 if ($tempo -notmatch '(?i)VERIFY_BEFORE_DEPLOY') { Fail 'Tempo retention settings must retain VERIFY_BEFORE_DEPLOY guidance' }
 foreach ($probe in @('readinessProbe:', 'livenessProbe:')) {
-    if ($tempo -notmatch "(?m)^\s*$([regex]::Escape($probe))[ \t]*$") {
+    if ($tempo -notmatch "(?m)^\s*$([regex]::Escape($probe))[ \t]*\r?$") {
         Fail "Tempo missing probe marker: $probe"
     }
 }

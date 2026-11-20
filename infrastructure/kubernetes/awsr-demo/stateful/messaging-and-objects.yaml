@@ -1,0 +1,121 @@
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: tutornet-infra, labels: {app.kubernetes.io/name: redis}}
+spec: {clusterIP: None, selector: {app.kubernetes.io/name: redis}, ports: [{name: redis-tls, port: 6379, targetPort: redis-tls}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: redis, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: redis-tls-secret-review-required}}
+spec:
+  serviceName: redis
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: redis}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: redis}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: redis
+          image: redis:7.2.5
+          command: [sh, -c]
+          args: ["exec redis-server --appendonly yes --protected-mode yes --port 0 --tls-port 6379 --tls-cert-file /etc/redis/tls/tls.crt --tls-key-file /etc/redis/tls/tls.key --tls-ca-cert-file /etc/redis/tls/ca.crt --tls-auth-clients yes --requirepass \"$REDIS_PASSWORD\""]
+          env: [{name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: redis-runtime, key: password}}}]
+          ports: [{name: redis-tls, containerPort: 6379}]
+          readinessProbe: {exec: {command: [sh, -c, 'redis-cli --tls --cert /etc/redis/tls/tls.crt --key /etc/redis/tls/tls.key --cacert /etc/redis/tls/ca.crt -a "$REDIS_PASSWORD" ping']}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {exec: {command: [sh, -c, 'redis-cli --tls --cert /etc/redis/tls/tls.crt --key /etc/redis/tls/tls.key --cacert /etc/redis/tls/ca.crt -a "$REDIS_PASSWORD" ping']}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tls, mountPath: /etc/redis/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: tls, secret: {secretName: redis-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 16Mi}}]
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kafka, namespace: tutornet-infra, labels: {app.kubernetes.io/name: kafka}}
+spec: {clusterIP: None, selector: {app.kubernetes.io/name: kafka}, ports: [{name: client, port: 9092, targetPort: client}, {name: controller, port: 9093, targetPort: controller}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: kafka-tls-acl-review-required}}
+spec:
+  serviceName: kafka
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: kafka}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: kafka}}
+    spec:
+      terminationGracePeriodSeconds: 90
+      securityContext: {runAsNonRoot: true, fsGroup: 1001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: kafka
+          image: bitnami/kafka:3.9.0
+          env:
+            - {name: KAFKA_CFG_NODE_ID, value: "1"}
+            - {name: KAFKA_CFG_PROCESS_ROLES, value: "broker,controller"}
+            - {name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS, value: 1@kafka-0.kafka.tutornet-infra.svc.cluster.local:9093}
+            - {name: KAFKA_CFG_LISTENERS, value: "CLIENT://:9092,CONTROLLER://:9093"}
+            - {name: KAFKA_CFG_ADVERTISED_LISTENERS, value: CLIENT://kafka.tutornet-infra.svc.cluster.local:9092}
+            - {name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP, value: "CLIENT:SASL_SSL,CONTROLLER:SASL_SSL"}
+            - {name: KAFKA_CFG_INTER_BROKER_LISTENER_NAME, value: CLIENT}
+            - {name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES, value: CONTROLLER}
+            - {name: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
+            - {name: KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
+            - {name: KAFKA_KRAFT_CLUSTER_ID, valueFrom: {secretKeyRef: {name: kafka-runtime, key: cluster-id}}}
+          ports: [{name: client, containerPort: 9092}, {name: controller, containerPort: 9093}]
+          startupProbe: {tcpSocket: {port: client}, periodSeconds: 10, failureThreshold: 30}
+          readinessProbe: {tcpSocket: {port: client}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {tcpSocket: {port: client}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {cpu: "1", memory: 1536Mi}}
+          securityContext: {runAsUser: 1001, runAsGroup: 1001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: minio, namespace: tutornet-infra, labels: {app.kubernetes.io/name: minio}}
+spec: {selector: {app.kubernetes.io/name: minio}, ports: [{name: api, port: 9000, targetPort: api}, {name: console, port: 9001, targetPort: console}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: minio, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: minio-tls-policy-review-required}}
+spec:
+  serviceName: minio
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: minio}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: minio}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+          args: [server, /data, --console-address, ":9001"]
+          env: [{name: MINIO_ROOT_USER, valueFrom: {secretKeyRef: {name: minio-runtime, key: root-user}}}, {name: MINIO_ROOT_PASSWORD, valueFrom: {secretKeyRef: {name: minio-runtime, key: root-password}}}, {name: MINIO_SERVER_URL, value: https://minio.tutornet-infra.svc.cluster.local:9000}]
+          ports: [{name: api, containerPort: 9000}, {name: console, containerPort: 9001}]
+          readinessProbe: {httpGet: {path: /minio/health/ready, port: api}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /minio/health/live, port: api}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tls, mountPath: /root/.minio/certs, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tls
+          secret:
+            secretName: minio-tls
+            optional: false
+            items:
+              - {key: tls.crt, path: public.crt}
+              - {key: tls.key, path: private.key}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}

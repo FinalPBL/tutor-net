@@ -1,0 +1,201 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: identity-service-config
+  namespace: tutornet-staging
+data:
+  SERVICE_NAME: identity-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/identity_db?sslmode=verify-full
+  DB_USERNAME: identity_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  SMTP_HOST: smtp.tutornet-infra.svc.cluster.local
+  SMTP_PORT: "587"
+  SECURITY_MODE: DENY_ALL
+  KAFKA_ENABLED: "false"
+  OUTBOX_ENABLED: "false"
+  GRPC_SERVER_ENABLED: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: profile-service-config
+  namespace: tutornet-staging
+data:
+  SERVICE_NAME: profile-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/profile_db?sslmode=verify-full
+  DB_USERNAME: profile_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_ENABLED: "true"
+  OUTBOX_ENABLED: "true"
+  IDENTITY_BASE_URL: https://identity-service.tutornet-staging.svc.cluster.local:8080
+  IDENTITY_TRANSPORT: rest
+  MINIO_ENDPOINT: https://minio.tutornet-infra.svc.cluster.local:9000
+  MINIO_BUCKET: profile
+  SECURITY_MODE: DENY_ALL
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: skill-service-config
+  namespace: tutornet-staging
+data:
+  SERVICE_NAME: skill-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/skill_db?sslmode=verify-full
+  DB_USERNAME: skill_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_ENABLED: "false"
+  OUTBOX_ENABLED: "true"
+  SECURITY_MODE: DENY_ALL
+  GRPC_SERVER_ENABLED: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: marketplace-service-config
+  namespace: tutornet-staging
+data:
+  SERVICE_NAME: marketplace-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/marketplace_db?sslmode=verify-full
+  DB_USERNAME: marketplace_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_ENABLED: "false"
+  OUTBOX_ENABLED: "true"
+  SECURITY_MODE: DENY_ALL
+  SKILL_GRPC_TARGET: skill-service.tutornet-staging.svc.cluster.local:9090
+  SKILL_GRPC_ENABLED: "false"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: tutornet-staging
+  annotations:
+    tutornet.io/activation: image-secret-tls-owner-review-required
+    tutornet.io/status: IMAGE_NOT_BUILT
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: identity-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: identity-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: identity-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: identity-service
+          image: ghcr.io/finalpbl/tutor-net/identity-service:IMAGE_NOT_BUILT
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: identity-service-config}
+            - secretRef: {name: identity-service-runtime}
+          ports: [{name: http, containerPort: 8080}, {name: grpc, containerPort: 9090}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: identity-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profile-service
+  namespace: tutornet-staging
+  annotations: {tutornet.io/activation: image-secret-tls-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: profile-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: profile-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: profile-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: profile-service
+          image: ghcr.io/finalpbl/tutor-net/profile-service:IMAGE_NOT_BUILT
+          imagePullPolicy: IfNotPresent
+          envFrom: [{configMapRef: {name: profile-service-config}}, {secretRef: {name: profile-service-runtime}}]
+          ports: [{name: http, containerPort: 8080}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: profile-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: skill-service
+  namespace: tutornet-staging
+  annotations: {tutornet.io/activation: image-secret-tls-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: skill-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: skill-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: skill-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: skill-service
+          image: ghcr.io/finalpbl/tutor-net/skill-service:IMAGE_NOT_BUILT
+          imagePullPolicy: IfNotPresent
+          envFrom: [{configMapRef: {name: skill-service-config}}, {secretRef: {name: skill-service-runtime}}]
+          ports: [{name: http, containerPort: 8080}, {name: grpc, containerPort: 9090}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: skill-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: marketplace-service
+  namespace: tutornet-staging
+  annotations: {tutornet.io/activation: image-secret-tls-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: marketplace-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: marketplace-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: marketplace-service
+          image: ghcr.io/finalpbl/tutor-net/marketplace-service:IMAGE_NOT_BUILT
+          imagePullPolicy: IfNotPresent
+          envFrom: [{configMapRef: {name: marketplace-service-config}}, {secretRef: {name: marketplace-service-runtime}}]
+          ports: [{name: http, containerPort: 8080}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: marketplace-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]

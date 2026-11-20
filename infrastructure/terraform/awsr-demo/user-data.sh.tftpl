@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Bootstrap is intentionally minimal and credential-free. K3s installation,
+# version pinning and EBS mount verification remain owner-approved host steps.
+install -d -m 0750 /etc/tutornet
+cat >/etc/tutornet/awsr-bootstrap.env <<EOF
+TUTORNET_CLUSTER_NAME=${cluster_name}
+TUTORNET_BOOTSTRAP_STATUS=OWNER_APPROVAL_REQUIRED
+EOF
