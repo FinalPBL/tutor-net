@@ -20,7 +20,8 @@ no PR was merged.
 |---|---|
 | Workspace | `D:\tutor-net-local-integration-20261123` |
 | Base | `origin/dev` at `586bdae8ee4a6238f3310c613c9625a105c13a58` |
-| Integrated HEAD | `4e75e996dc07295e83c1337329d5cf45ee0b9e54` |
+| Integrated source HEAD | `4e75e996dc07295e83c1337329d5cf45ee0b9e54` |
+| Candidate HEAD | `c30ead5` |
 | Applied order | `9480ec7` → `092c228` → `6ac07f0` |
 | Worktree | Clean before the evidence-only harness/report changes; no protected workspace modified |
 

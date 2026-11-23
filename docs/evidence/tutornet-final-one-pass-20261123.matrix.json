@@ -5,7 +5,8 @@
   "candidate": {
     "workspace": "D:\\tutor-net-local-integration-20261123",
     "base_sha": "586bdae8ee4a6238f3310c613c9625a105c13a58",
-    "head_sha": "4e75e996dc07295e83c1337329d5cf45ee0b9e54",
+    "source_head_sha": "4e75e996dc07295e83c1337329d5cf45ee0b9e54",
+    "head_sha": "c30ead5",
     "applied_commits": [
       "9480ec731cdc78c386a472aaaf94802483749747",
       "092c2287d3665f069d626c4c929c6c0e6ad9ff4e",
