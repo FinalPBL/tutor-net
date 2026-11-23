@@ -4,7 +4,7 @@ Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở s
 
 ## Technology Stack
 
-Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
+Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, AWS SDK v2 S3, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
 
 ## Project Structure
 
@@ -12,7 +12,7 @@ Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, J
 - application/port/in và usecase: hợp đồng đầu vào, transaction, điều phối nghiệp vụ.
 - application/port/out: persistence, Identity, file, sự kiện.
 - adapter/in/web và messaging: HTTP/Kafka đầu vào.
-- adapter/out/persistence, http, storage, messaging: JPA/projection, Identity, MinIO, outbox adapter.
+- adapter/out/persistence, http, storage, messaging: JPA/projection, Identity, one S3-compatible object-storage adapter, outbox adapter.
 - platform: nền tảng kế thừa; dùng ProblemDetail, request context, ID, Clock và outbox.
 - infrastructure: wiring kỹ thuật riêng của service.
 
@@ -52,9 +52,9 @@ Nếu Windows chặn script local đã đọc/kiểm tra, chạy qua powershell 
 | PostgreSQL | localhost:55434 / profile_template |
 | Kafka | localhost:59094 |
 | Identity mock | http://localhost:58083 |
-| MinIO S3 / console | http://localhost:59100 / http://localhost:59101 |
+| Local object storage | MinIO S3 / console: http://localhost:59100 / http://localhost:59101 |
 
-Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Không dùng credential local cho production.
+Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Local dùng MinIO qua S3 protocol; AWS dùng Amazon S3 qua instance-role credentials, không dùng static key hoặc local credential cho production.
 
 ## Postman
 

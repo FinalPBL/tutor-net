@@ -35,8 +35,10 @@ data:
   OUTBOX_ENABLED: "true"
   IDENTITY_BASE_URL: https://identity-service.tutornet-staging.svc.cluster.local:8080
   IDENTITY_TRANSPORT: rest
-  MINIO_ENDPOINT: https://minio.tutornet-infra.svc.cluster.local:9000
-  MINIO_BUCKET: profile
+  AWS_REGION: REPLACE_WITH_APPROVED_AWS_REGION
+  S3_BUCKET: REPLACE_WITH_TERRAFORM_PROFILE_BUCKET_NAME
+  S3_CREATE_BUCKET: "false"
+  S3_PATH_STYLE_ACCESS: "false"
   SECURITY_MODE: DENY_ALL
 ---
 apiVersion: v1

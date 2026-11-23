@@ -16,8 +16,12 @@ identity:
 profile:
   storage:
     endpoint: http://localhost:59100
+    public-endpoint: http://localhost:59100
     access-key: profile-template-local
     secret-key: local-only-minio-password
+    region: us-east-1
+    path-style-access: true
+    create-if-missing: true
 
 server:
   port: 8083
