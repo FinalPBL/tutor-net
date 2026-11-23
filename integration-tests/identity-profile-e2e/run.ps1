@@ -7,6 +7,7 @@ $validator = Join-Path $here 'validate.ps1'
 $keys = Join-Path $artifacts 'keys'
 $compose = Join-Path $here 'compose.yaml'
 $composeOverride = $env:A04_COMPOSE_OVERRIDE
+$skipBuild = $env:A04_SKIP_BUILD -eq 'true'
 $runtimeId = if ([string]::IsNullOrWhiteSpace($env:A04_RUNTIME_ID)) { 'tutornet-a04-local-integration' } else { $env:A04_RUNTIME_ID }
 $identityDbPort = if ([string]::IsNullOrWhiteSpace($env:A04_IDENTITY_DB_PORT)) { '15432' } else { $env:A04_IDENTITY_DB_PORT }
 $profileDbPort = if ([string]::IsNullOrWhiteSpace($env:A04_PROFILE_DB_PORT)) { '15433' } else { $env:A04_PROFILE_DB_PORT }
@@ -82,6 +83,19 @@ function Wait-Http($url, $seconds = 120) {
     throw "Timed out waiting for $url"
 }
 
+function Wait-DatabaseTable([string]$service, [string]$username, [string]$database, [string]$table, $seconds = 120) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do {
+        $container = (& docker compose @composeArgs ps -q $service 2>$null | Select-Object -First 1).Trim()
+        if (-not [string]::IsNullOrWhiteSpace($container)) {
+            $tableName = (& docker exec $container psql -U $username -d $database -Atqc "select to_regclass('public.$table')" 2>$null | Select-Object -Last 1).Trim()
+            if ($tableName -eq $table) { return }
+        }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+    throw "Timed out waiting for $service database table public.$table"
+}
+
 function ConvertTo-DerLength([int]$length) {
     if ($length -lt 128) { return [byte[]]@($length) }
     $bytes = New-Object System.Collections.Generic.List[byte]
@@ -155,10 +169,14 @@ function Write-RsaPemFiles([string]$privatePath, [string]$publicPath) {
 
 try {
     New-Item -ItemType Directory -Force -Path $artifacts, $keys | Out-Null
-    Invoke-MavenPackage (Join-Path $root 'services/identity-service') 'Identity'
-    Invoke-MavenPackage (Join-Path $root 'services/profile-service') 'Profile'
-    Copy-Item "$root/services/identity-service/target/*-SNAPSHOT.jar" $identityJar -Force
-    Copy-Item "$root/services/profile-service/target/*-SNAPSHOT.jar" $profileJar -Force
+    if (-not $skipBuild) {
+        Invoke-MavenPackage (Join-Path $root 'services/identity-service') 'Identity'
+        Invoke-MavenPackage (Join-Path $root 'services/profile-service') 'Profile'
+        Copy-Item "$root/services/identity-service/target/*-SNAPSHOT.jar" $identityJar -Force
+        Copy-Item "$root/services/profile-service/target/*-SNAPSHOT.jar" $profileJar -Force
+    } elseif (-not (Test-Path -LiteralPath $identityJar -PathType Leaf) -or -not (Test-Path -LiteralPath $profileJar -PathType Leaf)) {
+        throw 'A04_SKIP_BUILD=true requires previously verified identity/profile JAR artifacts'
+    }
 
     Write-RsaPemFiles (Join-Path $keys 'private.pem') (Join-Path $keys 'public.pem')
     $serviceSecret = 'a04_profile_service_secret_2026_xxxxxxxxxxxx'
@@ -176,9 +194,11 @@ try {
     $identityProcess = Start-Process java -ArgumentList '-jar', $identityJar -RedirectStandardOutput $identityOut -RedirectStandardError $identityErr -PassThru
 
     Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
-    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject
+    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject
     $profileProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $profileOut -RedirectStandardError $profileErr -PassThru
     Wait-Http "http://127.0.0.1:$identityAppPort/actuator/health"; Wait-Http "http://127.0.0.1:$profileAppPort/actuator/health"
+    Wait-DatabaseTable 'identity-postgres' 'identity_e2e' 'identity_e2e' 'platform_outbox_event'
+    Wait-DatabaseTable 'profile-postgres' 'profile_e2e' 'profile_e2e' 'user_profiles'
     $env:A04_IDENTITY_URL = "http://127.0.0.1:$identityAppPort"; $env:A04_PROFILE_URL = "http://127.0.0.1:$profileAppPort"; $env:A04_KAFKA = "127.0.0.1:$kafkaPort"; $env:A04_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:A04_MAILPIT_URL = "http://127.0.0.1:$mailpitPort"
     $env:A04_COMPOSE_PROJECT = $composeProject; $env:A04_COMPOSE_FILE = $compose; $env:A04_PROFILE_PID = [string]$profileProcess.Id; $env:A04_PROFILE_JAR = $profileJar; $env:A04_PROFILE_STDOUT = $profileOut; $env:A04_PROFILE_STDERR = $profileErr
     $env:A04_EVIDENCE_DIR = Join-Path $artifacts 'evidence'

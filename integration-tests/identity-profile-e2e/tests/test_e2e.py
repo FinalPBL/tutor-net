@@ -68,7 +68,18 @@ def _process_command_line(pid):
             timeout=10,
         )
         if result.returncode != 0:
-            raise ProcessTerminationError(f"Unable to inspect Profile JVM PID {pid}: {result.stderr.strip()}")
+            powershell = shutil.which("pwsh") or shutil.which("powershell.exe")
+            if not powershell:
+                raise ProcessTerminationError(f"Unable to inspect Profile JVM PID {pid}: {result.stderr.strip()}")
+            fallback = subprocess.run(
+                [powershell, "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId = {pid}').CommandLine"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if fallback.returncode != 0 or not fallback.stdout.strip():
+                raise ProcessTerminationError(f"Unable to inspect Profile JVM PID {pid}: {result.stderr.strip()}")
+            return fallback.stdout
         return result.stdout
     command_line = Path(f"/proc/{pid}/cmdline")
     try:
@@ -183,13 +194,13 @@ def wait_db(timeout=40):
     raise AssertionError(f"Profile PostgreSQL did not recover: {last}")
 
 
-def compose(*args):
+def compose(*args, timeout=30):
     assert COMPOSE_PROJECT and COMPOSE_FILE
     result = subprocess.run(
         ["docker", "compose", "-p", COMPOSE_PROJECT, "-f", COMPOSE_FILE, *args],
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=timeout,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     return result
@@ -579,8 +590,8 @@ def test_profile_postgres_outage_recovery_retry_exhaustion_and_redrive():
                 connection.execute("select 1")
     finally:
         consumer.close()
-        compose("up", "-d", "profile-postgres")
-        wait_db()
+        compose("restart", "profile-postgres", timeout=90)
+        wait_db(timeout=90)
         try:
             wait_for(PROFILE + "/actuator/health", timeout=30)
         except AssertionError:

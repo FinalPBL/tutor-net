@@ -7,12 +7,12 @@ Date: 2026-11-23 (Asia/Saigon)
 `PARTIAL`
 
 The isolated candidate is source-integrated and has passing client, contract,
-Compose-model, Kubernetes-render, and scoped secret checks. A full local stack
-acceptance was not possible because Docker Desktop became unavailable during the
-first Maven `buf-generate` step, the configured Kubernetes API refused
-connections, and the Android SDK is not configured. No AWS resource was
-provisioned, no Terraform apply was run, no protected runtime was stopped, and
-no PR was merged.
+Compose-model, Kubernetes-render, and service-level backend gates. A full local
+stack acceptance remains incomplete because Docker Desktop later failed to
+bootstrap its WSL2 engine, the configured Kubernetes API refused connections,
+and the Android SDK is not configured. No AWS resource was provisioned, no
+Terraform apply was run, no protected runtime was stopped, and no PR was
+merged.
 
 ## Candidate identity
 
@@ -21,7 +21,7 @@ no PR was merged.
 | Workspace | `D:\tutor-net-local-integration-20261123` |
 | Base | `origin/dev` at `586bdae8ee4a6238f3310c613c9625a105c13a58` |
 | Integrated source HEAD | `4e75e996dc07295e83c1337329d5cf45ee0b9e54` |
-| Candidate HEAD | `c30ead5` |
+| Candidate checkpoint HEAD | `6b58ee04e2d680e51b21c97ed2204e5b746e7818` |
 | Applied order | `9480ec7` → `092c228` → `6ac07f0` |
 | Worktree | Clean before the evidence-only harness/report changes; no protected workspace modified |
 
@@ -40,12 +40,37 @@ no PR was merged.
 | Identity/Profile contract tests | PASS | `python -m pytest integration-tests/identity-profile-e2e/tests/test_contract.py -q`: 11 passed | These are contract tests, not live service tests |
 | Isolated E2E harness syntax | PASS | PowerShell script parse succeeded | Full execution still requires Docker and Maven generation |
 | Compose overlay model | PASS | `docker compose ... config --quiet` exit 0 | This validates client-side model only; daemon was unavailable for startup |
-| Full Identity/Profile/Kafka/MinIO stack | BLOCKED | First run stopped at Docker-backed `buf-generate` with Docker Desktop API error; subsequent Docker command reported “Docker Desktop is unable to start” | Do not restart Docker while protected R03 containers are running; rerun in an approved maintenance window |
+| Maven/Buf and backend service gates | PASS (with limitation) | Identity: 240 unit + 62 integration tests; Profile: 240 unit + 43 integration tests; Skill: 28 integration tests; Marketplace: 16 integration tests; Gateway: 44 tests. Spotless/package/SBOM gates passed after the recorded fixture correction. | Explicit low-memory `argLine` was required for Identity; this overrides JaCoCo agent injection, so coverage enforcement is not claimed |
+| Isolated Identity/Profile/Kafka/MinIO runtime | PARTIAL | The corrected isolated run passed the Identity registration/outbox path, Kafka advertised-port recovery/replay/DLT paths, Mailpit flow, and 20 checks before the controlled Profile PostgreSQL recovery path failed in the earlier complete run. A clean follow-up reached the same recovery boundary after the earlier live paths passed. | Profile PostgreSQL did not become reachable on host port `25453` after `stop` → `up --wait`; the harness now uses a restart-preserving recovery path, but Docker failed before that change could be rerun. A full 25/25 result is not claimed |
+| Docker/WSL environment recovery | BLOCKED | Docker was healthy earlier at 29.9.2, but the final probe returned `Docker Desktop is unable to start`; status remained `starting`. Diagnostic root cause: WSL2 `Wsl/Service/CreateInstance/0x80072746`, existing connection forcibly closed while bootstrapping `docker-desktop` | Do not restart/shutdown Docker or WSL in this run; continue in an Owner-approved maintenance window that protects the R03 runtime |
 | Kubernetes render | PASS | `kubectl kustomize infrastructure/kubernetes/awsr-demo` exit 0 | No cluster runtime verification |
-| Kubernetes runtime | BLOCKED | Current `kind-local-cluster` context targets `127.0.0.1:60401`, which refused connection | `k3d`, `k3s`, Helm, and kubeconform are not installed |
+| Kubernetes runtime | BLOCKED | Current `kind-local-cluster` context targets `127.0.0.1:60401`, which refused connection; no k3d/k3s cluster was present. `kind` is installed but no new cluster was created after Docker failed | `k3d`, `k3s`, Helm, and kubeconform are not installed; no Kubernetes runtime or image-loading claim |
 | IaC HIGH/CRITICAL config scan | BLOCKED_BY_SCANNER | Trivy reported 0 findings in 10 files | Trivy emitted a Rego `eval_conflict_error`; repository runbook requires fail-closed treatment when this diagnostic is present |
 | Scoped secret scans | PASS | Trivy secret scans of `infrastructure` and Profile resources reported no findings | Coverage is scoped, not a whole-repository hosted scan |
+| Resume security scan detail | BLOCKED_BY_SCANNER/RISK | Current Trivy infrastructure scan: 4 HIGH, 21 MEDIUM, 212 LOW, 14 unclassified; Checkov is not installed | The Trivy Rego `eval_conflict_error` remains a fail-closed scanner defect; HIGH findings are outstanding |
 | Notion board | UPDATED_CONSERVATIVELY | `LOCAL-00` Evidence set to `STATIC_CHECKED` | Status remains `Blocked`; `GIT-JOIN-00` dependency was preserved |
+
+## Resume execution evidence
+
+- Git verification: candidate checkpoint `6b58ee0` is the current candidate
+  commit, and integrated source `4e75e99` is an ancestor (`merge-base --is-ancestor`
+  exit 0). No protected workspace was modified.
+- Docker recovery before the final failure: context `desktop-linux`, Docker
+  29.9.2, 20 CPUs, approximately 11.5 GiB Docker memory; WSL2 default distro
+  `Ubuntu-24.04`. The final Docker Desktop state was `starting`, with the
+  `docker-desktop` WSL bootstrap error recorded above.
+- The candidate Compose runs used isolated ports `25452`, `25453`, `29095`,
+  `21045`, `28045`, and `29110`, plus application ports `28180` and `28183`.
+  Candidate containers and Java processes were cleaned only when their exact
+  candidate project/JAR identity was verified.
+- Buf generation and the service-level gates completed before the final Docker
+  failure. A later Buf attempt was rate-limited by the public Buf registry;
+  the runtime reruns therefore used the previously verified JAR artifacts and
+  recorded `A04_SKIP_BUILD=true`.
+- The remaining runtime recovery defect is bounded to the Profile PostgreSQL
+  `stop`/recovery behavior on the Windows Docker Desktop host port. The harness
+  change to `restart profile-postgres` is intentionally unclaimed until Docker
+  can be restored and the test rerun.
 
 ## Changes made in this candidate
 
@@ -56,17 +81,28 @@ no PR was merged.
   with isolated local ports, fixed candidate-specific volume names, and the
   already-present local MinIO image.
 - Parameterized Python E2E database and Mailpit endpoints.
+- Corrected the isolated Kafka advertised listener to use the isolated host
+  port, and replaced the source MinIO healthcheck with the local source image's
+  supported `--version` probe.
+- Added schema-table readiness before live tests, bounded Compose database
+  recovery, and a Windows PowerShell fallback for safe Profile JVM identity
+  validation when `jcmd` attach is denied.
+- Corrected Gateway route-specific CORS behavior, added the Profile storage
+  constructor injection annotation, and stabilized Identity mail-test token
+  history handling. These changes were covered by the service-level gates.
 
-These are test-harness changes only; no production service, gateway, contract,
-or infrastructure behavior was changed by the candidate-local remediation.
+The candidate includes the Gateway and Profile production fixes above plus
+test-harness fixes; no contract or infrastructure production behavior was
+changed by the candidate-local remediation.
 
 ## Required follow-up for a GO verdict
 
 1. Obtain an owner-approved window in which Docker can be restarted without
    stopping the protected R03 runtime.
 2. Configure the Android SDK and rerun the Android assemble/unit-test gate.
-3. Run the isolated Identity/Profile/Kafka/MinIO harness end to end and retain
-   its generated evidence.
+3. Restore Docker Desktop's WSL2 engine in an approved maintenance window and
+   rerun the isolated Identity/Profile/Kafka/MinIO harness end to end,
+   including the restart-preserving Profile PostgreSQL recovery test.
 4. Run the approved K3s/MiniStack full-stack flow with strict schema and
    observability checks.
 5. Resolve or independently risk-accept the Trivy policy-bundle conflict, then
