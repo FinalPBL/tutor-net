@@ -82,9 +82,6 @@ spec:
     - to:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-infra}}, podSelector: {matchLabels: {app.kubernetes.io/name: kafka}}}
       ports: [{protocol: TCP, port: 9092}]
-    - to:
-        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-infra}}, podSelector: {matchLabels: {app.kubernetes.io/name: minio}}}
-      ports: [{protocol: TCP, port: 9000}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -96,6 +93,18 @@ spec:
     - to:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: identity-service}}}
       ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tutornet-staging-awsr-profile-s3-egress, namespace: tutornet-staging}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}
+  policyTypes: [Egress]
+  egress:
+    # NetworkPolicy has no portable FQDN selector. The AWS security group and
+    # the approved VPC endpoint/egress boundary remain the destination control.
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
+      ports: [{protocol: TCP, port: 443}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

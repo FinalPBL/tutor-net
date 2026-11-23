@@ -4,6 +4,18 @@ variable "enabled" {
   default     = false
 }
 
+variable "profile_s3_bucket_name" {
+  type        = string
+  description = "Owner-approved private S3 bucket name for profile objects. Required only when enabled."
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.profile_s3_bucket_name == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.profile_s3_bucket_name))
+    error_message = "profile_s3_bucket_name must be a lowercase S3-compatible bucket name of 3-63 characters."
+  }
+}
+
 variable "aws_region" {
   type        = string
   description = "Approved AWS region; intentionally not guessed."
@@ -80,5 +92,12 @@ check "public_admin_access_is_not_open" {
   assert {
     condition     = var.admin_cidr == null || (var.admin_cidr != "0.0.0.0/0" && var.admin_cidr != "::/0")
     error_message = "admin_cidr must be a narrow owner-approved CIDR, never 0.0.0.0/0 or ::/0."
+  }
+}
+
+check "profile_bucket_required_when_enabled" {
+  assert {
+    condition     = !var.enabled || try(trimspace(var.profile_s3_bucket_name), "") != ""
+    error_message = "profile_s3_bucket_name is required when enabled=true."
   }
 }
