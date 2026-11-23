@@ -1,0 +1,24 @@
+services:
+  identity-postgres:
+    ports: !override ["127.0.0.1:25452:5432"]
+    volumes: !override ["tutornet-a04-local-integration-20261123_identity:/var/lib/postgresql/data"]
+  profile-postgres:
+    ports: !override ["127.0.0.1:25453:5432"]
+    volumes: !override ["tutornet-a04-local-integration-20261123_profile:/var/lib/postgresql/data"]
+  kafka:
+    ports: !override ["127.0.0.1:29095:9092"]
+    volumes: !override ["tutornet-a04-local-integration-20261123_kafka:/tmp/kraft-combined-logs"]
+  kafka-volume-init:
+    volumes: !override ["tutornet-a04-local-integration-20261123_kafka:/data"]
+  mailpit:
+    ports: !override ["127.0.0.1:21045:1025", "127.0.0.1:28045:8025"]
+  silo:
+    image: tutornet-minio-source:r03e1-7aac2a2c
+    ports: !override ["127.0.0.1:29110:9000", "127.0.0.1:29111:9001"]
+    volumes: !override ["tutornet-a04-local-integration-20261123_minio:/data"]
+
+volumes:
+  tutornet-a04-local-integration-20261123_identity: {}
+  tutornet-a04-local-integration-20261123_profile: {}
+  tutornet-a04-local-integration-20261123_kafka: {}
+  tutornet-a04-local-integration-20261123_minio: {}

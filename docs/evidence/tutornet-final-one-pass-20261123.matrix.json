@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "verdict": "PARTIAL",
+  "candidate": {
+    "workspace": "D:\\tutor-net-local-integration-20261123",
+    "base_sha": "586bdae8ee4a6238f3310c613c9625a105c13a58",
+    "head_sha": "4e75e996dc07295e83c1337329d5cf45ee0b9e54",
+    "applied_commits": [
+      "9480ec731cdc78c386a472aaaf94802483749747",
+      "092c2287d3665f069d626c4c929c6c0e6ad9ff4e",
+      "6ac07f084d09d767bd17c0e940654df1336b4dbf"
+    ]
+  },
+  "checks": [
+    {"id":"web-install","status":"PASS","evidence":"npm ci"},
+    {"id":"web-tests","status":"PASS","evidence":"25 files passed; 394 passed, 11 skipped, 405 total"},
+    {"id":"web-lint","status":"PASS","evidence":"npm run lint"},
+    {"id":"web-build","status":"PASS","evidence":"npm run build"},
+    {"id":"android-build-unit","status":"BLOCKED","evidence":"Android SDK location not configured"},
+    {"id":"identity-profile-contract","status":"PASS","evidence":"11 pytest tests passed"},
+    {"id":"e2e-runner-parse","status":"PASS","evidence":"PowerShell script parsed"},
+    {"id":"compose-model","status":"PASS","evidence":"docker compose config --quiet"},
+    {"id":"full-stack-runtime","status":"BLOCKED","evidence":"Docker Desktop unavailable during buf-generate/startup boundary"},
+    {"id":"kubernetes-render","status":"PASS","evidence":"kubectl kustomize exit 0"},
+    {"id":"kubernetes-runtime","status":"BLOCKED","evidence":"127.0.0.1:60401 refused; k3d/k3s unavailable"},
+    {"id":"trivy-config-high-critical","status":"BLOCKED_BY_SCANNER","evidence":"0 findings but Rego eval_conflict_error"},
+    {"id":"trivy-scoped-secrets","status":"PASS","evidence":"No findings in scoped paths"},
+    {"id":"notion-local-00","status":"UPDATED_CONSERVATIVELY","evidence":"Evidence=STATIC_CHECKED; Status=Blocked preserved"}
+  ],
+  "prohibited_actions": {
+    "aws_apply": false,
+    "aws_deploy": false,
+    "protected_runtime_stopped": false,
+    "pr_merged": false,
+    "external_email_sent": false
+  }
+}

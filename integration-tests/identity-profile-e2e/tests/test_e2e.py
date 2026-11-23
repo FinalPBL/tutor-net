@@ -22,6 +22,9 @@ from kafka.errors import TopicAlreadyExistsError
 IDENTITY = os.getenv("A04_IDENTITY_URL", "http://127.0.0.1:18080")
 PROFILE = os.getenv("A04_PROFILE_URL", "http://127.0.0.1:18083")
 KAFKA = os.getenv("A04_KAFKA", "127.0.0.1:19094")
+MAILPIT = os.getenv("A04_MAILPIT_URL", "http://127.0.0.1:18025")
+IDENTITY_DB_PORT = os.getenv("A04_IDENTITY_DB_PORT", "15432")
+PROFILE_DB_PORT = os.getenv("A04_PROFILE_DB_PORT", "15433")
 TOPIC = "identity.user-events.v1"
 DLT = TOPIC + ".DLT"
 PASSWORD = "A strong passphrase 2026!"
@@ -162,8 +165,8 @@ def post(url, payload, **kwargs):
 
 def db(service):
     if service == "identity":
-        return psycopg.connect("host=127.0.0.1 port=15432 dbname=identity_e2e user=identity_e2e password=identity_e2e_only")
-    return psycopg.connect("host=127.0.0.1 port=15433 dbname=profile_e2e user=profile_e2e password=profile_e2e_only")
+        return psycopg.connect(f"host=127.0.0.1 port={IDENTITY_DB_PORT} dbname=identity_e2e user=identity_e2e password=identity_e2e_only")
+    return psycopg.connect(f"host=127.0.0.1 port={PROFILE_DB_PORT} dbname=profile_e2e user=profile_e2e password=profile_e2e_only")
 
 
 def wait_db(timeout=40):
@@ -364,10 +367,10 @@ def register_and_verify():
     deadline = time.monotonic() + 30
     token = None
     while time.monotonic() < deadline:
-        messages = requests.get("http://127.0.0.1:18025/api/v1/messages", timeout=5).json().get("messages", [])
+        messages = requests.get(MAILPIT + "/api/v1/messages", timeout=5).json().get("messages", [])
         for message in messages:
             if message.get("To", [{}])[0].get("Address") == email or email in json.dumps(message):
-                detail = requests.get(f"http://127.0.0.1:18025/api/v1/message/{message['ID']}", timeout=5).json()
+                detail = requests.get(f"{MAILPIT}/api/v1/message/{message['ID']}", timeout=5).json()
                 raw = json.dumps(detail)
                 match = re.search(r"[#?&]token=([A-Za-z0-9_-]+)", raw)
                 if match:
@@ -398,7 +401,7 @@ def register_identity_account():
 def services_ready():
     wait_for(IDENTITY + "/actuator/health")
     wait_for(PROFILE + "/actuator/health")
-    wait_for("http://127.0.0.1:18025/api/v1/info")
+    wait_for(MAILPIT + "/api/v1/info")
 
 
 def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
