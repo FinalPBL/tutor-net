@@ -121,8 +121,11 @@ Record the gap in `docs/BACKEND_ISSUES.md`. Do not modify Backend code.
 - All HTTP goes through the shared client `src/shared/api/client.js`, using
   relative API paths (`/api/v1/...`).
 - Map errors from the Problem Details `code` field, never from `detail` text.
-- Mocks are opt-in (`VITE_ENABLE_AUTH_MOCKS=false` by default) and never run in
-  production. A real API failure must never fall back to a mock success.
+- No mock authentication: login, registration, verification and sessions always use the
+  real Identity Service. Do not add demo logins, demo credentials or simulated verification.
+- Mocks of services that are not integrated yet are allowed only as local UI data. They
+  must never create a session, a verification state or a role, and a real API failure must
+  never fall back to a mock success.
 - Never commit secrets or `.env.*.local` files. Only `.env.example` is tracked.
 
 ## Documentation map

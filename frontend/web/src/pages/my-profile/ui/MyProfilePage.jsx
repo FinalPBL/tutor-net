@@ -1,7 +1,7 @@
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { useMockOnboarding, TUTOR_APPLICATION, ONBOARDING_STATUS, startMockTutorApplication } from '@/entities/onboarding'
+import { useMockOnboarding, TUTOR_APPLICATION, startMockTutorApplication } from '@/entities/onboarding'
 import { isLoggedIn } from '@/entities/session'
 import { EditProfileForm } from '@/features/edit-profile/ui/EditProfileForm'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
@@ -15,13 +15,14 @@ export function MyProfilePage() {
   const preview = useMockOnboarding()
   const navigate = useNavigate()
   const authenticated = isLoggedIn()
-  const editable = !authenticated && preview?.status === ONBOARDING_STATUS.EMAIL_VERIFIED
+  // Local editing belonged to the removed signed-out preview; real profile editing needs
+  // Profile Service integration.
+  const editable = false
   const user = account.user
   const [editing, setEditing] = useState(false)
   const [updated, setUpdated] = useState(false)
   const [security, setSecurity] = useState('')
-  if (!authenticated && !preview) return <Navigate to={ROUTES.login} replace />
-  if (!authenticated && !editable) return <Navigate to={ROUTES.verify} replace />
+  if (!authenticated) return <Navigate to={ROUTES.login} replace />
   if (account.mode === 'tutor') return <TutorMyProfile account={account} preview={preview} />
   const personal = editable ? preview.personalProfile : { fullName: user.name, phone: '', location: user.location, bio: user.headline }
   const application = account.application
@@ -40,7 +41,7 @@ export function MyProfilePage() {
         <div className="flex flex-wrap items-center gap-5">
           <Avatar initials={user.initials} size="profile" />
           <div className="min-w-0 flex-1"><h2 className="break-words text-2xl font-semibold">{user.name}</h2><p className="mt-1 break-all text-sm text-neutral-600">{user.email || 'Email not available in sample data'}</p>
-            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}{['preview', 'authenticated-demo'].includes(account.source) ? ' (demo)' : ''}</Badge>}<Badge>{editable ? 'Email verified (mock)' : 'Sample verification status'}</Badge></div>
+            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}{account.localApplication ? ' (demo)' : ''}</Badge>}<Badge>{editable ? 'Email verified (mock)' : 'Sample verification status'}</Badge></div>
           </div>
           {editable && !editing && <PillButton className="min-h-11 px-5" onClick={() => { setEditing(true); setUpdated(false) }}>Edit Profile</PillButton>}
         </div>
@@ -70,7 +71,7 @@ export function MyProfilePage() {
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-semibold">{applicationLabel}</h2>
             <p className="my-3 text-sm leading-relaxed text-neutral-600">Share your knowledge, connect with learners, and start your teaching journey on TutorNET.</p>
-            <><p className="mb-4 text-sm text-primary">Application: {account.applicationStatus}{['preview', 'authenticated-demo'].includes(account.source) ? ' (demo)' : ''}</p><button type="button" onClick={openTutorApplication} className="inline-flex min-h-11 items-center rounded-full border border-primary px-5 py-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary">{applicationLabel}</button></>
+            <><p className="mb-4 text-sm text-primary">Application: {account.applicationStatus}{account.localApplication ? ' (demo)' : ''}</p><button type="button" onClick={openTutorApplication} className="inline-flex min-h-11 items-center rounded-full border border-primary px-5 py-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary">{applicationLabel}</button></>
           </div>
         </div>
       </Card>}

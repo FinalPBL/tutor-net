@@ -3,7 +3,6 @@
 import logo from '@/shared/assets/logo.png'
 import { useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
-import { registerMockAccount } from '@/entities/onboarding'
 import { RegisterForm } from '@/features/auth-register'
 
 export function RegisterPage() {
@@ -50,10 +49,7 @@ export function RegisterPage() {
           TutorNET
         </div>
 
-        <RegisterForm onSuccess={({ email }) => {
-          registerMockAccount(email)
-          navigate(ROUTES.verify, { state: { email } })
-        }} />
+        <RegisterForm onSuccess={({ email }) => navigate(ROUTES.verify, { state: { email } })} />
       </main>
     </div>
   )

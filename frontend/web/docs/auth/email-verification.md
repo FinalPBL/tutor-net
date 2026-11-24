@@ -37,15 +37,17 @@ still written for the same-tab demo dashboard, but no authentication step depend
   restoring a logged-out session or overwriting a newer account's tokens. Logout clears
   locally first and resolves `{ serverRevoked }`.
 - **Identity isolation.** A real signed-in account gets `INCOMPLETE_PROFILE_USER`
-  (generic name, LEARNER only, not verified) until Profile Service integration; demo
-  accounts apply only to a `mockLogin` session.
+  (generic name, LEARNER only, not verified) until Profile Service integration.
 
-### Auth mocks (UI preview)
+### No mock authentication
 
-The Developer Demo Panel and `?scenario=` verification links require
-`VITE_ENABLE_AUTH_MOCKS=true` **and** the Vite dev server (`isAuthMockEnabled`).
-Default is off; production builds ignore the flag. Real integration and real E2E runs
-must keep it off. A real API failure never falls back to a mock success.
+Demo login, demo credentials, simulated verification (`?scenario=`), the Check Email
+Developer Demo Panel and the `VITE_ENABLE_AUTH_MOCKS` flag were removed. Registration and
+verification never create a preview session: the guest must sign in afterwards. Routes such
+as `/`, `/me`, `/learn/*` and `/become-a-tutor` require a real session (`/login` otherwise).
+Signed-in users get a local workspace for the not-yet-integrated learner details and tutor
+application. It is cleared on sign-in and sign-out, can draft, submit or be rejected
+(rejection is a development-only simulation), and never grants or displays the TUTOR role.
 
 ### Local setup, contract and Backend gaps
 

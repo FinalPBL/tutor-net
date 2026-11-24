@@ -1,8 +1,5 @@
 import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GRADE_IDS, TEACHING_MODES, DAYS_OF_WEEK } from '@/shared/constants'
-import { getActiveMockAccountId, getMockAccount, MOCK_ACCESS_TOKEN } from '@/features/auth-login/model/mockAccounts'
-import { getMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
 import { isLoggedIn } from '@/entities/session'
-import { tokenStore } from '@/shared/api'
 
 const CURRENT_USER = {
   id: 'u-1',
@@ -61,25 +58,12 @@ export const INCOMPLETE_PROFILE_USER = {
   profileStatus: 'INCOMPLETE',
 }
 
-// Demo accounts apply only to a session created by mockLogin (mock access token).
-const isMockSession = () => tokenStore.access === MOCK_ACCESS_TOKEN
-
 export const getCurrentUser = () => {
   const loggedIn = typeof localStorage !== 'undefined' && isLoggedIn()
   // Signed-out UI preview keeps the existing static sample user.
   if (!loggedIn) return CURRENT_USER
-  const account = isMockSession() ? getMockAccount(getActiveMockAccountId()) : null
-  // A real account never receives demo identity, roles or verification.
-  if (!account) return INCOMPLETE_PROFILE_USER
-  const onboarding = getMockOnboarding()
-  const approved = onboarding?.tutorApplication === TUTOR_APPLICATION.APPROVED
-  const tutor = onboarding?.tutorDraft ?? {}
-  return {
-    ...CURRENT_USER,
-    ...account,
-    ...(approved ? tutor : {}),
-    roles: approved ? [ROLES.LEARNER, ROLES.TUTOR] : account.roles,
-    verificationStatus: VERIFICATION_STATUS.VERIFIED,
-  }
+  // Every signed-in session is a real Identity session: never demo identity, roles,
+  // verification or tutor status (Profile Service not integrated yet).
+  return INCOMPLETE_PROFILE_USER
 }
 export const getSuggestedPeople = () => SUGGESTED_PEOPLE

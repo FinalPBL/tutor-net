@@ -13,12 +13,10 @@ import { api, tokenStore, shouldRefreshAfterUnauthorized, isAuthEndpoint, REFRES
 import {
   getVerificationErrorStatus, getRetryAfterSeconds, getResendErrorMessage, getLoginErrorMessage, getRegisterErrorMessage,
 } from '@/shared/api/authErrors'
-import { isAuthMockEnabled } from '@/shared/config/authMocks'
 import { ROUTES } from '@/shared/config'
 import { checkNewPassword, PASSWORD_ERRORS } from '@/features/auth-register/model/passwordPolicy'
 import { logout, login, register, requestVerification, verifyEmail } from '@/entities/session'
 import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/userApi'
-import { MOCK_ACCOUNT_KEY, MOCK_ACCESS_TOKEN, clearActiveMockAccount } from '@/features/auth-login/model/mockAccounts'
 import { resolveAccountMode } from '@/features/account-mode/model/accountMode'
 import { createClientTelemetry } from '@/shared/observability/clientTelemetry'
 import { routeConfig } from '@/app/router'
@@ -59,27 +57,24 @@ const render = (element, entry) => renderToStaticMarkup(
   </QueryClientProvider>,
 )
 
-describe('auth mock feature flag (Decision 3)', () => {
-  test.each([
-    [{ DEV: true, PROD: false, VITE_ENABLE_AUTH_MOCKS: 'true' }, true],
-    [{ DEV: true, PROD: false }, false],
-    [{ DEV: true, PROD: false, VITE_ENABLE_AUTH_MOCKS: 'false' }, false],
-    [{ DEV: true, PROD: false, VITE_ENABLE_AUTH_MOCKS: '1' }, false],
-    [{ DEV: false, PROD: true, VITE_ENABLE_AUTH_MOCKS: 'true' }, false],
-    [{ DEV: true, PROD: true, VITE_ENABLE_AUTH_MOCKS: 'true' }, false],
-    [{ DEV: false, PROD: false, VITE_ENABLE_AUTH_MOCKS: 'true' }, false],
-    [undefined, false],
-  ])('isAuthMockEnabled(%o) === %s', (env, expected) => {
-    expect(isAuthMockEnabled(env)).toBe(expected)
+// Application source, read as text: mock authentication must not exist at all.
+const SOURCES = import.meta.glob('/src/**/*.{js,jsx}', { query: '?raw', import: 'default', eager: true })
+
+describe('mock authentication is removed from the application', () => {
+  test('no mock login, demo account, mock verification or auth mock flag module remains', () => {
+    const files = Object.keys(SOURCES)
+    expect(files.length).toBeGreaterThan(50)
+    expect(files.filter(f => /mockLogin|mockAccounts|mockVerification|useMockVerification|mockRegister|authMocks/.test(f))).toEqual([])
   })
-  test('the test runtime itself has mocks disabled by default', () => {
-    expect(isAuthMockEnabled()).toBe(false)
-  })
-  test('production build env cannot enable mocks even when the flag is set by mistake', () => {
+  test.each(['Demo@123456', 'tutornet.demo', 'VITE_ENABLE_AUTH_MOCKS', 'isAuthMockEnabled', 'mock-access-token', 'Simulate resend failure', 'Open simulated verification link', 'Simulate Approved', 'registerMockAccount', 'verifyMockEmail'])(
+    'no source file contains %s', needle => {
+      expect(Object.entries(SOURCES).filter(([, text]) => text.includes(needle)).map(([file]) => file)).toEqual([])
+    },
+  )
+  test('the production-like env with the removed flag set shows no demo controls', () => {
     vi.stubEnv('DEV', false)
     vi.stubEnv('PROD', true)
     vi.stubEnv('VITE_ENABLE_AUTH_MOCKS', 'true')
-    expect(isAuthMockEnabled()).toBe(false)
     const markup = render(<CheckEmail initialEmail="student@example.com" />, '/verify')
     expect(markup).not.toMatch(/Developer Demo Panel|Simulate|scenario=/)
   })
@@ -93,7 +88,7 @@ describe('verification routes (C-01)', () => {
     }
   })
   test('protected routes keep their guards', () => {
-    for (const path of [ROUTES.myRequests, ROUTES.messaging, ROUTES.notifications, ROUTES.upgrade]) {
+    for (const path of [ROUTES.myRequests, ROUTES.messaging, ROUTES.notifications, ROUTES.upgrade, ROUTES.me]) {
       expect(routeConfig.find(r => r.path === path).element.type.name).toBe('Protected')
     }
   })
@@ -108,7 +103,7 @@ describe('verification routes (C-01)', () => {
     ['empty token', { pathname: '/verify/result', hash: '#token=' }],
     ['malformed token', { pathname: '/verify/result', hash: '#token=abc' }],
     ['over-long token', { pathname: '/verify/result', hash: `#token=${TOKEN}B` }],
-    ['mock scenario while mocks are disabled', { pathname: '/verify/result', search: '?scenario=success' }],
+    ['removed mock scenario link', { pathname: '/verify/result', search: '?scenario=success' }],
   ])('%s shows the generic invalid state without a request', (_, entry) => {
     stubBrowserStorage()
     const adapter = vi.fn()
@@ -421,20 +416,15 @@ describe('real identity isolation (M-04)', () => {
     expect(user.rating).toBeNull()
     expect(resolveAccountMode({ user, source: 'sample' })).toMatchObject({ isAuthorizedTutor: false, canSwitch: false, mode: 'learner' })
   })
-  test('a stale mock account id never grants demo identity to a real session', () => {
-    stubBrowserStorage([['access_token', realJwt], [MOCK_ACCOUNT_KEY, 'tutor']])
+  test.each([
+    ['a stale demo account selection', [['access_token', realJwt], ['tutornet.mock.active-account.v1', 'tutor']]],
+    ['the former mock access token value', [['access_token', 'mock-access-token'], ['tutornet.mock.active-account.v1', 'learner']]],
+  ])('%s never grants demo identity, roles or verification', (_, entries) => {
+    stubBrowserStorage(entries)
     const user = getCurrentUser()
     expect(user).toBe(INCOMPLETE_PROFILE_USER)
-    expect(user.roles).not.toContain('tutor')
-  })
-  test('mock mode keeps working for a mockLogin session', () => {
-    stubBrowserStorage([['access_token', MOCK_ACCESS_TOKEN], [MOCK_ACCOUNT_KEY, 'learner']])
-    expect(getCurrentUser()).toMatchObject({ id: 'demo-learner-001', name: 'Demo Learner' })
-  })
-  test('clearActiveMockAccount removes the demo account selection', () => {
-    stubBrowserStorage([[MOCK_ACCOUNT_KEY, 'tutor']])
-    clearActiveMockAccount()
-    expect(storage.has(MOCK_ACCOUNT_KEY)).toBe(false)
+    expect(user.roles).toEqual(['learner'])
+    expect(user.name).not.toMatch(/Demo/)
   })
 })
 

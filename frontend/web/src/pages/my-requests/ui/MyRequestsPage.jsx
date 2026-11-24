@@ -4,7 +4,6 @@ import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useFeedPosts } from '@/features/feed'
 import { closeOpportunity } from '@/entities/opportunity'
-import { getMockLearnerUser } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
 import { OPPORTUNITY_STATUS, ROLES } from '@/shared/constants'
 import { formatPreferredTimes, formatPriceRange, formatTeachingMode } from '@/shared/utils'
@@ -55,7 +54,7 @@ export function MyRequestsPage() {
   const account = useAccountMode()
   const [searchParams, setSearchParams] = useSearchParams()
   const posts = useFeedPosts()
-  const user = account.source === 'preview' ? getMockLearnerUser() : account.user ?? getCurrentUser()
+  const user = account.user ?? getCurrentUser()
   const [modalRequest, setModalRequest] = useState(null)
   const [closeRequest, setCloseRequest] = useState(null)
   const [detailRequest, setDetailRequest] = useState(null)

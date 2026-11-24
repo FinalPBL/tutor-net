@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { e2eTest, countApi } from '../helpers/harness.js'
 import { api, createVerifiedAccount } from '../helpers/backend.js'
 import { uiLogin, uiLoginSuccess } from '../helpers/flows.js'
-import { header, login, GENERIC_LOGIN_ERROR } from '../pages/locators.js'
+import { header, login, GENERIC_LOGIN_ERROR, DEMO_IDENTITY } from '../pages/locators.js'
 import { emailFor } from '../config.js'
 
 const account = await createVerifiedAccount(emailFor('session'))
@@ -42,7 +42,12 @@ e2eTest('SES-002', 'Đăng xuất qua UI và thu hồi phía server', 'Me → Lo
   await b.waitPath('/login')
   await b.driver.wait(async () => countApi(await b.apiTraffic(), 'POST', '/api/v1/auth/logout') === 1, 10000)
   assert.deepEqual(await b.session(), { accessToken: 'absent', refreshToken: 'absent', mockAccount: null })
-  const logoutCall = (await b.apiTraffic()).find(r => r.path === '/api/v1/auth/logout')
+  // Wait for the actual HTTP response of the logout request (not just the request), then assert.
+  let logoutCall
+  await b.driver.wait(async () => {
+    logoutCall = (await b.apiTraffic()).find(r => r.path === '/api/v1/auth/logout' && r.status !== null)
+    return Boolean(logoutCall)
+  }, 10000, 'no HTTP response for POST /auth/logout')
   assert.equal(logoutCall.status, 204)
   const reuse = await api(REFRESH, { refreshToken: oldRefresh })
   assert.equal(reuse.status, 401, 'revoked refresh token is rejected by Identity')
@@ -114,4 +119,24 @@ e2eTest('SES-006', 'Refresh token không hợp lệ → kết thúc session', 'A
   const traffic = await b.apiTraffic()
   assert.equal(countApi(traffic, 'POST', REFRESH), 1)
   return { route: await b.path(), refreshStatus: traffic.find(r => r.path === REFRESH)?.status }
+})
+
+e2eTest('SES-007', 'Route riêng tư khi chưa login và danh tính thật sau login', 'Khách: mọi route riêng tư → /login. Sau login thật: menu Me không có "Demo Mode", không có Tutor Mode; /become-a-tutor mở được (không bị đẩy về /register).', async b => {
+  const guest = {}
+  for (const path of ['/', '/me', '/learn/find-tutors', '/learn/create-request', '/learn/complete-profile', '/become-a-tutor', '/messaging', '/my-requests']) {
+    await b.go(path)
+    await b.waitPath('/login')
+    guest[path] = await b.path()
+  }
+  await uiLoginSuccess(b, account.email)
+  await b.click(header.me)
+  const menu = await b.el(header.menu)
+  const menuText = await menu.getText()
+  assert.doesNotMatch(menuText, /Demo Mode|sample learner profile|Tutor Mode/)
+  assert.match(menuText, /Become a Tutor/)
+  await b.go('/become-a-tutor')
+  await b.waitText('Apply to Become a Tutor')
+  assert.equal(await b.path(), '/become-a-tutor')
+  assert.doesNotMatch(await b.text(), DEMO_IDENTITY)
+  return { guest, menu: menuText.split('\n'), becomeTutor: await b.path() }
 })

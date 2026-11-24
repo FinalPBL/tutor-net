@@ -151,17 +151,18 @@ e2eTest('VER-008', 'Resend với email không hợp lệ', 'Lỗi phía client "
   return { resendRequests: 0 }
 })
 
-e2eTest('VER-009', 'Auth mocks tắt trong môi trường E2E', 'isAuthMockEnabled() = false trong browser; không có Developer Demo Panel; ?scenario=success không giả lập thành công.', async b => {
+e2eTest('VER-009', 'Mock authentication đã bị gỡ khỏi ứng dụng', 'Module auth-mock không còn tồn tại trong browser; không có Developer Demo Panel; ?scenario=success không giả lập thành công.', async b => {
+  await b.go('/verify')
   const flag = await b.driver.executeAsyncScript(`const done = arguments[arguments.length - 1];
-    import('/src/shared/config/authMocks.js').then(m => done(m.isAuthMockEnabled())).catch(e => done('error:' + e))`)
-  assert.equal(flag, false)
+    import('/src/shared/config/authMocks.js').then(m => done('module:' + Object.keys(m).join(','))).catch(() => done('absent'))`)
+  assert.equal(flag, 'absent', 'removed mock flag module cannot be imported')
   await b.go('/verify')
   await b.waitText('Resend Verification Email')
   assert.doesNotMatch(await b.text(), /Developer Demo Panel|Simulate/)
   await b.go('/verify/result?scenario=success')
   const title = await resultTitle(b, INVALID_TITLE)
   assert.doesNotMatch(await b.text(), /simulated/i)
-  return { isAuthMockEnabled: flag, scenarioLink: title }
+  return { authMockModule: flag, scenarioLink: title }
 })
 
 e2eTest('VER-010', 'HTTP 429 khi resend quá nhiều', 'Sau khi vượt giới hạn mail của Identity: UI hiện "Too many attempts. Please wait N seconds" theo Retry-After và nút bị khóa đếm ngược.', async b => {
@@ -186,4 +187,26 @@ e2eTest('VER-010', 'HTTP 429 khi resend quá nhiều', 'Sau khi vượt giới h
   const calls = (await b.apiTraffic()).filter(r => r.path === RESEND)
   assert.deepEqual(calls, [{ method: 'POST', path: RESEND, status: 429 }])
   return { apiRetryAfter: limited.retryAfter, uiSeconds: seconds, button: await button.getText() }
+})
+
+e2eTest('VER-012', 'Đăng ký → xác minh trong CÙNG tab không tạo preview session', 'Đăng ký thật → mở link xác minh trong cùng tab → thành công; không token, không key preview/demo trong storage; /, /learn/find-tutors, /become-a-tutor, /me đều chuyển về /login.', async b => {
+  const email = emailFor('ver-012')
+  await fillRegistration(b, { email, password: E2E_PASSWORD })
+  await submitRegistration(b, { callsApi: true })
+  await b.waitPath('/verify', 15000)
+  const mail = await waitForVerificationLink(email)
+  await pace('confirm')
+  await b.driver.get(mail.url) // same tab, same storage as the registration
+  await resultTitle(b, 'Email verified successfully')
+  const storage = await b.driver.executeScript('return { session: Object.keys(sessionStorage), local: Object.keys(localStorage) }')
+  assert.deepEqual(storage.session.filter(k => /ui-preview|mock/.test(k)), [], 'no preview/demo session state')
+  assert.deepEqual(storage.local.filter(k => /token|mock/.test(k)), [], 'verification never creates a login session')
+  const routes = {}
+  for (const path of ['/', '/learn/find-tutors', '/become-a-tutor', '/me']) {
+    await b.go(path)
+    await b.waitPath('/login')
+    routes[path] = await b.path()
+  }
+  assert.doesNotMatch(await b.text(), /Learner preview|Your Learner Dashboard/)
+  return { verification: 'success', storage, routes }
 })

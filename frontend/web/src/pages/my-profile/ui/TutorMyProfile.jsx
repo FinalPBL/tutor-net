@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ONBOARDING_STATUS } from '@/entities/onboarding'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { EditProfileForm } from '@/features/edit-profile/ui/EditProfileForm'
 import { GRADES, SUBJECTS } from '@/shared/constants'
@@ -28,7 +27,8 @@ export function TutorMyProfile({ account, preview }) {
   const user = account.user
   const draft = preview?.tutorDraft ?? {}
   const personal = preview?.personalProfile ?? { fullName: user.name, phone: '', location: user.location, bio: user.bio ?? '' }
-  const canEdit = ['preview', 'authenticated-account'].includes(account.source) && preview?.status === ONBOARDING_STATUS.EMAIL_VERIFIED
+  // Tutor profile editing needs Profile Service + an Identity TUTOR role (BE-012); never local.
+  const canEdit = false
   const applications = useOffers(getApplications())
   const [editing, setEditing] = useState(false)
   const [updated, setUpdated] = useState(false)

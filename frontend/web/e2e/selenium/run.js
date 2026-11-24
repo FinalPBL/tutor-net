@@ -1,7 +1,7 @@
 // Runs the real-backend Selenium E2E suite: preflight → node:test (sequential) → results.
 //   npm run test:e2e              (headless)
 //   npm run test:e2e -- --headed
-// Requires: Vite dev server on E2E_BASE_URL with VITE_ENABLE_AUTH_MOCKS unset/false and
+// Requires: Vite dev server on E2E_BASE_URL (mock authentication is removed from the app) and
 // VITE_API_URL → Identity (dev proxy); Identity with IDENTITY_VERIFICATION_URL=<BASE>/verify/result;
 // Mailpit HTTP API on E2E_MAILPIT_URL.
 import { spawn, execFileSync } from 'node:child_process'
@@ -28,8 +28,11 @@ async function preflight() {
   checks.identityViaProxy = { ...probe, ok: probe.status === 400 && probe.code === 'VALIDATION_ERROR' }
   const mailpit = await fetch(new URL('/api/v1/info', MAILPIT_URL)).catch(e => ({ ok: false, error: e.message }))
   checks.mailpit = { url: MAILPIT_URL, ok: mailpit.ok === true }
-  const mocks = await fetch(new URL('/src/shared/config/authMocks.js', BASE_URL)).then(r => r.text()).catch(() => '')
-  checks.authMocksDisabled = { ok: !/"VITE_ENABLE_AUTH_MOCKS":\s*"true"/.test(mocks) }
+  // Mock authentication was removed: the former flag module must not be served as code and
+  // the served Check Email screen must contain no demo panel.
+  const [flagModule, checkEmail] = await Promise.all(['/src/shared/config/authMocks.js', '/src/features/auth-verify/ui/CheckEmail.jsx']
+    .map(path => fetch(new URL(path, BASE_URL)).then(r => r.text()).catch(() => '')))
+  checks.mockAuthRemoved = { ok: !/isAuthMockEnabled/.test(flagModule) && /requestVerification/.test(checkEmail) && !/Developer Demo Panel|mockResend/.test(checkEmail) }
   return checks
 }
 

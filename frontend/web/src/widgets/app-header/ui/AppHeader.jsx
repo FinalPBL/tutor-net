@@ -142,8 +142,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
             </button>
             {accountMenuOpen && (
               <div role="menu" aria-label="Account menu" className="account-dropdown absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
-                {['preview', 'authenticated-demo', 'authenticated-account'].includes(account.source) && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — local application only</p>}
-                {account.source === 'sample' && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — sample learner profile</p>}
+                {account.localApplication && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — local application only</p>}
                 <button
                   type="button"
                   role="menuitem"
@@ -167,7 +166,6 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
                 </button>}
                 {account.canSwitch && <div role="group" aria-label="Switch mode" className="mt-2 border-t border-stone-100 pt-2">
                   <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-stone-500">Switch Mode</p>
-                  {account.source === 'preview' && <p className="px-3 py-2 text-xs text-stone-500">Demo mode switching only</p>}
                   {['learner', 'tutor'].map(mode => <button key={mode} type="button" role="menuitemradio" aria-checked={account.mode === mode}
                     onClick={() => { account.setMode(mode); setAccountMenuOpen(false); navigate(ROUTES.home) }}
                     className={`flex min-h-11 w-full items-center justify-between gap-4 rounded-lg px-3 py-2 text-left text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary ${account.mode === mode ? 'bg-primary/10 text-primary' : 'text-stone-700 hover:bg-stone-50'}`}>
@@ -175,7 +173,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
                     {account.mode === mode && <CheckIcon size="small" className="h-4 w-4 shrink-0 text-primary" />}
                   </button>)}
                 </div>}
-                <button type="button" role="menuitem"                 onClick={() => { logout(); if (account.source === 'preview') resetMockOnboarding(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
+                <button type="button" role="menuitem"                 onClick={() => { logout(); resetMockOnboarding(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
                   className="mt-1 min-h-11 w-full rounded-lg border-t border-stone-200 px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">Log out</button>
               </div>
             )}

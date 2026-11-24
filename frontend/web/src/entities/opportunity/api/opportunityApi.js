@@ -1,7 +1,5 @@
 import { OFFER_STATUS, OPPORTUNITY_STATUS, CURRENCIES, RATE_UNITS, TUTOR_GRADE_IDS } from '@/shared/constants'
 import { getOpportunityViewState } from '@/entities/opportunity/model/getOpportunityViewState'
-import { getActiveMockAccountId, getMockAccount } from '@/features/auth-login/model/mockAccounts'
-import { isLoggedIn } from '@/entities/session'
 
 const rate = (min, max = min) => ({ min, max, currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION })
 const APPLICATIONS = [
@@ -19,11 +17,8 @@ export const getRecommendedOpportunities = (posts = [], applications = []) => {
       return !getOpportunityViewState(item, offer).badgeStatus
   })
 }
-export const getApplications = () => {
-  if (typeof localStorage === 'undefined' || !isLoggedIn()) return APPLICATIONS
-  const account = getMockAccount(getActiveMockAccountId())
-  return account ? APPLICATIONS.filter(application => application.applicantId === account.id) : APPLICATIONS
-}
+// Marketplace sample applications (service not integrated); never tied to a demo identity.
+export const getApplications = () => APPLICATIONS
 export const getApplication = (opportunityId, applications = []) =>
   applications.find(application => application.opportunityId === opportunityId)
 export const getApplicationStatus = (postId, applications = []) =>

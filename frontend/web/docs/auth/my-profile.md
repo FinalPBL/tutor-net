@@ -1,5 +1,16 @@
 # My Profile and Tutor Application UI preview
 
+> **Status update (2026-11-24, Identity hardening).** This document predates the removal of
+> mock authentication. The following statements below are **superseded**:
+> - There is no signed-out registration preview, demo login (Demo Learner / Demo Tutor) or
+>   simulated email verification. Every page here requires a real Identity session.
+> - The local workspace (`tutornet.ui-preview.authenticated-tutor.v1`) belongs to the signed-in
+>   session and is cleared on sign-in and sign-out.
+> - Approval is never simulated. Nothing local grants or displays the TUTOR role or Tutor Mode;
+>   the development review panel offers only *Simulate Rejected*.
+>
+> See [email-verification.md](email-verification.md#no-mock-authentication).
+
 My Profile is available from the existing Me/avatar navigation and Dashboard. It
 composes profile header (name/email/avatar initials/roles/verification), editable
 personal information, Learner Profile, Account & Security and Become a Tutor.
@@ -132,18 +143,17 @@ My Profile badges use the same resolved roles, so the static sample Tutor badge
 cannot contradict the learner recruitment card.
 
 Manual verification:
-1. Run `npm run dev` in `frontend/web`, register through the existing preview,
-   and use simulated email verification to reach the Dashboard.
-2. Open Me: My Profile, Become a Tutor, Log out; no Tutor Mode. Confirm the menu
-   stays below Me at desktop and mobile sizes.
+1. Run `npm run dev` in `frontend/web` against the real Identity Service, register, verify
+   through the real email link, then sign in.
+2. Open Me: My Profile, Become a Tutor, Log out; no Tutor Mode and no demo label. Confirm
+   the menu stays below Me at desktop and mobile sizes.
 3. Open Become a Tutor and start an application. Return to Me: Continue Tutor
    Registration. Submit the form: Application Pending, without Tutor Mode.
-4. In development, use the existing Developer Demo Panel to simulate approval.
-   Me shows Switch Mode, Learner Mode and Tutor Mode. Switch each way and verify
-   the dashboard changes and the active radio item is checked and highlighted.
-5. Open My Profile: approved demo has a TUTOR (demo) badge and no recruitment
-   card. Learner preview has the learner badge and matching application card.
-6. Log out: login opens and preview/tokens are cleared.
+4. In development, the review panel can only simulate rejection; Edit and Resubmit
+   reopens the saved draft. Tutor Mode never appears.
+5. Open My Profile: LEARNER badge only and the local application status marked (demo).
+6. Log out: login opens, tokens and the local workspace are cleared; signing in again
+   starts with an empty workspace.
 
 `tests/account-menu-browser.test.js` runs these rendered component interactions
 in headless Chrome at 390/768/1440 px, using the real route configuration. Set

@@ -5,12 +5,13 @@ import { login } from '@/entities/session'
 import { GoogleIcon, EyeIcon } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
 import { getLoginErrorMessage } from '@/shared/api'
-import { clearActiveMockAccount } from '@/features/auth-login/model/mockAccounts'
+import { resetMockOnboarding } from '@/entities/onboarding'
 
-// A real sign-in must never inherit a stale UI-preview demo identity.
+// A new real session never inherits the previous session's local (not yet integrated)
+// profile/tutor-application workspace.
 async function signIn(credentials) {
   const data = await login(credentials)
-  clearActiveMockAccount()
+  resetMockOnboarding()
   return data
 }
 

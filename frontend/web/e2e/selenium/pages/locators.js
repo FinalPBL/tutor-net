@@ -34,6 +34,7 @@ export const verify = Object.freeze({
 
 export const header = Object.freeze({
   me: By.css('button[aria-label="Me"]'),
+  menu: By.css('[role="menu"][aria-label="Account menu"]'),
   logout: By.xpath("//*[@role='menu']//button[normalize-space()='Log out']"),
 })
 

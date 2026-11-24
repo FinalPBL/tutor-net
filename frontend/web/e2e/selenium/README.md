@@ -12,7 +12,7 @@ Excel data and API blocking were replaced by real-contract checks.
 |---|---|
 | Identity Service | running, `IDENTITY_AUTH_ENABLED=true`, `IDENTITY_VERIFICATION_URL=http://localhost:5173/verify/result` |
 | Mailpit | HTTP API on `http://localhost:58025` (SMTP target of Identity) |
-| Vite dev server | `VITE_API_URL=http://localhost:8081 npx vite --port 5173 --strictPort` (dev proxy → Backend Base URL), **without** `VITE_ENABLE_AUTH_MOCKS=true` |
+| Vite dev server | `VITE_API_URL=http://localhost:8081 npx vite --port 5173 --strictPort` (dev proxy → Backend Base URL) |
 | Chrome | installed; Selenium Manager resolves the matching chromedriver (or set `CHROMEDRIVER_PATH`) |
 
 ## Run
@@ -26,8 +26,8 @@ npm run test:e2e -- --only=03    # one file (01-login, 02-register, 03-verificat
 Overrides: `E2E_BASE_URL`, `E2E_MAILPIT_URL` (local hosts only), `HEADLESS`, `CHROMEDRIVER_PATH`.
 
 A preflight aborts the run (exit 2, no tests executed) unless the frontend answers, the
-proxy reaches Identity (`400 VALIDATION_ERROR` probe), Mailpit answers and the served
-`authMocks.js` does not have `VITE_ENABLE_AUTH_MOCKS=true`.
+proxy reaches Identity (`400 VALIDATION_ERROR` probe), Mailpit answers and the served app
+contains no mock authentication (no auth-mock module, no Check Email demo panel).
 
 ## Results / evidence
 

@@ -50,7 +50,7 @@ Errors are RFC 7807 Problem Details; the FE maps only the `code` field
    `IDENTITY_VERIFICATION_URL=http://localhost:5173/verify/result` so email links open
    the FE ([BE-008]). Identity runs on `:8081` and Mailpit on `:58025`.
 2. FE: `cp .env.example .env.development.local`, keep `VITE_API_URL=http://localhost:8081`
-   and `VITE_ENABLE_AUTH_MOCKS=false`, then `npm run dev`.
+   then `npm run dev`. No auth-mock flag exists.
 3. Real E2E: `npm run test:e2e` (see `e2e/selenium/README.md`).
 
 Secrets stay in `services/identity-service/.local/` and must never be copied into the FE.
