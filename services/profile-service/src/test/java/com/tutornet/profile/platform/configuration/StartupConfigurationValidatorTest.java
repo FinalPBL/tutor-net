@@ -28,6 +28,11 @@ class StartupConfigurationValidatorTest {
                 .withProperty("platform.messaging.kafka.enabled", Boolean.toString(kafkaEnabled))
                 .withProperty("platform.messaging.outbox.enabled", Boolean.toString(outboxEnabled));
         if (!profiles.isBlank()) env.setActiveProfiles(profiles.split("\\|"));
+        if (kafkaEnabled && profiles.equalsIgnoreCase("prod")) {
+            env.withProperty("spring.kafka.properties.security.protocol", "SASL_SSL")
+                    .withProperty("spring.kafka.properties.sasl.mechanism", "SCRAM-SHA-256")
+                    .withProperty("spring.kafka.properties.sasl.jaas.config", "injected-jaas-config");
+        }
 
         StartupConfigurationValidator validator = validator(env);
 
@@ -140,6 +145,9 @@ class StartupConfigurationValidatorTest {
     void acceptsDenyAllInProduction() {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod");
+        env.withProperty("spring.kafka.properties.security.protocol", "SASL_SSL")
+                .withProperty("spring.kafka.properties.sasl.mechanism", "SCRAM-SHA-256")
+                .withProperty("spring.kafka.properties.sasl.jaas.config", "injected-jaas-config");
         SecurityProperties securityProperties =
                 new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false);
         ObservabilityProperties observabilityProperties = new ObservabilityProperties(
@@ -154,6 +162,19 @@ class StartupConfigurationValidatorTest {
                 securityProperties, observabilityProperties, httpClientProperties, idempotencyProperties, env);
 
         assertThatCode(() -> validator.run(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsPlaintextKafkaWhenEnabledInProduction() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("platform.messaging.kafka.enabled", "true")
+                .withProperty("platform.messaging.outbox.enabled", "true")
+                .withProperty("spring.kafka.properties.security.protocol", "PLAINTEXT");
+        env.setActiveProfiles("prod");
+
+        assertThatThrownBy(() -> validator(env).run(null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("SASL_SSL");
     }
 
     @Test

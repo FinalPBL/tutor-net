@@ -32,6 +32,14 @@ spring:
       timeout: 2s
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    properties:
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+      ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
+      ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:}
+      ssl.truststore.type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PKCS12}
+      ssl.endpoint.identification.algorithm: ${KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM:HTTPS}
     listener:
       ack-mode: record
     producer:
@@ -152,6 +160,8 @@ identity:
     client-certificate-chain: ${IDENTITY_GRPC_CLIENT_CERTIFICATE_CHAIN:}
     client-private-key: ${IDENTITY_GRPC_CLIENT_PRIVATE_KEY:}
     deadline: ${IDENTITY_GRPC_DEADLINE:2s}
+    max-retries: ${IDENTITY_GRPC_MAX_RETRIES:2}
+    retry-backoff: ${IDENTITY_GRPC_RETRY_BACKOFF:50ms}
 profile:
   identity-topic: identity.user-events.v1
   events-topic: profile.events.v1

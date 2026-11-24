@@ -109,3 +109,91 @@ changed by the candidate-local remediation.
    rerun the fail-closed security gate.
 6. Reconcile the exact merged `dev` SHA and obtain explicit AWS approval before
    any cloud provisioning.
+
+## Security-hardening continuation — 2026-11-25 (Asia/Saigon)
+
+This section extends the prior checkpoint; it does not replace the 2026-11-23
+history. The verified working-tree candidate is `10693c69eeae1c64e82b6386f779cdc21afbb9c1`.
+The protected IDE workspace was not accessed or modified.
+
+### Environment recovery
+
+- Docker daemon: PASS. Context `desktop-linux`; server `29.9.2`; 20 CPUs;
+  Docker memory `12342439936` bytes; no running pre-existing application
+  containers were stopped or removed. Existing containers, networks, and
+  volumes were inventoried read-only.
+- WSL2: PASS. Default distribution `Ubuntu-24.04`, default version `2`.
+- Host preflight: 20 logical CPUs, 23.63 GiB RAM, 8.91 GiB free on `D:`.
+- Kubernetes: the old `kind-local-cluster` context was unreachable and no k3d
+  cluster was installed. A new isolated cluster
+  `kind-tutornet-int-20261125` was created with kind `v0.32.0`; API, node
+  Ready, CoreDNS, CNI, and the default `standard` local-path StorageClass were
+  verified. No existing cluster was modified.
+- The isolated `apps`, `stateful`, `edge`, and policy manifests were applied to
+  the new cluster with all application/stateful replicas remaining at the
+  manifest's dormant `0`. No application image was started. The complete
+  server-side dry-run remains blocked by the absent Argo CD `Application` CRD;
+  this is an observability/GitOps prerequisite, not a runtime PASS.
+
+### Source and test evidence
+
+- Maven/Buf generation: Identity, Profile, Skill, and Marketplace
+  `./mvnw.cmd -DskipTests generate-sources` each exited `0` with `BUILD SUCCESS`.
+  Gateway generation exited `1` when `mvn` was not on PATH, then exited `0`
+  using the installed IntelliJ Maven executable. A later Profile run was
+  deliberately invoked with `-Dexec.skip=true` after the public Buf registry
+  returned `Failure: too many requests`; generated sources were already
+  verified and no fabricated generation result is claimed for that rerun.
+- Full service unit test results from the current reports: Identity `241`,
+  Profile `242`, Skill `181`, Marketplace `160`, all with `0` failures and
+  `0` errors. Gateway completed `44` tests with `0` failures and `0` errors.
+  Spotless checks for Identity, Profile, Skill, and Marketplace exited `0`.
+- Profile gRPC retry unit suite: `4/4` passed, including bounded retries for
+  transient `UNAVAILABLE`/deadline failures. Production Kafka validation tests
+  passed for both Identity and Profile, including rejection of plaintext.
+- Kafka security integration: Skill `SkillKafkaSecurityIT` `9/9` passed and
+  Marketplace `MarketplaceKafkaSecurityIT` `9/9` passed against disposable
+  TLS/SASL Kafka containers, including rejected trust/hostname/password,
+  anonymous access, unauthorized writes, and outbox delivery checks.
+- Identity gRPC integration: the selected lifecycle/access suite completed
+  `6/6` tests with `0` failures and `0` errors. Profile gRPC TLS suite completed
+  `4/4` tests with `0` failures and `0` errors. Narrow `verify` invocations
+  still exit `1` when JaCoCo evaluates only the selected tests (Identity
+  coverage `0.58` vs `0.60`; Profile `0.46` vs `0.60`); this is recorded as a
+  quality-gate limitation, not suppressed.
+- Profile-to-Identity live E2E: `ProfileIdentitySpringE2EIT` completed `3/3`
+  with `BUILD SUCCESS` using disposable PostgreSQL, Kafka, S3Mock, Mailpit,
+  an Identity JAR, and generated mTLS material. It proved enabled-account
+  access, disabled-account fail-closed behavior, and missing-account mapping
+  without REST fallback. The test now activates its existing `test` profile so
+  disposable Kafka `PLAINTEXT` never weakens production validation.
+
+### Security and infrastructure evidence
+
+- `kubectl kustomize infrastructure/kubernetes/awsr-demo` exited `0`; static
+  assertions confirmed production `SASL_SSL`, `SCRAM-SHA-256`, gRPC transport,
+  required Kafka TLS mounts, Kafka authorizer settings, and dormant replicas.
+- Trivy Kubernetes config scan exited `0` only because the command was run
+  with `--exit-code 0`; it emitted the repository's Rego
+  `eval_conflict_error` (`configMap_with_secrets.rego`, multiple outputs for
+  the same input). Its reported zero-findings table is therefore
+  `BLOCKED_BY_SCANNER`, not a security PASS. Checkov is not installed.
+- Trivy secret scan exited `0` with no findings in the scanned repository
+  paths. This is scoped evidence only.
+- The production Kafka broker manifest remains dormant and is not claimed as
+  runtime-secure. TLS/SASL wiring, authorizer configuration, external secret
+  references, and client defaults are present, but ACL/user provisioning,
+  rotation, broker startup, and observability have not been proven in the
+  isolated Kubernetes cluster. The Bitnami KRaft controller/user compatibility
+  constraint remains an owner-review gate.
+
+### Continuation classification
+
+`PARTIAL` remains the authoritative classification. Docker recovery, backend
+security tests, Profile→Identity mTLS E2E, and isolated Kubernetes control-plane
+validation progressed successfully, but the full application stack was not
+activated, observability CRDs were unavailable, Kafka production ACL/rotation
+was not runtime-proven, the Trivy Rego conflict remains unresolved, and the
+JaCoCo-focused verify gates remain below threshold. No `LOCAL_FULL_STACK_GO`,
+AWS apply/deploy, PR merge, protected-runtime stop, or external Gmail send is
+claimed.

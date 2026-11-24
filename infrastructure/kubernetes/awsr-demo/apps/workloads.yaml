@@ -11,12 +11,20 @@ data:
   REDIS_HOST: redis.tutornet-infra.svc.cluster.local
   REDIS_PORT: "6379"
   KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: SCRAM-SHA-256
+  KAFKA_SSL_TRUSTSTORE_LOCATION: /etc/tutornet/kafka-tls/ca.p12
+  KAFKA_SSL_TRUSTSTORE_TYPE: PKCS12
+  KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
   SMTP_HOST: smtp.tutornet-infra.svc.cluster.local
   SMTP_PORT: "587"
   SECURITY_MODE: DENY_ALL
   KAFKA_ENABLED: "false"
   OUTBOX_ENABLED: "false"
-  GRPC_SERVER_ENABLED: "false"
+  GRPC_SERVER_ENABLED: "true"
+  GRPC_TLS_CERTIFICATE_CHAIN: /etc/tutornet/tls/tls.crt
+  GRPC_TLS_PRIVATE_KEY: /etc/tutornet/tls/tls.key
+  GRPC_TLS_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/tls/ca.crt
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -31,10 +39,23 @@ data:
   REDIS_HOST: redis.tutornet-infra.svc.cluster.local
   REDIS_PORT: "6379"
   KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: SCRAM-SHA-256
+  KAFKA_SSL_TRUSTSTORE_LOCATION: /etc/tutornet/kafka-tls/ca.p12
+  KAFKA_SSL_TRUSTSTORE_TYPE: PKCS12
+  KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
   KAFKA_ENABLED: "true"
   OUTBOX_ENABLED: "true"
   IDENTITY_BASE_URL: https://identity-service.tutornet-staging.svc.cluster.local:8080
-  IDENTITY_TRANSPORT: rest
+  IDENTITY_TRANSPORT: grpc
+  IDENTITY_GRPC_TARGET: identity-service.tutornet-staging.svc.cluster.local:9090
+  IDENTITY_GRPC_AUTHORITY: identity-service.tutornet-staging.svc.cluster.local
+  IDENTITY_GRPC_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/tls/ca.crt
+  IDENTITY_GRPC_CLIENT_CERTIFICATE_CHAIN: /etc/tutornet/tls/tls.crt
+  IDENTITY_GRPC_CLIENT_PRIVATE_KEY: /etc/tutornet/tls/tls.key
+  IDENTITY_GRPC_DEADLINE: 2s
+  IDENTITY_GRPC_MAX_RETRIES: "2"
+  IDENTITY_GRPC_RETRY_BACKOFF: 50ms
   AWS_REGION: REPLACE_WITH_APPROVED_AWS_REGION
   S3_BUCKET: REPLACE_WITH_TERRAFORM_PROFILE_BUCKET_NAME
   S3_CREATE_BUCKET: "false"
@@ -54,6 +75,11 @@ data:
   REDIS_HOST: redis.tutornet-infra.svc.cluster.local
   REDIS_PORT: "6379"
   KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: SCRAM-SHA-256
+  KAFKA_SSL_TRUSTSTORE_LOCATION: /etc/tutornet/kafka-tls/ca.p12
+  KAFKA_SSL_TRUSTSTORE_TYPE: PKCS12
+  KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
   KAFKA_ENABLED: "false"
   OUTBOX_ENABLED: "true"
   SECURITY_MODE: DENY_ALL
@@ -72,6 +98,11 @@ data:
   REDIS_HOST: redis.tutornet-infra.svc.cluster.local
   REDIS_PORT: "6379"
   KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_SECURITY_PROTOCOL: SASL_SSL
+  KAFKA_SASL_MECHANISM: SCRAM-SHA-256
+  KAFKA_SSL_TRUSTSTORE_LOCATION: /etc/tutornet/kafka-tls/ca.p12
+  KAFKA_SSL_TRUSTSTORE_TYPE: PKCS12
+  KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
   KAFKA_ENABLED: "false"
   OUTBOX_ENABLED: "true"
   SECURITY_MODE: DENY_ALL
@@ -109,8 +140,8 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: grpc-tls, secret: {secretName: identity-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: identity-grpc-tls, optional: false}}, {name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -139,8 +170,8 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: grpc-tls, secret: {secretName: profile-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: profile-grpc-tls, optional: false}}, {name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -169,8 +200,8 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: grpc-tls, secret: {secretName: skill-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: skill-grpc-tls, optional: false}}, {name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -199,5 +230,5 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: grpc-tls, secret: {secretName: marketplace-grpc-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}, {name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: grpc-tls, secret: {secretName: marketplace-grpc-tls, optional: false}}, {name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]

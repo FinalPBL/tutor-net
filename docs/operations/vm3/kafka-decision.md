@@ -79,6 +79,16 @@ The following values must remain unset/unknown until that gate:
 - topic partitions/replication/min ISR/retention and consumer-group contracts;
 - SASL/TLS/ACL policy and secret delivery/rotation.
 
+### 2026-11-25 isolated hardening continuation
+
+Application-side production defaults now fail closed on `SASL_SSL` with
+`SCRAM-SHA-256`, and the dormant awsr-demo manifest wires broker/client TLS,
+external secret references, and the Kafka authorizer. Disposable Skill and
+Marketplace security integration tests passed their TLS/SASL/authorization
+cases. This does not change the VM3 disposition: the broker was not activated,
+ACL/user provisioning and rotation were not rehearsed, and the Bitnami KRaft
+controller/user compatibility constraint remains an owner-review gate.
+
 ## Phase 2 non-production test plan
 
 Use an approved disposable/test topic, never an unapproved business topic:

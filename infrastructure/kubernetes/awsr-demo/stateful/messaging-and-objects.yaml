@@ -63,6 +63,23 @@ spec:
             - {name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP, value: "CLIENT:SASL_SSL,CONTROLLER:SASL_SSL"}
             - {name: KAFKA_CFG_INTER_BROKER_LISTENER_NAME, value: CLIENT}
             - {name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES, value: CONTROLLER}
+            - {name: KAFKA_CFG_SASL_ENABLED_MECHANISMS, value: "SCRAM-SHA-256,PLAIN"}
+            - {name: KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL, value: SCRAM-SHA-256}
+            - {name: KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL, value: PLAIN}
+            - {name: KAFKA_CLIENT_USERS, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user}}}
+            - {name: KAFKA_CLIENT_PASSWORDS, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password}}}
+            - {name: KAFKA_CONTROLLER_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: controller-user}}}
+            - {name: KAFKA_CONTROLLER_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: controller-password}}}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_TYPE, value: PKCS12}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_LOCATION, value: /opt/bitnami/kafka/tls/kafka.keystore.p12}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: keystore-password}}}
+            - {name: KAFKA_CFG_SSL_KEY_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: key-password}}}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_TYPE, value: PKCS12}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_LOCATION, value: /opt/bitnami/kafka/tls/kafka.truststore.p12}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password}}}
+            - {name: KAFKA_CFG_SSL_CLIENT_AUTH, value: none}
+            - {name: KAFKA_CFG_AUTHORIZER_CLASS_NAME, value: org.apache.kafka.metadata.authorizer.StandardAuthorizer}
+            - {name: KAFKA_CFG_ALLOW_EVERYONE_IF_NO_ACL_FOUND, value: "false"}
             - {name: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
             - {name: KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
             - {name: KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
@@ -74,8 +91,8 @@ spec:
           livenessProbe: {tcpSocket: {port: client}, periodSeconds: 20, failureThreshold: 6}
           resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {cpu: "1", memory: 1536Mi}}
           securityContext: {runAsUser: 1001, runAsGroup: 1001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}, {name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
   volumeClaimTemplates:
     - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
       spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}

@@ -3,6 +3,7 @@ package com.tutornet.profile.adapter.out.grpc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 import com.tutornet.contracts.identity.v1.GetAccessContextResponse;
@@ -68,5 +69,26 @@ class GrpcIdentityClientTest {
                     assertThat(api.status).isEqualTo(503);
                     assertThat(api.code).isEqualTo("DEPENDENCY_UNAVAILABLE");
                 });
+    }
+
+    @Test
+    void retriesTransientUnavailableAtMostConfiguredLimit() {
+        var stub = mock(IdentityAccessServiceGrpc.IdentityAccessServiceBlockingStub.class);
+        when(stub.withDeadlineAfter(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any()))
+                .thenReturn(stub);
+        when(stub.getAccessContext(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(io.grpc.Status.UNAVAILABLE.asRuntimeException())
+                .thenThrow(io.grpc.Status.DEADLINE_EXCEEDED.asRuntimeException())
+                .thenReturn(GetAccessContextResponse.newBuilder()
+                        .setUserId(userId.toString())
+                        .addRoles("LEARNER")
+                        .setAccountEnabled(true)
+                        .setVersion(7)
+                        .build());
+
+        var context = new GrpcIdentityClient(stub, Duration.ofSeconds(2), 2, Duration.ZERO).fetch(userId);
+
+        assertThat(context.accountEnabled()).isTrue();
+        org.mockito.Mockito.verify(stub, times(3)).getAccessContext(org.mockito.ArgumentMatchers.any());
     }
 }

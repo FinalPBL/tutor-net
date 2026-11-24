@@ -5,6 +5,8 @@ spring:
     password: local-only-password
   kafka:
     bootstrap-servers: localhost:59094
+    properties:
+      security.protocol: PLAINTEXT
 identity:
   transport: ${IDENTITY_TRANSPORT:rest}
   base-url: http://localhost:58083

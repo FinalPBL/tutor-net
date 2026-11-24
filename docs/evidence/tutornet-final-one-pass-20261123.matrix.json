@@ -32,6 +32,47 @@
     {"id":"trivy-scoped-secrets","status":"PASS","evidence":"No findings in scoped paths"},
     {"id":"notion-local-00","status":"UPDATED_CONSERVATIVELY","evidence":"Evidence=STATIC_CHECKED; Status=Blocked preserved"}
   ],
+  "security_hardening_resume_2026_11_25": {
+    "candidate_head_sha": "10693c69eeae1c64e82b6386f779cdc21afbb9c1",
+    "docker": {
+      "context": "desktop-linux",
+      "server": "29.9.2",
+      "cpus": 20,
+      "memory_bytes": 12342439936,
+      "status": "HEALTHY"
+    },
+    "wsl": {"default_distribution": "Ubuntu-24.04", "default_version": 2},
+    "kubernetes": {
+      "cluster": "kind-tutornet-int-20261125",
+      "status": "PASS_CONTROL_PLANE_ONLY",
+      "api": "PASS",
+      "node_ready": "PASS",
+      "coredns": "PASS",
+      "storageclass": "PASS",
+      "application_replicas": 0,
+      "full_overlay_server_dry_run": "BLOCKED_MISSING_ARGOCD_APPLICATION_CRD"
+    },
+    "checks": [
+      {"id":"maven-buf-generation-resume","status":"PASS_WITH_LIMITATION","evidence":"Identity/Profile/Skill/Marketplace generation exit 0; Gateway generation exit 0 via installed Maven; later Profile Buf invocation hit public-registry rate limit and used verified generated sources"},
+      {"id":"backend-unit-tests-resume","status":"PASS","evidence":"Identity 241, Profile 242, Skill 181, Marketplace 160; all zero failures/errors; Gateway 44 zero failures/errors"},
+      {"id":"grpc-retry-and-config-validation","status":"PASS","evidence":"Profile GrpcIdentityClientTest 4/4; Identity/Profile production Kafka validators reject plaintext"},
+      {"id":"kafka-security-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"SkillKafkaSecurityIT 9/9 and MarketplaceKafkaSecurityIT 9/9"},
+      {"id":"identity-grpc-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"Selected Identity gRPC lifecycle/access suite 6/6; focused verify later failed JaCoCo 0.58 < 0.60"},
+      {"id":"profile-grpc-tls-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"GrpcIdentityClientTlsIT 4/4; focused verify later failed JaCoCo 0.46 < 0.60"},
+      {"id":"profile-identity-live-e2e","status":"PASS","evidence":"ProfileIdentitySpringE2EIT 3/3, BUILD SUCCESS; disposable PostgreSQL/Kafka/S3Mock/Mailpit/Identity JAR and mTLS"},
+      {"id":"kubernetes-isolated-control-plane","status":"PASS_CONTROL_PLANE_ONLY","evidence":"kind-tutornet-int-20261125 API/node/CoreDNS/local-path and isolated apps/stateful/edge/policies apply"},
+      {"id":"kubernetes-render-security-assertions","status":"PASS_STATIC","evidence":"kubectl kustomize exit 0; SASL_SSL, gRPC, TLS mounts, authorizer and dormant replicas asserted"},
+      {"id":"trivy-config","status":"BLOCKED_BY_SCANNER","evidence":"Rego eval_conflict_error in configMap_with_secrets.rego; zero table not treated as PASS"},
+      {"id":"trivy-secrets","status":"PASS_SCOPED","evidence":"No secret findings in scanned repository paths"},
+      {"id":"checkov","status":"BLOCKED","evidence":"Executable not installed"}
+    ],
+    "runtime_verdict": "PARTIAL",
+    "notes": [
+      "Production Kafka broker remains dormant; ACL/user provisioning, rotation, broker startup and observability are not runtime-proven.",
+      "No protected workspace or runtime was modified; no AWS apply/deploy, PR merge or external Gmail send occurred.",
+      "No LOCAL_FULL_STACK_GO claimed."
+    ]
+  },
   "prohibited_actions": {
     "aws_apply": false,
     "aws_deploy": false,

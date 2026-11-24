@@ -59,6 +59,26 @@ public class StartupConfigurationValidator implements ApplicationRunner {
                         "PERMIT_ALL security mode is restricted to exclusively local or test profiles.");
             }
         }
+
+        boolean localOnlyProfile = !activeProfiles.isEmpty()
+                && activeProfiles.stream().allMatch(p -> p.equalsIgnoreCase("local") || p.equalsIgnoreCase("test"));
+        if (!localOnlyProfile) validateKafkaSecurity();
+    }
+
+    private void validateKafkaSecurity() {
+        if (!Boolean.parseBoolean(environment.getProperty("platform.messaging.kafka.enabled", "false"))) return;
+        String protocol = environment.getProperty("spring.kafka.properties.security.protocol", "");
+        String mechanism = environment.getProperty("spring.kafka.properties.sasl.mechanism", "");
+        String jaas = environment.getProperty("spring.kafka.properties.sasl.jaas.config", "");
+        if (!"SASL_SSL".equals(protocol)) {
+            throw new ConfigurationException("Production Kafka requires SASL_SSL when Kafka is enabled.");
+        }
+        if (!"SCRAM-SHA-256".equals(mechanism)) {
+            throw new ConfigurationException("Production Kafka requires SCRAM-SHA-256 authentication.");
+        }
+        if (jaas.isBlank()) {
+            throw new ConfigurationException("Production Kafka requires injected SASL credentials.");
+        }
     }
 
     private void requirePositive(Duration value, String property) {
