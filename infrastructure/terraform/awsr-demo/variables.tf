@@ -16,6 +16,29 @@ variable "profile_s3_bucket_name" {
   }
 }
 
+variable "social_content_s3_mode" {
+  type        = string
+  description = "create provisions a private bucket; existing reconciles an owner-approved private bucket without changing its controls."
+  default     = "create"
+
+  validation {
+    condition     = contains(["create", "existing"], var.social_content_s3_mode)
+    error_message = "social_content_s3_mode must be create or existing."
+  }
+}
+
+variable "social_content_s3_bucket_name" {
+  type        = string
+  description = "Owner-approved private S3 bucket for social-content objects; required when enabled."
+  default     = null
+  nullable    = true
+
+  validation {
+    condition     = var.social_content_s3_bucket_name == null || can(regex("^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$", var.social_content_s3_bucket_name))
+    error_message = "social_content_s3_bucket_name must be a lowercase S3-compatible bucket name of 3-63 characters."
+  }
+}
+
 variable "aws_region" {
   type        = string
   description = "Approved AWS region; intentionally not guessed."
@@ -99,5 +122,12 @@ check "profile_bucket_required_when_enabled" {
   assert {
     condition     = !var.enabled || try(trimspace(var.profile_s3_bucket_name), "") != ""
     error_message = "profile_s3_bucket_name is required when enabled=true."
+  }
+}
+
+check "social_bucket_required_when_enabled" {
+  assert {
+    condition     = !var.enabled || try(trimspace(var.social_content_s3_bucket_name), "") != ""
+    error_message = "social_content_s3_bucket_name is required when enabled=true."
   }
 }

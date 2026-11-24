@@ -1,0 +1,240 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: identity-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  OUTBOX_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: profile-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  AWS_REGION: REPLACE_WITH_APPROVED_AWS_REGION
+  S3_BUCKET: REPLACE_WITH_TERRAFORM_PROFILE_BUCKET_NAME
+  S3_CREATE_BUCKET: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: skill-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  GRPC_SERVER_ENABLED: "true"
+  GRPC_TLS_CERTIFICATE_CHAIN: /etc/tutornet/tls/tls.crt
+  GRPC_TLS_PRIVATE_KEY: /etc/tutornet/tls/tls.key
+  GRPC_TLS_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/tls/ca.crt
+  GRPC_ALLOWED_CLIENT_IDENTITIES: spiffe://tutornet/marketplace-service
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: marketplace-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  SKILL_GRPC_ENABLED: "true"
+  SKILL_GRPC_TARGET: skill-service.tutornet-staging.svc.cluster.local:9090
+  SKILL_GRPC_AUTHORITY: skill-service.tutornet-staging.svc.cluster.local
+  SKILL_GRPC_CERTIFICATE_CHAIN: /etc/tutornet/skill-grpc/client.crt
+  SKILL_GRPC_PRIVATE_KEY: /etc/tutornet/skill-grpc/client.key
+  SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/skill-grpc/ca.crt
+  SKILL_GRPC_CLIENT_IDENTITY: spiffe://tutornet/marketplace-service
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: social-content-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  S3_ENABLED: "true"
+  AWS_REGION: REPLACE_WITH_APPROVED_AWS_REGION
+  S3_BUCKET: REPLACE_WITH_TERRAFORM_SOCIAL_CONTENT_BUCKET
+  S3_CREATE_BUCKET: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: feed-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: notification-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: review-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: identity-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: identity-service
+          image: ghcr.io/finalpbl/tutor-net/identity-service@sha256:REPLACE_WITH_OWNER_APPROVED_IDENTITY_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: profile-service
+          image: ghcr.io/finalpbl/tutor-net/profile-service@sha256:REPLACE_WITH_OWNER_APPROVED_PROFILE_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: skill-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: skill-service
+          image: ghcr.io/finalpbl/tutor-net/skill-service@sha256:REPLACE_WITH_OWNER_APPROVED_SKILL_IMAGE_DIGEST
+          volumeMounts:
+            - {name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: marketplace-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: marketplace-service
+          image: ghcr.io/finalpbl/tutor-net/marketplace-service@sha256:REPLACE_WITH_OWNER_APPROVED_MARKETPLACE_IMAGE_DIGEST
+          volumeMounts:
+            - {name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}
+            - {name: skill-grpc-client-tls, mountPath: /etc/tutornet/skill-grpc, readOnly: true}
+      volumes:
+        - {name: skill-grpc-client-tls, secret: {secretName: marketplace-skill-grpc-client-tls, optional: false}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: social-content-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: social-content-service
+          image: ghcr.io/finalpbl/tutor-net/social-content-service@sha256:REPLACE_WITH_OWNER_APPROVED_SOCIAL_CONTENT_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: feed-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: feed-service
+          image: ghcr.io/finalpbl/tutor-net/feed-service@sha256:REPLACE_WITH_OWNER_APPROVED_FEED_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notification-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: notification-service
+          image: ghcr.io/finalpbl/tutor-net/notification-service@sha256:REPLACE_WITH_OWNER_APPROVED_NOTIFICATION_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: review-service, namespace: tutornet-staging}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: review-service
+          image: ghcr.io/finalpbl/tutor-net/review-service@sha256:REPLACE_WITH_OWNER_APPROVED_REVIEW_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api-gateway, namespace: tutornet-gateway}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: gateway
+          image: ghcr.io/finalpbl/tutor-net/api-gateway@sha256:REPLACE_WITH_OWNER_APPROVED_GATEWAY_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: postgres
+          image: postgres@sha256:REPLACE_WITH_OWNER_APPROVED_POSTGRES_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pgbouncer, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: pgbouncer
+          image: edoburu/pgbouncer@sha256:REPLACE_WITH_OWNER_APPROVED_PGBOUNCER_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: redis, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: redis
+          image: redis@sha256:REPLACE_WITH_OWNER_APPROVED_REDIS_IMAGE_DIGEST
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: kafka
+          image: bitnami/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: kafka-acl-provisioner, namespace: tutornet-infra}
+spec:
+  suspend: false
+  template:
+    spec:
+      containers:
+        - name: provision
+          image: bitnami/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST

@@ -8,7 +8,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -38,7 +37,6 @@ public class ObjectStorage {
     private final boolean createIfMissing;
     private final Clock clock;
 
-    @Autowired
     public ObjectStorage(
             @Value("${profile.storage.endpoint:}") String endpoint,
             @Value("${profile.storage.public-endpoint:}") String publicEndpoint,
