@@ -24,6 +24,196 @@ resource "aws_iam_role_policy_attachment" "ssm" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 }
 
+resource "aws_s3_bucket" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = var.profile_s3_bucket_name
+  tags   = merge(local.tags, { Name = "${local.name}-profile-objects" })
+}
+
+resource "aws_s3_bucket_public_access_block" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = aws_s3_bucket.profile[0].id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = aws_s3_bucket.profile[0].id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = aws_s3_bucket.profile[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = aws_s3_bucket.profile[0].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "profile" {
+  count  = var.enabled ? 1 : 0
+  bucket = aws_s3_bucket.profile[0].id
+
+  rule {
+    id     = "profile-object-retention"
+    status = "Enabled"
+
+    filter {
+      prefix = "profiles/"
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+}
+
+data "aws_s3_bucket" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "existing" ? 1 : 0
+  bucket = var.social_content_s3_bucket_name
+}
+
+resource "aws_s3_bucket" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = var.social_content_s3_bucket_name
+  tags   = merge(local.tags, { Name = "${local.name}-social-content-objects" })
+}
+
+resource "aws_s3_bucket_public_access_block" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = aws_s3_bucket.social[0].id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_ownership_controls" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = aws_s3_bucket.social[0].id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = aws_s3_bucket.social[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = aws_s3_bucket.social[0].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "social" {
+  count  = var.enabled && var.social_content_s3_mode == "create" ? 1 : 0
+  bucket = aws_s3_bucket.social[0].id
+
+  rule {
+    id     = "social-content-object-retention"
+    status = "Enabled"
+
+    filter {
+      prefix = "social-content/"
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "profile_s3" {
+  count = var.enabled ? 1 : 0
+  name  = "${local.name}-profile-s3"
+  role  = aws_iam_role.k3s[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ProfileBucketMetadata"
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketLocation", "s3:ListBucket"]
+        Resource = aws_s3_bucket.profile[0].arn
+      },
+      {
+        Sid      = "ProfileObjects"
+        Effect   = "Allow"
+        Action   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+        Resource = "${aws_s3_bucket.profile[0].arn}/*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "social_s3" {
+  count = var.enabled ? 1 : 0
+  name  = "${local.name}-social-s3"
+  role  = aws_iam_role.k3s[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "SocialBucketMetadata"
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketLocation", "s3:ListBucket"]
+        Resource = var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn
+        Condition = {
+          StringLike = { "s3:prefix" = ["social-content/", "social-content/*"] }
+        }
+      },
+      {
+        Sid      = "SocialObjects"
+        Effect   = "Allow"
+        Action   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+        Resource = "${var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn}/social-content/*"
+      }
+    ]
+  })
+}
+
 resource "aws_iam_instance_profile" "k3s" {
   count = var.enabled ? 1 : 0
   name  = "${local.name}-profile"

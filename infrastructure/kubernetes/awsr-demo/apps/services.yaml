@@ -25,6 +25,36 @@ spec:
 ---
 apiVersion: v1
 kind: Service
+metadata: {name: social-content-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: social-content-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: social-content-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: feed-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: feed-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: feed-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: messaging-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: messaging-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: messaging-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: notification-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: notification-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: notification-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: search-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: search-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: search-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: review-service, namespace: tutornet-staging, labels: {app.kubernetes.io/name: review-service, app.kubernetes.io/part-of: tutornet}}
+spec: {type: ClusterIP, selector: {app.kubernetes.io/name: review-service}, ports: [{name: http, port: 8080, targetPort: http}]}
+---
+apiVersion: v1
+kind: Service
 metadata:
   name: skill-service
   namespace: tutornet-staging

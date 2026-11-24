@@ -1,6 +1,11 @@
 platform:
   security:
     mode: PERMIT_ALL
+
+spring:
+  kafka:
+    properties:
+      security.protocol: PLAINTEXT
   observability:
     client-logging:
       enabled: false

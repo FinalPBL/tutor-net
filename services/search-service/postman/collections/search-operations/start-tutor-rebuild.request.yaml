@@ -1,0 +1,24 @@
+$kind: http-request
+method: POST
+url: '{{baseUrl}}/internal/v1/search/index-rebuilds'
+order: 1000
+headers:
+- key: Accept
+  value: application/json
+- key: Content-Type
+  value: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 202", () => pm.response.to.have.status(202));
+
+    pm.test("queued and status URL", () => {pm.expect(pm.response.json().status).to.equal("QUEUED");
+    pm.expect(pm.response.headers.get("Location")).to.include("/internal/v1/search/index-rebuilds/");});'
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{operatorToken}}'
+body:
+  type: json
+  content: '{"indexType": "TUTORS"}'

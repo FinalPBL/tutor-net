@@ -60,9 +60,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "spring.profiles.active=test",
             "platform.security.mode=JWT",
             "platform.messaging.kafka.enabled=true",
             "identity.transport=grpc",
+            "spring.kafka.properties.security.protocol=PLAINTEXT",
             "identity.base-url=http://127.0.0.1:1",
             "identity.issuer=http://127.0.0.1:1",
             "identity.jwks-uri=http://127.0.0.1:1/jwks",

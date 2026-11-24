@@ -58,6 +58,7 @@ import org.testcontainers.kafka.KafkaContainer;
             "platform.scheduling.enabled=false",
             "platform.messaging.outbox.enabled=true",
             "platform.messaging.kafka.enabled=true",
+            "spring.kafka.properties.security.protocol=PLAINTEXT",
             "identity.provisioning.enabled=true",
             "identity.provisioning.topic=identity.user-events.v1",
             "spring.kafka.producer.properties[max.block.ms]=3000",

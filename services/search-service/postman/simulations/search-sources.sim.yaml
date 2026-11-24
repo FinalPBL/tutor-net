@@ -1,0 +1,18 @@
+simulation: search-sources
+routing: path
+mocks:
+  - name: profile
+    routeKey: profile
+    path: ../mocks/profile
+  - name: skills
+    routeKey: skills
+    path: ../mocks/skills
+  - name: availability
+    routeKey: availability
+    path: ../mocks/availability
+  - name: reputation
+    routeKey: reputation
+    path: ../mocks/reputation
+  - name: opportunity
+    routeKey: opportunity
+    path: ../mocks/opportunity

@@ -1,0 +1,18 @@
+$kind: http-example
+name: 400 Bad Request
+request:
+  method: GET
+  url: '{{baseUrl}}/api/v1/search/tutors?minPrice=2&maxPrice=1&currency=VND&billingUnit=HOUR'
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+  - key: Content-Type
+    value: application/problem+json
+  body:
+    type: json
+    content: "{\n  \"type\": \"urn:company:problem:validation-error\",\n  \"title\"\
+      : \"Invalid search request\",\n  \"status\": 400,\n  \"detail\": \"Check query\
+      \ parameters and ranges\",\n  \"instance\": \"/api/v1/search/tutors\",\n  \"\
+      code\": \"VALIDATION_ERROR\",\n  \"timestamp\": \"2026-10-28T00:00:00Z\",\n\
+      \  \"requestId\": \"example-request-id\"\n}"

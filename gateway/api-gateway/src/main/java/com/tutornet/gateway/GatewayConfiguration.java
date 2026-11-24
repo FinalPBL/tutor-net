@@ -197,30 +197,32 @@ class GatewayConfiguration {
   @Bean
   SecurityWebFilterChain security(
       ServerHttpSecurity http, GatewaySettings settings, ReactiveJwtDecoder decoder) {
-    var cors = new CorsConfiguration();
-    cors.setAllowedOrigins(settings.origins());
-    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"));
-    cors.setAllowedHeaders(
-        List.of(
-            "Authorization",
-            "Content-Type",
-            "X-Request-Id",
-            "X-Correlation-Id",
-            "traceparent",
-            "tracestate"));
-    cors.setExposedHeaders(
-        List.of(
-            "X-Request-Id",
-            "X-Correlation-Id",
-            "Retry-After",
-            "X-Trace-Id",
-            "X-RateLimit-Limit",
-            "X-RateLimit-Remaining",
-            "X-RateLimit-Reset"));
-    cors.setAllowCredentials(false);
-    cors.setMaxAge(600L);
     var source = new UrlBasedCorsConfigurationSource();
-    source.registerCorsConfiguration("/api/**", cors);
+    for (var route : settings.routes()) {
+      var cors = new CorsConfiguration();
+      cors.setAllowedOrigins(settings.origins());
+      cors.setAllowedMethods(route.methods());
+      cors.setAllowedHeaders(
+          List.of(
+              "Authorization",
+              "Content-Type",
+              "X-Request-Id",
+              "X-Correlation-Id",
+              "traceparent",
+              "tracestate"));
+      cors.setExposedHeaders(
+          List.of(
+              "X-Request-Id",
+              "X-Correlation-Id",
+              "Retry-After",
+              "X-Trace-Id",
+              "X-RateLimit-Limit",
+              "X-RateLimit-Remaining",
+              "X-RateLimit-Reset"));
+      cors.setAllowCredentials(false);
+      cors.setMaxAge(600L);
+      source.registerCorsConfiguration(route.path(), cors);
+    }
     return http.csrf(c -> c.disable())
         .httpBasic(c -> c.disable())
         .formLogin(c -> c.disable())

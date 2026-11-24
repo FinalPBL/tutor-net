@@ -15,7 +15,21 @@ public record GatewaySettings(
   private static final String IDENTITY_SERVICE_HOST =
       "identity-service.tutornet-staging.svc.cluster.local";
   private static final Set<String> IDENTITY_AUTH_POST_PATHS =
-      Set.of("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/token/refresh");
+      Set.of(
+          "/api/v1/auth/register",
+          "/api/v1/auth/login",
+          "/api/v1/auth/refresh",
+          "/api/v1/auth/token/refresh",
+          "/api/v1/auth/logout",
+          "/api/v1/auth/verification/request",
+          "/api/v1/auth/email-verifications/resend",
+          "/api/v1/auth/verification/confirm",
+          "/api/v1/auth/email-verifications/confirm",
+          "/api/v1/auth/password/reset/request",
+          "/api/v1/auth/password-reset-requests",
+          "/api/v1/auth/password/reset/confirm",
+          "/api/v1/auth/password-resets/confirm",
+          "/api/v1/auth/google");
   private static final Set<String> IDENTITY_PUBLIC_PATHS = Set.of("/.well-known/jwks.json");
 
   public GatewaySettings {
@@ -130,9 +144,7 @@ public record GatewaySettings(
 
   private static boolean publicMethodAllowed(String path, String method) {
     if (Set.of("GET", "HEAD").contains(method)) return true;
-    return "POST".equals(method)
-        && Set.of("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/token/refresh")
-            .contains(path);
+    return "POST".equals(method) && IDENTITY_AUTH_POST_PATHS.contains(path);
   }
 
   private static void requireHttps(String value, boolean localTest) {

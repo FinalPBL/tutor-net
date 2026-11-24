@@ -107,7 +107,21 @@ class ConfigurationTest {
   @Test
   void permitsOnlyIdentityAuthenticationPostRoutesToBePublic() {
     for (String path :
-        List.of("/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/token/refresh")) {
+        List.of(
+            "/api/v1/auth/register",
+            "/api/v1/auth/login",
+            "/api/v1/auth/refresh",
+            "/api/v1/auth/token/refresh",
+            "/api/v1/auth/logout",
+            "/api/v1/auth/verification/request",
+            "/api/v1/auth/email-verifications/resend",
+            "/api/v1/auth/verification/confirm",
+            "/api/v1/auth/email-verifications/confirm",
+            "/api/v1/auth/password/reset/request",
+            "/api/v1/auth/password-reset-requests",
+            "/api/v1/auth/password/reset/confirm",
+            "/api/v1/auth/password-resets/confirm",
+            "/api/v1/auth/google")) {
       assertDoesNotThrow(
           () ->
               withPolicy(
@@ -132,7 +146,7 @@ class ConfigurationTest {
                   .validate(false));
     }
 
-    for (String path : List.of("/api/v1/auth/logout", "/api/v1/auth/password/reset/request")) {
+    for (String path : List.of("/api/v1/auth/me", "/api/v1/users/me")) {
       assertThrows(
           IllegalArgumentException.class,
           () ->

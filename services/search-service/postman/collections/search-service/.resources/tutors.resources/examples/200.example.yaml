@@ -1,0 +1,21 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: '{{baseUrl}}/api/v1/search/tutors'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+  - key: Content-Type
+    value: application/json
+  body:
+    type: json
+    content: "{\n  \"items\": [\n    {\n      \"id\": \"00000000-0000-4000-8000-000000000001\"\
+      ,\n      \"profile\": {\n        \"fullName\": \"Tutor sample\",\n        \"\
+      bio\": \"Public bio\",\n        \"areaIds\": [\n          \"00000000-0000-4000-8000-000000000031\"\
+      \n        ],\n        \"modes\": [\n          \"ONLINE\"\n        ],\n     \
+      \   \"rates\": [\n          {\n            \"amount\": 100000,\n           \
+      \ \"currency\": \"VND\",\n            \"billingUnit\": \"HOUR\"\n          }\n\
+      \        ]\n      }\n    }\n  ],\n  \"page\": 0,\n  \"size\": 20,\n  \"hasNext\"\
+      : false\n}"

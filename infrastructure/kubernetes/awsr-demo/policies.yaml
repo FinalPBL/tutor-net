@@ -70,7 +70,7 @@ spec:
   podSelector:
     matchExpressions:
       - {key: app.kubernetes.io/component, operator: In, values: [microservice]}
-      - {key: app.kubernetes.io/name, operator: In, values: [identity-service, profile-service, skill-service, marketplace-service]}
+      - {key: app.kubernetes.io/name, operator: In, values: [identity-service, profile-service, skill-service, marketplace-service, social-content-service, feed-service, messaging-service, notification-service, search-service, review-service]}
   policyTypes: [Egress]
   egress:
     - to:
@@ -82,9 +82,6 @@ spec:
     - to:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-infra}}, podSelector: {matchLabels: {app.kubernetes.io/name: kafka}}}
       ports: [{protocol: TCP, port: 9092}]
-    - to:
-        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-infra}}, podSelector: {matchLabels: {app.kubernetes.io/name: minio}}}
-      ports: [{protocol: TCP, port: 9000}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -99,6 +96,18 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
+metadata: {name: tutornet-staging-awsr-profile-s3-egress, namespace: tutornet-staging}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}
+  policyTypes: [Egress]
+  egress:
+    # NetworkPolicy has no portable FQDN selector. The AWS security group and
+    # the approved VPC endpoint/egress boundary remain the destination control.
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
+      ports: [{protocol: TCP, port: 443}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata: {name: tutornet-staging-awsr-marketplace-skill-egress, namespace: tutornet-staging}
 spec:
   podSelector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}
@@ -107,6 +116,16 @@ spec:
     - to:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: skill-service}}}
       ports: [{protocol: TCP, port: 9090}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: tutornet-staging-awsr-social-s3-egress, namespace: tutornet-staging}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: social-content-service}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ipBlock: {cidr: 0.0.0.0/0}}]
+      ports: [{protocol: TCP, port: 443}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -140,6 +159,12 @@ spec:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: skill-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: social-content-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: feed-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: messaging-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: search-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: review-service}}}
       ports: [{protocol: TCP, port: 5432}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -164,6 +189,12 @@ spec:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: skill-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: social-content-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: feed-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: messaging-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: search-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: review-service}}}
       ports: [{protocol: TCP, port: 6379}]
 ---
 apiVersion: networking.k8s.io/v1
@@ -178,6 +209,9 @@ spec:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: skill-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: social-content-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: feed-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}}
       ports: [{protocol: TCP, port: 9092}]
     - from: [{podSelector: {matchLabels: {app.kubernetes.io/name: kafka}}}]
       ports: [{protocol: TCP, port: 9093}]
@@ -204,4 +238,10 @@ spec:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: skill-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: marketplace-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: social-content-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: feed-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: notification-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: messaging-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: search-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: review-service}}}
       ports: [{protocol: TCP, port: 8080}]

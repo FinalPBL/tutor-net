@@ -32,7 +32,12 @@ import org.testcontainers.kafka.KafkaContainer;
 
 /** With Kafka enabled the service starts and the outbox delivers events to marketplace.events.v1. */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.messaging.kafka.enabled=true", "platform.messaging.outbox.poll-interval=200"})
+@SpringBootTest(
+        properties = {
+            "platform.messaging.kafka.enabled=true",
+            "platform.messaging.outbox.poll-interval=200",
+            "spring.kafka.properties.security.protocol=PLAINTEXT"
+        })
 class MarketplaceKafkaIT {
 
     @Container

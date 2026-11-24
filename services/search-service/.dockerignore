@@ -1,0 +1,5 @@
+# Only the verified executable JAR enters the runtime build context.
+**
+!Dockerfile
+!target/
+!target/search-service-*.jar
