@@ -2,7 +2,7 @@
   "info": {
     "name": "TutorNET Identity — 45 APIs",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "OpenAPI source: ../docs/identity/openapi.yaml (1.3.0). Email success means durable queue acceptance; SMTP runs after commit with retry. Password reset verifies LOCAL email. Permission changes retain sessions. Public authentication quotas return 429 AUTH_RATE_LIMITED with Retry-After."
+    "description": "OpenAPI source: ../docs/identity/openapi.yaml (2.0.0). Email-first registration returns empty 202; complete with emailToken and a newly chosen password. Token-only verification is retired. user.created is emitted only on account creation when provisioning is enabled."
   },
   "variable": [
     {
@@ -90,7 +90,7 @@
       }
     },
     {
-      "name": "API-02 POST /api/v1/auth/register",
+      "name": "02 — Request email-first registration (202)",
       "request": {
         "method": "POST",
         "url": "{{baseUrl}}/api/v1/auth/register",
@@ -100,46 +100,69 @@
             "value": "application/json"
           }
         ],
-        "description": "Đăng ký tài khoản LOCAL, mặc định gán LEARNER. Email được xếp hàng bền vững, gửi sau commit và retry khi SMTP lỗi; không bảo đảm đã gửi khi API trả thành công.",
+        "description": "Chỉ gửi email; 202 rỗng không tiết lộ tài khoản tồn tại. Chưa tạo user hoặc phát sự kiện Profile.",
         "auth": {
           "type": "noauth"
         },
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"email\": \"learner@example.test\",\n  \"password\": \"A strong passphrase 2026!\"\n}",
+          "raw": "{\n  \"email\": \"{{email}}\"\n}",
           "options": {
             "raw": {
               "language": "json"
             }
           }
         }
-      }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Accepted without disclosing account\", () => { pm.response.to.have.status(202); pm.expect(pm.response.text()).to.eql(\"\"); });"
+            ]
+          }
+        }
+      ]
     },
     {
-      "name": "API-03 POST /api/v1/auth/email-verifications/confirm",
+      "name": "03 — Complete registration and choose password (200)",
       "request": {
         "method": "POST",
-        "url": "{{baseUrl}}/api/v1/auth/email-verifications/confirm",
+        "url": "{{baseUrl}}/api/v1/auth/registrations/complete",
         "header": [
           {
             "key": "Content-Type",
             "value": "application/json"
           }
         ],
-        "description": "Xác minh email bằng token một lần.",
+        "description": "Hoàn tất bằng emailToken và mật khẩu mới do chủ email chọn. Trả 200 cùng userId/accountId; token chỉ dùng một lần.",
         "auth": {
           "type": "noauth"
         },
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"token\": \"{{emailToken}}\"\n}",
+          "raw": "{\n  \"token\": \"{{emailToken}}\",\n  \"password\": \"{{password}}\"\n}",
           "options": {
             "raw": {
               "language": "json"
             }
           }
         }
-      }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Completed\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) { const body = pm.response.json(); pm.collectionVariables.set(\"userId\", body.userId); pm.collectionVariables.set(\"accountId\", body.accountId); }"
+            ]
+          }
+        }
+      ]
     },
     {
       "name": "API-04 POST /api/v1/auth/email-verifications/resend",

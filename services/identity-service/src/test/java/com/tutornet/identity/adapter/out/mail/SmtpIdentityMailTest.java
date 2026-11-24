@@ -14,6 +14,22 @@ import org.springframework.mail.javamail.*;
 
 class SmtpIdentityMailTest {
     @Test
+    void registrationMailRequiresOwnerChosenPasswordAndExistingAccountMailHasNoToken() {
+        var sender = mock(JavaMailSender.class);
+        var mail = new SmtpIdentityMail(
+                sender, "identity@example.test", "https://app.example.test/verify", "https://app.example.test/reset");
+        mail.send("user@example.test", "COMPLETE_REGISTRATION", "registration-secret");
+        mail.send("user@example.test", "ACCOUNT_EXISTS", "must-not-appear");
+        var capture = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender, times(2)).send(capture.capture());
+        assertThat(capture.getAllValues().get(0).getText())
+                .contains("#token=registration-secret", "Choose your own password");
+        assertThat(capture.getAllValues().get(1).getText())
+                .contains("Sign in", "password recovery")
+                .doesNotContain("#token=", "must-not-appear");
+    }
+
+    @Test
     void deliversVerificationAndResetThroughRealLocalSmtpTransport() throws Exception {
         try (ServerSocket server = new ServerSocket(0, 2, InetAddress.getLoopbackAddress());
                 var executor = Executors.newSingleThreadExecutor()) {

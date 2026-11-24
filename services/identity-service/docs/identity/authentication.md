@@ -1,5 +1,9 @@
 # Authentication behavior
 
+Registration now uses [email-first completion](email-first-registration.md):
+request email → empty 202 → mailed token + owner-chosen password → verified account.
+Legacy token-only verification is retired.
+
 ## Extended Identity operations
 
 Username login, email changes, Google login/link/unlink, DISABLED transitions and
@@ -55,15 +59,16 @@ that decision. No broad permit-all or wildcard CORS configuration is introduced.
 
 32 cryptographically random bytes per token, base64url without padding. Action tables
 store SHA-256 digests. Confirmation is a POST with token JSON, never a URL query.
-Tokens remain purpose-bound, version-bound, expiring and single-use. Resend replaces
-the preceding token, with a 60-second per-account/purpose cooldown.
+Recovery/change tokens remain purpose-bound, version-bound, expiring and single-use.
+Registration tokens are email-bound, expiring and single-use; resend preserves older
+links until successful completion. Registration cooldown is per normalized email.
 
 IdentityMail now durably enqueues encrypted recipient/purpose/token data in the same
 transaction as the action. A worker sends SMTP after commit, with a claim lease and
-retry until expiry. HTTP 201/202 means accepted, not delivered. SMTP outage does not
+retry until expiry. HTTP 202 means accepted, not delivered. SMTP outage does not
 roll back the account/token or add SMTP latency to an HTTP request. Unknown,
 ineligible or cooldown-limited recovery emails still receive an empty 202. Database
-timing is not constant, and registration still returns 409 for an existing verified email.
+timing is not constant. Registration requests return the same empty 202 for existing emails.
 
 Raw email tokens exist encrypted in the delivery spool until acknowledged/expired;
 `IDENTITY_MAIL_ENCRYPTION_KEY` is required and must remain stable across restarts.
@@ -74,7 +79,7 @@ for rate limits, transaction decisions, key rotation and operational limitations
 ## Errors
 
 - `INVALID_INPUT` / HTTP 400: email/password domain policy.
-- `EMAIL_EXISTS` / 409: duplicate normalized email registration.
+- `EMAIL_EXISTS` / 409: token-proven completion conflicts with an existing account; never returned by the registration request.
 - `AUTHENTICATION_FAILED` / 401: missing account, wrong password, unverified/inactive user.
 - `INVALID_TOKEN`: 401 for refresh; 400 for action confirmation/malformed token operations.
 - `AUTH_RATE_LIMITED` / 429: IP/scope or instance quota exceeded; obey `Retry-After`.

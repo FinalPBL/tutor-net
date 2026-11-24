@@ -20,8 +20,9 @@ of `payload.userId`.
 ```
 
 The event is written to Identity's transactional outbox in the same PostgreSQL transaction as a
-new registration. Delivery is at-least-once; `eventId` is stable across outbox retries and
-consumers must be idempotent. Reclaiming an unverified email does not emit another created event.
+new account creation (LOCAL: token-proven registration completion; Google: first login).
+An email-only registration request creates no user and emits no event. Delivery is at-least-once; `eventId` is stable across outbox retries and
+consumers must be idempotent. Completing an eligible legacy unverified account preserves userId and emits no second created event.
 
 The producer is disabled by default. Enable both `IDENTITY_PROVISIONING_ENABLED=true` and
 `OUTBOX_ENABLED=true` before using Kafka publication.

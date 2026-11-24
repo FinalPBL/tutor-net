@@ -125,7 +125,7 @@ class KafkaOutboxDeliveryIT {
 
     @Test
     void publishesNewLocalRegistrationWithTheProfileCreatedContract() throws Exception {
-        UUID userId = auth.register(email(), PASSWORD).userId();
+        UUID userId = registeredUser();
         var before = outbox(userId);
 
         assertThat(before.get("status")).isEqualTo("PENDING");
@@ -152,7 +152,7 @@ class KafkaOutboxDeliveryIT {
 
     @Test
     void failedBrokerDeliveryRemainsRetryableWithStableEnvelopeIdentity() throws Exception {
-        UUID userId = auth.register(email(), PASSWORD).userId();
+        UUID userId = registeredUser();
         var before = outbox(userId);
 
         kafka.stop();
@@ -178,6 +178,19 @@ class KafkaOutboxDeliveryIT {
         assertThat(json.readTree(record.value()).path("eventId").asText())
                 .isEqualTo(before.get("id").toString());
         assertThat(outbox(userId).get("payload")).isEqualTo(before.get("payload"));
+    }
+
+    @Autowired
+    com.tutornet.identity.application.port.out.IdentityMailQueue mailQueue;
+
+    private UUID registeredUser() {
+        String email = email();
+        auth.register(email);
+        var delivery = mailQueue.claim(java.time.Instant.now()).orElseThrow();
+        assertThat(delivery.email()).isEqualTo(email);
+        assertThat(delivery.purpose()).isEqualTo("COMPLETE_REGISTRATION");
+        mailQueue.complete(delivery);
+        return auth.completeRegistration(delivery.token(), PASSWORD).userId();
     }
 
     @AfterEach
