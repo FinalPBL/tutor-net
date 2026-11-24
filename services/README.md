@@ -48,7 +48,7 @@ Flyway migrations, and deployment configuration.
 | 06 | `marketplace-service` | Tutoring Marketplace | 🔲 Not yet instantiated |
 | 07 | `scheduling-service` | Scheduling & Session | 🔲 Not yet instantiated |
 | 08 | `messaging-service` | Messaging | 🔲 Not yet instantiated |
-| 09 | `review-service` | Review & Reputation | 🔲 Not yet instantiated |
+| 09 | [`review-service`](review-service/README.md) | Review & Reputation | Local verification passed; Scheduling contract pending |
 | 10 | `notification-service` | Notification | 🔲 Not yet instantiated |
 | 11 | `subscription-service` | Subscription & Entitlement | 🔲 Not yet instantiated |
 | 12 | `search-service` | Search | 🔲 Not yet instantiated |
