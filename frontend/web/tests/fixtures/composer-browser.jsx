@@ -5,7 +5,7 @@ import { getPostsForFeed } from '@/features/feed'
 import { getVisibleRequests, INITIAL_OPPORTUNITY_FILTERS } from '@/features/opportunity-filter'
 import '@/app/index.css'
 
-const account = { id: 'browser-parent', name: 'Browser Parent', initials: 'BP', roles: ['parent'], location: 'Da Nang' }
+const account = { id: 'browser-learner', name: 'Browser Learner', initials: 'BL', roles: ['learner', 'tutor'], location: 'Da Nang' }
 createRoot(document.getElementById('root')).render(<MemoryRouter><Composer user={account} /></MemoryRouter>)
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 25))
@@ -87,7 +87,6 @@ async function run() {
   assert(submit.disabled, 'Incomplete request must disable submit')
   setValue(document.querySelector('#request-subject'), 'math')
   setValue(document.querySelector('#request-grade'), '8')
-  setValue(document.querySelector('#request-area'), 'Hai Chau')
   setValue(document.querySelector('#budget-min'), '150000')
   setValue(document.querySelector('#budget-max'), '200000')
   button('Mon').click()
@@ -97,6 +96,8 @@ async function run() {
   await waitFor(() => document.querySelector('[role="status"]').textContent.includes('Tutoring request created.'))
   const requestPost = getPostsForFeed().find(post => post.request?.createdBy === account.id)
   assert(requestPost && requestPost.request.status === 'OPEN', 'Request must appear in Home')
+  assert(requestPost.request.location === '', 'Location may be empty')
+  assert(account.roles.join(',') === 'learner,tutor', 'Creating a request preserves assigned roles')
   const requests = getVisibleRequests(getPostsForFeed().filter(post => post.request), [], INITIAL_OPPORTUNITY_FILTERS)
   assert(requests.some(post => post.request.id === requestPost.request.id), 'Request must appear in Find Requests')
   checks.push('request modal validation, focus trap/restore, create and shared list')

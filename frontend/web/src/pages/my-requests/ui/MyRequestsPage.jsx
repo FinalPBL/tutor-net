@@ -5,7 +5,7 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useFeedPosts } from '@/features/feed'
 import { closeOpportunity } from '@/entities/opportunity'
 import { getCurrentUser } from '@/entities/user'
-import { OPPORTUNITY_STATUS, ROLES } from '@/shared/constants'
+import { OPPORTUNITY_STATUS } from '@/shared/constants'
 import { formatPreferredTimes, formatPriceRange, formatTeachingMode } from '@/shared/utils'
 import { Card, Chip, ConfirmDialog, FileIcon, PageHeaderCard, PillButton, SearchIcon } from '@/shared/ui'
 import logoSrc from '@/shared/assets/logo.png'
@@ -78,7 +78,6 @@ export function MyRequestsPage() {
     return next
   }, { replace: true })
 
-  const createUser = account.mode === ROLES.LEARNER ? { ...user, roles: [ROLES.LEARNER] } : user
   const openDetail = request => setDetailRequest(request)
   const handleClose = () => {
     if (!closeRequest) return
@@ -160,7 +159,7 @@ export function MyRequestsPage() {
           </div>
         }
       />
-      {modalRequest !== null && <CreateTutorRequestModal key={modalRequest?.id ?? 'new'} user={createUser} request={modalRequest} onClose={() => setModalRequest(null)} onSuccess={setNotice} />}
+      {modalRequest !== null && <CreateTutorRequestModal key={modalRequest?.id ?? 'new'} user={user} request={modalRequest} onClose={() => setModalRequest(null)} onSuccess={setNotice} />}
       {detailRequest && <RequestDetailsModal request={detailRequest} onClose={() => setDetailRequest(null)} onEdit={() => { setModalRequest(detailRequest); setDetailRequest(null) }} />}
       <ConfirmDialog open={Boolean(closeRequest)} title="Close this tutoring request?" confirmLabel="Close request" onCancel={() => setCloseRequest(null)} onConfirm={handleClose} />
     </>

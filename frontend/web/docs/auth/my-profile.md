@@ -26,7 +26,7 @@ The existing onboarding entity and sessionStorage v2 key remain the single sourc
 for personalProfile, learnerProfile, learnerProfileCompleted, tutorDraft,
 tutorApplication, submittedAt and rejectionReason. Existing v1/v2 previews hydrate
 with safe defaults. New registration clears previous profile/application data.
-Preview author IDs are scoped to the registration email so demo authors/quotas do
+Preview author IDs are scoped to the registration email so demo authors do
 not share a fixed identity. Saved text survives refresh. Actual files, photo data,
 object URLs, tokens and sensitive documents are not serialized. Storage failures
 fall back to memory; in that environment refresh cannot retain changes.

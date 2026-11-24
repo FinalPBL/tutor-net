@@ -18,7 +18,7 @@ test.each(['learner', 'tutor'])('%s can access only its request workspace', mode
 
 test.each(['learner', 'tutor'])('composer request action follows %s workspace permissions', mode => {
   vi.spyOn(accountMode, 'useAccountMode').mockReturnValue({ mode })
-  const markup = render(<Composer user={{ id: 'dual', name: 'Demo Tutor', initials: 'DT', roles: mode === 'learner' ? ['learner'] : ['learner', 'tutor'] }} />)
+  const markup = render(<Composer user={{ id: 'dual', name: 'Demo Tutor', initials: 'DT', roles: ['learner', 'tutor'] }} />)
   if (mode === 'tutor') expect(markup).not.toContain('aria-label="Create request"')
   else expect(markup).toContain('aria-label="Create request"')
 })

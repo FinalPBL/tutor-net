@@ -11,6 +11,7 @@ export function OpportunityCardBody({ opportunity, offer, applications, onOpen, 
   const viewState = getOpportunityViewState(opportunity, offer)
   const acceptedOffer = getAcceptedOffer(opportunity.id, offer ? [offer] : [])
   const isCompact = density === 'compact'
+  const locationMode = [opportunity.location, formatTeachingMode(opportunity.teachingMode)].filter(Boolean).join(' · ')
   const details = variant === 'list'
     ? [
       { label: acceptedOffer ? 'Accepted offer' : 'Your offer', value: formatPriceRange(offer.rate) },
@@ -18,7 +19,7 @@ export function OpportunityCardBody({ opportunity, offer, applications, onOpen, 
       { label: 'Sent', value: offer.appliedAgo.replace(/^Applied\s+/i, 'Sent ') },
     ]
     : [
-    { label: 'Location', value: opportunity.location + ' · ' + formatTeachingMode(opportunity.teachingMode) },
+    { label: 'Location', value: locationMode },
     { label: 'Preferred times', value: formatPreferredTimes(opportunity.preferredTimes) },
     { label: 'Applicants (total)', value: getApplicantCount(opportunity, applications ?? offer) },
     ...(variant !== 'application' && acceptedOffer ? [{ label: 'Accepted offer', value: formatPriceRange(acceptedOffer.rate) }] : []),
@@ -42,7 +43,7 @@ export function OpportunityCardBody({ opportunity, offer, applications, onOpen, 
         </Heading>
       </div>
       {isCompact
-        ? <p className="truncate px-5 pb-5 text-sm text-stone-600" title={details.map(detail => detail.value).join(' · ')}>{opportunity.location} · {formatTeachingMode(opportunity.teachingMode)} · {formatPreferredTimes(opportunity.preferredTimes)} · {getApplicantCount(opportunity, applications ?? offer)} applicants</p>
+        ? <p className="truncate px-5 pb-5 text-sm text-stone-600" title={details.map(detail => detail.value).join(' · ')}>{locationMode} · {formatPreferredTimes(opportunity.preferredTimes)} · {getApplicantCount(opportunity, applications ?? offer)} applicants</p>
         : <dl className={POST_HEADER_TOKENS.detailsGrid}>
           {details.map(({ label, value }) => (
             <div key={label} className="flex justify-between gap-4">
