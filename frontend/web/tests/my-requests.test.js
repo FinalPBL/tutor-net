@@ -40,7 +40,6 @@ describe('My Requests navigation', () => {
 describe('request ownership and persistence', () => {
   test('creates an owned request and preserves its identity during edit', async () => {
     const created = await createTutorRequest(user, values, {
-      checkQuota: async () => ({ commit() {}, release() {} }),
       save: async opportunity => opportunity,
     })
     const createdAt = created.createdAt
@@ -72,7 +71,6 @@ describe('request ownership and persistence', () => {
 
   test('created requests remain eligible for the feed store', async () => {
     const created = await createTutorRequest(user, values, {
-      checkQuota: async () => ({ commit() {}, release() {} }),
       save: async opportunity => opportunity,
     })
     expect(getOpportunities().find(opportunity => opportunity.id === created.id).createdBy).toBe(user.id)
