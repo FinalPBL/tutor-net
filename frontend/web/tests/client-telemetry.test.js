@@ -70,7 +70,7 @@ describe('client telemetry', () => {
       api.defaults.adapter = adapter
       await expect(api.get('/api/v1/profiles/me')).resolves.toMatchObject({ status: 200, data: { ok: true } })
       expect(refresh).toHaveBeenCalledOnce()
-      expect(refresh).toHaveBeenCalledWith(expect.stringContaining('/auth/refresh'), { refreshToken: 'old-refresh' })
+      expect(refresh).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/token/refresh'), { refreshToken: 'old-refresh' })
       expect(authorizations).toEqual(['Bearer old-access', 'Bearer new-access'])
       expect(tokenStore.access).toBe('new-access')
       expect(tokenStore.refresh).toBe('new-refresh')

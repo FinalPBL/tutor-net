@@ -1,6 +1,6 @@
 import { tokenStore } from '@/shared/api'
 import { mockDelay } from '@/shared/utils/mockDelay'
-import { getMockAccounts, setActiveMockAccount } from '@/features/auth-login/model/mockAccounts'
+import { getMockAccounts, setActiveMockAccount, MOCK_ACCESS_TOKEN } from '@/features/auth-login/model/mockAccounts'
 import { activateAuthenticatedMockAccount } from '@/entities/onboarding'
 
 // Development-only mock login.
@@ -16,7 +16,7 @@ export async function mockLogin({ identifier, password }) {
   }
   const accountId = account.identifier.startsWith('learner@') ? 'learner' : 'tutor'
   setActiveMockAccount(accountId)
-  tokenStore.set('mock-access-token', 'mock-refresh-token')
+  tokenStore.set(MOCK_ACCESS_TOKEN, 'mock-refresh-token')
   activateAuthenticatedMockAccount()
-  return { accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token', userId: account.id }
+  return { accessToken: MOCK_ACCESS_TOKEN, refreshToken: 'mock-refresh-token', userId: account.id }
 }

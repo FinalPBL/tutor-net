@@ -1,6 +1,8 @@
 import { CURRENCIES, DAYS_OF_WEEK, RATE_UNITS, ROLES, TEACHING_MODES, TUTOR_GRADE_IDS, LOCATIONS } from '@/shared/constants'
 
 export const MOCK_ACCOUNT_KEY = 'tutornet.mock.active-account.v1'
+// Written only by mockLogin. A real Identity JWT can never equal this value.
+export const MOCK_ACCESS_TOKEN = 'mock-access-token'
 
 const accounts = Object.freeze({
   learner: Object.freeze({
@@ -52,4 +54,9 @@ export function setActiveMockAccount(id) {
   if (typeof localStorage === 'undefined' || !accounts[id]) return false
   localStorage.setItem(MOCK_ACCOUNT_KEY, id)
   return true
+}
+
+export function clearActiveMockAccount() {
+  if (typeof localStorage === 'undefined') return
+  localStorage.removeItem(MOCK_ACCOUNT_KEY)
 }

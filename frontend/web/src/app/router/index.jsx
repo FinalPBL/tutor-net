@@ -30,8 +30,10 @@ const protectedPage = element => <Protected>{element}</Protected>
 export const routeConfig = [
   { path: ROUTES.login, element: <LoginPage /> },
   { path: ROUTES.register, element: <RegisterPage /> },
-  { path: ROUTES.verify, element: <OnboardingGuard verification><VerifyPage /></OnboardingGuard> },
-  { path: ROUTES.verificationResult, element: <OnboardingGuard verification><VerifyPage result /></OnboardingGuard> },
+  // Verification routes are public and must not depend on the registration tab's preview
+  // state: links are opened from email in a fresh tab, browser or cleared session.
+  { path: ROUTES.verify, element: <VerifyPage /> },
+  { path: ROUTES.verificationResult, element: <VerifyPage result /> },
   { path: '/onboarding/role', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: '/onboarding/profile', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: ROUTES.learnerCompletion, element: <OnboardingGuard><LearnerCompletionPage /></OnboardingGuard> },

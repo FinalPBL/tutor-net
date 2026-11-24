@@ -1,7 +1,9 @@
 import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GRADE_IDS, TEACHING_MODES, DAYS_OF_WEEK } from '@/shared/constants'
-import { getActiveMockAccountId, getMockAccount } from '@/features/auth-login/model/mockAccounts'
+import { getActiveMockAccountId, getMockAccount, MOCK_ACCESS_TOKEN } from '@/features/auth-login/model/mockAccounts'
 import { getMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
 import { isLoggedIn } from '@/entities/session'
+import { tokenStore } from '@/shared/api'
+
 const CURRENT_USER = {
   id: 'u-1',
   name: 'Quang Huy Nguyen',
@@ -33,11 +35,42 @@ const SUGGESTED_PEOPLE = [
   { role: 'Student', location: LOCATIONS.DA_NANG, id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
 ]
 
+// Safe placeholder for a real authenticated account until Profile Service integration
+// (Phase 9). Carries no demo name, avatar, rating, tutor role or verified status; the
+// shape matches CURRENT_USER so existing consumers render without null references.
+export const INCOMPLETE_PROFILE_USER = {
+  id: 'me',
+  name: 'TutorNET member',
+  initials: 'TN',
+  headline: '',
+  location: '',
+  subjects: [],
+  roles: [ROLES.LEARNER],
+  verificationStatus: VERIFICATION_STATUS.PENDING,
+  grades: [],
+  teachingAreas: [],
+  teachingModes: [],
+  preferredTimes: [],
+  rating: null,
+  reviewCount: 0,
+  isOpenForRequests: false,
+  listedRate: null,
+  applicationsCount: 0,
+  connectionsCount: 0,
+  unreadMessages: 0,
+  profileStatus: 'INCOMPLETE',
+}
+
+// Demo accounts apply only to a session created by mockLogin (mock access token).
+const isMockSession = () => tokenStore.access === MOCK_ACCESS_TOKEN
+
 export const getCurrentUser = () => {
-  const account = typeof localStorage !== 'undefined' && isLoggedIn()
-    ? getMockAccount(getActiveMockAccountId())
-    : null
-  if (!account) return CURRENT_USER
+  const loggedIn = typeof localStorage !== 'undefined' && isLoggedIn()
+  // Signed-out UI preview keeps the existing static sample user.
+  if (!loggedIn) return CURRENT_USER
+  const account = isMockSession() ? getMockAccount(getActiveMockAccountId()) : null
+  // A real account never receives demo identity, roles or verification.
+  if (!account) return INCOMPLETE_PROFILE_USER
   const onboarding = getMockOnboarding()
   const approved = onboarding?.tutorApplication === TUTOR_APPLICATION.APPROVED
   const tutor = onboarding?.tutorDraft ?? {}

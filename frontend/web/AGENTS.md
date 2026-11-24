@@ -111,3 +111,28 @@ Backend directories are READ-ONLY during Web tasks.
 If API support is missing:
 
 BACKEND_CONTRACT_GAP
+
+Record the gap in `docs/BACKEND_ISSUES.md`. Do not modify Backend code.
+
+## Integration rules
+
+- One Backend Base URL: `VITE_API_URL` (see `.env.example`). Do not add another
+  variable for the same purpose, and do not hard-code hosts.
+- All HTTP goes through the shared client `src/shared/api/client.js`, using
+  relative API paths (`/api/v1/...`).
+- Map errors from the Problem Details `code` field, never from `detail` text.
+- Mocks are opt-in (`VITE_ENABLE_AUTH_MOCKS=false` by default) and never run in
+  production. A real API failure must never fall back to a mock success.
+- Never commit secrets or `.env.*.local` files. Only `.env.example` is tracked.
+
+## Documentation map
+
+| Document | Purpose |
+|---|---|
+| `docs/INTEGRATION_STATUS.md` | Integration progress across the 13 microservices |
+| `docs/BACKEND_ISSUES.md` | Backend issues: ID, severity, evidence, owner, status |
+| `docs/integration/<service>.md` | Per-service contract references, setup, rules, test results |
+| `docs/auth/*.md` | Auth and profile UI behaviour |
+| `e2e/selenium/README.md` | Real-backend Selenium E2E |
+
+Update these documents whenever integration state changes. Reuse them instead of creating new ones.
