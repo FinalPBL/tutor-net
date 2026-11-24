@@ -1,0 +1,17 @@
+$kind: http-example
+name: 403 Forbidden
+request:
+  method: GET
+  url: '{{baseUrl}}/api/v1/search/tutors'
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+  - key: Content-Type
+    value: application/problem+json
+  body:
+    type: json
+    content: "{\n  \"type\": \"urn:company:problem:forbidden\",\n  \"title\": \"Access\
+      \ denied\",\n  \"status\": 403,\n  \"detail\": \"Access denied\",\n  \"instance\"\
+      : \"/api/v1/search/tutors\",\n  \"code\": \"FORBIDDEN\",\n  \"timestamp\": \"\
+      2026-10-28T00:00:00Z\",\n  \"requestId\": \"example-request-id\"\n}"

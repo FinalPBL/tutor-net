@@ -13,7 +13,32 @@ metadata:
 data:
   application.yaml: |
     gateway:
-      routes: []
+      routes:
+        - {id: social-posts-list, path: /api/v1/posts, methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
+        - {id: social-post-read, path: /api/v1/posts/{postId}, methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
+        - {id: social-comments-list, path: /api/v1/posts/{postId}/comments, methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
+        - {id: social-post-create, path: /api/v1/posts, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: social-post-update, path: /api/v1/posts/{postId}, methods: [PUT, DELETE], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: social-post-like, path: /api/v1/posts/{postId}/like, methods: [POST, PUT, DELETE], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: social-comment-create, path: /api/v1/posts/{postId}/comments, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: social-comment-mutate, path: /api/v1/comments/{commentId}, methods: [PUT, DELETE], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: social-image-upload, path: /api/v1/images/upload-url, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 20, window-ms: 60000}
+        - {id: social-moderation-hide, path: /api/v1/moderation/posts/{postId}/hide, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
+        - {id: social-moderation-restore, path: /api/v1/moderation/posts/{postId}/restore, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
+        - {id: feed-list, path: /api/v1/feed, methods: [GET], target: http://feed-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: messaging-conversations, path: /api/v1/conversations, methods: [GET, POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: messaging-token, path: /api/v1/chat-token, methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 20, window-ms: 60000}
+        - {id: notification-list, path: /api/v1/notifications, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: notification-unread, path: /api/v1/notifications/unread-count, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: notification-read, path: /api/v1/notifications/{id}/read, methods: [PATCH], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: notification-read-all, path: /api/v1/notifications/read-all, methods: [POST], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: search-tutors, path: /api/v1/search/tutors, methods: [GET], target: http://search-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, limit: 60, window-ms: 60000}
+        - {id: search-opportunities, path: /api/v1/search/opportunities, methods: [GET], target: http://search-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: TUTOR, limit: 60, window-ms: 60000}
+        - {id: review-create, path: /api/v1/reviews, methods: [POST], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: review-read, path: /api/v1/reviews/{id}, methods: [GET], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: review-tutor-list, path: /api/v1/tutors/{tutorId}/reviews, methods: [GET], target: http://review-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
+        - {id: review-tutor-reputation, path: /api/v1/tutors/{tutorId}/reputation, methods: [GET], target: http://review-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
+        - {id: review-visibility, path: /api/v1/admin/reviews/{id}/visibility, methods: [PATCH], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 30, window-ms: 60000}
       origins: []
     spring:
       data:
