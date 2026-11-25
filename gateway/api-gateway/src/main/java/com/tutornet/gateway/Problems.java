@@ -10,6 +10,8 @@ final class Problems {
     var response = x.getResponse();
     if (response.isCommitted()) return Mono.empty();
     response.setStatusCode(HttpStatusCode.valueOf(status));
+    if (status == HttpStatus.UNAUTHORIZED.value())
+      response.getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
     response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
     response.getHeaders().setCacheControl("no-store");
     byte[] bytes =

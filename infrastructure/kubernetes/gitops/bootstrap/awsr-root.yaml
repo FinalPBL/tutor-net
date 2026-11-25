@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tutornet-awsr-20261120
+  namespace: argocd
+  annotations:
+    tutornet.io/activation: owner-review-required
+    tutornet.io/safety: pinned-manual-no-prune
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/FinalPBL/tutor-net.git
+    targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606
+    path: infrastructure/kubernetes/awsr-demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: default
+  syncPolicy:
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - Prune=false
+      - PruneLast=false

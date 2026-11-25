@@ -1,0 +1,76 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_meta": {
+      "searchSchemaVersion": 1
+    },
+    "properties": {
+      "id": {
+        "type": "keyword"
+      },
+      "opportunity": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "long"
+          },
+          "status": {
+            "type": "keyword"
+          },
+          "title": {
+            "type": "text",
+            "index": false
+          },
+          "subjectId": {
+            "type": "keyword"
+          },
+          "gradeId": {
+            "type": "keyword"
+          },
+          "areaIds": {
+            "type": "keyword"
+          },
+          "modes": {
+            "type": "keyword"
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "scaled_float",
+                "scaling_factor": 100
+              },
+              "currency": {
+                "type": "keyword"
+              },
+              "billingUnit": {
+                "type": "keyword"
+              }
+            }
+          },
+          "preferredWindows": {
+            "type": "nested",
+            "properties": {
+              "start": {
+                "type": "date"
+              },
+              "end": {
+                "type": "date"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "date"
+          },
+          "expiresAt": {
+            "type": "date"
+          }
+        }
+      }
+    }
+  }
+}

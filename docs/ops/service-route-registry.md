@@ -12,7 +12,10 @@ The gateway proxies only routes listed here. Clients cannot select a target URI,
 
 Kubernetes targets use Service DNS, not ClusterIP, node IP, localhost, or host-machine addresses. Every enabled route requires a matching Service, owner, stable contract, and NetworkPolicy evidence.
 
-This registry reflects current repository evidence: Profile routes are known from service-owned source/OpenAPI; Identity and frontend workloads are not instantiated or contracted.
+This registry reflects current repository evidence from the merged Identity, Profile,
+Skill and Marketplace sources. Candidate rows are source-contract inventory only;
+they are not runtime activation. Runtime activation still requires the target Service,
+NetworkPolicy, issuer/audience/JWKS, quota, relay and operational gates from ADR 0002.
 
 ## Host and trust model
 
@@ -76,18 +79,63 @@ Provisional until Profile is included in Argo and Service/NetworkPolicy renderin
 | `profile-admin-certificate-verify` | `POST /api/v1/admin/certificates/{id}/verification` | `admin` | JWT + ADMIN; JSON | Candidate |
 | `profile-admin-profiles` | `GET /api/v1/admin/profiles[/{userId}]` | `admin` | JWT + ADMIN | Candidate |
 | `profile-admin-tutor-verify` | `POST /api/v1/admin/tutors/{userId}/verification` | `admin` | JWT + ADMIN; JSON | Candidate |
-| `profile-internal-read` | `GET /internal/v1/profiles/{userId}` | `internal` | Service identity + `profile.projection.read`; private only | Candidate |
+| `profile-internal-read` | `GET /internal/v1/profiles/{userId}` | `internal` | Service identity + `profile.projection.read`; private only | Explicit deny |
 
 **Evidence:** controller mappings under `services/profile-service/src/main/java/com/tutornet/profile/adapter/in/web/`, `services/profile-service/docs/openapi.json`, `ProfileSecurityConfiguration.java`, and `application.yml`.
 
-### Identity — disabled
+### Identity — merged source contract, runtime disabled
 
-Identity is not instantiated. The local proposal describes `POST /oauth2/token` and `GET /internal/v1/users/{userId}/access-context`. Neither is public: token issuance is service-credential-only and access-context is internal-only. Service DNS, issuer/JWKS, audience, scopes, and deployment are required before registration.
+Identity is the token issuer. It does not expose `/oauth2/token`. Its public
+authentication controller exposes the three approved anonymous POST routes below;
+logout, verification, password-reset and account/admin routes remain unregistered
+at the Gateway. Identity access tokens are RS256 JWTs with `typ=at+jwt`, UUID
+`sub`, `sid`, positive numeric `auth_version`, `roles`, `iss`, `aud`, `iat`, `nbf`
+and `exp`. The JWKS endpoint is public read-only metadata. The access-context
+endpoint is Basic-authenticated service-to-service traffic and must never be
+exposed through the public Gateway.
 
-| Route ID | External path | State |
-|---|---|---|
-| `identity-public-none` | None | Required deny |
-| `identity-internal-access-context` | No public route | Disabled/blocked |
+| Route ID | External path/method | Auth / relay | State |
+|---|---|---|---|
+| `identity-register` | `POST /api/v1/auth/register` | Anonymous; no relay; Identity rate limit | Candidate; public POST allowlist |
+| `identity-login` | `POST /api/v1/auth/login` | Anonymous; no relay; Identity rate limit | Candidate; public POST allowlist |
+| `identity-refresh` | `POST /api/v1/auth/token/refresh` | Anonymous; no relay; Identity rate limit | Candidate; public POST allowlist |
+| `identity-jwks` | `GET /.well-known/jwks.json` | Anonymous; no relay | Candidate; metadata only |
+| `identity-access-context` | `GET /internal/v1/users/{userId}/access-context` | Service Basic auth; never relay/public | Explicit deny; private Identity integration |
+| `identity-oauth2-token` | `POST /oauth2/token` | — | Explicit deny; not a real Identity endpoint |
+
+### Profile, Skill and Marketplace — source-verified backend candidates
+
+For user-facing backend routes, the Gateway validates the Identity access token
+and an approved route may relay that same validated bearer token. No OAuth scope is
+invented: role policy uses Identity's plain `roles` claim (`ROLE_TUTOR`,
+`ROLE_LEARNER`, `ROLE_ADMIN`) where the backend enforces a role. Internal routes
+remain private and are not relayed through the public edge.
+
+#### JWT timestamp interoperability gate
+
+The Gateway applies a fixed 30-second timestamp skew. Identity currently uses
+zero skew, while Profile delegates to Spring Security's default timestamp
+validator. A token accepted by the Gateway can therefore still receive a
+downstream `401` when `iat`, `nbf` or `exp` falls inside the Gateway allowance
+but outside the consumer allowance. This is an HTTP authentication
+interoperability failure, not a safe way to extend token lifetime.
+
+The preferred release policy is zero skew for every consumer with synchronized
+NTP clocks. If an operational decision requires non-zero skew, the exact same
+bounded value must be configured and tested across Identity, Gateway and every
+resource service. The activation gate is a shared boundary matrix at `-31`,
+`-30`, `0`, `+30` and `+31` seconds for `iat`, `nbf` and `exp`; all consumers
+must return the same accept/reject result. Gateway-only coverage does not clear
+this gate.
+
+| Service | Source-verified route families | Backend auth/role contract | Gateway state |
+|---|---|---|---|
+| Profile | `/api/v1/profiles/me/**`, `/api/v1/tutors/**`, `/api/v1/learners/**`, `/api/v1/locations/**`, `/api/v1/client-logs/batch` | JWT for protected operations; owner checks use UUID `sub`; public GETs are explicit; admin controllers require ADMIN | Candidate; relay only on approved protected rows |
+| Profile | `/internal/v1/profiles/{userId}` | Private service identity; not public | Explicit deny |
+| Skill | `/api/v1/tutors/{tutorUserId}/teaching-pairs`, `/capabilities`, `/skills` | JWT; ADMIN or TUTOR whose UUID path matches `sub` | Candidate; relay; TUTOR/ADMIN policy |
+| Skill | `/api/v1/skills/**`, `/api/v1/subjects/**`, `/api/v1/grades/**` | JWT; mutating endpoints require ADMIN; reads are authenticated by service policy | Candidate; relay; ADMIN on mutations |
+| Marketplace | `/api/v1/opportunities/**`, `/api/v1/offers/**`, `/api/v1/learning-relationships/mine` | JWT; learner/tutor checks use Identity UUID `sub` and `roles` | Candidate; relay; LEARNER/TUTOR per operation |
+| Marketplace | `/internal/v1/chat-eligibility` | Private service call; not public | Explicit deny |
 
 ### Frontend — disabled
 

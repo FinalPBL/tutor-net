@@ -241,7 +241,7 @@ class MarketplaceFlowIT {
         String opportunity = createOpportunity();
         String replacement = """
                 {"subjectId":"%s","gradeId":"%s","title":"Updated title","description":"Updated requirements",
-                 "teachingMode":"BOTH","sessionsPerWeek":3,"feeNegotiable":true}
+                 "teachingMode":"HYBRID","sessionsPerWeek":3,"feeNegotiable":true}
                 """.formatted(UUID.randomUUID(), UUID.randomUUID());
 
         call(
@@ -257,7 +257,7 @@ class MarketplaceFlowIT {
                         learner)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Updated title"))
-                .andExpect(jsonPath("$.teachingMode").value("BOTH"));
+                .andExpect(jsonPath("$.teachingMode").value("HYBRID"));
 
         String offerId = offer(opportunity, tutorA);
         call(post("/api/v1/offers/" + offerId + "/accept"), learner).andExpect(status().isCreated());

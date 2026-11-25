@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/search/tutors'
+order: 1000
+headers:
+- key: Accept
+  value: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));\nconst page\
+    \ = pm.response.json();\npm.test(\"bounded page envelope\", () => {\n  pm.expect(page.items).to.be.an(\"\
+    array\");\n  pm.expect(page.page).to.equal(0);\n  pm.expect(page.size).to.equal(20);\n\
+    \  pm.expect(page.hasNext).to.be.a(\"boolean\");\n});\npm.test(\"public cards\
+    \ exclude internal and private fields\", () => {\n  for (const item of page.items)\
+    \ {\n    pm.expect(item.id).to.match(/^[0-9a-f-]{36}$/i);\n    pm.expect(JSON.stringify(item)).not.to.match(/\"\
+    (revision|visible|password|email|phone)\":/);\n  }\n});\n"
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{learnerToken}}'
+examples: ./.resources/tutors.resources/examples

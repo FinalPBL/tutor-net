@@ -1,0 +1,1 @@
+export { LearnerProfileForm } from '@/features/learner-profile-setup/ui/LearnerProfileForm.jsx'

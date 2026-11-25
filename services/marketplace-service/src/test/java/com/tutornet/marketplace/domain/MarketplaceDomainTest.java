@@ -51,6 +51,33 @@ class MarketplaceDomainTest {
     }
 
     @Test
+    void descriptionIsOptionalAndBlankBecomesNull() {
+        OpportunityDetails d = new OpportunityDetails(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Maths",
+                "   ",
+                TeachingMode.HYBRID,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null);
+        assertThat(d.description()).isNull();
+        assertThat(d.teachingMode()).isEqualTo(TeachingMode.HYBRID);
+    }
+
+    @Test
+    void teachingModeHasNoBothValue() {
+        assertThat(TeachingMode.values()).extracting(Enum::name).containsExactly("ONLINE", "OFFLINE", "HYBRID");
+    }
+
+    @Test
     void detailsAreTrimmedAndValidated() {
         assertThat(details(null, null, null).title()).isEqualTo("Grade 10 maths");
         assertThat(codeOf(() -> details(BigDecimal.TEN, null, Set.of()))).isEqualTo("VALIDATION_FAILED");

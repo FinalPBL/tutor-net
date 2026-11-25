@@ -102,7 +102,7 @@ public final class JdbcIdentityLifecycleStore implements IdentityLifecycleStore 
                 .findFirst();
     }
 
-    public UUID createGoogle(String subject, String email, Instant now) {
+    public GoogleCreation createGoogle(String subject, String email, Instant now) {
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -130,7 +130,7 @@ public final class JdbcIdentityLifecycleStore implements IdentityLifecycleStore 
                 "INSERT INTO user_roles(user_id,role_id,granted_at) SELECT ?,id,? FROM roles WHERE code='LEARNER'",
                 user,
                 at);
-        return user;
+        return new GoogleCreation(user, true);
     }
 
     public void linkGoogle(UUID user, String subject, Instant now) {

@@ -1,0 +1,18 @@
+platform:
+  security:
+    mode: PERMIT_ALL
+  messaging:
+    kafka:
+      enabled: false
+  observability:
+    client-logging:
+      enabled: false
+
+spring:
+  kafka:
+    properties:
+      security.protocol: PLAINTEXT
+
+logging:
+  file:
+    name: target/test-logs/application.log

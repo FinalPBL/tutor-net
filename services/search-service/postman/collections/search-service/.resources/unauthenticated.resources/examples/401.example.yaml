@@ -1,0 +1,18 @@
+$kind: http-example
+name: 401 Unauthorized
+request:
+  method: GET
+  url: '{{baseUrl}}/api/v1/search/tutors'
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+  - key: Content-Type
+    value: application/problem+json
+  body:
+    type: json
+    content: "{\n  \"type\": \"urn:company:problem:unauthorized\",\n  \"title\": \"\
+      Authentication required\",\n  \"status\": 401,\n  \"detail\": \"Authentication\
+      \ required\",\n  \"instance\": \"/api/v1/search/tutors\",\n  \"code\": \"UNAUTHORIZED\"\
+      ,\n  \"timestamp\": \"2026-10-28T00:00:00Z\",\n  \"requestId\": \"example-request-id\"\
+      \n}"

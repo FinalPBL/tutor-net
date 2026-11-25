@@ -22,7 +22,7 @@ ALTER TABLE
 CREATE TABLE "user_profiles"(
     "id" UUID NOT NULL,
     "user_id" UUID NOT NULL,
-    "full_name" VARCHAR(150) NOT NULL,
+    "full_name" VARCHAR(150) NULL,
     "avatar_object_key" VARCHAR(512) NULL,
     "bio" TEXT NULL,
     "location_id" UUID NULL,

@@ -1,6 +1,8 @@
 package com.tutornet.profile.infrastructure;
 
 import com.tutornet.profile.platform.security.*;
+import java.time.Clock;
+import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.*;
@@ -24,16 +26,33 @@ public class ProfileSecurityConfiguration {
             @Value("${identity.audience:profile-service}") String audience) {
         var d = NimbusJwtDecoder.withJwkSetUri(jwks)
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .validateType(false)
+                .jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier((type, context) -> {}))
                 .build();
-        d.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
+        d.setJwtValidator(tokenValidator(issuer, audience, Clock.systemUTC()));
+        return d;
+    }
+
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
+        return tokenValidator(issuer, audience, Clock.systemUTC());
+    }
+
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience, Clock clock) {
+        var timestamps = new JwtTimestampValidator(Duration.ZERO);
+        timestamps.setClock(clock);
+        return new DelegatingOAuth2TokenValidator<>(
+                jwt -> "at+jwt".equals(jwt.getHeaders().get("typ"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token")),
+                timestamps,
+                new JwtIssuerValidator(issuer),
                 jwt -> jwt.getExpiresAt() != null
                                 && jwt.getIssuedAt() != null
+                                && !jwt.getIssuedAt().isAfter(clock.instant())
                                 && jwt.getSubject() != null
                                 && jwt.getAudience().contains(audience)
                         ? OAuth2TokenValidatorResult.success()
-                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"))));
-        return d;
+                        : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token")));
     }
 
     @Bean

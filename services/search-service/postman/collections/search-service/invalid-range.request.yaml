@@ -1,0 +1,20 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/search/tutors?minPrice=2&maxPrice=1&currency=VND&billingUnit=HOUR'
+order: 5000
+headers:
+- key: Accept
+  value: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 400", () => pm.response.to.have.status(400));
+
+    pm.test("ProblemDetail", () => {const p=pm.response.json(); pm.expect(p.status).to.equal(400);
+    pm.expect(p.code).to.equal("VALIDATION_ERROR"); pm.expect(p.requestId).to.be.a("string");});'
+auth:
+  type: bearer
+  credentials:
+  - key: token
+    value: '{{learnerToken}}'
+examples: ./.resources/invalid-range.resources/examples

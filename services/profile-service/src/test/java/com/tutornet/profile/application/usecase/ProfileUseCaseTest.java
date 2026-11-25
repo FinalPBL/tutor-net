@@ -38,6 +38,27 @@ class ProfileUseCaseTest {
     }
 
     @Test
+    void pendingProfileCanBeCompletedByOwnerFullNamePatch() {
+        var p = Profile.provision(UUID.randomUUID(), user, null, Instant.now(), UUID::randomUUID);
+        when(repo.lock(user)).thenReturn(p);
+        when(queries.mine(user, access("TUTOR"))).thenReturn(null);
+
+        service.patch(
+                user,
+                new ProfilePatch(
+                        PatchField.of("Completed Name"),
+                        PatchField.absent(),
+                        PatchField.absent(),
+                        PatchField.absent(),
+                        PatchField.absent()),
+                access("TUTOR"));
+
+        assertThat(p.snapshot().fullName()).isEqualTo("Completed Name");
+        verify(repo).save(p);
+        verify(journal).append(new ProfileChanged(user, ProfileChanged.Kind.PROFILE));
+    }
+
+    @Test
     void absentFieldRetainsValueWhileNullClearsIt() {
         var p = profile();
         when(repo.lock(user)).thenReturn(p);

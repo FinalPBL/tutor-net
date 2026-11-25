@@ -38,7 +38,7 @@ public class OpportunityJpaEntity {
     @Column(nullable = false)
     public String title;
 
-    @Column(nullable = false, columnDefinition = "text")
+    @Column(columnDefinition = "text")
     public String description;
 
     @Enumerated(EnumType.STRING)

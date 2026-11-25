@@ -32,6 +32,14 @@ spring:
       timeout: 2s
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    properties:
+      security.protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
+      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
+      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+      ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
+      ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:}
+      ssl.truststore.type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PKCS12}
+      ssl.endpoint.identification.algorithm: ${KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM:HTTPS}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -126,3 +134,16 @@ platform:
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}
+
+tutornet:
+  grpc:
+    skill:
+      enabled: ${SKILL_GRPC_ENABLED:false}
+      target: ${SKILL_GRPC_TARGET:skill-service:9090}
+      authority: ${SKILL_GRPC_AUTHORITY:}
+      certificate-chain: ${SKILL_GRPC_CERTIFICATE_CHAIN:}
+      private-key: ${SKILL_GRPC_PRIVATE_KEY:}
+      trust-certificate-collection: ${SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION:}
+      client-identity: ${SKILL_GRPC_CLIENT_IDENTITY:spiffe://tutornet/marketplace-service}
+      deadline: ${SKILL_GRPC_DEADLINE:2s}
+      max-retries: ${SKILL_GRPC_MAX_RETRIES:2}

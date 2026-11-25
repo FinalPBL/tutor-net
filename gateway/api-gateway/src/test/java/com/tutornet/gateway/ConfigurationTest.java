@@ -3,8 +3,23 @@ package com.tutornet.gateway;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBindException;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
+import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
   @Test
@@ -87,5 +102,370 @@ class ConfigurationTest {
                     "/api/v1/profiles/me",
                     List.of("TRACE"))
                 .validate(false));
+  }
+
+  @Test
+  void permitsOnlyIdentityAuthenticationPostRoutesToBePublic() {
+    for (String path :
+        List.of(
+            "/api/v1/auth/register",
+            "/api/v1/auth/login",
+            "/api/v1/auth/refresh",
+            "/api/v1/auth/token/refresh",
+            "/api/v1/auth/logout",
+            "/api/v1/auth/verification/request",
+            "/api/v1/auth/email-verifications/resend",
+            "/api/v1/auth/verification/confirm",
+            "/api/v1/auth/email-verifications/confirm",
+            "/api/v1/auth/password/reset/request",
+            "/api/v1/auth/password-reset-requests",
+            "/api/v1/auth/password/reset/confirm",
+            "/api/v1/auth/password-resets/confirm",
+            "/api/v1/auth/google")) {
+      assertDoesNotThrow(
+          () ->
+              withPolicy(
+                      settings(
+                          "http://identity-service.tutornet-staging.svc.cluster.local:8080",
+                          path,
+                          List.of("POST")),
+                      true,
+                      null)
+                  .validate(false));
+    }
+
+    for (String target :
+        List.of(
+            "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+            "http://marketplace-service.tutornet-staging.svc.cluster.local:8080",
+            "http://other-service.tutornet-staging.svc.cluster.local:8080")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              withPolicy(settings(target, "/api/v1/auth/login", List.of("POST")), true, null)
+                  .validate(false));
+    }
+
+    for (String path : List.of("/api/v1/auth/me", "/api/v1/users/me")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              withPolicy(
+                      settings(
+                          "http://identity-service.tutornet-staging.svc.cluster.local:8080",
+                          path,
+                          List.of("POST")),
+                      true,
+                      null)
+                  .validate(false));
+    }
+  }
+
+  @Test
+  void publicJwksRouteMustTargetIdentityService() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            withPolicy(
+                    settings(
+                        "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+                        "/.well-known/jwks.json",
+                        List.of("GET")),
+                    true,
+                    null)
+                .validate(false));
+  }
+
+  @Test
+  void requiresIdentityRoleClaimsToBeConfiguredAsRoles() {
+    var route =
+        settings(
+            "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+            "/api/v1/profiles/me",
+            List.of("GET"));
+    assertDoesNotThrow(() -> withPolicy(route, false, "TUTOR").validate(false));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> withPolicy(route, false, "SCOPE_profile").validate(false));
+  }
+
+  @Test
+  void staleScopeConfigurationCannotBeSilentlyIgnored() {
+    var properties = GatewaySettings.class.getAnnotation(ConfigurationProperties.class);
+    assertNotNull(properties);
+    assertFalse(properties.ignoreUnknownFields());
+  }
+
+  @Test
+  void rejectsObsoleteScopeRoutePropertyDuringRealConfigurationBinding() {
+    new ApplicationContextRunner()
+        .withUserConfiguration(BindingConfiguration.class)
+        .withPropertyValues(
+            "gateway.routes[0].id=profile",
+            "gateway.routes[0].path=/api/v1/profiles/me",
+            "gateway.routes[0].methods[0]=GET",
+            "gateway.routes[0].target=https://profile-service.tutornet-staging.svc.cluster.local:8080",
+            "gateway.routes[0].limit=30",
+            "gateway.routes[0].window-ms=60000",
+            "gateway.routes[0].scope=profile.read")
+        .run(
+            context -> {
+              assertInstanceOf(
+                  ConfigurationPropertiesBindException.class, context.getStartupFailure());
+            });
+  }
+
+  @Configuration(proxyBeanMethods = false)
+  @EnableConfigurationProperties(GatewaySettings.class)
+  static class BindingConfiguration {}
+
+  @Test
+  void acceptsTokenAtTheCurrentTimeWithZeroClockSkew() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 0, 0, 1);
+
+    assertFalse(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsFutureIssuedAtOneSecondBeyondTheClock() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 1, 0, 80);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsExpiredTokensOneSecondBeforeTheClock() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, -100, -100, -1);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsFutureNotBeforeOneSecondBeyondTheClock() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 0, 1, 1);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsThePreviouslyAcceptedThirtySecondTimestampAllowance() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    var jwt = timestampJwt(now, 30, 0, 80);
+
+    assertTrue(
+        GatewayConfiguration.jwtValidator(
+                settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+            .validate(jwt)
+            .hasErrors());
+  }
+
+  @Test
+  void rejectsTokensMissingMandatoryTimestampClaims() {
+    var now = Instant.parse("2026-11-09T00:00:00Z");
+    for (String missing : List.of("iat", "nbf", "exp")) {
+      var builder =
+          Jwt.withTokenValue("test-token")
+              .headers(headers -> headers.put("typ", "at+jwt"))
+              .claim("iss", "https://issuer.invalid")
+              .claim("aud", List.of("api"))
+              .claim("sub", "123e4567-e89b-12d3-a456-426614174000")
+              .claim("sid", "123e4567-e89b-12d3-a456-426614174001")
+              .claim("auth_version", 1)
+              .claim("roles", List.of("TUTOR"));
+      if (!missing.equals("iat")) builder.claim("iat", now);
+      if (!missing.equals("nbf")) builder.claim("nbf", now);
+      if (!missing.equals("exp")) builder.claim("exp", now.plusSeconds(1));
+
+      assertTrue(
+          GatewayConfiguration.jwtValidator(
+                  settings("https://issuer.invalid/jwks"), Clock.fixed(now, ZoneOffset.UTC))
+              .validate(builder.build())
+              .hasErrors(),
+          missing);
+    }
+  }
+
+  private Jwt timestampJwt(Instant now, long iatOffset, long nbfOffset, long expOffset) {
+    return Jwt.withTokenValue("test-token")
+        .headers(headers -> headers.put("typ", "at+jwt"))
+        .claim("iss", "https://issuer.invalid")
+        .claim("aud", List.of("api"))
+        .claim("sub", "123e4567-e89b-12d3-a456-426614174000")
+        .claim("sid", "123e4567-e89b-12d3-a456-426614174001")
+        .claim("auth_version", 1)
+        .claim("roles", List.of("TUTOR"))
+        .claim("iat", now.plusSeconds(iatOffset))
+        .claim("nbf", now.plusSeconds(nbfOffset))
+        .claim("exp", now.plusSeconds(expOffset))
+        .build();
+  }
+
+  private GatewaySettings settings(String jwks) {
+    return new GatewaySettings(
+        "https://issuer.invalid",
+        jwks,
+        "api",
+        "x".repeat(32),
+        List.of("https://frontend.invalid"),
+        List.of());
+  }
+
+  @Test
+  void relayMissingPrincipalFailsClosedWithoutInvokingDownstream() {
+    var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/relay").build());
+    var invoked = new AtomicReference<Boolean>(false);
+    var route =
+        settings(
+                "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+                "/api/v1/profiles/me",
+                List.of("GET"))
+            .routes()
+            .getFirst();
+    var relayRoute =
+        new GatewaySettings.Route(
+            route.id(),
+            route.path(),
+            route.methods(),
+            route.target(),
+            false,
+            true,
+            null,
+            route.limit(),
+            route.windowMs());
+
+    GatewayConfiguration.relayOrStrip(
+            exchange,
+            ignored -> {
+              invoked.set(true);
+              return Mono.empty();
+            },
+            relayRoute)
+        .block();
+
+    assertFalse(invoked.get());
+    assertEquals(401, exchange.getResponse().getStatusCode().value());
+    assertEquals(
+        "application/problem+json",
+        exchange.getResponse().getHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
+  }
+
+  @Test
+  void relaySuccessfulDownstreamCompletionDoesNotTriggerUnauthorizedFallback() {
+    var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/relay").build());
+    var jwt = Jwt.withTokenValue("safe-token").header("alg", "RS256").claim("sub", "user").build();
+    var principal = new JwtAuthenticationToken(jwt);
+    var invoked = new AtomicReference<Boolean>(false);
+    var authenticated = exchange.mutate().principal(Mono.just(principal)).build();
+    var route =
+        settings(
+                "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+                "/api/v1/profiles/me",
+                List.of("GET"))
+            .routes()
+            .getFirst();
+    var relayRoute =
+        new GatewaySettings.Route(
+            route.id(),
+            route.path(),
+            route.methods(),
+            route.target(),
+            false,
+            true,
+            null,
+            route.limit(),
+            route.windowMs());
+
+    GatewayConfiguration.relayOrStrip(
+            authenticated,
+            ignored -> {
+              invoked.set(true);
+              return Mono.empty();
+            },
+            relayRoute)
+        .block();
+
+    assertTrue(invoked.get());
+    assertNull(authenticated.getResponse().getStatusCode());
+    assertNull(authenticated.getResponse().getHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
+  }
+
+  @Test
+  void relayDownstreamErrorIsNotConvertedToMissingAuthentication() {
+    var exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/api/relay").build());
+    var jwt = Jwt.withTokenValue("safe-token").header("alg", "RS256").claim("sub", "user").build();
+    var principal = new JwtAuthenticationToken(jwt);
+    var authenticated = exchange.mutate().principal(Mono.just(principal)).build();
+    var route =
+        settings(
+                "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+                "/api/v1/profiles/me",
+                List.of("GET"))
+            .routes()
+            .getFirst();
+    var relayRoute =
+        new GatewaySettings.Route(
+            route.id(),
+            route.path(),
+            route.methods(),
+            route.target(),
+            false,
+            true,
+            null,
+            route.limit(),
+            route.windowMs());
+
+    var error =
+        assertThrows(
+            IllegalStateException.class,
+            () ->
+                GatewayConfiguration.relayOrStrip(
+                        authenticated,
+                        ignored -> Mono.error(new IllegalStateException("downstream")),
+                        relayRoute)
+                    .block());
+
+    assertEquals("downstream", error.getMessage());
+    assertNull(authenticated.getResponse().getStatusCode());
+  }
+
+  private GatewaySettings withPolicy(GatewaySettings settings, boolean publicRoute, String role) {
+    var route = settings.routes().getFirst();
+    return new GatewaySettings(
+        settings.issuer(),
+        settings.jwks(),
+        settings.audience(),
+        settings.keySecret(),
+        settings.origins(),
+        List.of(
+            new GatewaySettings.Route(
+                route.id(),
+                route.path(),
+                route.methods(),
+                route.target(),
+                publicRoute,
+                false,
+                role,
+                route.limit(),
+                route.windowMs())));
   }
 }

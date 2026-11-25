@@ -1,0 +1,1 @@
+export { LearnerProfilePage } from '@/pages/learner-profile/ui/LearnerProfilePage.jsx'

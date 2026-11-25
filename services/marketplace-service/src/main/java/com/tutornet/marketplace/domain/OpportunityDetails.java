@@ -26,7 +26,7 @@ public record OpportunityDetails(
     public enum TeachingMode {
         ONLINE,
         OFFLINE,
-        BOTH
+        HYBRID
     }
 
     public enum FeeUnit {
@@ -40,7 +40,7 @@ public record OpportunityDetails(
         if (gradeId == null) throw DomainException.invalid("gradeId", "gradeId is required");
         if (teachingMode == null) throw DomainException.invalid("teachingMode", "teachingMode is required");
         title = required(title, "title", 255);
-        description = required(description, "description", Integer.MAX_VALUE);
+        description = optional(description, "description", Integer.MAX_VALUE);
         province = optional(province, "province", 100);
         district = optional(district, "district", 100);
         onlinePlatform = optional(onlinePlatform, "onlinePlatform", 255);

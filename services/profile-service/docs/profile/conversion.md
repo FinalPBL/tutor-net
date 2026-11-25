@@ -30,7 +30,7 @@ Publisher dùng claim/lease, retry và DEAD của template; gửi ngoài transac
 
 Mặc định template DENY_ALL được giữ. Local chọn JWT rõ ràng; service chain cho phép khách đọc Tutor/location/file qua kiểm tra quyền nghiệp vụ. Dùng entrypoint/denied handler và CurrentActorProvider của template. Decoder kiểm tra RS256, issuer, audience, thời hạn; /me yêu cầu sub UUID. Chain quản trị vẫn xác thực JWT và kiểm tra role ADMIN qua Identity.
 
-Identity adapter dùng platformRestClient (local/test connect 1s, read 2s), không cache role/retry HTTP. Token exchange/access-context vẫn là đề xuất local của v2; WireMock chưa phải Identity thật. Không tự triển khai đăng ký/đăng nhập hay quyết định đa role.
+Identity adapter dùng platformRestClient (local/test connect 1s, read 2s), gọi trực tiếp API-45 bằng HTTP Basic credential riêng của `profile-service`, không cache role/retry HTTP. Không triển khai đăng ký/đăng nhập hoặc quyết định đa role trong Profile.
 
 MinIO là adapter riêng; giữ giới hạn file, ký URL và upload/commit/cleanup. Advisory lock được giữ để phối hợp sweeper.
 

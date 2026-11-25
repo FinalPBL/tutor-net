@@ -75,9 +75,9 @@ header = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))
 assert header["alg"] == "RS256" and header["typ"] == "at+jwt"
 path = "/api/v1/profiles/me"
 call(8083, "GET", path, token=token, expected=404, label="Real JWT and context accepted; profile not yet provisioned")
-event = {"eventId": str(uuid.uuid4()), "eventType": "identity.user.provisioned", "eventVersion": 1,
+event = {"eventId": str(uuid.uuid4()), "eventType": "identity.user.created", "eventVersion": 1,
     "producer": "local-acceptance-fixture", "occurredAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    "payload": {"userId": uid, "fullName": "Local integration fixture"}}
+    "payload": {"userId": uid}}
 subprocess.run(["docker", "compose", "-f", "compose.yaml", "-f", "compose.identity-local.yaml", "exec", "-T", "kafka",
     "/opt/kafka/bin/kafka-console-producer.sh", "--bootstrap-server", "kafka:19092", "--topic", "identity.user-events.v1",
     "--property", "parse.key=true", "--property", "key.separator=|"], cwd=PROFILE,

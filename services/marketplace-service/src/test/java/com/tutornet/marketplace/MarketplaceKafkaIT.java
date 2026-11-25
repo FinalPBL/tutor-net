@@ -32,7 +32,12 @@ import org.testcontainers.kafka.KafkaContainer;
 
 /** With Kafka enabled the service starts and the outbox delivers events to marketplace.events.v1. */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.messaging.kafka.enabled=true", "platform.messaging.outbox.poll-interval=200"})
+@SpringBootTest(
+        properties = {
+            "platform.messaging.kafka.enabled=true",
+            "platform.messaging.outbox.poll-interval=200",
+            "spring.kafka.properties.security.protocol=PLAINTEXT"
+        })
 class MarketplaceKafkaIT {
 
     @Container
@@ -78,7 +83,7 @@ class MarketplaceKafkaIT {
         UUID opportunityId = opportunities.create(learner, details).id();
         UUID offerId = offers.submit(tutor, opportunityId, "Hello").id();
 
-        ConsumerRecord<String, String> record = firstRecord("marketplace.events.v1");
+        ConsumerRecord<String, String> record = firstRecord("marketplace.events.v1", opportunityId);
         assertThat(record.key()).isEqualTo(opportunityId.toString());
         String json = record.value();
         assertThat((String) JsonPath.read(json, "$.eventType")).isEqualTo("marketplace.offer.created");
@@ -88,7 +93,92 @@ class MarketplaceKafkaIT {
         assertThat((String) JsonPath.read(json, "$.payload.tutorUserId")).isEqualTo(tutor.toString());
     }
 
-    private static ConsumerRecord<String, String> firstRecord(String topic) {
+    @Test
+    void acceptingOfferRejectsOtherPendingOffersBeforeAcceptedEvent() {
+        UUID learner = UUID.randomUUID();
+        UUID firstTutor = UUID.randomUUID();
+        UUID secondTutor = UUID.randomUUID();
+        UUID opportunityId = createOpportunity(learner);
+        UUID firstOffer = offers.submit(firstTutor, opportunityId, "first").id();
+        UUID secondOffer = offers.submit(secondTutor, opportunityId, "second").id();
+
+        UUID relationshipId = offers.accept(learner, firstOffer).id();
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 4);
+        assertThat(records)
+                .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
+                .containsExactly(
+                        "marketplace.offer.created", "marketplace.offer.created",
+                        "marketplace.offer.rejected", "marketplace.offer.accepted");
+        assertThat((String) JsonPath.read(records.get(2).value(), "$.payload.offerId"))
+                .isEqualTo(secondOffer.toString());
+        assertThat((String) JsonPath.read(records.get(2).value(), "$.payload.reason"))
+                .isEqualTo("OTHER_OFFER_ACCEPTED");
+        assertThat((String) JsonPath.read(records.get(3).value(), "$.payload.relationshipId"))
+                .isEqualTo(relationshipId.toString());
+        assertThat(records).allSatisfy(record -> assertThat(record.key()).isEqualTo(opportunityId.toString()));
+    }
+
+    @Test
+    void rejectingOfferEmitsLearnerReason() {
+        UUID learner = UUID.randomUUID();
+        UUID opportunityId = createOpportunity(learner);
+        UUID offerId = offers.submit(UUID.randomUUID(), opportunityId, "no").id();
+
+        offers.reject(learner, offerId);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 2);
+        assertThat(records)
+                .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
+                .containsExactly("marketplace.offer.created", "marketplace.offer.rejected");
+        assertThat((String) JsonPath.read(records.get(1).value(), "$.payload.reason"))
+                .isEqualTo("REJECTED_BY_LEARNER");
+    }
+
+    @Test
+    void cancellingOpportunityRejectsAllPendingOffersBeforeCancellation() {
+        UUID learner = UUID.randomUUID();
+        UUID opportunityId = createOpportunity(learner);
+        offers.submit(UUID.randomUUID(), opportunityId, "one");
+        offers.submit(UUID.randomUUID(), opportunityId, "two");
+
+        opportunities.cancel(learner, opportunityId);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 5);
+        assertThat(records)
+                .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
+                .containsExactly(
+                        "marketplace.offer.created",
+                        "marketplace.offer.created",
+                        "marketplace.offer.rejected",
+                        "marketplace.offer.rejected",
+                        "marketplace.opportunity.cancelled");
+        assertThat(records.subList(2, 4))
+                .allSatisfy(record -> assertThat((String) JsonPath.read(record.value(), "$.payload.reason"))
+                        .isEqualTo("REQUEST_CANCELLED"));
+    }
+
+    private UUID createOpportunity(UUID learner) {
+        return opportunities.create(learner, details()).id();
+    }
+
+    private static OpportunityDetails details() {
+        return new OpportunityDetails(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Grade 10 maths",
+                "Algebra help",
+                OpportunityDetails.TeachingMode.ONLINE,
+                null,
+                null,
+                "Google Meet",
+                null,
+                null,
+                new BigDecimal("150000.00"),
+                OpportunityDetails.FeeUnit.SESSION,
+                false,
+                null,
+                Set.of(new TimePreference(DayOfWeek.MONDAY, LocalTime.of(18, 0), LocalTime.of(20, 0))));
+    }
+
+    private static ConsumerRecord<String, String> firstRecord(String topic, UUID opportunityId) {
         try (var consumer = new KafkaConsumer<String, String>(
                 Map.of(
                         ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
@@ -103,10 +193,40 @@ class MarketplaceKafkaIT {
             List<ConsumerRecord<String, String>> seen = new ArrayList<>();
             long deadline = System.currentTimeMillis() + 30_000;
             while (seen.isEmpty() && System.currentTimeMillis() < deadline) {
-                consumer.poll(Duration.ofMillis(500)).forEach(seen::add);
+                consumer.poll(Duration.ofMillis(500)).forEach(record -> {
+                    if (opportunityId.toString().equals(JsonPath.read(record.value(), "$.payload.opportunityId"))) {
+                        seen.add(record);
+                    }
+                });
             }
             assertThat(seen).as("an event on " + topic).isNotEmpty();
             return seen.get(0);
+        }
+    }
+
+    private static List<ConsumerRecord<String, String>> recordsFor(UUID opportunityId, int expected) {
+        try (var consumer = new KafkaConsumer<String, String>(
+                Map.of(
+                        ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
+                        kafka.getBootstrapServers(),
+                        ConsumerConfig.GROUP_ID_CONFIG,
+                        "marketplace-test-" + UUID.randomUUID(),
+                        ConsumerConfig.AUTO_OFFSET_RESET_CONFIG,
+                        "earliest"),
+                new StringDeserializer(),
+                new StringDeserializer())) {
+            consumer.subscribe(List.of("marketplace.events.v1"));
+            List<ConsumerRecord<String, String>> seen = new ArrayList<>();
+            long deadline = System.currentTimeMillis() + 30_000;
+            while (seen.size() < expected && System.currentTimeMillis() < deadline) {
+                consumer.poll(Duration.ofMillis(500)).forEach(record -> {
+                    if (opportunityId.toString().equals(JsonPath.read(record.value(), "$.payload.opportunityId"))) {
+                        seen.add(record);
+                    }
+                });
+            }
+            assertThat(seen).as("events for " + opportunityId).hasSize(expected);
+            return seen;
         }
     }
 }

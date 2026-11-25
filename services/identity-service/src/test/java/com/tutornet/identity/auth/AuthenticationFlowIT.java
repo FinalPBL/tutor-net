@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.*;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.identity.application.port.in.AuthOperations;
+import com.tutornet.identity.application.port.in.IdentityLifecycleOperations;
 import com.tutornet.identity.application.port.in.IdentityMailDelivery;
+import com.tutornet.identity.application.port.out.GoogleIdentity;
 import com.tutornet.identity.application.port.out.IdentityMailTransport;
 import com.tutornet.identity.application.usecase.AuthFailure;
 import com.tutornet.identity.application.usecase.RefreshReuseException;
@@ -16,6 +18,7 @@ import java.security.KeyPairGenerator;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,6 +56,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
             "identity.auth.rate-limit.attempts-per-minute=10000",
             "identity.auth.rate-limit.mail-attempts-per-minute=10000",
             "identity.auth.rate-limit.total-per-minute=100000",
+            "platform.scheduling.enabled=false",
+            "platform.messaging.outbox.enabled=true",
+            "identity.provisioning.enabled=true",
             "logging.file.name=target/test-logs/auth-flow.log",
             "platform.observability.client-logging.enabled=false"
         })
@@ -133,6 +139,9 @@ class AuthenticationFlowIT {
     AuthOperations auth;
 
     @Autowired
+    IdentityLifecycleOperations lifecycle;
+
+    @Autowired
     CapturingMail mail;
 
     @Autowired
@@ -185,6 +194,109 @@ class AuthenticationFlowIT {
                         "SELECT count(*) FROM identity_mail_deliveries WHERE id=?", Long.class, first.id()))
                 .isZero();
         jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()");
+    }
+
+    @Test
+    void newRegistrationWritesCreatedEventToTransactionalOutbox() throws Exception {
+        String email = email();
+        var registration = auth.register(email, PASSWORD);
+
+        var row = jdbc.queryForMap(
+                "SELECT id,event_type,event_version,message_key,payload FROM platform_outbox_event WHERE message_key=?",
+                registration.userId().toString());
+        assertThat(row.get("event_type")).isEqualTo("identity.user.created");
+        assertThat(row.get("event_version")).isEqualTo(1);
+        assertThat(row.get("payload").toString()).contains("\"eventType\":\"identity.user.created\"");
+        assertThat(row.get("payload").toString()).contains("\"userId\":\"" + registration.userId() + "\"");
+        assertThat(row.get("id").toString())
+                .isEqualTo(json.readTree(row.get("payload").toString())
+                        .get("eventId")
+                        .asText());
+    }
+
+    @Test
+    void freshGoogleRegistrationPublishesOnceAndReturningLoginDoesNotDuplicate() {
+        String email = email();
+        var proof = new GoogleIdentity.Proof("google-" + UUID.randomUUID(), email, true);
+
+        var first = lifecycle.completeGoogleLogin(proof);
+        var firstUser = userId(email);
+        lifecycle.completeGoogleLogin(proof);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=? AND event_type=?",
+                        Long.class,
+                        firstUser.toString(),
+                        "identity.user.created"))
+                .isEqualTo(1);
+        String payload = jdbc.queryForObject(
+                "SELECT payload FROM platform_outbox_event WHERE message_key=? AND event_type=?",
+                String.class,
+                firstUser.toString(),
+                "identity.user.created");
+        assertThat(payload).contains("\"userId\":\"" + firstUser + "\"");
+        assertThat(first).isNotNull();
+    }
+
+    @Test
+    void concurrentLocalRegistrationPublishesExactlyOneCreatedEvent() throws Exception {
+        String email = email();
+        try (var executor = Executors.newFixedThreadPool(8)) {
+            var start = new CountDownLatch(1);
+            var tasks = IntStream.range(0, 8)
+                    .mapToObj(i -> (Callable<AuthOperations.Registration>) () -> {
+                        start.await(10, TimeUnit.SECONDS);
+                        return auth.register(email, PASSWORD);
+                    })
+                    .toList();
+            var futures = tasks.stream().map(executor::submit).toList();
+            start.countDown();
+            for (var future : futures) future.get(20, TimeUnit.SECONDS);
+        }
+
+        UUID user = userId(email);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=? AND event_type=?",
+                        Long.class,
+                        user.toString(),
+                        "identity.user.created"))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void registrationRollbackLeavesNoUserOrCreatedEvent() {
+        String email = email();
+        long usersBefore = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
+        long eventsBefore = jdbc.queryForObject("SELECT count(*) FROM platform_outbox_event", Long.class);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            auth.register(email, PASSWORD);
+            status.setRollbackOnly();
+        });
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
+                .isEqualTo(usersBefore);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM platform_outbox_event", Long.class))
+                .isEqualTo(eventsBefore);
+    }
+
+    @Test
+    void reclaimingUnverifiedEmailDoesNotCreateAnotherCreatedEvent() {
+        String email = email();
+        var first = auth.register(email, PASSWORD);
+        long events = jdbc.queryForObject(
+                "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
+                Long.class,
+                first.userId().toString());
+
+        var reclaimed = auth.register(email, PASSWORD);
+
+        assertThat(reclaimed.userId()).isEqualTo(first.userId());
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
+                        Long.class,
+                        first.userId().toString()))
+                .isEqualTo(events);
     }
 
     @Test
@@ -449,7 +561,7 @@ class AuthenticationFlowIT {
                 "UPDATE identity_action_tokens SET created_at=now()-interval '2 minutes' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
                 email);
         auth.requestVerification(email);
-        String newer = mail.token(email, "VERIFY_EMAIL");
+        String newer = mail.replacementToken(email, "VERIFY_EMAIL", old);
         assertThat(newer).isNotEqualTo(old);
         assertThatThrownBy(() -> auth.verify(old)).isInstanceOf(AuthFailure.class);
         auth.verify(newer);
@@ -502,10 +614,11 @@ class AuthenticationFlowIT {
         assertThat(post("register", Map.of("email", email(), "password", "short"))
                         .statusCode())
                 .isEqualTo(400);
+        assertThat(get("/platform_outbox_event", null).statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success", String.class))
                 .contains("1", "10", "11", "12", "13");
         assertThat(jdbc.queryForObject("SELECT to_regclass('platform_outbox_event')", String.class))
-                .isNull();
+                .isEqualTo("platform_outbox_event");
     }
 
     @Test
@@ -1052,7 +1165,7 @@ class AuthenticationFlowIT {
         assertThat(call("POST", "/api/v1/users/me/email-change-requests/resend", token, null)
                         .statusCode())
                 .isEqualTo(202);
-        String fresh = mail.token(next, "CHANGE_EMAIL");
+        String fresh = mail.replacementToken(next, "CHANGE_EMAIL", old);
         assertThat(fresh).isNotEqualTo(old);
         assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", token, Map.of("token", old))
                         .statusCode())
@@ -1122,10 +1235,28 @@ class AuthenticationFlowIT {
         assertThat(reclaimed.userId()).isEqualTo(squatted.userId());
         assertThatThrownBy(() -> auth.verify(squatterVerify)).isInstanceOf(AuthFailure.class);
 
-        auth.verify(mail.token(email, "VERIFY_EMAIL"));
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+        auth.verify(mail.replacementToken(email, "VERIFY_EMAIL", squatterVerify));
+        assertThat(auth.login(email, squatterPassword).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+
+        auth.requestReset(email);
+        auth.reset(mail.token(email, "RESET_PASSWORD"), PASSWORD);
         assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
         assertThatThrownBy(() -> auth.register(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void reclaimingUnverifiedEmailDoesNotReplaceExistingPassword() {
+        String email = email();
+        var ownerRegistration = auth.register(email, PASSWORD);
+        var claimantRegistration = auth.register(email, "Claimant passphrase 2026!");
+
+        assertThat(claimantRegistration.userId()).isEqualTo(ownerRegistration.userId());
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!"))
+                .isInstanceOf(AuthFailure.class);
     }
 
     @Test
@@ -1233,6 +1364,7 @@ class AuthenticationFlowIT {
 
     static class CapturingMail implements IdentityMailTransport {
         private final Map<String, String> messages = new ConcurrentHashMap<>();
+        private final Map<String, List<String>> delivered = new ConcurrentHashMap<>();
         final Set<String> failFor = ConcurrentHashMap.newKeySet();
 
         @Override
@@ -1242,7 +1374,11 @@ class AuthenticationFlowIT {
                                     .isActualTransactionActive())
                     .isFalse();
             if (failFor.contains(email)) throw new AuthFailure(AuthFailure.Code.MAIL_UNAVAILABLE);
-            messages.put(email + ":" + purpose, token);
+            String key = email + ":" + purpose;
+            delivered
+                    .computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>())
+                    .add(token);
+            messages.put(key, token);
         }
 
         @org.springframework.beans.factory.annotation.Autowired
@@ -1253,8 +1389,23 @@ class AuthenticationFlowIT {
         }
 
         String token(String email, String purpose) {
-            deliver();
-            return Objects.requireNonNull(messages.get(email + ":" + purpose));
+            String key = email + ":" + purpose;
+            for (int attempt = 0; attempt < 10 && !messages.containsKey(key); attempt++) deliver();
+            return Objects.requireNonNull(messages.get(key));
+        }
+
+        String replacementToken(String email, String purpose, String previous) {
+            String key = email + ":" + purpose;
+            List<String> history = delivered.computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>());
+            int before = history.size();
+            for (int attempt = 0; attempt < 10; attempt++) {
+                deliver();
+                for (int i = before; i < history.size(); i++) {
+                    String current = history.get(i);
+                    if (!current.equals(previous)) return current;
+                }
+            }
+            return Objects.requireNonNull(messages.get(key));
         }
     }
 }

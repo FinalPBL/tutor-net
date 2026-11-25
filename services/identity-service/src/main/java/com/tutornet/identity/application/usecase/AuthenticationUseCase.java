@@ -15,6 +15,7 @@ public final class AuthenticationUseCase implements AuthOperations {
     private final PasswordHasher passwords;
     private final AuthTokens tokens;
     private final IdentityMail mail;
+    private final IdentityProvisioningEventPublisher provisioningEvents;
     private final Clock clock;
     private final Duration accessTtl, refreshTtl, verificationTtl, resetTtl;
 
@@ -23,6 +24,7 @@ public final class AuthenticationUseCase implements AuthOperations {
             PasswordHasher passwords,
             AuthTokens tokens,
             IdentityMail mail,
+            IdentityProvisioningEventPublisher provisioningEvents,
             Clock clock,
             Duration accessTtl,
             Duration refreshTtl,
@@ -32,6 +34,7 @@ public final class AuthenticationUseCase implements AuthOperations {
         this.passwords = passwords;
         this.tokens = tokens;
         this.mail = mail;
+        this.provisioningEvents = provisioningEvents;
         this.clock = clock;
         this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
@@ -43,7 +46,9 @@ public final class AuthenticationUseCase implements AuthOperations {
     public Registration register(String email, String password) {
         String normalized = EmailIdentifierNormalizer.normalize(email).normalized();
         String hash = passwords.encode(PasswordPolicy.validateNewPassword(password));
-        IdentityAccount account = store.register(normalized, hash, clock.instant());
+        IdentityStore.RegistrationResult result = store.register(normalized, hash, clock.instant());
+        IdentityAccount account = result.account();
+        if (result.created()) provisioningEvents.publish(account.userId(), null);
         sendAction(account, "VERIFY_EMAIL", verificationTtl);
         return new Registration(account.userId(), account.accountId());
     }

@@ -29,14 +29,25 @@ lives here as the shared source of truth.
 
 ## Current State
 
-No integration events are currently published across service boundaries.
-Populate this directory when the first cross-service event contract is established.
+Integration event contracts are published by Identity, Marketplace, and Skill services.
+Each producer writes its envelope to its own transactional outbox; Kafka delivery is
+at-least-once and consumers must deduplicate by `eventId`.
+
+## Skill events
+
+[skill-service/](skill-service/README.md) documents Skill's versioned catalogue and tutor
+capability events on `skill.events`.
 
 ## Marketplace events
 
 [marketplace-service/](marketplace-service/README.md): offer created/accepted/rejected and request cancelled, on
 `marketplace.events.v1`. Consumed by Notification (planned).
 
-## Profile integration proposal
+## Identity events
 
-[Profile/Identity EventEnvelope proposal](../../services/profile-service/docs/profile/integration-contract.proposal.md) describes the implemented local producer/consumer contracts. Identity and Search team agreement is still pending. [ADR](../../docs/adr/0001-profile-template-conversion.md) records the breaking change from v2.
+[identity-service/](identity-service/README.md): `identity.user.created` v1 on
+`identity.user-events.v1`, keyed by `userId`, with Profile as the current consumer.
+
+Profile's local proposal documents are not canonical cross-service contracts; new shared
+events belong under this directory and must name their producer, topic, key, version, and
+consumer responsibilities explicitly.
