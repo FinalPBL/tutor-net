@@ -7,6 +7,7 @@ public final class Responses {
             String profileId,
             String userId,
             String fullName,
+            String onboardingStatus,
             String bio,
             String avatarUrl,
             Location location,

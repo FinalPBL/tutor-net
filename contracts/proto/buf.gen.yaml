@@ -1,0 +1,7 @@
+version: v2
+
+plugins:
+  - remote: buf.build/protocolbuffers/java:v28.3
+    out: target/generated-sources
+  - remote: buf.build/grpc/java:v1.68.1
+    out: target/generated-sources

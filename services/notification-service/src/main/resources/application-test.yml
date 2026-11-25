@@ -5,6 +5,11 @@ platform:
     client-logging:
       enabled: false
 
+spring:
+  kafka:
+    properties:
+      security.protocol: PLAINTEXT
+
 logging:
   file:
     name: target/test-logs/application.log

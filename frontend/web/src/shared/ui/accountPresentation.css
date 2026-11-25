@@ -1,0 +1,154 @@
+@reference "../../app/index.css";
+
+.account-dropdown [role='menuitem'],
+.account-dropdown [role='menuitemradio'] {
+  @apply motion-safe:transition-colors motion-safe:duration-150;
+}
+.account-dropdown > p {
+  @apply mb-1 rounded-lg bg-stone-50 text-[11px] leading-relaxed;
+}
+.profile-presentation > section {
+  @apply rounded-2xl p-5 sm:p-7;
+}
+.profile-presentation > section:first-of-type {
+  @apply border-primary/20 bg-primary/5;
+}
+.profile-presentation > p {
+  @apply -mt-1 max-w-2xl text-sm leading-relaxed;
+}
+.profile-presentation section h2 {
+  @apply text-lg font-semibold tracking-tight text-stone-900;
+}
+.profile-presentation section:first-of-type h2 {
+  @apply text-xl sm:text-2xl;
+}
+.profile-presentation dl {
+  @apply gap-x-8 gap-y-5;
+}
+.profile-presentation dt {
+  @apply text-xs font-medium text-stone-500;
+}
+.profile-presentation dd {
+  @apply mt-1.5 text-sm leading-relaxed text-stone-800;
+}
+.profile-presentation section > div > svg {
+  @apply box-content rounded-xl bg-primary/10 p-3;
+}
+.tutor-onboarding-presentation {
+  @apply bg-stone-50;
+  min-height: 0;
+  align-items: start;
+}
+.tutor-onboarding-presentation > main {
+  @apply p-4 sm:p-6;
+  align-self: start;
+}
+.tutor-onboarding-presentation > main > div {
+  @apply max-w-3xl;
+}
+.tutor-onboarding-presentation > main a {
+  @apply text-xs font-medium underline-offset-4;
+}
+.tutor-onboarding-presentation > main section {
+  @apply leading-relaxed;
+}
+.tutor-onboarding-presentation > main section h2 {
+  @apply text-2xl font-semibold tracking-tight;
+}
+.tutor-form-presentation input:not([type='file']),
+.tutor-form-presentation textarea {
+  @apply text-sm shadow-sm placeholder:text-stone-400;
+}
+.tutor-form-presentation input[aria-invalid='false'],
+.tutor-form-presentation textarea[aria-invalid='false'] {
+  @apply border-stone-300 focus:border-primary;
+}
+.tutor-form-presentation [aria-pressed='true'] {
+  @apply ring-1 ring-primary/30;
+}
+.tutor-form-presentation details {
+  @apply bg-stone-50/60;
+}
+.tutor-form-presentation details summary {
+  @apply text-sm;
+}
+.tutor-form-actions button {
+  @apply min-h-11 px-5;
+}
+@media (min-width: 640px) {
+  .tutor-form-actions button:last-child {
+    margin-left: auto;
+  }
+}
+@media (min-width: 1024px) {
+  .tutor-onboarding-presentation {
+    grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  }
+  .tutor-onboarding-presentation > aside {
+    position: relative;
+    top: auto;
+    height: auto;
+    min-height: 0;
+    justify-content: flex-start;
+    @apply gap-8 p-7;
+  }
+  .tutor-onboarding-presentation > aside > div:nth-child(3) {
+    margin-block: 0;
+  }
+  .tutor-onboarding-presentation > aside h1 {
+    @apply text-3xl;
+  }
+}
+
+.tutor-form-section {
+  @apply min-w-0 rounded-xl border border-stone-200 bg-white p-4 sm:p-5;
+}
+.tutor-photo-section > div {
+  @apply mb-0;
+}
+.tutor-bio-section label {
+  @apply mb-4 text-base font-semibold text-stone-900;
+}
+.tutor-form-section > :last-child {
+  @apply mb-0;
+}
+.tutor-form-actions .tutor-cancel-action {
+  @apply border-transparent text-stone-500 hover:bg-stone-100;
+}
+
+
+/* Confirmation cards provide their own surface; avoid a second full-height card. */
+.tutor-onboarding-presentation > main:has(.tutor-application-result) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.tutor-onboarding-presentation > main:has(.tutor-application-result) > div {
+  max-width: none;
+}
+
+/* Desktop panels share the viewport-height grid row; content inside stays natural. */
+@media (min-width: 1024px) {
+  .tutor-onboarding-presentation {
+    min-height: 100dvh;
+    align-items: stretch;
+  }
+  .tutor-onboarding-presentation > aside,
+  .tutor-onboarding-presentation > main {
+    align-self: stretch;
+    min-height: calc(100dvh - 2.5rem);
+  }
+  .tutor-onboarding-presentation > aside {
+    justify-content: space-between;
+  }
+  .tutor-onboarding-presentation > main:has(.tutor-application-result) {
+    padding: 2rem;
+    border: 1px solid var(--color-stone-200);
+    border-radius: 1rem;
+    background: var(--color-white);
+  }
+  .tutor-onboarding-presentation > main:has(.tutor-application-result) > div {
+    max-width: 48rem;
+  }
+}

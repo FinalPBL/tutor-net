@@ -1,0 +1,249 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: identity-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  OUTBOX_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: profile-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  AWS_REGION: ap-southeast-2
+  S3_BUCKET: tutornet-awsr-profile-316658061951-ap-southeast-2
+  S3_CREATE_BUCKET: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: skill-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  GRPC_SERVER_ENABLED: "true"
+  GRPC_TLS_CERTIFICATE_CHAIN: /etc/tutornet/tls/tls.crt
+  GRPC_TLS_PRIVATE_KEY: /etc/tutornet/tls/tls.key
+  GRPC_TLS_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/tls/ca.crt
+  GRPC_ALLOWED_CLIENT_IDENTITIES: spiffe://tutornet/marketplace-service
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: marketplace-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+  SKILL_GRPC_ENABLED: "true"
+  SKILL_GRPC_TARGET: skill-service.tutornet-staging.svc.cluster.local:9090
+  SKILL_GRPC_AUTHORITY: skill-service.tutornet-staging.svc.cluster.local
+  SKILL_GRPC_CERTIFICATE_CHAIN: /etc/tutornet/skill-grpc/client.crt
+  SKILL_GRPC_PRIVATE_KEY: /etc/tutornet/skill-grpc/client.key
+  SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION: /etc/tutornet/skill-grpc/ca.crt
+  SKILL_GRPC_CLIENT_IDENTITY: spiffe://tutornet/marketplace-service
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: social-content-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  S3_ENABLED: "true"
+  AWS_REGION: ap-southeast-2
+  S3_BUCKET: tutornet-awsr-social-316658061951-ap-southeast-2
+  S3_CREATE_BUCKET: "false"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: feed-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: notification-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: review-service-config, namespace: tutornet-staging}
+data:
+  SPRING_PROFILES_ACTIVE: aws-demo
+  SECURITY_MODE: JWT
+  KAFKA_ENABLED: "true"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: identity-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: identity-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/identity@sha256:547f791bc644b0833e48938dec2a26a9fc8f450c8ac0288e9ac57cc7efc50cbe
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: profile-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/profile@sha256:84a801ea53b51ed6ffa14789addce58cd293884352686361f5734fa3b73daca4
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: skill-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: skill-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/skill@sha256:c7e7b4cd69206261fada686f6f503ccbf2cec52b854a5fee472848cff76b3e8a
+          volumeMounts:
+            - {name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: marketplace-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: marketplace-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/marketplace@sha256:235bf0b67f5dd9fcce7b0f414b20fa18fe76f271e7e4b8b9d63669c989f94b03
+          volumeMounts:
+            - {name: grpc-tls, mountPath: /etc/tutornet/tls, readOnly: true}
+            - {name: skill-grpc-client-tls, mountPath: /etc/tutornet/skill-grpc, readOnly: true}
+      volumes:
+        - {name: skill-grpc-client-tls, secret: {secretName: marketplace-skill-grpc-client-tls, optional: false}}
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: social-content-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: social-content-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/social-content@sha256:c3211ff08ec60e69017c662a715ae0f569d3cf03a36ede1f49a4326e3e71d60b
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: feed-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: feed-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/feed@sha256:b7197ce9497c225439c816ca1b4fd8baf713af82ef5e1c5f42ca74711a94ed29
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notification-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: notification-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/notification@sha256:ff1134406621e90b0a0481982c97a118949633d9b2f4751e1182df3aaeedbc60
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: review-service, namespace: tutornet-staging, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: review-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/review@sha256:341bd659de08d6bb03609cbce634143d3b6c5ed18751343707df5023065ec671
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api-gateway, namespace: tutornet-gateway, annotations: {tutornet.io/status: ACTIVE}}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: gateway
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/api-gateway@sha256:e3a7b28d272ddae53731515abc921c348c3ab40de54343905802fa7096315079
+      imagePullSecrets: [{name: ecr-registry}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: postgres, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: postgres
+          image: postgres@sha256:e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pgbouncer, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: pgbouncer
+          image: edoburu/pgbouncer@sha256:377dec3c0e4a66a1077ec043e16a26ed5702a6d954011a7983a1457c2e070b1d
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: redis, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: redis
+          image: redis@sha256:3aaec283e6e593bde528077d60280ac1589887067a39273348860837c9346d7e
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: tutornet-infra}
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: kafka
+          image: bitnamilegacy/kafka@sha256:55df55bcf7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: kafka-acl-provisioner, namespace: tutornet-infra}
+spec:
+  suspend: false
+  template:
+    spec:
+      containers:
+        - name: provision
+          image: bitnamilegacy/kafka@sha256:55df55bcf7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff

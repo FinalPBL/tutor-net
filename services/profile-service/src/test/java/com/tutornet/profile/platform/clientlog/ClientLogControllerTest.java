@@ -11,8 +11,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.tutornet.profile.adapter.in.web.clientlog.ClientLogController;
 import com.tutornet.profile.platform.configuration.ObservabilityProperties;
 import com.tutornet.profile.platform.security.CurrentActor;
@@ -30,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import tools.jackson.databind.ObjectMapper;
 
 class ClientLogControllerTest {
     private ClientLogIngestionService service;
@@ -57,8 +56,9 @@ class ClientLogControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler(problemFactory))
                 .build();
 
-        objectMapper = new ObjectMapper();
-        objectMapper.registerModule(new JavaTimeModule());
+        objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
     }
 
     @Test

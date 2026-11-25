@@ -1,0 +1,29 @@
+version: 1
+status: definitions-only
+image_pin: ministackorg/ministack:v1.5.36
+digest_capture_required_before_runtime: true
+tests:
+  - id: s3-put-get-head
+    api: s3-compatible
+    operation: PutObject/GetObject/HeadObject
+    data: synthetic-only
+    endpoint_override: required
+    assertion: object bytes and metadata round-trip without public exposure
+  - id: s3-presigned-url
+    api: s3-compatible
+    operation: presigned PUT and GET
+    data: synthetic-only
+    endpoint_override: required
+    assertion: URL expires and cannot access an unrelated object
+  - id: ses-send-api
+    api: ses
+    operation: SendEmail or SendRawEmail
+    data: synthetic-only
+    endpoint_override: required
+    assertion: emulator API response is recorded; this is not SMTP delivery acceptance
+  - id: pod-reachability
+    api: network
+    operation: request from an actual Kubernetes Pod
+    data: no credentials in logs
+    endpoint_override: reviewed private bridge or host.k3d.internal
+    assertion: localhost is not used from the Pod

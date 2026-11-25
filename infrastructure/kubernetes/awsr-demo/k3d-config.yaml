@@ -1,0 +1,21 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: tn-awsr-20261120
+servers: 1
+agents: 0
+image: rancher/k3s:v1.31.5-k3s1
+options:
+  k3s:
+    nodeArgs:
+      - arg: --disable=traefik@server:0
+        nodeFilters: [server:0]
+ports:
+  - port: 127.0.0.1:18080:80
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:18443:443
+    nodeFilters: [loadbalancer]
+registries: {}
+volumes: []
+# The caller must verify Docker daemon ownership, capacity and unused ports
+# before creating this cluster. This file is never executed by CI implicitly.

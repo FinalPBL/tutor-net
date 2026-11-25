@@ -1,0 +1,116 @@
+name: gRPC Contracts
+
+on:
+  pull_request:
+    paths:
+      - 'contracts/proto/**'
+      - 'docs/adr/0005-internal-grpc-communication.md'
+      - 'docs/adr/README.md'
+      - '.github/workflows/grpc-contracts.yml'
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - 'contracts/proto/**'
+      - 'docs/adr/0005-internal-grpc-communication.md'
+      - 'docs/adr/README.md'
+      - '.github/workflows/grpc-contracts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate protobuf contracts
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Lint protobuf contracts
+        working-directory: contracts/proto
+        run: docker run --rm -v "$GITHUB_WORKSPACE/contracts/proto:/workspace" -w /workspace bufbuild/buf:1.47.2 lint
+
+      - name: Check breaking changes
+        working-directory: contracts/proto
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "${{ github.event_name }}" in
+            pull_request)
+              base_branch="${{ github.event.pull_request.base.ref }}"
+              git fetch --no-tags origin "${base_branch}:refs/remotes/origin/${base_branch}"
+              comparison_ref="refs/remotes/origin/${base_branch}"
+              ;;
+            push)
+              comparison_ref="${{ github.event.before }}"
+              if [[ -z "${comparison_ref}" || "${comparison_ref}" =~ ^0+$ ]]; then
+                echo "No predecessor commit exists for this initial push; Buf breaking comparison is not applicable."
+                exit 0
+              fi
+              git cat-file -e "${comparison_ref}^{commit}"
+              ;;
+            workflow_dispatch)
+              echo "Manual dispatch has no unambiguous predecessor; Buf breaking comparison is skipped."
+              exit 0
+              ;;
+            *)
+              echo "Unsupported event for breaking comparison: ${{ github.event_name }}"
+              exit 1
+              ;;
+          esac
+          baseline_proto_files="$(git ls-tree -r --name-only "${comparison_ref}" -- contracts/proto | grep -E '\.proto$' || true)"
+          if [[ -z "${baseline_proto_files}" ]]; then
+            echo "No protobuf contracts exist in ${comparison_ref}; Buf breaking comparison is not applicable for this initial contract publication."
+            exit 0
+          fi
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace/contracts/proto \
+            bufbuild/buf:1.47.2 breaking --against "/workspace/.git#ref=${comparison_ref},subdir=contracts/proto"
+
+      - name: Generate Java sources
+        working-directory: contracts/proto
+        run: docker run --rm -v "$GITHUB_WORKSPACE/contracts/proto:/workspace" -w /workspace bufbuild/buf:1.47.2 generate
+
+      - name: Compile generated Java sources
+        working-directory: contracts/proto
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/contracts/proto:/workspace" \
+            -w /workspace \
+            maven:3.9.15-eclipse-temurin-21 \
+            bash -c '
+          set -euo pipefail
+          smoke_dir="$(mktemp -d)"
+          trap "rm -rf \"$smoke_dir\"" EXIT
+          cat > "$smoke_dir/pom.xml" <<"EOF"
+          <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+            <modelVersion>4.0.0</modelVersion>
+            <groupId>com.tutornet.contracts</groupId>
+            <artifactId>grpc-contracts-java-smoke</artifactId>
+            <version>1.0.0</version>
+            <properties>
+              <maven.compiler.release>21</maven.compiler.release>
+              <grpc.version>1.68.1</grpc.version>
+              <protobuf.version>4.28.3</protobuf.version>
+            </properties>
+            <dependencies>
+              <dependency><groupId>com.google.protobuf</groupId><artifactId>protobuf-java</artifactId><version>${protobuf.version}</version></dependency>
+              <dependency><groupId>io.grpc</groupId><artifactId>grpc-protobuf</artifactId><version>${grpc.version}</version></dependency>
+              <dependency><groupId>io.grpc</groupId><artifactId>grpc-stub</artifactId><version>${grpc.version}</version></dependency>
+              <dependency><groupId>javax.annotation</groupId><artifactId>javax.annotation-api</artifactId><version>1.3.2</version></dependency>
+            </dependencies>
+          </project>
+          EOF
+          mvn -B -ntp -q -f "$smoke_dir/pom.xml" org.apache.maven.plugins:maven-dependency-plugin:3.7.0:build-classpath -Dmdep.outputFile="$smoke_dir/classpath"
+          mkdir -p "$smoke_dir/classes"
+          find target/generated-sources -name '*.java' -print0 | xargs -0 javac --release 21 -cp "$(cat "$smoke_dir/classpath")" -d "$smoke_dir/classes"
+          '

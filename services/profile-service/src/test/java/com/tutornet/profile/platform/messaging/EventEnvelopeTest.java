@@ -2,9 +2,6 @@ package com.tutornet.profile.platform.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.tutornet.profile.platform.context.RequestContext;
 import com.tutornet.profile.platform.context.RequestContextHolder;
 import com.tutornet.profile.platform.id.IdGenerator;
@@ -17,6 +14,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 class EventEnvelopeTest {
 
@@ -27,7 +26,9 @@ class EventEnvelopeTest {
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
         idGenerator = new RandomUuidGenerator();
         clock = Clock.fixed(Instant.parse("2026-01-01T12:00:00Z"), ZoneId.of("UTC"));
         factory = new EventEnvelopeFactory(idGenerator, clock, "test-service");

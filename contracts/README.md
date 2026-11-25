@@ -63,5 +63,6 @@ Use cases:
 
 ## Current State
 
-No actual contracts exist yet. This directory structure is established to ensure
-contracts have a clear, governed home when services begin publishing stable APIs.
+The Identity → Profile provisioning contract is documented in
+[`events/identity-service/README.md`](events/identity-service/README.md). Other service contracts
+remain to be added when their producers and consumers are approved.

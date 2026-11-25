@@ -6,9 +6,11 @@ import com.tutornet.profile.platform.messaging.EventEnvelopeFactory;
 import com.tutornet.profile.platform.persistence.outbox.OutboxService;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 @Component
+@ConditionalOnProperty(name = "platform.messaging.outbox.enabled", havingValue = "true")
 public class ProfileEventJournal implements EventJournal {
     private final OutboxService outbox;
     private final EventEnvelopeFactory factory;

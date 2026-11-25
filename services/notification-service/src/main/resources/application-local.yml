@@ -2,6 +2,11 @@ platform:
   security:
     mode: ${SECURITY_MODE:PERMIT_ALL}
 
+spring:
+  kafka:
+    properties:
+      security.protocol: PLAINTEXT
+
 springdoc:
   api-docs:
     enabled: true

@@ -1,0 +1,11 @@
+$kind: collection
+name: TutorNET Search Service
+description: Local draft; execute against real Search. Source APIs may be simulated.
+  Tokens are supplied through an uncommitted environment.
+variables:
+- key: baseUrl
+  value: http://localhost:8080
+- key: subjectId
+  value: 00000000-0000-4000-8000-000000000011
+- key: gradeId
+  value: 00000000-0000-4000-8000-000000000021

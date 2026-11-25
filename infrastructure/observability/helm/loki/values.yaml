@@ -1,0 +1,92 @@
+# Phase 3 provisional values for grafana/loki 6.23.0.
+# VERIFY_BEFORE_DEPLOY: validate chart index/schema and rendered single-binary
+# resources. No live log ingestion is claimed.
+
+serviceAccount:
+  automountServiceAccountToken: false
+
+rbac:
+  namespaced: true
+
+sidecar:
+  rules:
+    enabled: false
+
+deploymentMode: SingleBinary
+
+loki:
+  auth_enabled: false
+  # VERIFY_BEFORE_DEPLOY: validate chart 6.23.0 schema and rendered retention
+  # behavior before deployment.
+  limits_config:
+    retention_period: 168h
+  # VERIFY_BEFORE_DEPLOY: provisional compactor retention/delete-request settings;
+  # verify the grafana/loki 6.23.0 schema and rendered config before deployment.
+  # These values are declarative desired state only; no live retention is claimed.
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+  commonConfig:
+    replication_factor: 1
+  storage:
+    type: filesystem
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+
+# VERIFY_BEFORE_DEPLOY: chart 6.23.0 probe value schema and the rendered
+# single-binary HTTP port must be validated before deployment. The documented
+# Loki internal health endpoint is /ready on port 3100.
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 3100
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+livenessProbe:
+  httpGet:
+    path: /ready
+    port: 3100
+  initialDelaySeconds: 30
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+# The chart's gateway is disabled; Loki remains an internal ClusterIP service.
+gateway:
+  enabled: false
+
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# VERIFY_BEFORE_DEPLOY: confirm the chart 6.23.0 service name and OTLP log
+# endpoint before enabling the Collector's generic otlphttp/loki exporter.

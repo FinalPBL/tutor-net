@@ -1,0 +1,33 @@
+---
+# Phase 1 is assertion-only. A future apply requires both explicit gates.
+vm3_apply_enabled: false
+vm3_apply_authorized: false
+vm3_live_inventory_authorized: false
+vm3_owner: ansible-systemd
+vm3_external_source_cidrs: []
+vm3_kafka_metadata_mount: null
+vm3_kafka_logs_mount: null
+vm3_kafka_metadata_mount_persistent: false
+vm3_kafka_logs_mount_persistent: false
+vm3_kafka_metadata_log_dir: null
+vm3_kafka_log_dirs: []
+vm3_kafka_process_roles: null
+vm3_kafka_node_id: null
+vm3_kafka_controller_quorum_voters: null
+vm3_kafka_listeners: null
+vm3_kafka_advertised_listeners: null
+vm3_kafka_listener_security_protocol_map: null
+vm3_kafka_inter_broker_listener_name: null
+vm3_kafka_controller_listener_names: null
+vm3_kafka_offsets_topic_replication_factor: null
+vm3_kafka_transaction_state_log_replication_factor: null
+vm3_kafka_transaction_state_log_min_isr: null
+vm3_kafka_server_properties_path: null
+vm3_kafka_tls_policy: null
+vm3_kafka_auth_policy: null
+vm3_kafka_acl_policy: null
+vm3_kafka_version: null
+vm3_kafka_artifact_digest: null
+vm3_backup_offhost_target: null
+vm3_backup_encryption_policy: null
+vm3_redis_config_path: null
