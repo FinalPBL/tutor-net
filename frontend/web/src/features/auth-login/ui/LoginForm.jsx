@@ -4,6 +4,16 @@ import { useMutation } from '@tanstack/react-query'
 import { login } from '@/entities/session'
 import { GoogleIcon, EyeIcon } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
+import { getLoginErrorMessage } from '@/shared/api'
+import { resetMockOnboarding } from '@/entities/onboarding'
+
+// A new real session never inherits the previous session's local (not yet integrated)
+// profile/tutor-application workspace.
+async function signIn(credentials) {
+  const data = await login(credentials)
+  resetMockOnboarding()
+  return data
+}
 
 const inputBase =
   'h-11 w-full rounded-lg border bg-field px-3.5 text-base placeholder:text-neutral-400 ' +
@@ -12,11 +22,10 @@ const inputBase =
 export function LoginForm({ onSuccess }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
   const { mutate, isPending, error } = useMutation({
-    mutationFn: login,
+    mutationFn: signIn,
     onSuccess,
   })
 
@@ -28,7 +37,7 @@ export function LoginForm({ onSuccess }) {
 
   function handleSubmit(e) {
     e.preventDefault()
-    mutate({ identifier, password })
+    mutate({ identifier: identifier.trim(), password })
   }
 
   return (
@@ -37,9 +46,9 @@ export function LoginForm({ onSuccess }) {
       <p className="mb-8 mt-2 text-sm text-neutral-500">Enter your details to continue</p>
 
       <label htmlFor="identifier" className="mb-2 text-sm font-medium">
-        Email or phone number
+        Email or username
       </label>
-      <input id="identifier" className={inputClass + ' mb-4'} placeholder="you@example.com"
+      <input id="identifier" className={inputClass + ' mb-4'} placeholder="you@example.com or username"
         value={identifier} onChange={(e) => setIdentifier(e.target.value)} required />
 
       <label htmlFor="password" className="mb-2 text-sm font-medium">Password</label>
@@ -56,20 +65,16 @@ export function LoginForm({ onSuccess }) {
         </button>
       </div>
 
-      <div className="mb-6 flex items-center justify-between text-sm">
-        <label className="flex cursor-pointer items-center gap-2">
-          <input type="checkbox" checked={remember}
-            onChange={(e) => setRemember(e.target.checked)}
-            className="size-4 accent-primary" />
-          Remember me
-        </label>
+      <div className="mb-6 flex items-center justify-end text-sm">
         <Link to={ROUTES.forgotPassword} className="text-primary hover:underline">
           Forgot password?
         </Link>
       </div>
 
       {error && (
-        <p className="mb-4 text-sm text-red-600">Incorrect email/phone or password</p>
+        <p className="mb-4 text-sm text-red-600">
+          {getLoginErrorMessage(error)}
+        </p>
       )}
 
       <button type="submit" disabled={isPending}

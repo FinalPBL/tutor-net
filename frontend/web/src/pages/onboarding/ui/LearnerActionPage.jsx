@@ -1,6 +1,7 @@
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMockOnboarding, getMockLearnerUser } from '@/entities/onboarding'
+import { useMockOnboarding } from '@/entities/onboarding'
 import { NETWORK_PEOPLE } from '@/entities/user'
 import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { Card, TextField, Avatar } from '@/shared/ui'
@@ -9,6 +10,7 @@ import { ROUTES } from '@/shared/config'
 
 export function LearnerActionPage({ action }) {
   const state = useMockOnboarding()
+  const account = useAccountMode()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [created, setCreated] = useState(false)
@@ -37,7 +39,7 @@ export function LearnerActionPage({ action }) {
         <h1 className="text-3xl font-medium">Post Learning Request</h1>
         <p className="mt-3 text-sm text-neutral-600">UI preview: requests are created locally and are not sent to a server.</p>
         {created ? <p role="status" className="mt-5 text-primary">Learning request created (mock).</p>
-          : <CreateTutorRequestModal user={getMockLearnerUser(state)} onSuccess={() => { succeeded.current = true; setCreated(true) }} onClose={() => { if (!succeeded.current) navigate(ROUTES.home) }} />}
+          : <CreateTutorRequestModal user={account.user} onSuccess={() => { succeeded.current = true; setCreated(true) }} onClose={() => { if (!succeeded.current) navigate(ROUTES.home) }} />}
       </>}
     </main>
   )

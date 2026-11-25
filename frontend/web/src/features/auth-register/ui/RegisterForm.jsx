@@ -1,10 +1,12 @@
 import { useMutation } from '@tanstack/react-query'
-import { mockRegister } from '@/features/auth-register/model/mockRegister'
+import { register } from '@/entities/session'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { TextField } from '@/shared/ui'
 import { GoogleIcon } from '@/shared/ui/icons/GoogleIcon'
 import { ROUTES } from '@/shared/config'
+import { getRegisterErrorMessage } from '@/shared/api'
+import { checkNewPassword, getPasswordErrorMessage } from '@/features/auth-register/model/passwordPolicy'
 
 export function RegisterForm({ onSuccess }) {
   const [identifier, setIdentifier] = useState('')
@@ -15,9 +17,9 @@ export function RegisterForm({ onSuccess }) {
   const submitting = useRef(false)
 
   const registration = useMutation({
-    mutationFn: mockRegister,
+    mutationFn: register,
     retry: false,
-    onSuccess: (_, { email }) => onSuccess?.({ email }),
+    onSuccess: (_, variables) => onSuccess?.({ email: variables.email }),
   })
 
   const confirmPasswordError =
@@ -30,8 +32,11 @@ export function RegisterForm({ onSuccess }) {
     if (submitting.current) return
     setSubmitError('')
 
-    if (password.length < 8) {
-      setSubmitError('Password must contain at least 8 characters')
+    // Mirrors Identity PasswordPolicy (NFC, code points, UTF-8 bytes, controls, surrogates).
+    // The password itself is sent unchanged.
+    const passwordError = checkNewPassword(password)
+    if (passwordError) {
+      setSubmitError(getPasswordErrorMessage(passwordError))
       return
     }
 
@@ -48,10 +53,13 @@ export function RegisterForm({ onSuccess }) {
     }
 
     submitting.current = true
-    try { await registration.mutateAsync({ email: identifier.trim() }) }
-    catch { /* The mutation exposes the preview error below. */ }
-    finally { submitting.current = false }
-    
+    try {
+      await registration.mutateAsync({ email: identifier.trim(), password })
+    } catch {
+      /* The mutation exposes the error below. */
+    } finally {
+      submitting.current = false
+    }
   }
 
   return (
@@ -68,10 +76,9 @@ export function RegisterForm({ onSuccess }) {
         Create your TutorNET account
       </h2>
 
-      <p className="mb-2 mt-2 text-sm text-neutral-500">
+      <p className="mb-6 mt-2 text-sm text-neutral-500">
         Free, and it only takes a minute
       </p>
-      <p className="mb-6 text-xs text-neutral-500">UI preview: no account is created and no email is sent.</p>
 
       <fieldset disabled={registration.isPending} className="contents">
         <TextField
@@ -91,7 +98,7 @@ export function RegisterForm({ onSuccess }) {
           id="password"
           label="Password"
           type="password"
-          placeholder="At least 8 characters"
+          placeholder="At least 15 characters"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
@@ -143,7 +150,7 @@ export function RegisterForm({ onSuccess }) {
 
       {(submitError || registration.error) && (
         <p role="alert" className="mb-4 text-sm text-red-600">
-          {submitError || 'Unable to create your preview account. Please try again.'}
+          {submitError || getRegisterErrorMessage(registration.error)}
         </p>
       )}
 

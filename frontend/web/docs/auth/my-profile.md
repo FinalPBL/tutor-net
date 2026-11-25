@@ -1,5 +1,16 @@
 # My Profile and Tutor Application UI preview
 
+> **Status update (2026-11-24, Identity hardening).** This document predates the removal of
+> mock authentication. The following statements below are **superseded**:
+> - There is no signed-out registration preview, demo login (Demo Learner / Demo Tutor) or
+>   simulated email verification. Every page here requires a real Identity session.
+> - The local workspace (`tutornet.ui-preview.authenticated-tutor.v1`) belongs to the signed-in
+>   session and is cleared on sign-in and sign-out.
+> - Approval is never simulated. Nothing local grants or displays the TUTOR role or Tutor Mode;
+>   the development review panel offers only *Simulate Rejected*.
+>
+> See [email-verification.md](email-verification.md#no-mock-authentication).
+
 My Profile is available from the existing Me/avatar navigation and Dashboard. It
 composes profile header (name/email/avatar initials/roles/verification), editable
 personal information, Learner Profile, Account & Security and Become a Tutor.
@@ -15,7 +26,7 @@ The existing onboarding entity and sessionStorage v2 key remain the single sourc
 for personalProfile, learnerProfile, learnerProfileCompleted, tutorDraft,
 tutorApplication, submittedAt and rejectionReason. Existing v1/v2 previews hydrate
 with safe defaults. New registration clears previous profile/application data.
-Preview author IDs are scoped to the registration email so demo authors/quotas do
+Preview author IDs are scoped to the registration email so demo authors do
 not share a fixed identity. Saved text survives refresh. Actual files, photo data,
 object URLs, tokens and sensitive documents are not serialized. Storage failures
 fall back to memory; in that environment refresh cannot retain changes.
@@ -132,18 +143,17 @@ My Profile badges use the same resolved roles, so the static sample Tutor badge
 cannot contradict the learner recruitment card.
 
 Manual verification:
-1. Run `npm run dev` in `frontend/web`, register through the existing preview,
-   and use simulated email verification to reach the Dashboard.
-2. Open Me: My Profile, Become a Tutor, Log out; no Tutor Mode. Confirm the menu
-   stays below Me at desktop and mobile sizes.
+1. Run `npm run dev` in `frontend/web` against the real Identity Service, register, verify
+   through the real email link, then sign in.
+2. Open Me: My Profile, Become a Tutor, Log out; no Tutor Mode and no demo label. Confirm
+   the menu stays below Me at desktop and mobile sizes.
 3. Open Become a Tutor and start an application. Return to Me: Continue Tutor
    Registration. Submit the form: Application Pending, without Tutor Mode.
-4. In development, use the existing Developer Demo Panel to simulate approval.
-   Me shows Switch Mode, Learner Mode and Tutor Mode. Switch each way and verify
-   the dashboard changes and the active radio item is checked and highlighted.
-5. Open My Profile: approved demo has a TUTOR (demo) badge and no recruitment
-   card. Learner preview has the learner badge and matching application card.
-6. Log out: login opens and preview/tokens are cleared.
+4. In development, the review panel can only simulate rejection; Edit and Resubmit
+   reopens the saved draft. Tutor Mode never appears.
+5. Open My Profile: LEARNER badge only and the local application status marked (demo).
+6. Log out: login opens, tokens and the local workspace are cleared; signing in again
+   starts with an empty workspace.
 
 `tests/account-menu-browser.test.js` runs these rendered component interactions
 in headless Chrome at 390/768/1440 px, using the real route configuration. Set
@@ -182,3 +192,27 @@ post-approval role refresh to the published backend contract when available.
 No live fields or endpoints are assumed here. Until then real authenticated
 onboarding and real Tutor-mode verification remain blocked; the labeled preview
 flow can be exercised independently.
+
+## Tutor application and active mode audit
+
+Registration starts as Learner. Submitting a Tutor application always stores
+`SUBMITTED` (Pending/Under Review), including the signed-in Demo Learner account.
+Only the existing development review panel can simulate Approved or Rejected.
+Rejected applications retain their saved fields for Edit and Resubmit.
+
+Approved preview/demo accounts expose both Learner and Tutor presentation roles.
+The active mode is a separate in-memory preference scoped to the same account ID;
+switching modes leaves profile data, application status, identity and tokens intact.
+Profile badges distinguish the assigned roles from the active mode. Pending,
+Rejected and Draft mock accounts cannot activate Tutor even with stale Tutor roles.
+The existing Demo Tutor fixture represents an already approved demo account.
+
+Mock accounts and registration previews never set `isAuthorizedTutor`; that flag
+requires an authoritative authenticated role source. A signed-in onboarding sandbox
+without a mock account shows application status but cannot unlock Tutor mode.
+Missing optional Tutor data no longer crashes the profile sidebar.
+
+Backend integration is still required for real registration/verification, application
+submission and review, authoritative assigned roles, permission enforcement and
+account-scoped durable profile storage. No such API or server authorization is
+simulated by this frontend flow.

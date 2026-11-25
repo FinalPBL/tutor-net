@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
 
 let applications = null
+let applicationsOwner = null
 const listeners = new Set()
 
 function notify() {
@@ -9,7 +10,11 @@ function notify() {
 }
 
 export function initializeOffers(initialOffers) {
-  if (applications === null) applications = initialOffers
+  const owner = initialOffers[0]?.applicantId ?? 'public'
+  if (applications === null || applicationsOwner !== owner) {
+    applications = initialOffers
+    applicationsOwner = owner
+  }
   return applications
 }
 

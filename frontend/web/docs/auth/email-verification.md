@@ -2,14 +2,58 @@
 
 ## Final flow
 
-Register → Check Your Email → Verify Email → Dashboard (default LEARNER).
+Register → Check Your Email → Verify Email → Sign in → Dashboard (default LEARNER).
 
-Registration keeps email, password, confirmation and the existing terms agreement.
-The delayed mock receives only email. There is no mandatory role choice or profile
-completion. Verification loading/success/expired/invalid/failed and mock resend
-remain intact. Check Your Email displays email once with no email input. Its
-collapsed Developer Demo Panel appears only when import.meta.env.DEV is true.
-Success offers Go to Dashboard. No auth token or real session is created.
+## Real Identity integration (Phase 5)
+
+Registration, login, resend, verification, refresh and logout call the real Identity
+Service (`src/entities/session/api/sessionApi.js`). The UI-preview onboarding state is
+still written for the same-tab demo dashboard, but no authentication step depends on it.
+
+- **Verification link.** Identity mails `<IDENTITY_VERIFICATION_URL>#token=<43-char
+  base64url>`. Locally `IDENTITY_VERIFICATION_URL=http://localhost:5173/verify/result`.
+  `/verify` and `/verify/result` are public routes without the onboarding guard, so a
+  link opened in a new tab, another browser or a cleared session works.
+- **Outcomes.** Missing or malformed tokens show the invalid state without a request.
+  Identity answers `400 INVALID_TOKEN` for unknown, expired and already-used tokens
+  alike (and `400 VALIDATION_ERROR` for malformed ones); the UI shows one generic
+  "invalid, incomplete, expired or already used" state with *Request a new
+  verification email*. `detail` text is never parsed. 429/5xx/network show *Verification
+  Failed* with *Try again*. The single-use token is sent once (no refetch on mount,
+  focus or reconnect). Success offers *Continue to Sign in*.
+- **Resend.** Always calls `POST /api/v1/auth/verification/request`. Without a
+  registration email (fresh context) an email field is shown. Success copy does not
+  reveal whether the account exists or is verified. After success the button cools
+  down 60 s; on 429 it cools down for `Retry-After` seconds (capped at 1 h).
+- **Errors.** Mapped from the problem `code` in `src/shared/api/authErrors.js`.
+  Login keeps `AUTHENTICATION_FAILED` generic (it also covers unverified accounts).
+- **Password.** `src/features/auth-register/model/passwordPolicy.js` mirrors Identity
+  `PasswordPolicy`: reject lone surrogates and ISO controls, NFC-normalize, reject
+  whitespace-only, ≥ 15 code points, ≤ 72 UTF-8 bytes. The password is sent unchanged.
+- **Session.** Refresh uses `POST /api/v1/auth/token/refresh` (the Gateway-public path;
+  Identity also accepts `/auth/refresh`). Auth endpoints never trigger refresh and are
+  sent without a bearer token. Concurrent 401s share one refresh. A session epoch
+  (bumped on login/logout, kept on rotation) stops an older refresh or request from
+  restoring a logged-out session or overwriting a newer account's tokens. Logout clears
+  locally first and resolves `{ serverRevoked }`.
+- **Identity isolation.** A real signed-in account gets `INCOMPLETE_PROFILE_USER`
+  (generic name, LEARNER only, not verified) until Profile Service integration.
+
+### No mock authentication
+
+Demo login, demo credentials, simulated verification (`?scenario=`), the Check Email
+Developer Demo Panel and the `VITE_ENABLE_AUTH_MOCKS` flag were removed. Registration and
+verification never create a preview session: the guest must sign in afterwards. Routes such
+as `/`, `/me`, `/learn/*` and `/become-a-tutor` require a real session (`/login` otherwise).
+Signed-in users get a local workspace for the not-yet-integrated learner details and tutor
+application. It is cleared on sign-in and sign-out, can draft, submit or be rejected
+(rejection is a development-only simulation), and never grants or displays the TUTOR role.
+
+### Local setup, contract and Backend gaps
+
+Base URL (`VITE_API_URL`), local setup, business rules, test results and remaining
+risks are maintained in [Identity Service integration](../integration/identity-service.md).
+Backend issues are tracked in [BACKEND_ISSUES.md](../BACKEND_ISSUES.md).
 
 ## Optional profile and tutor application
 
@@ -22,7 +66,7 @@ sanitized learner text and a shared completion flag, then resumes the selected a
 request entry uses the same guard, so it cannot bypass profile completion.
 
 Find Tutors searches existing sample network tutors locally. Post Learning Request
-reuses the existing mock CreateTutorRequestModal, validation and quota behavior.
+reuses the existing mock CreateTutorRequestModal and validation. No fixed quota is enforced while the SRS BR-12 entitlement policy remains undefined.
 Requests remain local. The ordinary authenticated Home and Login/API client are
 unchanged; other protected routes retain their original authentication behavior.
 
@@ -58,7 +102,7 @@ The unused ChooseRoleForm is deleted; existing profile forms/pages are retained.
 ## Files changed for the final flow
 
 - `src/entities/onboarding/index.js`: v2 state, migration and optional transitions.
-- `src/features/auth-verify/ui/VerificationStatus.jsx`: Dashboard continuation.
+- `src/features/auth-verify/ui/VerificationStatus.jsx`: result states (Sign in continuation in real mode).
 - `src/features/learner-dashboard/ui/LearnerDashboardActions.jsx`: action entries.
 - `src/features/tutor-profile-setup/ui/TutorProfileForm.jsx`: optional primary label
   for application submission; existing profile page behavior is preserved.
@@ -85,8 +129,9 @@ resumption, sample tutors, tutor draft/submission, refresh/remount, old URL alia
 and responsive layouts at 390/768/1440 px in Strict Mode with zero fetch/XHR calls.
 The Chrome fixture requires CHROME_BIN; the default suite skips browser tests.
 
-All identity, mail delivery, verification, profile completeness, tutor application,
-tutor search and request creation remain mocks. Real integration still needs
+Registration, mail delivery, verification and sessions use the real Identity Service
+(see above). Profile completeness, tutor application, tutor search and request
+creation remain mocks. Real integration still needs
 verified backend contracts for identity/session, learner profile persistence,
 tutor applications/review, tutor discovery and authorization. None of the preview
 flags may be treated as server-side identity or permission evidence.

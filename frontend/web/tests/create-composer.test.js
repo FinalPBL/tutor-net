@@ -7,7 +7,7 @@ import {
 } from '@/features/create-post'
 import {
   canCreateTutorRequest, validateTutorRequest, INITIAL_REQUEST, createTutorRequest,
-  checkOpportunityQuota, FREE_MONTHLY_REQUEST_LIMIT, QUOTA_EXCEEDED,
+  updateTutorRequest, CreateTutorRequestModal,
 } from '@/features/create-tutor-request'
 import { getCreatedPosts } from '@/entities/post'
 import { getOpportunities } from '@/entities/opportunity'
@@ -19,7 +19,7 @@ import { ROLES, OPPORTUNITY_STATUS, FEED_ITEM_TYPES } from '@/shared/constants'
 beforeEach(() => { vi.stubGlobal('React', React); vi.useFakeTimers() })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
-const user = (roles = [ROLES.PARENT]) => ({ id: crypto.randomUUID(), name: 'Test Parent', initials: 'TP', roles, location: 'Da Nang' })
+const user = (roles = [ROLES.LEARNER]) => ({ id: crypto.randomUUID(), name: 'Test Learner', initials: 'TL', roles, location: 'Da Nang' })
 const validRequest = {
   ...INITIAL_REQUEST, subjectId: 'math', gradeId: '8', area: 'Hai Chau',
   budgetMin: '150000', budgetMax: '200000', days: ['MONDAY'], times: ['Evening'],
@@ -78,8 +78,9 @@ describe('file validation and mock upload', () => {
 
 describe('request roles and validation', () => {
   test.each([
-    [[ROLES.PARENT], true], [[ROLES.LEARNER], true], [[ROLES.TUTOR], false],
-    [[ROLES.TUTOR, ROLES.PARENT], false], [[], false],
+    [[ROLES.PARENT], false], [[ROLES.LEARNER], true], [[ROLES.TUTOR], false],
+    [[ROLES.TUTOR, ROLES.PARENT], false], [[ROLES.LEARNER, ROLES.TUTOR], true],
+    [[ROLES.TUTOR, ROLES.LEARNER], true], [[], false],
   ])('Create request visibility follows roles %s', (roles, visible) => {
     const account = user(roles)
     expect(canCreateTutorRequest(account)).toBe(visible)
@@ -90,9 +91,9 @@ describe('request roles and validation', () => {
     expect(markup).toContain('h-10 w-10')
     expect(markup).toContain('aria-label="Choose PDF documents"')
   })
-  test('required fields, mode, district, schedule and budget are validated', () => {
+  test('required fields, mode, schedule and budget are validated', () => {
     expect(validateTutorRequest(validRequest)).toEqual({})
-    expect(validateTutorRequest(INITIAL_REQUEST)).toMatchObject({ subjectId: expect.any(String), gradeId: expect.any(String), budget: expect.any(String), area: expect.any(String), days: expect.any(String), times: expect.any(String) })
+    expect(validateTutorRequest(INITIAL_REQUEST)).toMatchObject({ subjectId: expect.any(String), gradeId: expect.any(String), budget: expect.any(String), days: expect.any(String), times: expect.any(String) })
     expect(validateTutorRequest({ ...validRequest, budgetMin: '210000' }).budget).toContain('less than or equal')
     expect(validateTutorRequest({ ...validRequest, budgetMin: '200000' })).toEqual({})
     expect(validateTutorRequest({ ...validRequest, budgetMax: 'NaN' }).budget).toBeTruthy()
@@ -100,44 +101,78 @@ describe('request roles and validation', () => {
   })
 })
 
-test('reservations block concurrent excess and release on cancellation/failure', async () => {
+test('failed saves do not publish a request or block a subsequent save', async () => {
   const account = user()
-  const reservations = await Promise.all(Array.from({ length: FREE_MONTHLY_REQUEST_LIMIT }, () => checkOpportunityQuota(account)))
-  await expect(checkOpportunityQuota(account)).rejects.toMatchObject({ code: QUOTA_EXCEEDED })
-  reservations[0].release()
-  const replacement = await checkOpportunityQuota(account)
-  expect(replacement.status).toBe('reserved')
-  replacement.release()
-  reservations.forEach(reservation => reservation.release())
-  const reservation = await checkOpportunityQuota(account)
+  const previous = getOpportunities().length
   await expect(createTutorRequest(account, validRequest, {
-    checkQuota: async () => reservation, save: async () => { throw new Error('Mock failure') },
-  })).rejects.toThrow('Mock failure')
-  expect(reservation.status).toBe('released')
+    save: async () => { throw new Error('Save failed') },
+  })).rejects.toThrow('Save failed')
+  expect(getOpportunities()).toHaveLength(previous)
+  const request = await createTutorRequest(account, validRequest, { save: async opportunity => opportunity })
+  expect(getOpportunities()).toContain(request)
 })
 
-test('success commits quota, creates OPEN requests in Home and Find Requests, and blocks monthly overflow', async () => {
+test.each(['FREE', 'PLUS', 'PRO', undefined])('does not invent a monthly quota for plan %s', async plan => {
+  const account = { ...user(), ...(plan ? { subscription: { plan } } : {}) }
+  const requests = await Promise.all(Array.from({ length: 5 }, () => createTutorRequest(account, validRequest, { save: async opportunity => opportunity })))
+  expect(new Set(requests.map(request => request.id)).size).toBe(5)
+  expect(getOpportunities().filter(request => request.createdBy === account.id)).toHaveLength(5)
+})
+
+test('created requests remain OPEN and visible in Home and Find Requests', async () => {
   const account = user()
-  for (let index = 0; index < FREE_MONTHLY_REQUEST_LIMIT; index++) {
-    const reservation = await checkOpportunityQuota(account)
-    const pending = createTutorRequest(account, validRequest, { checkQuota: async () => reservation })
-    await vi.runAllTimersAsync()
-    const request = await pending
-    expect(reservation.status).toBe('committed')
-    expect(request.status).toBe(OPPORTUNITY_STATUS.OPEN)
-    expect(request).not.toHaveProperty('engagement')
-    expect(request).not.toHaveProperty('comments')
-    expect(getOpportunities()).toContain(request)
-    expect(getPostsForFeed()[0].request.id).toBe(request.id)
-    const list = filterOpportunities(getVisibleRequests(getPostsForFeed().filter(post => post.request), [], INITIAL_OPPORTUNITY_FILTERS), INITIAL_OPPORTUNITY_FILTERS)
-    expect(list.some(post => post.request.id === request.id)).toBe(true)
-  }
-  await expect(createTutorRequest(account, validRequest)).rejects.toMatchObject({ code: QUOTA_EXCEEDED })
-  const nextMonth = new Date()
-  nextMonth.setMonth(nextMonth.getMonth() + 1)
-  const next = await checkOpportunityQuota(account, { now: nextMonth })
-  expect(next.status).toBe('reserved')
-  next.release()
+  const pending = createTutorRequest(account, validRequest)
+  await vi.runAllTimersAsync()
+  const request = await pending
+  expect(request.status).toBe(OPPORTUNITY_STATUS.OPEN)
+  expect(request).not.toHaveProperty('engagement')
+  expect(request).not.toHaveProperty('comments')
+  expect(getOpportunities()).toContain(request)
+  expect(getPostsForFeed().some(post => post.request?.id === request.id)).toBe(true)
+  const list = filterOpportunities(getVisibleRequests(getPostsForFeed().filter(post => post.request), [], INITIAL_OPPORTUNITY_FILTERS), INITIAL_OPPORTUNITY_FILTERS)
+  expect(list.some(post => post.request.id === request.id)).toBe(true)
+})
+
+test.each(['', '   ', 'Hà Nội, Cầu Giấy', 'Hồ Chí Minh, Quận 1'])('accepts optional unrestricted location %j on create and edit', async area => {
+  const account = user()
+  const values = { ...validRequest, area }
+  const save = async opportunity => opportunity
+  expect(validateTutorRequest(values)).toEqual({})
+  const request = await createTutorRequest(account, values, { save })
+  expect(request.location).toBe(area.trim())
+  const edited = await updateTutorRequest(account, request, { ...values, area: 'Huế' }, { save })
+  expect(edited.location).toBe('Huế')
+})
+
+test('request modal offers an optional location field without a Da Nang restriction', () => {
+  const markup = renderToStaticMarkup(React.createElement(CreateTutorRequestModal, { user: user(), onClose: vi.fn(), onSuccess: vi.fn() }))
+  expect(markup).toContain('Location (optional)')
+  expect(markup).not.toContain('Da Nang district')
+  const input = markup.match(/<input\b[^>]*id="request-area"[^>]*>/)?.[0]
+  expect(input).toBeTruthy()
+  expect(input).not.toMatch(/\brequired(?:=|\s|>)/)
+  expect(input).not.toContain('list=')
+})
+
+test('dual-role learners can create and edit without changing assigned roles', async () => {
+  const roles = Object.freeze([ROLES.TUTOR, ROLES.LEARNER])
+  const account = Object.freeze(user(roles))
+  const save = async opportunity => opportunity
+  const request = await createTutorRequest(account, validRequest, { save })
+  expect(request.createdBy).toBe(account.id)
+  expect(request.poster.subtitle).toMatch(/^learner ·/)
+  const edited = await updateTutorRequest(account, request, { ...validRequest, area: 'Hà Nội' }, { save })
+  expect(edited.createdBy).toBe(account.id)
+  expect(account.roles).toBe(roles)
+  expect(account.roles).toEqual([ROLES.TUTOR, ROLES.LEARNER])
+})
+
+test.each([[ROLES.PARENT], [ROLES.TUTOR], [ROLES.PARENT, ROLES.TUTOR], []])('denies create and edit without Learner role: %s', async (...roles) => {
+  const account = user(roles)
+  const save = vi.fn()
+  await expect(createTutorRequest(account, validRequest, { save })).rejects.toThrow('Only learners')
+  await expect(updateTutorRequest(account, { id: 'owned', createdBy: account.id, status: OPPORTUNITY_STATUS.OPEN }, validRequest, { save })).rejects.toThrow('Only learners')
+  expect(save).not.toHaveBeenCalled()
 })
 
 test('posts publish text/attachments/visibility at the top of the feed', async () => {

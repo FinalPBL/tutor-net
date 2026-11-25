@@ -48,6 +48,64 @@ describe('client telemetry', () => {
     expect(shouldRefreshAfterUnauthorized({ response: { status: 401 } }, { refresh: 'refresh-token' })).toBe(false)
   })
 
+  test('refreshes a normal unauthorized request once and retries with the new token', async () => {
+    const storage = new Map([['access_token', 'old-access'], ['refresh_token', 'old-refresh']])
+    vi.stubGlobal('localStorage', {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
+    })
+    vi.stubGlobal('window', { location: { href: '/before' } })
+    const originalAdapter = api.defaults.adapter
+    const refresh = vi.spyOn((await import('axios')).default, 'post').mockResolvedValue({
+      data: { accessToken: 'new-access', refreshToken: 'new-refresh' },
+    })
+    const authorizations = []
+    const adapter = vi.fn(async config => {
+      authorizations.push(config.headers.Authorization)
+      if (!config._retry) throw { config, response: { status: 401 } }
+      return { config, status: 200, data: { ok: true }, headers: {} }
+    })
+    try {
+      api.defaults.adapter = adapter
+      await expect(api.get('/api/v1/profiles/me')).resolves.toMatchObject({ status: 200, data: { ok: true } })
+      expect(refresh).toHaveBeenCalledOnce()
+      expect(refresh).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/token/refresh'), { refreshToken: 'old-refresh' })
+      expect(authorizations).toEqual(['Bearer old-access', 'Bearer new-access'])
+      expect(tokenStore.access).toBe('new-access')
+      expect(tokenStore.refresh).toBe('new-refresh')
+      expect(window.location.href).toBe('/before')
+    } finally {
+      api.defaults.adapter = originalAdapter
+      refresh.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('does not refresh again when a retried request is still unauthorized', async () => {
+    const storage = new Map([['access_token', 'access'], ['refresh_token', 'refresh']])
+    vi.stubGlobal('localStorage', {
+      getItem: key => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
+    })
+    const originalAdapter = api.defaults.adapter
+    const refresh = vi.spyOn((await import('axios')).default, 'post').mockResolvedValue({
+      data: { accessToken: 'new-access', refreshToken: 'new-refresh' },
+    })
+    const adapter = vi.fn(async config => { throw { config, response: { status: 401 } } })
+    try {
+      api.defaults.adapter = adapter
+      await expect(api.get('/api/v1/profiles/me')).rejects.toMatchObject({ response: { status: 401 } })
+      expect(refresh).toHaveBeenCalledOnce()
+      expect(adapter).toHaveBeenCalledTimes(2)
+    } finally {
+      api.defaults.adapter = originalAdapter
+      refresh.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
   test('bounds automatic retry cycles for an always-failing sender', async () => {
     vi.useFakeTimers()
     const sendBatch = vi.fn().mockRejectedValue({ response: { status: 503 } })

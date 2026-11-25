@@ -1,12 +1,10 @@
-import { useMockOnboarding } from '@/entities/onboarding'
 import logo from '@/shared/assets/logo.png'
 import { useLocation } from 'react-router-dom'
 import { CheckEmail, VerificationResult } from '@/features/auth-verify'
 
 export function VerifyPage({ result = false }) {
   const location = useLocation()
-  const onboarding = useMockOnboarding()
-  const candidate = onboarding?.email ?? location.state?.email
+  const candidate = location.state?.email
   const email = typeof candidate === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate) ? candidate : ''
 
   return (

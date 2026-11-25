@@ -1,4 +1,6 @@
 import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GRADE_IDS, TEACHING_MODES, DAYS_OF_WEEK } from '@/shared/constants'
+import { isLoggedIn } from '@/entities/session'
+
 const CURRENT_USER = {
   id: 'u-1',
   name: 'Quang Huy Nguyen',
@@ -30,5 +32,38 @@ const SUGGESTED_PEOPLE = [
   { role: 'Student', location: LOCATIONS.DA_NANG, id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
 ]
 
-export const getCurrentUser = () => CURRENT_USER
+// Safe placeholder for a real authenticated account until Profile Service integration
+// (Phase 9). Carries no demo name, avatar, rating, tutor role or verified status; the
+// shape matches CURRENT_USER so existing consumers render without null references.
+export const INCOMPLETE_PROFILE_USER = {
+  id: 'me',
+  name: 'TutorNET member',
+  initials: 'TN',
+  headline: '',
+  location: '',
+  subjects: [],
+  roles: [ROLES.LEARNER],
+  verificationStatus: VERIFICATION_STATUS.PENDING,
+  grades: [],
+  teachingAreas: [],
+  teachingModes: [],
+  preferredTimes: [],
+  rating: null,
+  reviewCount: 0,
+  isOpenForRequests: false,
+  listedRate: null,
+  applicationsCount: 0,
+  connectionsCount: 0,
+  unreadMessages: 0,
+  profileStatus: 'INCOMPLETE',
+}
+
+export const getCurrentUser = () => {
+  const loggedIn = typeof localStorage !== 'undefined' && isLoggedIn()
+  // Signed-out UI preview keeps the existing static sample user.
+  if (!loggedIn) return CURRENT_USER
+  // Every signed-in session is a real Identity session: never demo identity, roles,
+  // verification or tutor status (Profile Service not integrated yet).
+  return INCOMPLETE_PROFILE_USER
+}
 export const getSuggestedPeople = () => SUGGESTED_PEOPLE

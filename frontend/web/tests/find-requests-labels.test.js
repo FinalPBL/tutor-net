@@ -24,7 +24,7 @@ const renderChips = () => renderToStaticMarkup(React.createElement(ActiveFilterC
 }))
 
 describe('Find Requests chips bar labels', () => {
-  test('sticky toolbar groups all controls and leaves results after the toolbar in document flow', () => {
+  test('toolbar groups controls above a separate scrollable results region', () => {
     vi.stubGlobal('React', React)
     const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests] })
     const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
@@ -34,7 +34,8 @@ describe('Find Requests chips bar labels', () => {
     expect(markup.slice(toolbarStart, firstResult)).toContain('Filter requests by subject, grade or area')
     expect(markup.slice(toolbarStart, firstResult)).toContain('Sort requests')
     expect(markup.slice(toolbarStart, firstResult)).toContain('Request results')
-    expect(markup.slice(toolbarStart, firstResult)).toContain('sticky top-[var(--home-header-height)]')
+    expect(markup.slice(toolbarStart, firstResult)).not.toContain('sticky top-')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('aria-label="Tutoring requests"')
     expect(firstResult).toBeGreaterThan(toolbarStart)
   })
 

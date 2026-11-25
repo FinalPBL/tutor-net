@@ -9,4 +9,4 @@ export { isOpportunitySaved, toggleOpportunitySaved, useSavedOpportunity } from 
 
 export { OpportunityCardBody } from '@/entities/opportunity/ui/OpportunityCardBody'
 
-export { addOpportunity, getOpportunities, initializeOpportunities, useOpportunities } from '@/entities/opportunity/model/opportunityStore'
+export { addOpportunity, closeOpportunity, getOpportunities, initializeOpportunities, updateOpportunity, useOpportunities } from '@/entities/opportunity/model/opportunityStore'

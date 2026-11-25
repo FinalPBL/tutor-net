@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment templates are documentation (root .gitignore ignores frontend/web/.env.*)
+!.env.example
+
+# Selenium E2E: keep run evidence, drop transient pacing state and ad-hoc manual runs
+test-results/selenium-e2e/**/.rate-pacer.json
+test-results/selenium-e2e/manual/

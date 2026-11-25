@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { useMockOnboarding, getMockProfileUser, ONBOARDING_STATUS, TUTOR_APPLICATION } from '@/entities/onboarding'
+import { useMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
 import { isLoggedIn } from '@/entities/session'
 import { ROLES } from '@/shared/constants'
@@ -12,14 +12,14 @@ const getPreference = () => preference
 
 export function resolveAccountMode({ user, application = TUTOR_APPLICATION.NONE, source, preferredMode }) {
   if (source === 'sample') application = TUTOR_APPLICATION.NONE
+  // Only a real Identity session ('authenticated') is a role source. Every other source,
+  // including the removed preview / demo-account ones, is a plain Learner without switching.
   const trusted = source === 'authenticated'
-  const demo = source === 'preview'
-  const roles = trusted || demo ? (user.roles ?? []) : [ROLES.LEARNER]
+  const roles = trusted ? (user.roles ?? []) : [ROLES.LEARNER]
   const tutor = roles.includes(ROLES.TUTOR)
-  // The static signed-in sample is not an authorization source.
   const isAuthorizedTutor = trusted && tutor
-  const canSwitch = isAuthorizedTutor || (demo && tutor && application === TUTOR_APPLICATION.APPROVED)
-  const mode = canSwitch && preferredMode === ROLES.TUTOR ? ROLES.TUTOR : ROLES.LEARNER
+  const canSwitch = isAuthorizedTutor
+  const mode = canSwitch && (preferredMode === ROLES.TUTOR || preferredMode == null) ? ROLES.TUTOR : ROLES.LEARNER
   const applicationLabel = tutor ? null : {
     NONE: 'Become a Tutor', DRAFT: 'Continue Tutor Registration',
     SUBMITTED: 'Application Pending', UNDER_REVIEW: 'Application Pending',
@@ -31,17 +31,18 @@ export function resolveAccountMode({ user, application = TUTOR_APPLICATION.NONE,
 }
 
 export function useAccountMode() {
-  const preview = useMockOnboarding()
+  const workspace = useMockOnboarding()
   const preferred = useSyncExternalStore(subscribe, getPreference, () => null)
   const authenticated = typeof localStorage !== 'undefined' && isLoggedIn()
-  const isPreview = !authenticated && preview?.status === ONBOARDING_STATUS.EMAIL_VERIFIED
-  const user = isPreview ? getMockProfileUser(preview) : getCurrentUser()
-  const source = isPreview ? 'preview' : authenticated && preview ? 'authenticated-demo' : 'sample'
+  // A signed-in session is always a real Identity session: roles come from the real user
+  // only. The local tutor-application workspace never adds roles.
+  const user = getCurrentUser()
+  const source = authenticated ? 'authenticated' : 'sample'
   const identity = `${source}:${user.id}`
-  const account = resolveAccountMode({ user, source,
-    application: (isPreview || source === 'authenticated-demo') ? preview.tutorApplication : TUTOR_APPLICATION.NONE,
+  const application = authenticated ? workspace?.tutorApplication ?? TUTOR_APPLICATION.NONE : TUTOR_APPLICATION.NONE
+  const account = resolveAccountMode({ user, source, application,
     preferredMode: preferred?.identity === identity ? preferred.mode : null })
-  return { ...account, setMode(mode) {
+  return { ...account, localApplication: application !== TUTOR_APPLICATION.NONE, setMode(mode) {
     if (!account.canSwitch || ![ROLES.LEARNER, ROLES.TUTOR].includes(mode)) return false
     preference = { identity, mode }
     listeners.forEach(listener => listener())

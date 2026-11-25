@@ -2,7 +2,7 @@ import '@/shared/ui/accountPresentation.css'
 import { useEffect } from 'react'
 import { isLoggedIn } from '@/entities/session'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { useMockOnboarding, startAuthenticatedTutorDemo, ONBOARDING_STATUS as STATUS, TUTOR_APPLICATION, startMockTutorApplication, reviewMockTutorApplication, reopenMockTutorApplication } from '@/entities/onboarding'
+import { useMockOnboarding, ensureMockWorkspace, TUTOR_APPLICATION, startMockTutorApplication, reviewMockTutorApplication, reopenMockTutorApplication } from '@/entities/onboarding'
 import { LearnerProfileEditor } from '@/features/edit-profile/ui/LearnerProfileEditor'
 import { TutorApplicationEditor } from '@/features/tutor-application/ui/TutorApplicationEditor'
 import { AuthLayout } from '@/widgets/auth-layout'
@@ -10,14 +10,14 @@ import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { Badge, CheckIcon, ChevronDownIcon, ClockIcon, Card, PillButton } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
 
-export function OnboardingGuard({ children, verification = false, tutorApplication = false }) {
+// Access comes only from a real Identity session. The local workspace (learner details,
+// tutor application draft) is opened for that session; it grants nothing.
+export function OnboardingGuard({ children }) {
   const state = useMockOnboarding()
-  const authenticatedDemo = tutorApplication && isLoggedIn()
-  useEffect(() => { if (authenticatedDemo) startAuthenticatedTutorDemo() }, [authenticatedDemo])
-  if (authenticatedDemo) return state ? children : <p role="status" className="p-6 text-sm text-neutral-600">Opening Demo Mode…</p>
-  if (!state) return <Navigate to={ROUTES.register} replace />
-  if (!verification && state.status === STATUS.REGISTERED_UNVERIFIED) return <Navigate to={ROUTES.verify} replace />
-  return children
+  const signedIn = isLoggedIn()
+  useEffect(() => { if (signedIn) ensureMockWorkspace() }, [signedIn])
+  if (!signedIn) return <Navigate to={ROUTES.login} replace />
+  return state ? children : <p role="status" className="p-6 text-sm text-neutral-600">Opening Demo Mode…</p>
 }
 
 export function LearnerCompletionPage() {
@@ -73,7 +73,7 @@ export function BecomeTutorPage() {
           <Link to={ROUTES.me} className="inline-flex min-h-11 items-center justify-center text-sm font-semibold text-primary underline underline-offset-4">Back to My Profile</Link>
         </div>
       </Card>
-        {import.meta.env.DEV && state?.tutorApplication === TUTOR_APPLICATION.SUBMITTED && <details className="mt-4 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4 text-stone-500"><summary className="cursor-pointer text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary">Developer Demo Panel — review outcomes</summary><p className="my-3 text-xs">UI simulation only; no real roles or authentication are changed.</p><div className="flex flex-wrap gap-3"><PillButton onClick={() => reviewMockTutorApplication(TUTOR_APPLICATION.APPROVED)}>Simulate Approved</PillButton><PillButton onClick={() => reviewMockTutorApplication(TUTOR_APPLICATION.REJECTED)}>Simulate Rejected</PillButton></div></details>}
+        {import.meta.env.DEV && state?.tutorApplication === TUTOR_APPLICATION.SUBMITTED && <details className="mt-4 rounded-xl border border-dashed border-stone-300 bg-stone-50 p-4 text-stone-500"><summary className="cursor-pointer text-xs font-semibold focus-visible:outline-2 focus-visible:outline-primary">Developer Demo Panel — review outcomes</summary><p className="my-3 text-xs">UI simulation only; no real roles or authentication are changed.</p><div className="flex flex-wrap gap-3"><PillButton onClick={() => reviewMockTutorApplication(TUTOR_APPLICATION.REJECTED)}>Simulate Rejected</PillButton></div></details>}
       </>}
     </AuthLayout>
   )

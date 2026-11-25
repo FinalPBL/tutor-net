@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { env } from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-test.skipIf(!env.CHROME_BIN)('Me dropdown renders learner and approved demo tutor scenarios', async () => {
+test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: local tutor application never grants Tutor mode', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'tutornet-email-verification-'))
   try {
     await build({

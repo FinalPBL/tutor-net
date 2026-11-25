@@ -11,6 +11,7 @@ export const ROUTES = Object.freeze({
   tutorProfile: '/tutor-profile',
   learnerProfile: '/learner-profile',
   findRequests: '/find-requests',
+  myRequests: '/my-requests',
   opportunityDetail: opportunityId => `/opportunity/${opportunityId}`,
   opportunityDetailPattern: '/opportunity/:opportunityId',
   myApplications: '/my-applications',
