@@ -128,6 +128,23 @@ pushed; publishing is part of the post-approval execution step.
 | Notification | `ff1134406621e90b0a0481982c97a118949633d9b2f4751e1182df3aaeedbc60` |
 | Review | `341bd659de08d6bb03609cbce634143d3b6c5ed18751343707df5023065ec671` |
 
+## Published ECR image digests
+
+The nine approved private repositories contain the following immutable
+`source-eb7ec149` images:
+
+| Repository | Registry digest |
+|---|---|
+| `api-gateway` | `sha256:e3a7b28d272ddae53731515abc921c348c3ab40de54343905802fa7096315079` |
+| `identity` | `sha256:547f791bc644b0833e48938dec2a26a9fc8f450c8ac0288e9ac57cc7efc50cbe` |
+| `profile` | `sha256:84a801ea53b51ed6ffa14789addce58cd293884352686361f5734fa3b73daca4` |
+| `skill` | `sha256:c7e7b4cd69206261fada686f6f503ccbf2cec52b854a5fee472848cff76b3e8a` |
+| `marketplace` | `sha256:235bf0b67f5dd9fcce7b0f414b20fa18fe76f271e7e4b8b9d63669c989f94b03` |
+| `social-content` | `sha256:c3211ff08ec60e69017c662a715ae0f569d3cf03a36ede1f49a4326e3e71d60b` |
+| `feed` | `sha256:b7197ce9497c225439c816ca1b4fd8baf713af82ef5e1c5f42ca74711a94ed29` |
+| `notification` | `sha256:ff1134406621e90b0a0481982c97a118949633d9b2f4751e1182df3aaeedbc60` |
+| `review` | `sha256:341bd659de08d6bb03609cbce634143d3b6c5ed18751343707df5023065ec671` |
+
 Pulled infrastructure references are pinned locally as Postgres
 `e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412`,
 PgBouncer `377dec3c0e4a66a1077ec043e16a26ed5702a6d954011a7983a1457c2e070b1d`,
