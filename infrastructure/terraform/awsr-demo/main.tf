@@ -202,9 +202,15 @@ resource "aws_iam_role_policy" "social_s3" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "SocialBucketMetadata"
+        Sid      = "SocialBucketLocation"
         Effect   = "Allow"
-        Action   = ["s3:GetBucketLocation", "s3:ListBucket"]
+        Action   = ["s3:GetBucketLocation"]
+        Resource = var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn
+      },
+      {
+        Sid      = "SocialBucketList"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
         Resource = var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn
         Condition = {
           StringLike = { "s3:prefix" = ["social-content/", "social-content/*"] }
@@ -222,7 +228,7 @@ resource "aws_iam_role_policy" "social_s3" {
 
 resource "aws_iam_instance_profile" "k3s" {
   count = var.enabled ? 1 : 0
-  name  = "${local.name}-profile"
+  name  = "${local.name}-instance"
   role  = aws_iam_role.k3s[0].name
   tags  = local.tags
 }

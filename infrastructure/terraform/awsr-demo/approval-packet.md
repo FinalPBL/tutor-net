@@ -29,6 +29,33 @@ scoped IAM role creation and pass-role permissions for the approved EC2
 instance profile. No workload or secret activation is safe before that role
 exists.
 
+### IAM reconciliation state
+
+The Console-created role name is `tutornet-awsr-k3s-instance`. An EC2 dry run
+also confirmed that an instance profile with that name exists, so Terraform
+now expects `tutornet-awsr-k3s-instance` instead of the old
+`tutornet-awsr-k3s-profile` name. The deployment principal cannot yet read
+the role, attached policies, or instance profiles, and `iam:PassRole` is
+explicitly denied.
+
+After narrow IAM read/pass-role authorization and reconciliation approval,
+inspect whether the two custom S3 policies are managed policies or inline
+role policies. If they are inline policies, the prepared imports are:
+
+```text
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_role.k3s[0]' tutornet-awsr-k3s-instance
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_instance_profile.k3s[0]' tutornet-awsr-k3s-instance
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_role_policy.profile_s3[0]' tutornet-awsr-k3s-instance:tutornet-awsr-k3s-profile-s3
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_role_policy.social_s3[0]' tutornet-awsr-k3s-instance:tutornet-awsr-k3s-social-s3
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_role_policy_attachment.ecr_read_only[0]' 'tutornet-awsr-k3s-instance/arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly'
+terraform -chdir=infrastructure/terraform/awsr-demo import 'aws_iam_role_policy_attachment.ssm[0]' 'tutornet-awsr-k3s-instance/arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore'
+```
+
+If the custom S3 policies are customer-managed policy ARNs instead, do not
+run the inline-policy imports above. Model their existing policy ARNs with
+managed-policy attachment resources first, then import those attachments;
+detaching or deleting the Console-created policies is prohibited here.
+
 ## AWS Sydney preflight evidence — 2026-11-25
 
 Authorized profile: `default`; account `316658061951`; principal
