@@ -23,6 +23,10 @@ infrastructure/terraform/awsr-demo/.terraform/
 infrastructure/terraform/awsr-demo/*.tfstate*
 infrastructure/terraform/awsr-demo/crash.log
 
+# API-only demo seeding state/input (never commit credentials or tokens)
+scripts/demo-seed-state*.json
+scripts/demo-seed-input*.json
+
 !ops/.env.example
 frontend/app/.idea/planningMode.xml
 

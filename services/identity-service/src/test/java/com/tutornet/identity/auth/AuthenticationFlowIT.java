@@ -1236,9 +1236,27 @@ class AuthenticationFlowIT {
         assertThatThrownBy(() -> auth.verify(squatterVerify)).isInstanceOf(AuthFailure.class);
 
         auth.verify(mail.replacementToken(email, "VERIFY_EMAIL", squatterVerify));
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, squatterPassword).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+
+        auth.requestReset(email);
+        auth.reset(mail.token(email, "RESET_PASSWORD"), PASSWORD);
         assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
         assertThatThrownBy(() -> auth.register(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void reclaimingUnverifiedEmailDoesNotReplaceExistingPassword() {
+        String email = email();
+        var ownerRegistration = auth.register(email, PASSWORD);
+        var claimantRegistration = auth.register(email, "Claimant passphrase 2026!");
+
+        assertThat(claimantRegistration.userId()).isEqualTo(ownerRegistration.userId());
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!"))
+                .isInstanceOf(AuthFailure.class);
     }
 
     @Test

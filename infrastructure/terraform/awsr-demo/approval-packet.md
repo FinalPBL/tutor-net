@@ -1,9 +1,34 @@
 # TutorNET AWSR demo — Terraform plan and cost approval packet
 
 Status: `BLOCKED_AUTHORIZATION` — source is ready for an owner-reviewed plan,
-but this workspace cannot obtain a Terraform plan or deploy because the active
-AWS principal is denied by an Organizations SCP for the required discovery
+but this workspace cannot obtain an enabled Terraform plan or deploy because the
+active AWS principal is denied by an Organizations SCP for the required discovery
 APIs. No AWS resource has been created by this branch.
+
+The only executable Terraform plan completed here is the fail-closed
+`enabled=false` plan: no changes. `terraform init -backend=false` and
+`terraform validate` passed with the verified Terraform v1.17.2 Windows binary;
+the provider lock file remains authoritative. This is a source gate, not an AWS
+deployment plan.
+
+## AWS preflight evidence — 2026-11-25
+
+Authorized profile: `default`; account `316658061951`; principal
+`arn:aws:iam::316658061951:user/local-ai-agent`; region `ap-southeast-1`.
+Read-only discovery calls returned explicit Organizations SCP denies. No
+mutation was attempted, and no credentials or session material were printed.
+
+| Action | Request ID | Denial context |
+|---|---|---|
+| `ec2:DescribeVpcs` | `500a07f3-2280-4a5b-9037-0ae9108c5a07` | explicit deny in `arn:aws:organizations::655591525836:policy/o-5oxsr1afag/service_control_policy/p-zsnkjw5m` |
+| `ec2:DescribeSubnets` | `f0c6abe0-bd0a-4b2c-be11-b52c88ce1d7a` | same SCP explicit deny |
+| `ec2:DescribeInstances` | `51f8834a-01fc-46ad-9712-cc363ea601a0` | same SCP explicit deny |
+| `s3:ListAllMyBuckets` | `3MYM6GRBN6ZN7BNN` | same SCP explicit deny |
+| `kafka:ListClustersV2` | `309bfabc-083c-46ec-bd14-8425340130ca` | same SCP explicit deny on `arn:aws:kafka:ap-southeast-1:316658061951:/api/v2/clusters` |
+
+The next action is an owner/organization-level authorization change or an
+approved alternate account/role. Do not bypass the SCP or repeatedly rerun
+hosted workflows.
 
 ## Requested owner inputs
 

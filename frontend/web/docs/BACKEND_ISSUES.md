@@ -1,7 +1,8 @@
 # Backend issues found during FE integration
 
-Each issue was reported by the FE, which does not change Backend code. Status was
-checked against `origin/dev` `586bdae` on 2026-11-24.
+These findings were reported during FE integration. Status below was reconciled against
+the merged Gateway changes in `dev` (`3a4cb241`) and the final integration branch on
+2026-11-25.
 
 - **Severity:** High blocks a flow; Medium is a security or integration risk; Low is
   hardening or config.
@@ -11,9 +12,9 @@ checked against `origin/dev` `586bdae` on 2026-11-24.
 
 | ID | Severity | Summary | Owner | Status |
 |---|---|---|---|---|
-| [BE-001](#be-001) | High | Gateway has no public routes for `verification/request` and `verification/confirm` | API Gateway | Open |
-| [BE-002](#be-002) | Medium | Gateway has no route for `logout` | API Gateway | Open |
-| [BE-003](#be-003) | Medium | `reclaimUnverified` replaces the password of an unverified account | Identity Service | Open |
+| [BE-001](#be-001) | High | Gateway has no public routes for `verification/request` and `verification/confirm` | API Gateway | Fixed (verified in `dev`) |
+| [BE-002](#be-002) | Medium | Gateway has no route for `logout` | API Gateway | Fixed (verified in `dev`) |
+| [BE-003](#be-003) | Medium | `reclaimUnverified` replaces the password of an unverified account | Identity Service | Fixed (final integration branch) |
 | [BE-004](#be-004) | Low | Register reveals account state (201 vs 409) | Identity Service | Open |
 | [BE-005](#be-005) | Medium | Bearer tokens must live in `localStorage`; no HttpOnly cookie option | Identity Service (FE follows) | Open |
 | [BE-006](#be-006) | Low | Local Identity CORS is off, so a direct-mode FE build cannot call it | Identity Service | Open |
@@ -22,36 +23,31 @@ checked against `origin/dev` `586bdae` on 2026-11-24.
 | [BE-017](#be-017) | Low | Intermittent ~30 s Identity login latency | Identity Service | Open (monitoring) |
 
 <a id="be-001"></a>
-## BE-001 — Gateway: verification routes are not public
+## BE-001 — Gateway: verification routes are public
 
-- **Evidence:**
-  - Gateway `publicMethodAllowed` allows only `register`, `login` and `token/refresh`.
-  - `docs/ops/service-route-registry.md` lists verification as unregistered.
-  - No remote branch adds these routes.
-- **Impact:** with `VITE_API_URL` pointing at the Gateway, email verification and resend
-  fail. Registration cannot be completed through the Gateway.
-- **Proposal:** add anonymous POST routes for both paths, with no token relay and with
-  Identity rate limiting.
+- **Evidence:** `dev` contains the public POST routes for both verification request and
+  confirmation aliases, with no token relay and the Gateway's configured rate limits.
+- **Verification:** Gateway route configuration and Maven verification passed before the
+  PR #79 merge; hosted workflow results were unavailable because of exhausted credits.
 
 <a id="be-002"></a>
-## BE-002 — Gateway: logout route is missing
+## BE-002 — Gateway: logout route is public
 
-- **Evidence:** the same allowlist as BE-001. Identity itself exposes
-  `POST /api/v1/auth/logout` (permitAll, refresh token in the body).
-- **Impact:** through the Gateway, logout clears only local tokens and the server session
-  stays valid. The FE reports this as `{ serverRevoked: false }`.
-- **Proposal:** add an anonymous POST route for logout.
+- **Evidence:** `dev` exposes `POST /api/v1/auth/logout` through the Gateway as an
+  anonymous route. Identity still receives the refresh token in the request body and
+  revokes the server-side family.
+- **Verification:** Gateway route configuration and Maven verification passed before the
+  PR #79 merge; hosted workflow results were unavailable because of exhausted credits.
 
 <a id="be-003"></a>
-## BE-003 — Identity: pre-verification account takeover
+## BE-003 — Identity: pre-verification account takeover (fixed)
 
-- **Evidence:**
-  - `JdbcIdentityStore` `reclaimUnverified` calls `resetPassword(...)`.
-  - E2E REG-015: re-registering an unverified email returns 201 and sends a new link.
-- **Impact:** anyone who knows an unverified email can set its password. If the owner
-  later verifies through the newest link, the attacker's password is the one in place.
-- **Proposal:** do not replace the password on reclaim. Instead, resend the existing link,
-  or require the email owner to confirm before any change.
+- **Evidence:** the vulnerable implementation was confirmed in the source. The fix keeps
+  the existing password, rotates only the verification action, and requires the mailbox
+  owner to use the normal password-reset flow after verification if a new password is
+  needed.
+- **Verification:** the original reclaim flow and a new claimant-after-owner regression
+  test pass in `AuthenticationFlowIT` (2/2 focused tests).
 
 <a id="be-004"></a>
 ## BE-004 — Identity: registration enumeration
