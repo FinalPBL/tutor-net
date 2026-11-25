@@ -178,15 +178,13 @@ resource "aws_iam_role_policy" "profile_s3" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "ProfileBucketMetadata"
         Effect   = "Allow"
         Action   = ["s3:GetBucketLocation", "s3:ListBucket"]
         Resource = aws_s3_bucket.profile[0].arn
       },
       {
-        Sid      = "ProfileObjects"
         Effect   = "Allow"
-        Action   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${aws_s3_bucket.profile[0].arn}/*"
       }
     ]
@@ -202,13 +200,11 @@ resource "aws_iam_role_policy" "social_s3" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid      = "SocialBucketLocation"
         Effect   = "Allow"
         Action   = ["s3:GetBucketLocation"]
         Resource = var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn
       },
       {
-        Sid      = "SocialBucketList"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
         Resource = var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn
@@ -217,9 +213,8 @@ resource "aws_iam_role_policy" "social_s3" {
         }
       },
       {
-        Sid      = "SocialObjects"
         Effect   = "Allow"
-        Action   = ["s3:DeleteObject", "s3:GetObject", "s3:PutObject"]
+        Action   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
         Resource = "${var.social_content_s3_mode == "create" ? aws_s3_bucket.social[0].arn : data.aws_s3_bucket.social[0].arn}/social-content/*"
       }
     ]

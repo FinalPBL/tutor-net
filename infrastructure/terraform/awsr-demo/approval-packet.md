@@ -56,6 +56,16 @@ run the inline-policy imports above. Model their existing policy ARNs with
 managed-policy attachment resources first, then import those attachments;
 detaching or deleting the Console-created policies is prohibited here.
 
+The role trust, instance-profile membership, managed attachments, and both
+inline policy documents were subsequently read successfully. The inline
+Terraform policy JSON now matches the verified Console policies without
+changing permissions. The instance profile currently reports no tags, while
+Terraform expects the approved TutorNET/default tags; role tags remain
+unreadable because `iam:ListRoleTags` and `iam:ListInstanceProfileTags` still
+return `AccessDenied` for `local-ai-agent`. The latest no-mutation plan remains
+8 creates and 16 no-ops; its SHA-256 is
+`C6759271EA662F5190C5D3DF1D419FF78BB8DA7449D87470F458907F8A5808BE`.
+
 ## AWS Sydney preflight evidence — 2026-11-25
 
 Authorized profile: `default`; account `316658061951`; principal
