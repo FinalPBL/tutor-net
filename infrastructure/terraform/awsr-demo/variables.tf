@@ -4,6 +4,12 @@ variable "enabled" {
   default     = false
 }
 
+variable "enable_backup" {
+  type        = bool
+  description = "Create AWS Backup resources. Keep false for the low-cost single-node demo unless separately approved."
+  default     = false
+}
+
 variable "profile_s3_bucket_name" {
   type        = string
   description = "Owner-approved private S3 bucket name for profile objects. Required only when enabled."
@@ -60,7 +66,7 @@ variable "admin_cidr" {
 
 variable "data_volume_size_gib" {
   type    = number
-  default = 100
+  default = 60
 }
 
 variable "data_volume_type" {
@@ -83,6 +89,12 @@ variable "approved_budget_limit" {
   default = null
 }
 
+variable "root_volume_size_gib" {
+  type        = number
+  description = "Encrypted EC2 root volume size."
+  default     = 30
+}
+
 variable "backup_delete_after_days" {
   type    = number
   default = 30
@@ -91,6 +103,12 @@ variable "backup_delete_after_days" {
 variable "enable_public_ip" {
   type    = bool
   default = false
+}
+
+variable "public_https_ingress_cidrs" {
+  type        = set(string)
+  description = "Owner-approved source CIDRs allowed to reach the demo HTTPS endpoint on port 443."
+  default     = []
 }
 
 variable "https_egress_cidrs" {
@@ -129,5 +147,17 @@ check "social_bucket_required_when_enabled" {
   assert {
     condition     = !var.enabled || try(trimspace(var.social_content_s3_bucket_name), "") != ""
     error_message = "social_content_s3_bucket_name is required when enabled=true."
+  }
+}
+
+check "aws_demo_network_inputs_required" {
+  assert {
+    condition = !var.enabled || (
+      var.enable_public_ip &&
+      length(var.public_https_ingress_cidrs) > 0 &&
+      length(var.https_egress_cidrs) > 0 &&
+      length(var.dns_egress_cidrs) > 0
+    )
+    error_message = "An enabled AWS demo requires public IP, approved HTTPS ingress, HTTPS egress, and DNS egress CIDRs."
   }
 }

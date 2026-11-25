@@ -1,10 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Bootstrap is intentionally minimal and credential-free. K3s installation,
-# version pinning and EBS mount verification remain owner-approved host steps.
+# Credential-free single-node bootstrap. The volume is attached by Terraform,
+# mounted before K3s installation, and becomes the K3s local-path storage root.
 install -d -m 0750 /etc/tutornet
 cat >/etc/tutornet/awsr-bootstrap.env <<EOF
 TUTORNET_CLUSTER_NAME=${cluster_name}
-TUTORNET_BOOTSTRAP_STATUS=OWNER_APPROVAL_REQUIRED
+TUTORNET_DATA_VOLUME_ID=${data_volume_id}
+TUTORNET_K3S_VERSION=${k3s_version}
+TUTORNET_BOOTSTRAP_STATUS=STARTING
 EOF
+
+if ! command -v curl >/dev/null 2>&1; then
+  dnf install -y curl
+fi
+
+data_device="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${data_volume_id}"
+for _ in $$(seq 1 60); do
+  [[ -e "$${data_device}" ]] && break
+  sleep 2
+done
+if [[ ! -e "$${data_device}" ]]; then
+  sed -i 's/TUTORNET_BOOTSTRAP_STATUS=.*/TUTORNET_BOOTSTRAP_STATUS=DATA_VOLUME_NOT_ATTACHED/' /etc/tutornet/awsr-bootstrap.env
+  exit 1
+fi
+
+if ! blkid "$${data_device}" >/dev/null 2>&1; then
+  mkfs.ext4 -F "$${data_device}"
+fi
+install -d -m 0750 /var/lib/rancher/k3s/storage
+volume_uuid="$$(blkid -s UUID -o value "$${data_device}")"
+grep -q "UUID=$${volume_uuid} /var/lib/rancher/k3s/storage" /etc/fstab || \
+  echo "UUID=$${volume_uuid} /var/lib/rancher/k3s/storage ext4 defaults,nofail 0 2" >> /etc/fstab
+mountpoint -q /var/lib/rancher/k3s/storage || mount /var/lib/rancher/k3s/storage
+
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="${k3s_version}" sh -s - server \
+  --write-kubeconfig-mode 600
+
+sed -i 's/TUTORNET_BOOTSTRAP_STATUS=.*/TUTORNET_BOOTSTRAP_STATUS=READY/' /etc/tutornet/awsr-bootstrap.env

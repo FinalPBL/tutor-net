@@ -239,6 +239,17 @@ resource "aws_security_group" "k3s" {
     }
   }
 
+  dynamic "ingress" {
+    for_each = var.public_https_ingress_cidrs
+    content {
+      description = "Owner-approved AWS demo HTTPS source"
+      from_port   = 443
+      to_port     = 443
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value]
+    }
+  }
+
   ingress {
     description = "Private VPC node-to-node traffic"
     from_port   = 0
@@ -294,17 +305,21 @@ resource "aws_instance" "k3s" {
   metadata_options {
     http_endpoint               = "enabled"
     http_tokens                 = "required"
-    http_put_response_hop_limit = 1
+    http_put_response_hop_limit = 2
   }
 
   root_block_device {
     encrypted   = true
     volume_type = "gp3"
-    volume_size = 30
+    volume_size = var.root_volume_size_gib
   }
 
-  user_data = templatefile("${path.module}/user-data.sh.tftpl", { cluster_name = local.name })
-  tags      = local.tags
+  user_data = templatefile("${path.module}/user-data.sh.tftpl", {
+    cluster_name   = local.name
+    data_volume_id = aws_ebs_volume.data[0].id
+    k3s_version    = "v1.31.5+k3s1"
+  })
+  tags = local.tags
 }
 
 resource "aws_ebs_volume" "data" {
@@ -326,13 +341,13 @@ resource "aws_volume_attachment" "data" {
 }
 
 resource "aws_backup_vault" "k3s" {
-  count = var.enabled ? 1 : 0
+  count = var.enabled && var.enable_backup ? 1 : 0
   name  = "${local.name}-vault"
   tags  = local.tags
 }
 
 resource "aws_iam_role" "backup" {
-  count = var.enabled ? 1 : 0
+  count = var.enabled && var.enable_backup ? 1 : 0
   name  = "${local.name}-backup"
   assume_role_policy = jsonencode({
     Version   = "2012-10-17"
@@ -342,19 +357,19 @@ resource "aws_iam_role" "backup" {
 }
 
 resource "aws_iam_role_policy_attachment" "backup" {
-  count      = var.enabled ? 1 : 0
+  count      = var.enabled && var.enable_backup ? 1 : 0
   role       = aws_iam_role.backup[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup"
 }
 
 resource "aws_iam_role_policy_attachment" "backup_restore" {
-  count      = var.enabled ? 1 : 0
+  count      = var.enabled && var.enable_backup ? 1 : 0
   role       = aws_iam_role.backup[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForRestores"
 }
 
 resource "aws_backup_plan" "k3s" {
-  count = var.enabled ? 1 : 0
+  count = var.enabled && var.enable_backup ? 1 : 0
   name  = "${local.name}-daily"
   rule {
     rule_name         = "daily-ebs"
@@ -366,7 +381,7 @@ resource "aws_backup_plan" "k3s" {
 }
 
 resource "aws_backup_selection" "data" {
-  count        = var.enabled ? 1 : 0
+  count        = var.enabled && var.enable_backup ? 1 : 0
   iam_role_arn = aws_iam_role.backup[0].arn
   name         = "${local.name}-data"
   plan_id      = aws_backup_plan.k3s[0].id

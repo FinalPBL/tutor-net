@@ -226,7 +226,7 @@ spec:
     spec:
       containers:
         - name: kafka
-          image: bitnami/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST
+          image: bitnamilegacy/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST
 ---
 apiVersion: batch/v1
 kind: Job
@@ -237,4 +237,4 @@ spec:
     spec:
       containers:
         - name: provision
-          image: bitnami/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST
+          image: bitnamilegacy/kafka@sha256:REPLACE_WITH_OWNER_APPROVED_KAFKA_IMAGE_DIGEST

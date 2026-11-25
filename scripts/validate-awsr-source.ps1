@@ -13,7 +13,8 @@ function Require-File([string]$relativePath) {
 }
 
 function Require-Pattern([string]$text, [string]$pattern, [string]$message) {
-    if ($text -notmatch $pattern) { throw $message }
+    $normalizedText = $text -replace "`r`n", "`n"
+    if ($normalizedText -notmatch $pattern) { throw $message }
 }
 
 $root = Require-File 'infrastructure/kubernetes/awsr-demo/kustomization.yaml'
@@ -36,7 +37,8 @@ Require-Pattern $stateful 'storageClassName: gp3' 'AWS stateful storage must use
 Require-Pattern $stateful 'replicas: 0' 'Stateful workloads must remain gated before owner review'
 
 $gitops = Require-File 'infrastructure/kubernetes/awsr-demo/gitops/observability-applications.yaml'
-$applicationCount = ([regex]::Matches($gitops, '(?m)^kind: Application$')).Count
+$gitopsNormalized = $gitops -replace "`r`n", "`n"
+$applicationCount = ([regex]::Matches($gitopsNormalized, '(?m)^kind: Application$')).Count
 if ($applicationCount -ne 6) { throw "Expected exactly six AWSR observability Applications, found $applicationCount" }
 Require-Pattern $gitops 'targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606' 'AWSR observability Applications must be pinned'
 if ($gitops -match '(?m)^\s+automated:') { throw 'AWSR observability Applications must remain manual-sync' }

@@ -63,7 +63,8 @@ foreach ($required in @(
         'name: kafka-runtime',
         'name: kafka-provisioning',
         'name: marketplace-skill-grpc-client-tls',
-        'name: skill-grpc-tls')) {
+        'name: skill-grpc-tls',
+        'name: api-gateway-tls')) {
     if (-not $text.Contains($required)) {
         throw "Required owner-created secret reference is missing: $required"
     }

@@ -4,3 +4,4 @@ kind: Kustomization
 # Reuse OPS2 Gateway resources and preserve their fail-closed release gates.
 resources:
   - ../../ops2/gateway
+  - aws-ingress.yaml

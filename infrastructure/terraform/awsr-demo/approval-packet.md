@@ -1,34 +1,47 @@
 # TutorNET AWSR demo — Terraform plan and cost approval packet
 
-Status: `BLOCKED_AUTHORIZATION` — source is ready for an owner-reviewed plan,
-but this workspace cannot obtain an enabled Terraform plan or deploy because the
-active AWS principal is denied by an Organizations SCP for the required discovery
-APIs. No AWS resource has been created by this branch.
+Status: `READY_FOR_OWNER_COST_APPROVAL` — the Sydney preflight and enabled
+Terraform plan completed without creating AWS resources. Apply remains gated on
+the owner’s explicit cost/resource approval and runtime-secret handoff.
 
-The only executable Terraform plan completed here is the fail-closed
-`enabled=false` plan: no changes. `terraform init -backend=false` and
-`terraform validate` passed with the verified Terraform v1.17.2 Windows binary;
-the provider lock file remains authoritative. This is a source gate, not an AWS
-deployment plan.
+`terraform init -backend=false`, `terraform validate`, and an enabled
+`terraform plan -refresh=true` passed with the verified Terraform v1.17.2
+Windows binary. The enabled plan is saved locally as
+`aws-demo-sydney-refresh.plan` and contains 23 creates, 0 changes, and 0
+destroys. It does not apply anything. The provider lock file remains
+authoritative.
 
-## AWS preflight evidence — 2026-11-25
+## AWS Sydney preflight evidence — 2026-11-25
 
 Authorized profile: `default`; account `316658061951`; principal
-`arn:aws:iam::316658061951:user/local-ai-agent`; region `ap-southeast-1`.
-Read-only discovery calls returned explicit Organizations SCP denies. No
-mutation was attempted, and no credentials or session material were printed.
+`arn:aws:iam::316658061951:user/local-ai-agent`; region `ap-southeast-2`.
+The owner-verified Free Plan state is ACTIVE with `199.999084 USD` remaining
+through `2027-05-22`. No credentials or session material were printed.
 
 | Action | Request ID | Denial context |
 |---|---|---|
-| `ec2:DescribeVpcs` | `500a07f3-2280-4a5b-9037-0ae9108c5a07` | explicit deny in `arn:aws:organizations::655591525836:policy/o-5oxsr1afag/service_control_policy/p-zsnkjw5m` |
-| `ec2:DescribeSubnets` | `f0c6abe0-bd0a-4b2c-be11-b52c88ce1d7a` | same SCP explicit deny |
-| `ec2:DescribeInstances` | `51f8834a-01fc-46ad-9712-cc363ea601a0` | same SCP explicit deny |
-| `s3:ListAllMyBuckets` | `3MYM6GRBN6ZN7BNN` | same SCP explicit deny |
-| `kafka:ListClustersV2` | `309bfabc-083c-46ec-bd14-8425340130ca` | same SCP explicit deny on `arn:aws:kafka:ap-southeast-1:316658061951:/api/v2/clusters` |
+| `sts:GetCallerIdentity` | verified account `316658061951` | allowed |
+| `ec2:DescribeVpcs` | `vpc-0ad670e003807c5f2` | default VPC, `172.31.0.0/16`, available |
+| `ec2:DescribeSubnets` | `subnet-0d9518ad369cf86df` | `ap-southeast-2a`, public-IP-on-launch, 4091 addresses available |
+| `ec2:DescribeRouteTables` | `rtb-04dcc59ec5dde247f` | main table routes `0.0.0.0/0` through `igw-0a192aae5ac518ce7` |
+| `ec2:DescribeInstanceTypeOfferings` | `m7i-flex.large` | offered in `ap-southeast-2a` |
+| `ec2:DescribeInstanceTypes` | `m7i-flex.large` | `FreeTierEligible=true`, 2 vCPU, 8192 MiB |
+| `ec2:RunInstances --dry-run` | `ami-09629a07905075888` | `DryRunOperation`: request would succeed; no instance created |
+| `ec2:DescribeInstances` | VPC filter | no instances |
+| `ecr:DescribeRepositories` | region filter | no repositories; ECR creation/push still approval-gated |
+| `s3:HeadBucket` | two proposed names | HTTP 404 for both; no buckets created |
+| `s3:ListAllMyBuckets` | account-wide | explicit Organizations SCP deny; exact-bucket checks remain usable |
+| `ce:GetCostAndUsage` | 2026-11-01 through 2026-11-26 | estimated current spend effectively USD 0 |
+| `freetier:GetAccountPlanState` | account plan | `FREE`, `ACTIVE`, `199.999084 USD` remaining |
+| `budgets:DescribeBudgets` | existing account budget | existing `0.01 USD` monthly budget, actual `0.001 USD` |
 
-The next action is an owner/organization-level authorization change or an
-approved alternate account/role. Do not bypass the SCP or repeatedly rerun
-hosted workflows.
+The old Singapore SCP evidence is historical and superseded for this delivery;
+it is not a Sydney deployment blocker and will not be repeatedly retried.
+
+GitHub Actions hosted pre-execution failures are classified as
+`BLOCKED_BILLING / FAILED_PREEXEC` because repository workflow credits are
+exhausted. They are not code failures, are not a substitute for the local
+gates below, and will not be repeatedly rerun.
 
 ## Requested owner inputs
 
@@ -37,7 +50,8 @@ approved CI secret store:
 
 - AWS region, VPC, private subnet, AMI, instance type, and optional SSH key.
 - Narrow administrative CIDR, if SSH is required; otherwise leave it null.
-- Approved HTTPS and DNS egress CIDRs or private endpoint routing.
+- Approved HTTPS ingress CIDR(s), plus HTTPS and DNS egress CIDRs. The example
+  uses `0.0.0.0/0` for a public demo and must be narrowed or explicitly approved.
 - Profile bucket name (preserved functionality) and Social Content bucket name.
 - `social_content_s3_mode`: `create` for the private Terraform-managed bucket,
   or `existing` only after confirming the existing bucket has Block Public
@@ -47,11 +61,15 @@ approved CI secret store:
 
 ## Consolidated resource plan
 
-When `enabled=true`, the module plans one private single-node EC2/K3s host,
-one encrypted data EBS volume and attachment, a private security group with no
-default egress, an instance role/profile with SSM plus least-privilege Profile
-and Social Content S3 access, an AWS Backup vault/plan/selection, and an
-optional monthly budget. The module does not create public ingress.
+When `enabled=true`, the module plans one public-IP single-node EC2/K3s host,
+one encrypted 30 GiB root volume, one encrypted 60 GiB gp3 data volume and
+attachment, a security group with owner-approved HTTPS ingress and only
+owner-approved HTTPS/DNS egress, an instance role/profile with SSM plus
+least-privilege Profile and Social Content S3 access, two private S3 buckets,
+and two optional SSM documents. AWS Backup, NAT Gateway, ALB, RDS, MSK,
+Elasticsearch, and a monthly budget are not included in the low-cost default.
+The bootstrap mounts the data volume at K3s local-path storage and installs
+the pinned K3s version `v1.31.5+k3s1`; IMDSv2 is required with hop limit 2.
 
 The Profile bucket remains separately managed. Social Content is either created
 with the same private controls or referenced as an owner-approved existing
@@ -70,24 +88,60 @@ Kafka service runtime must inject `KAFKA_SASL_JAAS_CONFIG` and the truststore
 password. The provisioner creates the required topics and grants only the
 listed producer/consumer topic and group ACLs.
 
-## Cost approval
+## Image preparation evidence — local only
 
-Approve the plan only after the owner supplies the values above and reviews the
-actual `terraform plan` output in the target account and region. Expected cost
-drivers are the EC2 instance, 30 GiB encrypted root EBS, approved data EBS,
-backup storage, S3 storage/requests, CloudWatch/SSM usage, and any NAT Gateway,
-public IPv4, or controlled egress selected outside this module. This packet
-does not invent prices; AWS Pricing Calculator or the account bill estimator
-must supply the region-specific estimate.
+The following images built locally from source `eb7ec149` and have immutable
+local image IDs. ECR repositories do not yet exist and no image has been
+pushed; publishing is part of the post-approval execution step.
+
+| Workload | Local image ID |
+|---|---|
+| API Gateway | `e3a7b28d272ddae53731515abc921c348c3ab40de54343905802fa7096315079` |
+| Identity | `547f791bc644b0833e48938dec2a26a9fc8f450c8ac0288e9ac57cc7efc50cbe` |
+| Profile | `84a801ea53b51ed6ffa14789addce58cd293884352686361f5734fa3b73daca4` |
+| Skill | `c7e7b4cd69206261fada686f6f503ccbf2cec52b854a5fee472848cff76b3e8a` |
+| Marketplace | `235bf0b67f5dd9fcce7b0f414b20fa18fe76f271e7e4b8b9d63669c989f94b03` |
+| Social Content | `c3211ff08ec60e69017c662a715ae0f569d3cf03a36ede1f49a4326e3e71d60b` |
+| Feed | `b7197ce9497c225439c816ca1b4fd8baf713af82ef5e1c5f42ca74711a94ed29` |
+| Notification | `ff1134406621e90b0a0481982c97a118949633d9b2f4751e1182df3aaeedbc60` |
+| Review | `341bd659de08d6bb03609cbce634143d3b6c5ed18751343707df5023065ec671` |
+
+Pulled infrastructure references are pinned locally as Postgres
+`e62fbf9d3e2b49816a32c400ed2dba83e3b361e6833e624024309c35d334b412`,
+PgBouncer `377dec3c0e4a66a1077ec043e16a26ed5702a6d954011a7983a1457c2e070b1d`,
+Redis `3aaec283e6e593bde528077d60280ac1589887067a39273348860837c9346d7e`,
+and Kafka `bitnamilegacy/kafka:3.9.0` digest
+`55df55bcf7ed5980447387620afa3498eab3985a4d8c731013d82b3fa8b43bff`.
+
+## Cost approval checkpoint
+
+The AWS Price List API returned Sydney on-demand rates of `$0.1197/hour` for
+Linux `m7i-flex.large`, `$0.096/GB-month` for gp3, and `$0.025/GB-month` for
+S3 Standard. AWS VPC pricing lists `$0.005/hour` for one in-use public IPv4.
+Using a scripted calculation, the 30 GiB root + 60 GiB data volumes (90 GiB
+total), one public IPv4, and 1 GiB across two buckets are approximately:
+
+| Operation window | EC2 | public IPv4 | EBS | S3 | subtotal* |
+|---|---:|---:|---:|---:|---:|
+| 72 hours | $8.618400 | $0.360000 | $0.852164 | $0.002466 | $9.833030 |
+| 730 hours | $87.381000 | $3.650000 | $8.640000 | $0.025000 | $99.696000 |
+
+`*` Excludes image-transfer, ECR storage, S3 request/transfer, CloudWatch,
+SSM, taxes, and any owner-selected ingress/egress services. No NAT Gateway,
+ALB, EKS, MSK, RDS, or AWS Backup charge is included. Free Plan credits and
+AWS Free Tier eligibility may reduce the bill, but are not treated as a
+guarantee; stop the instance when the demo is idle.
 
 Required approval record:
 
 ```text
 AWS account / region:
 Terraform plan artifact or run URL:
-Approved resource and monthly cost ceiling:
+Approved demo operating window and monthly cost ceiling:
 Approved S3 mode and bucket names:
-Approved egress and public-IP decision:
+Approved HTTPS ingress CIDR(s), egress CIDR(s), and public-IP decision:
+Approved ECR repositories/image-push:
+Approved external runtime-secret and TLS provisioning method:
 Approver / date:
 ```
 
