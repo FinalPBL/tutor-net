@@ -1,0 +1,180 @@
+# Phase 3 provisional values for open-telemetry/opentelemetry-collector 0.111.0.
+# VERIFY_BEFORE_DEPLOY: validate chart index/schema and render this config with
+# the contrib image before sync. No live telemetry claim is made.
+
+# VERIFY_BEFORE_DEPLOY: confirm the pinned chart supports this common key
+# before relying on deterministic service naming.
+fullnameOverride: otel-collector
+
+mode: daemonset
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: 0.111.0
+  pullPolicy: IfNotPresent
+
+command:
+  name: otelcol-contrib
+
+serviceAccount:
+  create: false
+  name: tutornet-otel-collector
+
+service:
+  enabled: true
+  type: ClusterIP
+
+ports:
+  otlp:
+    enabled: true
+    containerPort: 4317
+    servicePort: 4317
+    hostPort: 0
+    protocol: TCP
+  otlp-http:
+    enabled: true
+    containerPort: 4318
+    servicePort: 4318
+    hostPort: 0
+    protocol: TCP
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+  metrics:
+    enabled: true
+    containerPort: 8888
+    servicePort: 8888
+    hostPort: 0
+    protocol: TCP
+
+extraVolumes:
+  - name: varlogpods
+    hostPath:
+      path: /var/log/pods
+      type: Directory
+
+extraVolumeMounts:
+  - name: varlogpods
+    mountPath: /var/log/pods
+    readOnly: true
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# VERIFY_BEFORE_DEPLOY: validate the pinned chart probe value schema and
+# rendered pod port before deployment. These probes target the Collector
+# health_check extension at its configured internal port 13133 and path /.
+readinessProbe:
+  httpGet:
+    path: /
+    port: 13133
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+livenessProbe:
+  httpGet:
+    path: /
+    port: 13133
+  initialDelaySeconds: 30
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+config:
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+    filelog:
+      include:
+        - /var/log/pods/*/*/*.log
+      # The container parser extracts Kubernetes identity from the standard
+      # /var/log/pods/<namespace>_<pod>_<uid>/<container> path. Exclude this
+      # namespace to avoid collecting the Collector's own logs.
+      exclude:
+        - /var/log/pods/observability_*/*/*.log
+      start_at: end
+      include_file_path: true
+      operators:
+        - id: cri-parser
+          type: container
+          format: cri
+          add_metadata_from_filepath: true
+        - id: json-parser
+          type: json_parser
+          parse_from: body
+          if: 'body matches "^\\{"'
+
+  processors:
+    memory_limiter:
+      check_interval: 5s
+      limit_mib: 384
+      spike_limit_mib: 96
+    batch:
+      timeout: 5s
+      send_batch_size: 512
+  exporters:
+    otlp/tempo:
+      endpoint: tutornet-tempo.observability.svc.cluster.local:4317
+      tls:
+        insecure: true
+      retry_on_failure:
+        enabled: true
+        initial_interval: 5s
+        max_interval: 30s
+        max_elapsed_time: 5m
+    # VERIFY_BEFORE_DEPLOY: Loki 6.23.0 OTLP/HTTP ingestion path and label
+    # mapping must be checked before this generic exporter is relied upon.
+    otlphttp/loki:
+      endpoint: http://tutornet-loki.observability.svc.cluster.local:3100/otlp
+      retry_on_failure:
+        enabled: true
+        initial_interval: 5s
+        max_interval: 30s
+        max_elapsed_time: 5m
+
+  service:
+    extensions:
+      - health_check
+    telemetry:
+      metrics:
+        address: 0.0.0.0:8888
+    pipelines:
+      logs:
+        receivers:
+          - filelog
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - otlphttp/loki
+      traces:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - otlp/tempo
+
+# This is a node log collector only. It does not configure Profile Service OTLP
+# export and does not create distributed traces from CAP-18 client logs.

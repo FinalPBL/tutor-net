@@ -13,6 +13,7 @@ public final class GradePersistenceMapper {
                 domain.getId(),
                 domain.getCode(),
                 domain.getName(),
+                domain.getSortOrder(),
                 domain.getStatus(),
                 domain.getCreatedAt(),
                 domain.getUpdatedAt());
@@ -24,6 +25,7 @@ public final class GradePersistenceMapper {
                 entity.getId(),
                 entity.getCode(),
                 entity.getName(),
+                entity.getSortOrder(),
                 entity.getStatus(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt());

@@ -1,0 +1,7 @@
+# This example is non-deployable until the owner supplies identity and authorization.
+all:
+  children:
+    vm1_edge:
+      hosts:
+        vm1-edge-operator-supplied:
+          ansible_host: REPLACE_WITH_OPERATOR_SUPPLIED_VM1_IDENTITY

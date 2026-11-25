@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: awsr-backup-recovery-policy
+  namespace: tutornet-infra
+  annotations:
+    tutornet.io/execution: owner-approved-runbook-only
+data:
+  policy.yaml: |
+    version: 1
+    execution: disabled-until-owner-approval
+    postgres: per-service logical or version-compatible physical backup plus WAL; verify checksums and isolated restore
+    kafka: preserve KRaft metadata, node identity, partition logs and group-offset evidence; no generic volume copy
+    redis: RDB/AOF and ACL/config only after limiter durability decision; stale counters are never imported automatically
+    minio: object/version/checksum inventory plus bucket policy and lifecycle metadata
+    k3s: preserve server token and datastore backup separately from application PVC snapshots
+    restore: isolated target, no overwrite of source, validate schema/grants/sequences/offsets/object checksums before cutover
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: postgres-awsr-pdb, namespace: tutornet-infra}
+spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: postgres}}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: kafka-awsr-pdb, namespace: tutornet-infra}
+spec: {maxUnavailable: 1, selector: {matchLabels: {app.kubernetes.io/name: kafka}}}

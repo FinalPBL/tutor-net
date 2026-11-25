@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.platform.configuration.HttpClientProperties;
 import com.tutornet.skill.platform.context.RequestContextHolder;
 import java.net.http.HttpClient;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatusCode;
@@ -14,12 +13,6 @@ import org.springframework.web.client.RestClient;
 
 @Configuration(proxyBeanMethods = false)
 public class RestClientConfiguration {
-    @Bean
-    @ConditionalOnMissingBean
-    RestClient.Builder restClientBuilder() {
-        return RestClient.builder();
-    }
-
     @Bean
     RestClient platformRestClient(
             RestClient.Builder builder, HttpClientProperties properties, ObjectMapper objectMapper) {

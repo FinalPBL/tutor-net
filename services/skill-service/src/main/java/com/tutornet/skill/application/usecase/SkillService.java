@@ -1,15 +1,19 @@
 package com.tutornet.skill.application.usecase;
 
 import com.tutornet.skill.application.port.in.SkillServicePort;
+import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.domain.Skill;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,11 +23,22 @@ public class SkillService implements SkillServicePort {
     private final SkillRepositoryPort skillRepository;
     private final SubjectRepositoryPort subjectRepository;
     private final Clock clock;
+    private final Optional<SkillEventPublisher> events;
 
     public SkillService(SkillRepositoryPort skillRepository, SubjectRepositoryPort subjectRepository, Clock clock) {
+        this(skillRepository, subjectRepository, clock, Optional.empty());
+    }
+
+    @Autowired
+    public SkillService(
+            SkillRepositoryPort skillRepository,
+            SubjectRepositoryPort subjectRepository,
+            Clock clock,
+            Optional<SkillEventPublisher> events) {
         this.skillRepository = skillRepository;
         this.subjectRepository = subjectRepository;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -32,7 +47,10 @@ public class SkillService implements SkillServicePort {
         validateSubjectIds(subjectIds);
         Instant now = Instant.now(clock);
         Skill skill = Skill.create(UUID.randomUUID(), name, description, subjectIds, now);
-        return skillRepository.save(skill);
+        Skill saved = skillRepository.save(skill);
+        events.ifPresent(
+                e -> e.publish("skill.skill.created", saved.getId().toString(), Map.of("skillId", saved.getId())));
+        return saved;
     }
 
     @Override
@@ -61,7 +79,10 @@ public class SkillService implements SkillServicePort {
             }
         }
 
-        return skillRepository.save(skill);
+        Skill saved = skillRepository.save(skill);
+        events.ifPresent(
+                e -> e.publish("skill.skill.updated", saved.getId().toString(), Map.of("skillId", saved.getId())));
+        return saved;
     }
 
     @Override
@@ -80,6 +101,25 @@ public class SkillService implements SkillServicePort {
     @Transactional(readOnly = true)
     public List<Skill> getSkills(boolean activeOnly) {
         return skillRepository.findAll(activeOnly);
+    }
+
+    @Override
+    @Transactional
+    public Skill linkSubject(UUID skillId, UUID subjectId) {
+        Skill skill = getSkillById(skillId);
+        validateSubjectIds(Set.of(subjectId));
+        Set<UUID> subjects = new java.util.HashSet<>(skill.getSubjectIds());
+        subjects.add(subjectId);
+        return updateSkill(skillId, null, null, subjects, null);
+    }
+
+    @Override
+    @Transactional
+    public Skill unlinkSubject(UUID skillId, UUID subjectId) {
+        Skill skill = getSkillById(skillId);
+        Set<UUID> subjects = new java.util.HashSet<>(skill.getSubjectIds());
+        subjects.remove(subjectId);
+        return updateSkill(skillId, null, null, subjects, null);
     }
 
     private void validateSubjectIds(Set<UUID> subjectIds) {

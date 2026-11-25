@@ -115,6 +115,46 @@ class StartupConfigurationValidatorTest {
     }
 
     @Test
+    void rejectsPlaintextKafkaWhenEnabledInProduction() {
+        MockEnvironment env = validEnvironment("prod");
+        env.setProperty("platform.messaging.kafka.enabled", "true");
+        env.setProperty("spring.kafka.properties.security.protocol", "PLAINTEXT");
+        assertThatThrownBy(() -> validator(env).run(null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("SASL_SSL");
+    }
+
+    @Test
+    void acceptsScramSslKafkaWhenEnabledInProduction() {
+        MockEnvironment env = validEnvironment("production");
+        env.setProperty("platform.messaging.kafka.enabled", "true");
+        env.setProperty("spring.kafka.properties.security.protocol", "SASL_SSL");
+        env.setProperty("spring.kafka.properties.sasl.mechanism", "SCRAM-SHA-256");
+        env.setProperty("spring.kafka.properties.sasl.jaas.config", "injected-jaas-config");
+        assertThatCode(() -> validator(env).run(null)).doesNotThrowAnyException();
+    }
+
+    private static MockEnvironment validEnvironment(String profile) {
+        MockEnvironment env = new MockEnvironment();
+        env.setActiveProfiles(profile);
+        return env;
+    }
+
+    private static StartupConfigurationValidator validator(MockEnvironment env) {
+        SecurityProperties securityProperties =
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
+        ObservabilityProperties observabilityProperties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 100, 524_288, 4096));
+        IdempotencyProperties idempotencyProperties = new IdempotencyProperties(Duration.ofHours(24), 262_144, 262_144);
+        HttpClientProperties httpClientProperties =
+                new HttpClientProperties(Duration.ofSeconds(5), Duration.ofSeconds(5));
+        return new StartupConfigurationValidator(
+                securityProperties, observabilityProperties, httpClientProperties, idempotencyProperties, env);
+    }
+
+    @Test
     void rejectsInvalidConnectTimeout() {
         MockEnvironment env = new MockEnvironment();
         SecurityProperties securityProperties =

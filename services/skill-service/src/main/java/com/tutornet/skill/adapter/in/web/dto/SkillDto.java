@@ -11,6 +11,8 @@ public final class SkillDto {
 
     private SkillDto() {}
 
+    public record LinkSubjectRequest(UUID skillId, UUID subjectId) {}
+
     public record CreateSkillRequest(
             @NotBlank(message = "name is required")
             @Size(min = 1, max = 150, message = "name must be between 1 and 150 characters")

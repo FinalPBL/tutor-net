@@ -1,0 +1,11 @@
+target/*
+!target/feed-service-0.1.0-SNAPSHOT.jar
+.git/
+.idea/
+.vscode/
+*.iml
+.env
+logs/
+*.log
+*.log.gz
+Backend Microservice Template - Usage Guide.docx

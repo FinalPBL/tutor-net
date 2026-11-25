@@ -1,0 +1,10 @@
+[Unit]
+Description=TutorNET VM3 backup schedule (not installed in Phase 1)
+
+[Timer]
+OnCalendar={{ vm3_backup_schedule | default('UNKNOWN', true) }}
+Persistent=true
+Unit=vm3-backup.service
+
+[Install]
+WantedBy=timers.target

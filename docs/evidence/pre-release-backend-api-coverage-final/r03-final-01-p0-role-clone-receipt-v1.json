@@ -1,0 +1,58 @@
+{
+  "fixture": "tutornet-r03-final-01-p0-role-clone-20261123",
+  "role": "R03_CLONE_ROLE_8C3D1CF4",
+  "permission": "identity.r03.clone.71d9785c",
+  "rows": [
+    {
+      "operation_id": "identity-service-get-api-v1-admin-roles-rolecode-permissions-no-token",
+      "method": "GET",
+      "path": "/api/v1/admin/roles/{roleCode}/permissions",
+      "expected_status": 401,
+      "actual_status": 401,
+      "result": "PASS",
+      "assertion": "Missing bearer token is rejected before the mutation fixture.",
+      "response_body_recorded": false,
+      "source_head": "9480ec731cdc78c386a472aaaf94802483749747"
+    },
+    {
+      "operation_id": "identity-service-get-api-v1-admin-roles-rolecode-permissions-non-admin",
+      "method": "GET",
+      "path": "/api/v1/admin/roles/{roleCode}/permissions",
+      "expected_status": 403,
+      "actual_status": 403,
+      "result": "PASS",
+      "assertion": "Verified non-ADMIN actor is forbidden in the isolated fixture.",
+      "response_body_recorded": false,
+      "source_head": "9480ec731cdc78c386a472aaaf94802483749747"
+    },
+    {
+      "operation_id": "identity-service-put-api-v1-admin-roles-rolecode-permissions-permissioncode",
+      "method": "PUT",
+      "path": "/api/v1/admin/roles/{roleCode}/permissions/{permissionCode}",
+      "expected_status": 204,
+      "actual_status": 204,
+      "result": "PASS",
+      "assertion": "HTTP 204; role_permission_count=1; grant_audit_count=1",
+      "response_body_recorded": false,
+      "source_head": "9480ec731cdc78c386a472aaaf94802483749747"
+    },
+    {
+      "operation_id": "identity-service-delete-api-v1-admin-roles-rolecode-permissions-permissioncode",
+      "method": "DELETE",
+      "path": "/api/v1/admin/roles/{roleCode}/permissions/{permissionCode}",
+      "expected_status": 204,
+      "actual_status": 204,
+      "result": "PASS",
+      "assertion": "HTTP 204; role_permission_count=0; revoke_audit_count=1",
+      "response_body_recorded": false,
+      "source_head": "9480ec731cdc78c386a472aaaf94802483749747"
+    }
+  ],
+  "cleanup": {
+    "synthetic_users_removed": true,
+    "synthetic_role_removed": true,
+    "synthetic_permission_removed": true,
+    "remaining_admin_assignments": 0
+  },
+  "secrets_emitted": false
+}

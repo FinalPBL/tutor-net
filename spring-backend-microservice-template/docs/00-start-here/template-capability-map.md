@@ -153,8 +153,8 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | MANDATORY |
 | **Metrics** | Micrometer + Prometheus (`/actuator/prometheus`) |
 | **Tracing** | Micrometer Tracing + OpenTelemetry bridge |
-| **Sample rate** | `platform.tracing.sampling.probability` (default: 0.1) |
-| **Properties** | `ObservabilityProperties` — `platform/configuration/ObservabilityProperties.java` |
+| **Sample rate** | Spring Boot `management.tracing.sampling.probability` (environment `TRACING_SAMPLE_PROBABILITY`, default `0.1`) |
+| **Configuration** | Spring Boot `management.tracing.sampling.probability` in `application.yml`, with environment override `TRACING_SAMPLE_PROBABILITY`; not owned by `ObservabilityProperties` |
 
 ---
 
@@ -205,8 +205,8 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | MANDATORY (when using Kafka) |
 | **Class** | `EventEnvelope<T>` — `platform/messaging/EventEnvelope.java` |
-| **Fields** | `eventId`, `eventType`, `eventVersion`, `correlationId`, `actorId`, `occurredAt`, `payload` |
-| **Factory** | `EventEnvelopeFactory.create(eventType, version, payload)` |
+| **Fields** | `eventId`, `eventType`, `eventVersion`, `occurredAt`, `producer`, `traceId`, `correlationId`, `causationId`, `payload` |
+| **Factory** | `EventEnvelopeFactory.create(eventType, eventVersion, causationId, payload)` |
 | **When NOT to use** | Never publish raw payload objects without wrapping in EventEnvelope |
 | **Related doc** | `docs/messaging/outbox.md` |
 
@@ -219,7 +219,7 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | OPTIONAL (`platform.messaging.outbox.enabled=false` by default) |
 | **Classes** | `OutboxService`, `OutboxPersistenceService`, `OutboxPublisherJob`, `OutboxEventJpaEntity`, `OutboxEventRepository`, `OutboxStatus` |
 | **Source** | `platform/persistence/outbox/` |
-| **DB table** | `platform_outbox_event` (created, loaded, and managed only when `platform.messaging.outbox.enabled=true`) |
+| **DB table** | `platform_outbox_event` (created, loaded, and managed only when `platform.messaging.outbox.enabled=true`; disabled by default) |
 | **States** | `PENDING` → `PROCESSING` → `PUBLISHED` (or `FAILED` → retry → `DEAD` if exhausted) |
 | **Poll interval** | `platform.messaging.outbox.poll-interval` (default: 1000ms) |
 | **Max attempts** | Per-event `max_attempts` field (default: 5) |
@@ -238,10 +238,11 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | OPTIONAL (`platform.messaging.inbox.enabled=false` by default) |
 | **Classes** | `InboxService`, `InboxEventJpaEntity`, `InboxEventRepository` |
 | **Source** | `platform/persistence/inbox/` |
-| **DB table** | `platform_inbox_event` (created, loaded, and managed only when `platform.messaging.inbox.enabled=true`) |
+| **DB table** | `platform_inbox_event` (created, loaded, and managed only when `platform.messaging.inbox.enabled=true`; disabled by default) |
 | **Key** | `consumer + eventId` unique pair |
+| **Behavior** | `InboxService.executeOnce` records the pair before running the action; duplicates and concurrent uniqueness conflicts return `false` and skip the action |
 | **When to use** | Deduplicating consumed Kafka events |
-| **Related doc** | `docs/messaging/outbox.md` |
+| **Related doc** | [`docs/messaging/inbox.md`](../messaging/inbox.md); see also [`docs/messaging/outbox.md`](../messaging/outbox.md) |
 
 ---
 
@@ -252,7 +253,7 @@ Every capability listed here has been confirmed against the actual source.
 | **Status** | OPTIONAL (`platform.idempotency.enabled=false` by default); when enabled, applies only to explicit `@IdempotentOperation` MVC operations |
 | **Classes** | `IdempotencyFilter`, `IdempotencyStore`, `IdempotencySupport`, `IdempotencyKey`, `IdempotencyScope`, `IdempotencyRecordJpaEntity`, `IdempotencyRecordRepository`, `IdempotentOperation` |
 | **Source** | `platform/idempotency/` |
-| **DB table** | `platform_idempotency_record` (created, loaded, and managed only when `platform.idempotency.enabled=true`); scoped by `operation_scope`, `caller_scope`, and `idempotency_key` |
+| **DB table** | `platform_idempotency_record` (created, loaded, and managed only when `platform.idempotency.enabled=true`; disabled by default); scoped by `operation_scope`, `caller_scope`, and `idempotency_key` |
 | **Header** | `Idempotency-Key`; alone it does not change an endpoint |
 | **Fingerprint** | length-prefixed SHA-256 of stable operation/method/path/query/media type/relevant If-Match/If-None-Match/exact bounded raw body bytes |
 | **Excluded inputs** | Content-Length, Authorization/Cookie, User-Agent, Date, request IDs, trace headers |
@@ -269,8 +270,7 @@ Every capability listed here has been confirmed against the actual source.
 |---|---|
 | **Status** | OPTIONAL (`platform.cache.enabled=false` by default) |
 | **Configuration** | `CacheConfiguration` — `platform/cache/CacheConfiguration.java` |
-| **L1 (local)** | Caffeine |
-| **L2 (distributed)** | Redis |
+| **Provider** | Redis via `RedisCacheConfiguration` when `platform.cache.enabled=true` and `platform.cache.type=redis` (default); explicit `caffeine` and `none` cache types are also supported, without an L1/L2 cache pair |
 | **When to use** | Read-heavy reference data; explicitly justified per service |
 
 ---
@@ -279,16 +279,18 @@ Every capability listed here has been confirmed against the actual source.
 
 | Field | Value |
 |---|---|
-| **Status** | OPTIONAL (`platform.observability.client-logging.enabled=true` by default) |
+| **Status** | OPTIONAL; disabled by default (`platform.observability.client-logging.enabled=false`) |
 | **Controller** | `ClientLogController` — `adapter/in/web/clientlog/ClientLogController.java` |
 | **Service** | `ClientLogIngestionService` — `platform/clientlog/ClientLogIngestionService.java` |
 | **Rate limiter** | `ClientLogRateLimiter` (interface), `DefaultClientLogRateLimiter` |
 | **Config prefix** | `platform.observability.client-logging` |
-| **Key properties** | `max-batch-size` (100), `max-body-bytes` (524288), `max-message-length` (4096) |
+| **Key properties** | `max-batch-size` (100), `max-body-bytes` (524288 / 512 KiB), `max-message-length` (4096), `rate-limit-per-minute` (100) |
 | **Endpoint** | `POST /api/v1/client-logs/batch` |
-| **Auth required** | Yes (inherits security mode) |
-| **Rate limiting** | Per client IP + actor ID |
-| **Body protection** | Endpoint-local pre-MVC bounded replayable-body filter checks declared and actual bytes, returns RFC 9457 413; DTO/controller also limit parsed batch size |
+| **Security** | Inherits `platform.security.mode`: `JWT` requires authentication, `DENY_ALL` denies, `PERMIT_ALL` is restricted to local/test |
+| **Rate limiting** | Actor ID when nonblank, otherwise the controller's remote-address value (null when absent/blank), which the limiter maps to `anonymous`; default `rate-limit-per-minute=100` |
+| **Wire contract** | `timestamp`, `action`, and `metadata` are nullable; metadata max 20 entries; `message` max 1024 by DTO validation; sanitizer `max-message-length` defaults 4096 |
+| **Processing** | Accepted batches are ingested asynchronously; action/message text and metadata are sanitized, timestamps outside the allowed window are replaced with server time, and server `serviceName` plus `environment` metadata are added |
+| **Body protection** | Endpoint-local pre-MVC bounded replayable-body filter checks declared and actual bytes against the configured 524288-byte (512 KiB) limit and returns RFC 9457 413; DTO/controller also limit parsed batch size |
 
 ---
 
@@ -329,12 +331,14 @@ Every capability listed here has been confirmed against the actual source.
 
 ## Flyway Migrations
 
+| **Configuration behavior** | `FlywayCapabilityConfiguration` preserves non-capability/service locations in order, filters known optional locations unless their capability flags are enabled, ensures the core location is present once, and appends enabled optional locations in fixed order without duplicates. |
+
 | Migration Location | Purpose |
 |---|---|
 | `db/migration/core/V1__init_core.sql` | Baseline universal core microservice migration |
-| `db/migration/optional/idempotency/V1__create_idempotency_table.sql` | Idempotency record schema (loaded when `platform.idempotency.enabled=true`) |
-| `db/migration/optional/outbox/V1__create_outbox_table.sql` | Transactional outbox event schema (loaded when `platform.messaging.outbox.enabled=true`) |
-| `db/migration/optional/inbox/V1__create_inbox_table.sql` | Inbox event schema (loaded when `platform.messaging.inbox.enabled=true`) |
+| `db/migration/optional/idempotency/V100__create_idempotency_table.sql` | Idempotency record schema (loaded when `platform.idempotency.enabled=true`) |
+| `db/migration/optional/outbox/V200__create_outbox_table.sql` | Transactional outbox event schema (loaded when `platform.messaging.outbox.enabled=true`) |
+| `db/migration/optional/inbox/V300__create_inbox_table.sql` | Inbox event schema (loaded when `platform.messaging.inbox.enabled=true`) |
 
 ## ArchUnit Rules (enforced)
 

@@ -4,4 +4,3 @@ kind: Kustomization
 resources:
   - dev-ingress-policy.yaml
   - prod-ingress-policy.yaml
-  - infra-ingress-policy.yaml

@@ -117,36 +117,6 @@ public class LocalFixtures {
                 Map.of("Content-Type", "application/json"),
                 "jsonBody",
                 jwks)));
-    String basic =
-        Base64.getEncoder()
-            .encodeToString("profile-local:local-only-secret".getBytes(StandardCharsets.UTF_8));
-    write(
-        mappings.resolve("token.json"),
-        Map.of(
-            "request",
-            Map.of(
-                "method",
-                "POST",
-                "url",
-                "/oauth2/token",
-                "headers",
-                Map.of("Authorization", Map.of("equalTo", "Basic " + basic)),
-                "bodyPatterns",
-                List.of(Map.of("contains", "grant_type=client_credentials"))),
-            "response",
-            Map.of(
-                "status",
-                200,
-                "headers",
-                Map.of("Content-Type", "application/json"),
-                "jsonBody",
-                Map.of(
-                    "access_token",
-                    "local-service-token",
-                    "token_type",
-                    "Bearer",
-                    "expires_in",
-                    300))));
     var tokens = new LinkedHashMap<String, Object>();
     var ids = new LinkedHashMap<String, Object>();
     var events = new ArrayList<String>();
@@ -189,7 +159,14 @@ public class LocalFixtures {
                   "url",
                   "/internal/v1/users/" + id + "/access-context",
                   "headers",
-                  Map.of("Authorization", Map.of("equalTo", "Bearer local-service-token"))),
+                  Map.of(
+                      "Authorization",
+                      Map.of(
+                          "equalTo",
+                          "Basic "
+                              + Base64.getEncoder()
+                                  .encodeToString(
+                                      "profile-service:local-only-secret".getBytes(StandardCharsets.UTF_8))))),
               "response",
               response));
       tokens.put(
@@ -197,7 +174,7 @@ public class LocalFixtures {
           jwt(
               key,
               id,
-              "profile-service",
+              "tutornet-api",
               ISSUER,
               Instant.now().plusSeconds(3600).getEpochSecond()));
       if (!Set.of("pending", "timeout", "disabled", "noRole").contains(name)) {
@@ -224,7 +201,7 @@ public class LocalFixtures {
         jwt(
             key,
             tutor,
-            "profile-service",
+            "tutornet-api",
             ISSUER,
             Instant.now().minusSeconds(3600).getEpochSecond()));
     tokens.put(
@@ -240,7 +217,7 @@ public class LocalFixtures {
         jwt(
             key,
             tutor,
-            "profile-service",
+            "tutornet-api",
             "http://wrong-issuer",
             Instant.now().plusSeconds(3600).getEpochSecond()));
     KeyPairGenerator other = KeyPairGenerator.getInstance("RSA");
@@ -250,7 +227,7 @@ public class LocalFixtures {
         jwt(
             other.generateKeyPair().getPrivate(),
             tutor,
-            "profile-service",
+            "tutornet-api",
             ISSUER,
             Instant.now().plusSeconds(3600).getEpochSecond()));
     String serviceHeader =
@@ -265,7 +242,7 @@ public class LocalFixtures {
                     "iss",
                     ISSUER,
                     "aud",
-                    List.of("profile-service"),
+                    List.of("tutornet-api"),
                     "iat",
                     Instant.now().getEpochSecond(),
                     "exp",

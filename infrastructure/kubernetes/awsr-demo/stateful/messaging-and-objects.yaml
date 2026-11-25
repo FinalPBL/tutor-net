@@ -1,0 +1,221 @@
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: tutornet-infra, labels: {app.kubernetes.io/name: redis}}
+spec: {clusterIP: None, selector: {app.kubernetes.io/name: redis}, ports: [{name: redis-tls, port: 6379, targetPort: redis-tls}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: redis, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: redis-tls-secret-review-required}}
+spec:
+  serviceName: redis
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: redis}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: redis}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, fsGroup: 999, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: redis
+          image: redis:7.2.5
+          command: [sh, -c]
+          args: ["exec redis-server --appendonly yes --protected-mode yes --port 0 --tls-port 6379 --tls-cert-file /etc/redis/tls/tls.crt --tls-key-file /etc/redis/tls/tls.key --tls-ca-cert-file /etc/redis/tls/ca.crt --tls-auth-clients yes --requirepass \"$REDIS_PASSWORD\""]
+          env: [{name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: redis-runtime, key: password}}}]
+          ports: [{name: redis-tls, containerPort: 6379}]
+          readinessProbe: {exec: {command: [sh, -c, 'redis-cli --tls --cert /etc/redis/tls/tls.crt --key /etc/redis/tls/tls.key --cacert /etc/redis/tls/ca.crt -a "$REDIS_PASSWORD" ping']}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {exec: {command: [sh, -c, 'redis-cli --tls --cert /etc/redis/tls/tls.crt --key /etc/redis/tls/tls.key --cacert /etc/redis/tls/ca.crt -a "$REDIS_PASSWORD" ping']}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 512Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tls, mountPath: /etc/redis/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: tls, secret: {secretName: redis-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 16Mi}}]
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 5Gi}}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kafka, namespace: tutornet-infra, labels: {app.kubernetes.io/name: kafka}}
+spec: {clusterIP: None, selector: {app.kubernetes.io/name: kafka}, ports: [{name: client, port: 9092, targetPort: client}, {name: controller, port: 9093, targetPort: controller}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: kafka-tls-acl-review-required}}
+spec:
+  serviceName: kafka
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: kafka}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: kafka}}
+    spec:
+      terminationGracePeriodSeconds: 90
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, fsGroup: 1001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: kafka
+          image: bitnami/kafka:3.9.0
+          env:
+            - {name: KAFKA_CFG_NODE_ID, value: "1"}
+            - {name: KAFKA_CFG_PROCESS_ROLES, value: "broker,controller"}
+            - {name: KAFKA_CFG_CONTROLLER_QUORUM_VOTERS, value: 1@kafka-0.kafka.tutornet-infra.svc.cluster.local:9093}
+            - {name: KAFKA_CFG_LISTENERS, value: "CLIENT://:9092,CONTROLLER://:9093"}
+            - {name: KAFKA_CFG_ADVERTISED_LISTENERS, value: CLIENT://kafka.tutornet-infra.svc.cluster.local:9092}
+            - {name: KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP, value: "CLIENT:SASL_SSL,CONTROLLER:SASL_SSL"}
+            - {name: KAFKA_CFG_INTER_BROKER_LISTENER_NAME, value: CLIENT}
+            - {name: KAFKA_CFG_CONTROLLER_LISTENER_NAMES, value: CONTROLLER}
+            - {name: KAFKA_CFG_SASL_ENABLED_MECHANISMS, value: SCRAM-SHA-256}
+            - {name: KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL, value: SCRAM-SHA-256}
+            - {name: KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL, value: SCRAM-SHA-256}
+            - {name: KAFKA_CLIENT_USERS, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user}}}
+            - {name: KAFKA_CLIENT_PASSWORDS, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password}}}
+            - {name: KAFKA_CONTROLLER_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: controller-user}}}
+            - {name: KAFKA_CONTROLLER_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: controller-password}}}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_TYPE, value: PKCS12}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_LOCATION, value: /opt/bitnami/kafka/tls/kafka.keystore.p12}
+            - {name: KAFKA_CFG_SSL_KEYSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: keystore-password}}}
+            - {name: KAFKA_CFG_SSL_KEY_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: key-password}}}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_TYPE, value: PKCS12}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_LOCATION, value: /opt/bitnami/kafka/tls/kafka.truststore.p12}
+            - {name: KAFKA_CFG_SSL_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password}}}
+            - {name: KAFKA_CFG_SSL_CLIENT_AUTH, value: none}
+            - {name: KAFKA_CFG_AUTHORIZER_CLASS_NAME, value: org.apache.kafka.metadata.authorizer.StandardAuthorizer}
+            - {name: KAFKA_CFG_SUPER_USERS, valueFrom: {secretKeyRef: {name: kafka-runtime, key: admin-principal}}}
+            - {name: KAFKA_CFG_ALLOW_EVERYONE_IF_NO_ACL_FOUND, value: "false"}
+            - {name: KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
+            - {name: KAFKA_CFG_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_CFG_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_CFG_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
+            - {name: KAFKA_KRAFT_CLUSTER_ID, valueFrom: {secretKeyRef: {name: kafka-runtime, key: cluster-id}}}
+          ports: [{name: client, containerPort: 9092}, {name: controller, containerPort: 9093}]
+          startupProbe: {tcpSocket: {port: client}, periodSeconds: 10, failureThreshold: 30}
+          readinessProbe: {tcpSocket: {port: client}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {tcpSocket: {port: client}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {cpu: "1", memory: 1536Mi}}
+          securityContext: {runAsUser: 1001, runAsGroup: 1001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}, {name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-acl-provisioner
+  namespace: tutornet-infra
+data:
+  provision.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    bootstrap="kafka.tutornet-infra.svc.cluster.local:9092"
+    client_properties=/tmp/client.properties
+    cat > "${client_properties}" <<EOF
+    security.protocol=SASL_SSL
+    sasl.mechanism=SCRAM-SHA-256
+    sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="${KAFKA_ADMIN_USER}" password="${KAFKA_ADMIN_PASSWORD}";
+    ssl.truststore.location=/opt/bitnami/kafka/tls/kafka.truststore.p12
+    ssl.truststore.password=${KAFKA_TRUSTSTORE_PASSWORD}
+    ssl.truststore.type=PKCS12
+    ssl.endpoint.identification.algorithm=HTTPS
+    EOF
+    for entry in identity-service:IDENTITY_PASSWORD profile-service:PROFILE_PASSWORD skill-service:SKILL_PASSWORD marketplace-service:MARKETPLACE_PASSWORD social-content-service:SOCIAL_CONTENT_PASSWORD feed-service:FEED_PASSWORD notification-service:NOTIFICATION_PASSWORD search-service:SEARCH_PASSWORD review-service:REVIEW_PASSWORD; do
+      user="${entry%%:*}"
+      variable="${entry##*:}"
+      password="${!variable:-}"
+      test -n "${password}" || { echo "missing SCRAM password for ${user}" >&2; exit 1; }
+      kafka-configs.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --alter --add-config "SCRAM-SHA-256=[password=${password}]" --entity-type users --entity-name "${user}"
+    done
+    topics="identity.user-events.v1 profile.events.v1 skill.events marketplace.events.v1 social-content.events social-graph.events.v1 search.profile.v1 search.skills.v1 search.availability.v1 search.reputation.v1 search.opportunity.v1 review.events.v1"
+    for topic in ${topics}; do
+      kafka-topics.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --create --if-not-exists --topic "${topic}" --partitions 3 --replication-factor 1
+    done
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:identity-service --operation WRITE --topic identity.user-events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:profile-service --operation READ --topic identity.user-events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:profile-service --operation WRITE --topic profile.events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:skill-service --operation WRITE --topic skill.events
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:marketplace-service --operation WRITE --topic marketplace.events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:social-content-service --operation WRITE --topic social-content.events
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:feed-service --operation READ --topic social-content.events --group feed-service-projection
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:feed-service --operation READ --topic marketplace.events.v1 --group feed-service-projection
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:feed-service --operation READ --topic profile.events.v1 --group feed-service-projection
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:notification-service --operation READ --topic marketplace.events.v1 --group notification-service
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:search-service --operation READ --topic profile.events.v1 --group search-profile-refresh-v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:search-service --operation READ --topic search.profile.v1 --group search-projection-v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:review-service --operation WRITE --topic review.events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:feed-service --operation READ --topic profile.events.v1 --group feed-service-projection
+    rm -f "${client_properties}"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-acl-provisioner
+  namespace: tutornet-infra
+  annotations: {tutornet.io/activation: owner-created-kafka-provisioning-secret-required}
+spec:
+  suspend: true
+  backoffLimit: 2
+  template:
+    metadata: {labels: {app.kubernetes.io/name: kafka-acl-provisioner}}
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: provision
+          image: bitnami/kafka:3.9.0
+          command: [/bin/bash, /scripts/provision.sh]
+          env:
+            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-user}}}
+            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-password}}}
+            - {name: KAFKA_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password}}}
+          envFrom: [{secretRef: {name: kafka-provisioning}}]
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+            - {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      volumes:
+        - {name: script, configMap: {name: kafka-acl-provisioner, defaultMode: 365}}
+        - {name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: minio, namespace: tutornet-infra, labels: {app.kubernetes.io/name: minio}}
+spec: {selector: {app.kubernetes.io/name: minio}, ports: [{name: api, port: 9000, targetPort: api}, {name: console, port: 9001, targetPort: console}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: minio, namespace: tutornet-infra, annotations: {argocd.argoproj.io/sync-options: Prune=false, tutornet.io/activation: minio-tls-policy-review-required}}
+spec:
+  serviceName: minio
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: minio}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: minio}}
+    spec:
+      terminationGracePeriodSeconds: 60
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: minio
+          image: minio/minio:RELEASE.2024-12-18T13-15-44Z
+          args: [server, /data, --console-address, ":9001"]
+          env: [{name: MINIO_ROOT_USER, valueFrom: {secretKeyRef: {name: minio-runtime, key: root-user}}}, {name: MINIO_ROOT_PASSWORD, valueFrom: {secretKeyRef: {name: minio-runtime, key: root-password}}}, {name: MINIO_SERVER_URL, value: https://minio.tutornet-infra.svc.cluster.local:9000}]
+          ports: [{name: api, containerPort: 9000}, {name: console, containerPort: 9001}]
+          readinessProbe: {httpGet: {path: /minio/health/ready, port: api}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /minio/health/live, port: api}, periodSeconds: 20, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {cpu: 500m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}, {name: tls, mountPath: /root/.minio/certs, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: tls
+          secret:
+            secretName: minio-tls
+            optional: false
+            items:
+              - {key: tls.crt, path: public.crt}
+              - {key: tls.key, path: private.key}
+        - name: tmp
+          emptyDir: {sizeLimit: 32Mi}
+  volumeClaimTemplates:
+    - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
+      spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}

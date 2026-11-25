@@ -1,5 +1,6 @@
 package com.tutornet.profile.application.usecase;
 
+import com.tutornet.profile.application.port.in.command.CreatedEvent;
 import com.tutornet.profile.application.port.in.command.InvalidEventException;
 import com.tutornet.profile.application.port.in.command.ProvisionedEvent;
 import com.tutornet.profile.application.port.out.EventJournal;
@@ -36,6 +37,27 @@ public class ProvisioningService implements com.tutornet.profile.application.por
         event.validate(event.payload().userId().toString());
         var p = Profile.provision(
                 ids.get(), event.payload().userId(), event.payload().fullName(), Instant.now(clock), ids);
+        if (profiles.provision(p)) {
+            p.events().forEach(events::append);
+            return;
+        }
+        var existing = profiles.lock(event.payload().userId());
+        if (existing.snapshot().fullName() == null) {
+            var now = Instant.now(clock);
+            existing.rename(event.payload().fullName(), now);
+            existing.touch(now);
+            existing.changed(com.tutornet.profile.domain.shared.ProfileChanged.Kind.PROFILE);
+            profiles.save(existing);
+            existing.events().forEach(events::append);
+        }
+    }
+
+    @Transactional
+    public void provision(CreatedEvent event) {
+        if (event == null || event.payload() == null || event.payload().userId() == null)
+            throw new InvalidEventException();
+        event.validate(event.payload().userId().toString());
+        var p = Profile.provision(ids.get(), event.payload().userId(), null, Instant.now(clock), ids);
         if (profiles.provision(p)) p.events().forEach(events::append);
     }
 }

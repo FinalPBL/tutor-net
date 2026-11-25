@@ -25,7 +25,7 @@ This is a **business-free** Spring Boot baseline for backend microservices. It p
 It does **not** contain TutorNET business domain code.
 It distinguishes between:
 - **CORE TEMPLATE**: Universal microservice foundations (logging, exception handling, security foundation, request context, validation, configuration, observability, REST conventions). Always available and loaded.
-- **OPTIONAL CAPABILITIES**: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`). Core database schema baseline (`db/migration/core/V1__init_core.sql`) runs by default. Idempotency (`platform_idempotency_record`), outbox (`platform_outbox_event`), and inbox (`platform_inbox_event`) database tables, Spring beans, and JPA entities are created and loaded ONLY when explicitly enabled by configuration (`db/migration/optional/*`). Do not create or use optional capability tables, beans, or JPA entities unless explicitly enabled.
+- **OPTIONAL CAPABILITIES**: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`), Client Log Ingestion (`platform.observability.client-logging.enabled=true`). Core database schema baseline (`db/migration/core/V1__init_core.sql`) runs by default. Idempotency (`platform_idempotency_record`), outbox (`platform_outbox_event`), and inbox (`platform_inbox_event`) database tables, Spring beans, and JPA entities are created and loaded ONLY when explicitly enabled by configuration (`db/migration/optional/*`). Do not create or use optional capability tables, beans, or JPA entities unless explicitly enabled.
 
 ## Quick Orientation
 

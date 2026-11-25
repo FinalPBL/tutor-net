@@ -1,0 +1,7 @@
+# Runtime image uses only the verified application JAR (same allow-list as profile-service).
+# Fixtures, signing keys and local tokens must never enter the build context.
+*
+!Dockerfile
+!target/
+target/*
+!target/notification-service-0.1.0-SNAPSHOT.jar

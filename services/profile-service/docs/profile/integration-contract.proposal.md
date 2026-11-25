@@ -1,18 +1,35 @@
 # Hợp đồng tích hợp Profile — đề xuất local
 
-Đây là hợp đồng của bản chuyển đổi tutor-net, chưa phải thỏa thuận với Identity/Search thật. [ADR](../../../../docs/adr/0001-profile-template-conversion.md) ghi nhận thay đổi so với v2.
+Đây là hợp đồng Profile với Identity đã được triển khai trong nhánh hiện tại. [ADR](../../../../docs/adr/0003-identity-account-management-and-profile-access.md) là nguồn quyết định phía Identity; tài liệu này chỉ mô tả phần Profile sử dụng.
 
 ## Identity qua HTTP
 
-Profile xác minh JWT RS256 bằng JWKS, issuer, audience `profile-service`, thời hạn và subject. Quyền không lấy từ role do client gửi.
+Profile xác minh JWT RS256 bằng JWKS, issuer, audience `tutornet-api`, thời hạn và subject. Quyền không lấy từ role do client gửi.
 
-1. `POST /oauth2/token`: Basic Auth bằng service credential; form `grant_type=client_credentials&scope=identity.users.access-context.read`. Response phải có `access_token` không rỗng.
-2. `GET /internal/v1/users/{userId}/access-context`: Bearer service token. Response: `{"userId":"UUID","roles":["TUTOR"],"accountEnabled":true,"version":1}`. Role hỗ trợ: ADMIN, TUTOR, LEARNER. Chính sách đa vai trò do Identity quyết định.
-3. HTTP 404 từ access-context được coi là tài khoản không có quyền. Lỗi dependency/response sai trả 503 `DEPENDENCY_UNAVAILABLE`. Local đặt connect timeout 1 giây, read timeout 2 giây; không cache hoặc retry HTTP tự động.
+1. `GET /internal/v1/users/{userId}/access-context`: HTTP Basic bằng credential riêng của machine client `profile-service`. OAuth `/oauth2/token` và client-credentials exchange không thuộc Identity contract.
+2. Identity authorizes only the `profile-service` credential with `ACCESS_CONTEXT_READ`; user bearer tokens are rejected. Response: `{"userId":"UUID","roles":["TUTOR"],"accountEnabled":true,"version":1}`. Role hỗ trợ: ADMIN, TUTOR, LEARNER. Chính sách đa vai trò do Identity quyết định.
+3. HTTP 404 từ access-context được coi là tài khoản không có quyền. Lỗi dependency, sai credential hoặc response sai trả 503 `DEPENDENCY_UNAVAILABLE`; không trả credential trong lỗi. Local đặt connect timeout 1 giây, read timeout 2 giây; không cache hoặc retry HTTP tự động. Ngoài loopback, `IDENTITY_BASE_URL` phải dùng HTTPS, không có userinfo/query/fragment.
 
-## Nhận provision qua Kafka
+## Nhận sự kiện Identity qua Kafka
 
-Topic `identity.user-events.v1`; key bằng UUID userId. Envelope:
+Topic `identity.user-events.v1`; key bằng UUID userId. Profile accepts two independent v1 event contracts using the platform envelope. Both require a UUID `eventId`, version `1`, non-null `occurredAt`, a payload, and a record key equal to `payload.userId`. The new `identity.user.created` contract requires producer `identity-service`; the legacy `identity.user.provisioned` contract preserves its existing requirement of any nonblank producer. Invalid messages go to `identity.user-events.v1.DLT`; temporary failures use the platform backoff.
+
+### `identity.user.created` — incomplete onboarding
+
+```json
+{
+  "eventId": "10000000-0000-4000-8000-000000000001",
+  "eventType": "identity.user.created",
+  "eventVersion": 1,
+  "occurredAt": "2026-09-21T00:00:00Z",
+  "producer": "identity-service",
+  "payload": { "userId": "00000000-0000-4000-8000-000000000001" }
+}
+```
+
+Profile creates one common row with `fullName=null`, no Learner/Tutor extension, and derives `onboardingStatus=PENDING`. Replays and out-of-order delivery are safe under the user advisory lock and unique `user_id` constraint.
+
+### `identity.user.provisioned` — legacy compatible
 
 ```json
 {
@@ -31,7 +48,11 @@ Topic `identity.user-events.v1`; key bằng UUID userId. Envelope:
 }
 ```
 
-Tên bắt buộc, tối đa 150 code point. Provision dùng khóa theo user và unique user_id; replay không ghi đè dữ liệu đã sửa. Event không hợp lệ vào `identity.user-events.v1.DLT`. Lỗi tạm thời dùng backoff platform; chuyển DLT thất bại không được coi là đã xử lý thành công.
+Tên bắt buộc, tối đa 150 code point. Provision dùng khóa theo user và unique user_id; replay không ghi đè dữ liệu đã sửa. Nếu đã có PENDING profile, hợp lệ `fullName` hoàn tất profile; nếu đã có tên (kể cả tên do chủ sở hữu sửa), không ghi đè.
+
+### Profile SRS amendment — Design B
+
+This service documentation records the approved amendment to FR-PF-01/03/04 and the provisioning/data-model contract: Identity owns accounts and credentials; Profile owns `fullName` and onboarding. `user_profiles.full_name` is nullable only for incomplete onboarding, and authenticated `GET /api/v1/profiles/me` exposes derived `onboardingStatus` (`PENDING` or `COMPLETED`). The authoritative Word SRS is not claimed to be changed because no Word source file was updated or verified in this change.
 
 ## Phát thay đổi Profile
 

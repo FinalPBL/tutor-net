@@ -2,7 +2,7 @@ target/
 .idea/
 .vscode/
 *.iml
-.env*
+.env
 logs/
 *.log
 *.log.gz

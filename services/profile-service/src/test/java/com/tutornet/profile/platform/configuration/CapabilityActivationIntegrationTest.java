@@ -18,6 +18,9 @@ import com.tutornet.profile.platform.persistence.outbox.OutboxEventRepository;
 import com.tutornet.profile.platform.persistence.outbox.OutboxPersistenceService;
 import com.tutornet.profile.platform.persistence.outbox.OutboxPublisherJob;
 import com.tutornet.profile.platform.persistence.outbox.OutboxService;
+import java.util.Arrays;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.Location;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.boot.jpa.autoconfigure.EntityManagerFactoryBuilderCustomizer;
@@ -29,6 +32,21 @@ class CapabilityActivationIntegrationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(FlywayCapabilityConfiguration.class, CapabilityJpaConfiguration.class);
+
+    @Test
+    void flywayCustomizerPreservesServiceLocationsAndAddsEnabledPlatformLocations() {
+        var configuration = Flyway.configure().locations("classpath:db/migration/profile");
+
+        new FlywayCapabilityConfiguration()
+                .flywayCapabilityCustomizer(false, true, false)
+                .customize(configuration);
+
+        assertThat(Arrays.stream(configuration.getLocations()).map(Location::toString))
+                .containsExactlyInAnyOrder(
+                        "classpath:db/migration/profile",
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/outbox");
+    }
 
     @Test
     void optionalCapabilitiesDisabledByDefault() {

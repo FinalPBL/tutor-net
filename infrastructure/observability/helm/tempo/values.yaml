@@ -1,0 +1,69 @@
+# Phase 3 provisional values for grafana/tempo 1.18.1.
+# VERIFY_BEFORE_DEPLOY: validate chart index/schema and rendered receiver
+# configuration. Profile Service has no OTLP exporter in this phase.
+
+replicas: 1
+
+persistence:
+  enabled: true
+  storageClassName: local-path
+  accessModes:
+    - ReadWriteOnce
+  size: 10Gi
+
+service:
+  type: ClusterIP
+
+# The pinned chart serves its HTTP API and health endpoint on port 3100.
+tempo:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+  readinessProbe:
+    httpGet:
+      path: /ready
+      port: 3100
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  livenessProbe:
+    httpGet:
+      path: /ready
+      port: 3100
+    initialDelaySeconds: 30
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+serviceAccount:
+  automountServiceAccountToken: false
+
+# Monolithic internal Tempo endpoints. The pinned chart expects this config as
+# YAML text. No application currently exports OTLP to these receivers.
+config: |
+  multitenancy_enabled: false
+  compactor:
+    compaction:
+      block_retention: 72h
+  server:
+    http_listen_port: 3100
+  storage:
+    trace:
+      backend: local
+      local:
+        path: /var/tempo/traces
+  distributor:
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+
+# No public ingress, NodePort, or LoadBalancer is configured.

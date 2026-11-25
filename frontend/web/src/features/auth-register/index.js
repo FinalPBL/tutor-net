@@ -1,0 +1,1 @@
+export { RegisterForm } from '@/features/auth-register/ui/RegisterForm.jsx'

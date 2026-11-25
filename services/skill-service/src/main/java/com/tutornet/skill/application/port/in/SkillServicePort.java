@@ -16,4 +16,8 @@ public interface SkillServicePort {
     List<Skill> getSkillsBySubject(UUID subjectId, boolean activeOnly);
 
     List<Skill> getSkills(boolean activeOnly);
+
+    Skill linkSubject(UUID skillId, UUID subjectId);
+
+    Skill unlinkSubject(UUID skillId, UUID subjectId);
 }

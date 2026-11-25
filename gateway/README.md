@@ -4,7 +4,9 @@ This directory owns the **deployable API Gateway** edge component for TutorNET.
 
 The API Gateway is the single entry point that sits in front of all backend microservices.
 
-**STATUS: NOT YET IMPLEMENTED**
+**STATUS: PHASE 1 IMPLEMENTED / LIVE ACTIVATION GATED**
+
+The purpose-built [Gateway](api-gateway/README.md) is the executable reference: explicit Service DNS routes, JWT policy and distributed Lua sliding window. No application route is enabled by default. See [ADR](../docs/adr/0002-spring-cloud-api-gateway.md) and [Phase 2](../docs/ops/phase2-runbook.md). The planning notes below are historical; a second template copy is deferred until repeated use justifies it.
 
 ---
 

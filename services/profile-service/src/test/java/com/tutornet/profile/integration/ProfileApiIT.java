@@ -9,6 +9,7 @@ import com.nimbusds.jose.jwk.*;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.*;
 import com.sun.net.httpserver.HttpServer;
+import com.tutornet.profile.application.port.in.command.CreatedEvent;
 import com.tutornet.profile.application.port.in.command.ProvisionedEvent;
 import com.tutornet.profile.application.usecase.ProvisioningService;
 import com.tutornet.profile.platform.persistence.outbox.OutboxPublisherJob;
@@ -137,6 +138,7 @@ class ProfileApiIT {
     static final JsonMapper JSON = JsonMapper.builder().build();
     static final Map<String, Map<String, Object>> identities = new ConcurrentHashMap<>();
     static final Set<String> timeouts = ConcurrentHashMap.newKeySet();
+    static volatile boolean invalidIdentityCredentials;
     static final RSAKey KEY = key();
     static HttpServer identity;
     static ExecutorService identityThreads;
@@ -178,14 +180,9 @@ class ProfileApiIT {
             String body;
             String path = exchange.getRequestURI().getPath();
             if (path.equals("/.well-known/jwks.json")) body = new JWKSet(KEY.toPublicJWK()).toString();
-            else if (path.equals("/oauth2/token")) {
-                if (!("Basic " + Base64.getEncoder().encodeToString("test:test".getBytes(StandardCharsets.UTF_8)))
-                        .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                    status = 401;
-                    body = "{}";
-                } else body = "{\"access_token\":\"test-service-token\"}";
-            } else if (!"Bearer test-service-token"
-                    .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+            else if (!("Basic " + Base64.getEncoder().encodeToString("test:test".getBytes(StandardCharsets.UTF_8)))
+                            .equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    || invalidIdentityCredentials) {
                 status = 401;
                 body = "{}";
             } else {
@@ -228,6 +225,7 @@ class ProfileApiIT {
         r.add("identity.base-url", () -> issuer);
         r.add("identity.issuer", () -> issuer);
         r.add("identity.jwks-uri", () -> issuer + "/.well-known/jwks.json");
+        r.add("identity.audience", () -> "tutornet-api");
         r.add("identity.client-id", () -> "test");
         r.add("identity.client-secret", () -> "test");
     }
@@ -247,7 +245,7 @@ class ProfileApiIT {
     }
 
     String token(UUID user) throws Exception {
-        return token(user, KEY, "profile-service", issuer, Instant.now().plusSeconds(3600));
+        return token(user, KEY, "tutornet-api", issuer, Instant.now().plusSeconds(3600));
     }
 
     String token(UUID user, RSAKey key, String aud, String iss, Instant exp) throws Exception {
@@ -259,7 +257,11 @@ class ProfileApiIT {
                 .expirationTime(Date.from(exp))
                 .build();
         SignedJWT jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                claims);
         jwt.sign(new RSASSASigner(key));
         return jwt.serialize();
     }
@@ -300,6 +302,65 @@ class ProfileApiIT {
 
     void provision(UUID id) {
         provisioning.provision(event(id, UUID.randomUUID()));
+    }
+
+    CreatedEvent createdEvent(UUID id, UUID eventId) {
+        return new CreatedEvent(
+                eventId,
+                "identity.user.created",
+                1,
+                "identity-service",
+                null,
+                Instant.now(),
+                null,
+                null,
+                new CreatedEvent.Data(id));
+    }
+
+    @Test
+    void createdEventCreatesPendingProfileThatOwnerCanComplete() throws Exception {
+        UUID id = user("LEARNER");
+        String jwt = token(id);
+        producer.send(
+                        "identity.user-events.v1",
+                        id.toString(),
+                        JSON.writeValueAsString(createdEvent(id, UUID.randomUUID())))
+                .get();
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(
+                        jdbc.queryForObject("SELECT count(*) FROM user_profiles WHERE user_id=?", Integer.class, id))
+                .isEqualTo(1));
+        var pending = expect(request("GET", me, jwt, null), 200);
+        assertThat(pending.get("fullName").isNull()).isTrue();
+        assertThat(pending.get("onboardingStatus").asString()).isEqualTo("PENDING");
+        expect(request("GET", "/api/v1/learners/" + id, null, null), 401);
+        expect(request("GET", "/api/v1/learners/" + id, jwt, null), 404);
+        var projectionClaims = new JWTClaimsSet.Builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer(issuer)
+                .audience("tutornet-api")
+                .issueTime(new Date())
+                .expirationTime(Date.from(Instant.now().plusSeconds(600)))
+                .claim("client_id", "search-local")
+                .claim("scope", "profile.projection.read")
+                .build();
+        var projectionJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                projectionClaims);
+        projectionJwt.sign(new RSASSASigner(KEY));
+        var projection = expect(request("GET", "/internal/v1/profiles/" + id, projectionJwt.serialize(), null), 200);
+        assertThat(projection.get("tutorPublic").asBoolean()).isFalse();
+        assertThat(projection.get("tutor").isNull()).isTrue();
+        var completed = expect(request("PATCH", me, jwt, "{\"fullName\":\"Completed Name\"}"), 200);
+        assertThat(completed.get("onboardingStatus").asString()).isEqualTo("COMPLETED");
+        producer.send("identity.user-events.v1", id.toString(), JSON.writeValueAsString(event(id, UUID.randomUUID())))
+                .get();
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(expect(request("GET", me, jwt, null), 200)
+                        .get("fullName")
+                        .asString())
+                .isEqualTo("Completed Name"));
     }
 
     String me = "/api/v1/profiles/me";
@@ -367,6 +428,26 @@ class ProfileApiIT {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM platform_outbox_event WHERE message_key=?", Integer.class, id.toString()))
                 .isEqualTo(2);
+    }
+
+    @Test
+    void createdEventsAreConcurrentAndIdempotent() throws Exception {
+        UUID id = user("LEARNER");
+        String value = JSON.writeValueAsString(createdEvent(id, UUID.randomUUID()));
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var futures = new ArrayList<Future<?>>();
+            for (int i = 0; i < 8; i++) {
+                futures.add(pool.submit(() -> producer.send("identity.user-events.v1", id.toString(), value)
+                        .get()));
+            }
+            for (var future : futures) future.get(20, TimeUnit.SECONDS);
+        }
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(
+                        jdbc.queryForObject("SELECT count(*) FROM user_profiles WHERE user_id=?", Integer.class, id))
+                .isEqualTo(1));
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=?", Integer.class, id.toString()))
+                .isEqualTo(1);
     }
 
     @Test
@@ -553,14 +634,14 @@ class ProfileApiIT {
                 request(
                         "GET",
                         me,
-                        token(t, KEY, "profile-service", issuer, Instant.now().minusSeconds(1000)),
+                        token(t, KEY, "tutornet-api", issuer, Instant.now().minusSeconds(1000)),
                         null),
                 401);
         expect(
                 request(
                         "GET",
                         me,
-                        token(t, key(), "profile-service", issuer, Instant.now().plusSeconds(1000)),
+                        token(t, key(), "tutornet-api", issuer, Instant.now().plusSeconds(1000)),
                         null),
                 401);
         expect(
@@ -570,7 +651,7 @@ class ProfileApiIT {
                         token(
                                 t,
                                 KEY,
-                                "profile-service",
+                                "tutornet-api",
                                 "http://wrong",
                                 Instant.now().plusSeconds(1000)),
                         null),
@@ -585,6 +666,17 @@ class ProfileApiIT {
             expect(request("GET", me, token(timeout), null), 503);
         } finally {
             timeouts.remove(timeout.toString());
+        }
+    }
+
+    @Test
+    void identityRejectsInvalidMachineCredentialsAndProfileFailsClosed() throws Exception {
+        UUID t = tutor();
+        invalidIdentityCredentials = true;
+        try {
+            expect(request("GET", me, token(t), null), 503);
+        } finally {
+            invalidIdentityCredentials = false;
         }
     }
 
@@ -780,7 +872,10 @@ class ProfileApiIT {
         provider.registerSingleton(
                 "brokenPublisher",
                 new com.tutornet.profile.platform.messaging.KafkaEventPublisher(
-                        broken, new com.fasterxml.jackson.databind.ObjectMapper()));
+                        broken,
+                        tools.jackson.databind.json.JsonMapper.builder()
+                                .findAndAddModules()
+                                .build()));
         new OutboxPublisherJob(
                         outboxPersistence,
                         provider.getBeanProvider(com.tutornet.profile.platform.messaging.KafkaEventPublisher.class))
@@ -818,23 +913,45 @@ class ProfileApiIT {
     @Test
     void internalProjectionRejectsUserTokensAndRevalidatesCurrentRole() throws Exception {
         UUID t = tutor();
+        expect(request("GET", "/internal/v1/profiles/" + t, null, null), 401);
         expect(request("GET", "/internal/v1/profiles/" + t, token(t), null), 403);
         var claims = new JWTClaimsSet.Builder()
                 .subject(UUID.randomUUID().toString())
                 .issuer(issuer)
-                .audience("profile-service")
+                .audience("tutornet-api")
                 .issueTime(new Date())
                 .expirationTime(Date.from(Instant.now().plusSeconds(600)))
                 .claim("client_id", "search-local")
                 .claim("scope", "profile.projection.read")
                 .build();
         var jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test-key").build(), claims);
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                claims);
         jwt.sign(new RSASSASigner(KEY));
         assertThat(expect(request("GET", "/internal/v1/profiles/" + t, jwt.serialize(), null), 200)
                         .get("tutorPublic")
                         .asBoolean())
                 .isTrue();
+        var wrongClient = new JWTClaimsSet.Builder()
+                .subject(UUID.randomUUID().toString())
+                .issuer(issuer)
+                .audience("tutornet-api")
+                .issueTime(new Date())
+                .expirationTime(Date.from(Instant.now().plusSeconds(600)))
+                .claim("client_id", "wrong-client")
+                .claim("scope", "profile.projection.read")
+                .build();
+        var wrongClientJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .type(new JOSEObjectType("at+jwt"))
+                        .keyID("test-key")
+                        .build(),
+                wrongClient);
+        wrongClientJwt.sign(new RSASSASigner(KEY));
+        expect(request("GET", "/internal/v1/profiles/" + t, wrongClientJwt.serialize(), null), 403);
         identities.put(t.toString(), Map.of("userId", t, "roles", List.of(), "accountEnabled", true, "version", 2));
         assertThat(expect(request("GET", "/internal/v1/profiles/" + t, jwt.serialize(), null), 200)
                         .get("tutorPublic")
@@ -911,6 +1028,62 @@ class ProfileApiIT {
             });
         }
         assertThat(jdbc.queryForObject("select count(*) from user_profiles where user_id=?", Integer.class, id))
+                .isZero();
+    }
+
+    @Test
+    void invalidCreatedEventTypeVersionAndKeyGoToDeadLetter() throws Exception {
+        UUID typeId = user("LEARNER");
+        UUID versionId = user("LEARNER");
+        UUID keyId = user("LEARNER");
+        String wrongType = JSON.writeValueAsString(new CreatedEvent(
+                UUID.randomUUID(),
+                "identity.user.unknown",
+                1,
+                "identity-service",
+                null,
+                Instant.now(),
+                null,
+                null,
+                new CreatedEvent.Data(typeId)));
+        String wrongVersion = JSON.writeValueAsString(new CreatedEvent(
+                UUID.randomUUID(),
+                "identity.user.created",
+                99,
+                "identity-service",
+                null,
+                Instant.now(),
+                null,
+                null,
+                new CreatedEvent.Data(versionId)));
+        String wrongKey = JSON.writeValueAsString(createdEvent(keyId, UUID.randomUUID()));
+        var expected = Set.of(wrongType, wrongVersion, wrongKey);
+        var props = new Properties();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID());
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
+        var seen = new HashSet<String>();
+        try (var consumer =
+                new KafkaConsumer<String, String>(props, new StringDeserializer(), new StringDeserializer())) {
+            consumer.subscribe(List.of("identity.user-events.v1.DLT"));
+            producer.send("identity.user-events.v1", typeId.toString(), wrongType)
+                    .get(10, TimeUnit.SECONDS);
+            producer.send("identity.user-events.v1", versionId.toString(), wrongVersion)
+                    .get(10, TimeUnit.SECONDS);
+            producer.send("identity.user-events.v1", UUID.randomUUID().toString(), wrongKey)
+                    .get(10, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(20)).until(() -> {
+                for (var record : consumer.poll(Duration.ofMillis(500))) seen.add(record.value());
+                return seen.containsAll(expected);
+            });
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM user_profiles WHERE user_id IN (?,?,?)",
+                        Integer.class,
+                        typeId,
+                        versionId,
+                        keyId))
                 .isZero();
     }
 

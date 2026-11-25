@@ -8,7 +8,11 @@ public interface GradeServicePort {
 
     Grade createGrade(String code, String name);
 
+    Grade createGrade(String code, String name, Integer sortOrder);
+
     Grade updateGrade(UUID id, String name, Boolean active);
+
+    Grade updateGrade(UUID id, String name, Integer sortOrder, Boolean active);
 
     Grade getGradeById(UUID id);
 

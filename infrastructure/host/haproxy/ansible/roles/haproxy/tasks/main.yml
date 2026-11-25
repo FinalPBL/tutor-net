@@ -1,0 +1,73 @@
+---
+- name: Assert required HAProxy bind and upstream variables are present
+  ansible.builtin.assert:
+    that:
+      - haproxy_bind_address is defined
+      - haproxy_bind_address is not none
+      - (haproxy_bind_address | default('', true) | string | trim | length) > 0
+      - haproxy_traefik_http_host is defined
+      - haproxy_traefik_http_host is not none
+      - (haproxy_traefik_http_host | default('', true) | string | trim | length) > 0
+      - haproxy_traefik_https_host is defined
+      - haproxy_traefik_https_host is not none
+      - (haproxy_traefik_https_host | default('', true) | string | trim | length) > 0
+      - haproxy_http_bind_port is defined
+      - haproxy_http_bind_port is not none
+      - haproxy_https_bind_port is defined
+      - haproxy_https_bind_port is not none
+      - haproxy_traefik_http_port is defined
+      - haproxy_traefik_http_port is not none
+      - haproxy_traefik_https_port is defined
+      - haproxy_traefik_https_port is not none
+      - haproxy_config_path is defined
+      - haproxy_config_path is not none
+      - (haproxy_config_path | default('', true) | string | trim | length) > 0
+    fail_msg: Required HAProxy bind, upstream host, port, or config path variables are missing.
+
+- name: Assert HAProxy bind, upstream hosts, and tuning variables are valid
+  ansible.builtin.assert:
+    that:
+      - haproxy_bind_address is string and (haproxy_bind_address | trim | lower) not in ['*', '0.0.0.0', '::', '[::]']
+      - haproxy_traefik_http_host is string and haproxy_traefik_http_host is not search('\\s') and (haproxy_traefik_http_host | trim | lower) not in ['*', '0.0.0.0', '::', '[::]']
+      - haproxy_traefik_https_host is string and haproxy_traefik_https_host is not search('\\s') and (haproxy_traefik_https_host | trim | lower) not in ['*', '0.0.0.0', '::', '[::]']
+      - (haproxy_maxconn is integer) and (haproxy_maxconn > 0)
+      - (haproxy_tcp_check_fall is integer) and (haproxy_tcp_check_fall >= 1)
+      - (haproxy_tcp_check_rise is integer) and (haproxy_tcp_check_rise >= 1)
+    fail_msg: HAProxy bind address, upstream hosts, and tuning variables are invalid.
+
+- name: Assert HAProxy bind and upstream ports are integers in range
+  ansible.builtin.assert:
+    that:
+      - (haproxy_http_bind_port is integer) and (haproxy_http_bind_port >= 1) and (haproxy_http_bind_port <= 65535)
+      - (haproxy_https_bind_port is integer) and (haproxy_https_bind_port >= 1) and (haproxy_https_bind_port <= 65535)
+      - (haproxy_traefik_http_port is integer) and (haproxy_traefik_http_port >= 1) and (haproxy_traefik_http_port <= 65535)
+      - (haproxy_traefik_https_port is integer) and (haproxy_traefik_https_port >= 1) and (haproxy_traefik_https_port <= 65535)
+    fail_msg: All HAProxy bind and upstream ports must be integers from 1 through 65535.
+
+- name: Assert HAProxy bind ports are distinct
+  ansible.builtin.assert:
+    that:
+      - haproxy_http_bind_port != haproxy_https_bind_port
+    fail_msg: HAProxy HTTP and HTTPS bind ports must be distinct.
+
+- name: Install HAProxy package
+  ansible.builtin.package:
+    name: "{{ haproxy_package_name }}"
+    state: present
+
+- name: Render and validate HAProxy configuration
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../haproxy.cfg"
+    dest: "{{ haproxy_config_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: "haproxy -c -f %s"
+  notify: Reload haproxy gracefully
+
+- name: Ensure HAProxy service is enabled and started
+  ansible.builtin.systemd_service:
+    name: "{{ haproxy_service_name }}"
+    enabled: true
+    state: started

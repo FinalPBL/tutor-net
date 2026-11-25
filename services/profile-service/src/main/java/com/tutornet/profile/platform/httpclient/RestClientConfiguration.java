@@ -1,6 +1,5 @@
 package com.tutornet.profile.platform.httpclient;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.configuration.HttpClientProperties;
 import com.tutornet.profile.platform.context.RequestContextHolder;
 import java.net.http.HttpClient;
@@ -10,6 +9,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
 
 @Configuration(proxyBeanMethods = false)
 public class RestClientConfiguration {

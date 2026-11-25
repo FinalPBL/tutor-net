@@ -1,0 +1,5 @@
+kafka-python-ng==2.2.3
+psycopg[binary]==3.2.10
+PyJWT[crypto]==2.10.1
+pytest==8.4.2
+requests==2.32.5

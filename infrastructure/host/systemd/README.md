@@ -1,4 +1,6 @@
-# Argo CD Private Remote Access
+# Host systemd ownership notes
+
+## Argo CD private remote access (historical reference)
 
 Argo CD is exposed only through Tailscale.
 
@@ -49,3 +51,14 @@ https://microservice.taila41b15.ts.net:8443
 This endpoint is tailnet-only.
 
 Do not expose Argo CD using Tailscale Funnel.
+
+The `argocd-tailscale.service` example belongs to the historical single-host
+arrangement. It is not an OPS1 VM1 HAProxy deployment contract and must not be
+installed, moved, or reassigned to VM1 by this Phase 1 change. Argo CD remains
+private management access owned by the VM2/platform operator.
+
+## HAProxy ownership
+
+HAProxy is a separate VM1 host service managed by the OPS1 Ansible role under
+`infrastructure/host/haproxy/ansible/`. Its validation, backup, graceful reload,
+logs, and rollback contract are documented there and in the VM1 Phase 2 handoff.

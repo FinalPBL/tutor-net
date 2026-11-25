@@ -279,7 +279,7 @@ Every capability listed here has been confirmed against the actual source.
 
 | Field | Value |
 |---|---|
-| **Status** | OPTIONAL (`platform.observability.client-logging.enabled=true` by default) |
+| **Status** | OPTIONAL; disabled by default (`platform.observability.client-logging.enabled=false`) |
 | **Controller** | `ClientLogController` — `adapter/in/web/clientlog/ClientLogController.java` |
 | **Service** | `ClientLogIngestionService` — `platform/clientlog/ClientLogIngestionService.java` |
 | **Rate limiter** | `ClientLogRateLimiter` (interface), `DefaultClientLogRateLimiter` |

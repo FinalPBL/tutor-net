@@ -6,6 +6,5 @@ resources:
   - ingress.yaml
   - observability.yaml
   - tutornet-dev.yaml
-  - tutornet-infra.yaml
   - tutornet-prod.yaml
   - tutornet-staging.yaml

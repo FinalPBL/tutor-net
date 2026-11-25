@@ -1,0 +1,9 @@
+version: 1
+name: search-opportunity-draft
+slug: search-opportunity-draft
+protocol: http
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

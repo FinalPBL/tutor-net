@@ -1,6 +1,7 @@
 package com.company.microservice.platform.clientlog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 
 import com.company.microservice.platform.configuration.ObservabilityProperties;
@@ -13,6 +14,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,6 +58,77 @@ class ClientLogIngestionServiceTest {
                 .containsEntry("key", "val")
                 .containsEntry("serviceName", "payment-service")
                 .containsEntry("environment", "prod");
+    }
+
+    @Test
+    void handlesNullMetadataWithoutThrowingOrEmittingNullMetadataValues() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        LogSanitizer sanitizer = new LogSanitizer();
+        Instant now = Instant.parse("2026-09-08T10:00:00Z");
+        Clock clock = Clock.fixed(now, ZoneId.of("UTC"));
+        ObservabilityProperties properties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024));
+
+        ClientLogIngestionService service =
+                new ClientLogIngestionService(logger, sanitizer, clock, properties, null, "service-a", "test");
+
+        service.ingest(List.of(new ClientLogEntryRequest(now, "info", "message", "action", null)));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().metadata()).containsOnlyKeys("serviceName", "environment");
+    }
+
+    @Test
+    void preservesNullMetadataValuesWhileEnrichingClientLogs() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        LogSanitizer sanitizer = new LogSanitizer();
+        Instant now = Instant.parse("2026-09-08T10:00:00Z");
+        Clock clock = Clock.fixed(now, ZoneId.of("UTC"));
+        ObservabilityProperties properties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024));
+
+        ClientLogIngestionService service =
+                new ClientLogIngestionService(logger, sanitizer, clock, properties, null, "service-a", "test");
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("optional", null);
+
+        service.ingest(List.of(new ClientLogEntryRequest(now, "info", "message", "action", metadata)));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().metadata()).containsEntry("optional", null);
+    }
+
+    @Test
+    void preservesMetadataOrderAndUnmodifiableNullValues() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        LogSanitizer sanitizer = new LogSanitizer();
+        Instant now = Instant.parse("2026-09-08T10:00:00Z");
+        Clock clock = Clock.fixed(now, ZoneId.of("UTC"));
+        ObservabilityProperties properties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024));
+
+        ClientLogIngestionService service =
+                new ClientLogIngestionService(logger, sanitizer, clock, properties, null, "service-a", "test");
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("first", null);
+        metadata.put("second", "value");
+
+        service.ingest(List.of(new ClientLogEntryRequest(now, "info", "message", "action", metadata)));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        Map<String, Object> eventMetadata = captor.getValue().metadata();
+        assertThat(eventMetadata).containsEntry("first", null).containsEntry("second", "value");
+        assertThat(eventMetadata.keySet()).containsExactly("first", "second", "serviceName", "environment");
+        assertThatThrownBy(() -> eventMetadata.put("new", "value")).isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test

@@ -2,13 +2,17 @@ package com.tutornet.skill.application.usecase;
 
 import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
+import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.domain.Subject;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +21,17 @@ public class SubjectService implements SubjectServicePort {
 
     private final SubjectRepositoryPort repository;
     private final Clock clock;
+    private final Optional<SkillEventPublisher> events;
 
     public SubjectService(SubjectRepositoryPort repository, Clock clock) {
+        this(repository, clock, Optional.empty());
+    }
+
+    @Autowired
+    public SubjectService(SubjectRepositoryPort repository, Clock clock, Optional<SkillEventPublisher> events) {
         this.repository = repository;
         this.clock = clock;
+        this.events = events;
     }
 
     @Override
@@ -31,7 +42,10 @@ public class SubjectService implements SubjectServicePort {
         }
         Instant now = Instant.now(clock);
         Subject subject = Subject.create(UUID.randomUUID(), code, name, description, now);
-        return repository.save(subject);
+        Subject saved = repository.save(subject);
+        events.ifPresent(
+                e -> e.publish("skill.subject.created", saved.getId().toString(), Map.of("subjectId", saved.getId())));
+        return saved;
     }
 
     @Override
@@ -54,7 +68,10 @@ public class SubjectService implements SubjectServicePort {
             }
         }
 
-        return repository.save(subject);
+        Subject saved = repository.save(subject);
+        events.ifPresent(
+                e -> e.publish("skill.subject.updated", saved.getId().toString(), Map.of("subjectId", saved.getId())));
+        return saved;
     }
 
     @Override

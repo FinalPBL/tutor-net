@@ -35,7 +35,6 @@ public class ClientLogIngestionService {
     private final String serviceName;
     private final String environment;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public ClientLogIngestionService(
             PlatformEventLogger logger,
             LogSanitizer sanitizer,
