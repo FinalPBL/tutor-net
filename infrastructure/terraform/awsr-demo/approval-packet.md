@@ -1,8 +1,8 @@
 # TutorNET AWSR demo — Terraform plan and cost approval packet
 
-Status: `READY_FOR_OWNER_COST_APPROVAL` — the Sydney preflight and enabled
-Terraform plan completed without creating AWS resources. Apply remains gated on
-the owner’s explicit cost/resource approval and runtime-secret handoff.
+Status: `EXECUTION_BLOCKED_IAM_CREATE_ROLE` — the approved Sydney plan was
+partially applied; the account identity lacks `iam:CreateRole` for the
+approved EC2 instance profile. No EC2 workload was activated.
 
 `terraform init -backend=false`, `terraform validate`, and an enabled
 `terraform plan -refresh=true` passed with the verified Terraform v1.17.2
@@ -10,6 +10,24 @@ Windows binary. The enabled plan is saved locally as
 `aws-demo-sydney-refresh.plan` and contains 24 creates, 0 changes, and 0
 destroys. It does not apply anything. The provider lock file remains
 authoritative.
+
+## Execution update — 2026-11-25
+
+The approved ECR repositories were created and the nine verified application
+images were published with immutable `source-eb7ec149` tags. The regenerated
+Terraform plan was applied until AWS denied `iam:CreateRole` for
+`tutornet-awsr-k3s-instance`. The partial apply created the two approved
+private buckets, their security controls and lifecycle rules, encrypted data
+volume `vol-020fcbe237383ef67`, HTTPS-only security group
+`sg-0c5c0a2cbe21ba3d7`, and the two SSM documents. No EC2 instance was
+created. Terraform state records the successful resources; no cleanup was
+performed because persistent resources are owner-approved and must be
+preserved.
+
+Continuation requires the authorized AWS identity to be granted narrowly
+scoped IAM role creation and pass-role permissions for the approved EC2
+instance profile. No workload or secret activation is safe before that role
+exists.
 
 ## AWS Sydney preflight evidence — 2026-11-25
 

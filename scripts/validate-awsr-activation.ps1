@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [string]$OverlayPath = (Join-Path $PSScriptRoot '..\infrastructure\kubernetes\awsr-demo\activation')
+    [string]$OverlayPath
 )
 
 $ErrorActionPreference = 'Stop'
+if ([string]::IsNullOrWhiteSpace($OverlayPath)) {
+    $OverlayPath = Join-Path $PSScriptRoot '..\infrastructure\kubernetes\awsr-demo\activation'
+}
 $resolvedOverlay = (Resolve-Path $OverlayPath).Path
 $rendered = & kubectl kustomize $resolvedOverlay --load-restrictor LoadRestrictionsNone 2>&1
 if ($LASTEXITCODE -ne 0) {
@@ -54,29 +57,33 @@ if ($invalidImages) {
 }
 
 foreach ($required in @(
-        'name: api-gateway-runtime',
-        'name: identity-service-runtime',
-        'name: profile-service-runtime',
-        'name: skill-service-runtime',
-        'name: marketplace-service-runtime',
-        'name: social-content-service-runtime',
-        'name: kafka-runtime',
-        'name: kafka-provisioning',
-        'name: marketplace-skill-grpc-client-tls',
-        'name: skill-grpc-tls',
-        'name: api-gateway-tls')) {
-    if (-not $text.Contains($required)) {
+        'api-gateway-runtime',
+        'identity-service-runtime',
+        'profile-service-runtime',
+        'skill-service-runtime',
+        'marketplace-service-runtime',
+        'social-content-service-runtime',
+        'kafka-runtime',
+        'kafka-provisioning',
+        'marketplace-skill-grpc-client-tls',
+        'skill-grpc-tls',
+        'api-gateway-tls')) {
+    $escapedRequired = [regex]::Escape($required)
+    if ($text -notmatch "(?m)\b(?:name|secretName):\s*$escapedRequired\b") {
         throw "Required owner-created secret reference is missing: $required"
     }
 }
 
-if ($text -notmatch '(?ms)name: marketplace-service-config.*?SKILL_GRPC_ENABLED:\s*"?true') {
+$marketplaceConfig = ($documents | Where-Object { $_ -match '(?m)\bname:\s*marketplace-service-config\b' }) -join "`n"
+if ($marketplaceConfig -notmatch '(?m)^\s*SKILL_GRPC_ENABLED:\s*"?true') {
     throw 'Marketplace Skill gRPC mTLS is not enabled in the activation overlay.'
 }
-if ($text -notmatch '(?ms)name: skill-service-config.*?GRPC_SERVER_ENABLED:\s*"?true') {
+$skillConfig = ($documents | Where-Object { $_ -match '(?m)\bname:\s*skill-service-config\b' }) -join "`n"
+if ($skillConfig -notmatch '(?m)^\s*GRPC_SERVER_ENABLED:\s*"?true') {
     throw 'Skill gRPC TLS server is not enabled in the activation overlay.'
 }
-if ($text -notmatch '(?ms)name: kafka-acl-provisioner.*?suspend:\s*false') {
+$kafkaAclJob = ($documents | Where-Object { $_ -match '(?m)\bname:\s*kafka-acl-provisioner\b' }) -join "`n"
+if ($kafkaAclJob -notmatch '(?m)^\s*suspend:\s*false') {
     throw 'Kafka ACL/topic provisioning Job is not enabled in the activation overlay.'
 }
 
