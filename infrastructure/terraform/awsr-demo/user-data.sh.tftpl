@@ -16,7 +16,7 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 data_device="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${data_volume_id}"
-for _ in $$(seq 1 60); do
+for _ in $(seq 1 60); do
   [[ -e "$${data_device}" ]] && break
   sleep 2
 done
@@ -29,7 +29,7 @@ if ! blkid "$${data_device}" >/dev/null 2>&1; then
   mkfs.ext4 -F "$${data_device}"
 fi
 install -d -m 0750 /var/lib/rancher/k3s/storage
-volume_uuid="$$(blkid -s UUID -o value "$${data_device}")"
+volume_uuid="$(blkid -s UUID -o value "$${data_device}")"
 grep -q "UUID=$${volume_uuid} /var/lib/rancher/k3s/storage" /etc/fstab || \
   echo "UUID=$${volume_uuid} /var/lib/rancher/k3s/storage ext4 defaults,nofail 0 2" >> /etc/fstab
 mountpoint -q /var/lib/rancher/k3s/storage || mount /var/lib/rancher/k3s/storage

@@ -7,7 +7,7 @@ the owner’s explicit cost/resource approval and runtime-secret handoff.
 `terraform init -backend=false`, `terraform validate`, and an enabled
 `terraform plan -refresh=true` passed with the verified Terraform v1.17.2
 Windows binary. The enabled plan is saved locally as
-`aws-demo-sydney-refresh.plan` and contains 23 creates, 0 changes, and 0
+`aws-demo-sydney-refresh.plan` and contains 24 creates, 0 changes, and 0
 destroys. It does not apply anything. The provider lock file remains
 authoritative.
 
@@ -70,6 +70,10 @@ and two optional SSM documents. AWS Backup, NAT Gateway, ALB, RDS, MSK,
 Elasticsearch, and a monthly budget are not included in the low-cost default.
 The bootstrap mounts the data volume at K3s local-path storage and installs
 the pinned K3s version `v1.31.5+k3s1`; IMDSv2 is required with hop limit 2.
+The AWSR stateful overlay defines the approved `gp3` StorageClass as a
+K3s local-path provisioner backed by the attached encrypted data volume. The
+instance role also receives read-only ECR access for private application image
+pulls.
 
 The Profile bucket remains separately managed. Social Content is either created
 with the same private controls or referenced as an owner-approved existing
@@ -126,7 +130,10 @@ total), one public IPv4, and 1 GiB across two buckets are approximately:
 | 72 hours | $8.618400 | $0.360000 | $0.852164 | $0.002466 | $9.833030 |
 | 730 hours | $87.381000 | $3.650000 | $8.640000 | $0.025000 | $99.696000 |
 
-`*` Excludes image-transfer, ECR storage, S3 request/transfer, CloudWatch,
+The nine local application images occupy approximately 4.978 GiB. At the
+current ECR storage rate this adds approximately `$0.0491` for 72 hours, for
+an estimated initial subtotal of `$9.8821`, still below the approved `$20`
+ceiling. This estimate excludes image-transfer, S3 request/transfer, CloudWatch,
 SSM, taxes, and any owner-selected ingress/egress services. No NAT Gateway,
 ALB, EKS, MSK, RDS, or AWS Backup charge is included. Free Plan credits and
 AWS Free Tier eligibility may reduce the bill, but are not treated as a
