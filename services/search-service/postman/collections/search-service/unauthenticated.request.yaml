@@ -1,0 +1,14 @@
+$kind: http-request
+method: GET
+url: '{{baseUrl}}/api/v1/search/tutors'
+order: 6000
+headers:
+- key: Accept
+  value: application/json
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 401", () => pm.response.to.have.status(401));
+
+    '
+examples: ./.resources/unauthenticated.resources/examples

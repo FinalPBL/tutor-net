@@ -6,6 +6,7 @@ import com.tutornet.profile.adapter.out.persistence.entity.*;
 import com.tutornet.profile.domain.profile.Profile;
 import com.tutornet.profile.domain.profile.Profile.*;
 import com.tutornet.profile.domain.shared.Values.*;
+import com.tutornet.profile.platform.id.IdGenerator;
 import jakarta.persistence.*;
 import java.time.*;
 import java.util.*;
@@ -17,9 +18,9 @@ public class JpaProfileRepository implements com.tutornet.profile.application.po
     private EntityManager em;
 
     private final ProfileReadStore db;
-    private final java.util.function.Supplier<UUID> ids;
+    private final IdGenerator ids;
 
-    public JpaProfileRepository(ProfileReadStore db, java.util.function.Supplier<UUID> ids) {
+    public JpaProfileRepository(ProfileReadStore db, IdGenerator ids) {
         this.ids = ids;
         this.db = db;
     }
@@ -107,7 +108,7 @@ public class JpaProfileRepository implements com.tutornet.profile.application.po
                         ex,
                         rates,
                         areas),
-                ids);
+                ids::nextId);
     }
 
     public boolean provision(Profile profile) {

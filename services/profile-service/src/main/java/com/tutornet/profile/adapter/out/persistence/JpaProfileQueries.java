@@ -59,6 +59,7 @@ public class JpaProfileQueries implements ProfileQueries {
         if (!publicly) result.put("profileId", pid);
         result.put("userId", user);
         result.put("fullName", p.get("fullName"));
+        if (!publicly) result.put("onboardingStatus", p.get("fullName") == null ? "PENDING" : "COMPLETED");
         result.put("bio", p.get("bio"));
         result.put("avatarUrl", p.get("avatarObjectKey") == null ? null : "/api/v1/profiles/" + user + "/avatar");
         result.put("location", p.get("locationId") == null ? null : locations.get((UUID) p.get("locationId")));

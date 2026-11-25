@@ -1,0 +1,1 @@
+export { TutorProfileForm } from '@/features/tutor-profile-setup/ui/TutorProfileForm'

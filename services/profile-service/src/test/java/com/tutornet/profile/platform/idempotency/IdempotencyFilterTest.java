@@ -1,6 +1,7 @@
 package com.tutornet.profile.platform.idempotency;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -13,9 +14,14 @@ import com.tutornet.profile.platform.security.CurrentActor;
 import com.tutornet.profile.platform.security.CurrentActorProvider;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.WriteListener;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -40,7 +46,9 @@ class IdempotencyFilterTest {
                 actorProvider,
                 new IdempotencyProperties(Duration.ofHours(1), 32, 32),
                 new ApiProblemFactory(),
-                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .findAndAddModules()
+                        .build(),
                 List.of(mappings));
     }
 
@@ -237,7 +245,9 @@ class IdempotencyFilterTest {
                 unauthProvider,
                 new IdempotencyProperties(Duration.ofHours(1), 32, 32),
                 new ApiProblemFactory(),
-                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .findAndAddModules()
+                        .build(),
                 List.of(mappings));
 
         MockHttpServletRequest request = request("/annotated", "{}", "key-1");
@@ -253,7 +263,189 @@ class IdempotencyFilterTest {
     }
 
     @Test
-    void limitsResponseStreamSizeAndDoesNotStoreWhenOverLimit() throws Exception {
+    void deliversOversizedServletOutputStreamResponseAndDoesNotStoreReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "x".repeat(100);
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            jakarta.servlet.http.HttpServletResponse servletResponse = (jakarta.servlet.http.HttpServletResponse) res;
+            servletResponse.setStatus(201);
+            res.setContentType("text/plain");
+            servletResponse.setHeader("X-Response-Test", "preserved");
+            res.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
+        });
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getStatus()).isEqualTo(201);
+        assertThat(response.getHeader("X-Response-Test")).isEqualTo("preserved");
+        assertThat(response.getContentAsString()).isEqualTo(body);
+    }
+
+    @Test
+    void deliversOversizedPrintWriterResponseAndDoesNotStoreReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "y".repeat(100);
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            jakarta.servlet.http.HttpServletResponse servletResponse = (jakarta.servlet.http.HttpServletResponse) res;
+            servletResponse.setStatus(202);
+            res.setContentType("text/plain");
+            servletResponse.setHeader("X-Response-Test", "preserved");
+            res.getWriter().write(body);
+        });
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(response.getHeader("X-Response-Test")).isEqualTo("preserved");
+        assertThat(response.getContentAsString()).isEqualTo(body);
+    }
+
+    @Test
+    void completesBoundedResponseBeforeClientDisconnectAndReplaysIt() throws Exception {
+        MockHttpServletRequest first = request("/annotated", "{}", "key-1");
+        setAnnotatedHandler(first);
+        AtomicBoolean completed = new AtomicBoolean();
+        AtomicBoolean deliveryBeforeCompletion = new AtomicBoolean();
+        AtomicReference<IdempotencyStore.Claim> stored = new AtomicReference<>();
+        when(store.claim(any(), any(), any()))
+                .thenAnswer(invocation -> stored.get() == null
+                        ? new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null)
+                        : stored.get());
+        org.mockito.Mockito.doAnswer(invocation -> {
+                    completed.set(true);
+                    stored.set(new IdempotencyStore.Claim(
+                            IdempotencyStore.Status.REPLAY,
+                            invocation.getArgument(2, Integer.class),
+                            invocation.getArgument(3, String.class),
+                            invocation.getArgument(4, String.class)));
+                    return true;
+                })
+                .when(store)
+                .complete(any(), any(), any(Integer.class), any(), any());
+
+        MockHttpServletResponse disconnectedResponse = new MockHttpServletResponse() {
+            private final ServletOutputStream disconnected = new ServletOutputStream() {
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setWriteListener(WriteListener writeListener) {}
+
+                @Override
+                public void write(int value) throws IOException {
+                    deliveryBeforeCompletion.set(!completed.get());
+                    throw new IOException("client disconnected");
+                }
+            };
+
+            @Override
+            public ServletOutputStream getOutputStream() {
+                return disconnected;
+            }
+        };
+
+        assertThatThrownBy(() -> filter.doFilter(first, disconnectedResponse, (req, res) -> {
+                    ((jakarta.servlet.http.HttpServletResponse) res).setStatus(201);
+                    res.setContentType("text/plain");
+                    res.getOutputStream().write("created".getBytes(StandardCharsets.UTF_8));
+                }))
+                .isInstanceOf(IOException.class)
+                .hasMessage("client disconnected");
+        assertThat(deliveryBeforeCompletion).isFalse();
+        assertThat(completed).isTrue();
+
+        MockHttpServletRequest retry = request("/annotated", "{}", "key-1");
+        setAnnotatedHandler(retry);
+        MockHttpServletResponse replay = new MockHttpServletResponse();
+
+        filter.doFilter(retry, replay, mock(FilterChain.class));
+
+        assertThat(replay.getStatus()).isEqualTo(201);
+        assertThat(replay.getContentType()).isEqualTo("text/plain");
+        assertThat(replay.getContentAsString()).isEqualTo("created");
+    }
+
+    @Test
+    void storesResponseAtExactConfiguredLimit() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "x".repeat(32);
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(
+                request, response, (req, res) -> res.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8)));
+
+        verify(store).complete(any(), any(), eq(200), any(), eq(body));
+        assertThat(response.getContentAsString()).isEqualTo(body);
+    }
+
+    @Test
+    void springJacksonConverterFlushRemainsReplayable() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+        var converter = new org.springframework.http.converter.json.JacksonJsonHttpMessageConverter(
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .enable(tools.jackson.core.StreamWriteFeature.FLUSH_PASSED_TO_STREAM)
+                        .build());
+
+        filter.doFilter(
+                request,
+                response,
+                (req, res) -> converter.write(
+                        java.util.Map.of("ok", true),
+                        org.springframework.http.MediaType.APPLICATION_JSON,
+                        new org.springframework.http.HttpOutputMessage() {
+                            private final org.springframework.http.HttpHeaders headers =
+                                    new org.springframework.http.HttpHeaders();
+
+                            @Override
+                            public java.io.OutputStream getBody() throws IOException {
+                                return res.getOutputStream();
+                            }
+
+                            @Override
+                            public org.springframework.http.HttpHeaders getHeaders() {
+                                return headers;
+                            }
+                        }));
+
+        verify(store).complete(any(), any(), eq(200), any(), eq("{\"ok\":true}"));
+        assertThat(response.getContentAsString()).isEqualTo("{\"ok\":true}");
+    }
+
+    @Test
+    void deliversResponseOneByteOverLimitWithoutStoringReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        String body = "x".repeat(33);
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(
+                request, response, (req, res) -> res.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8)));
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getContentAsString()).isEqualTo(body);
+    }
+
+    @Test
+    void explicitlyCommittedResponseStreamsWithoutStoringReplay() throws Exception {
         MockHttpServletRequest request = request("/annotated", "{}", "key-1");
         MockHttpServletResponse response = new MockHttpServletResponse();
         setAnnotatedHandler(request);
@@ -261,13 +453,90 @@ class IdempotencyFilterTest {
                 .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
 
         filter.doFilter(request, response, (req, res) -> {
-            ((jakarta.servlet.http.HttpServletResponse) res).setStatus(200);
-            res.setContentType("text/plain");
-            res.getWriter().write("x".repeat(100));
+            res.getOutputStream().write("streamed".getBytes(StandardCharsets.UTF_8));
+            ((jakarta.servlet.http.HttpServletResponse) res).flushBuffer();
         });
 
         verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
-        assertThat(response.getContentAsString().length()).isLessThanOrEqualTo(32);
+        assertThat(response.getContentAsString()).isEqualTo("streamed");
+    }
+
+    @Test
+    void repeatedGetWriterReturnsSameAccessorAndPreservesBody() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            java.io.PrintWriter first = res.getWriter();
+            java.io.PrintWriter second = res.getWriter();
+            assertThat(second).isSameAs(first);
+            first.write("a");
+            second.write("b");
+        });
+
+        verify(store).complete(any(), any(), eq(200), any(), eq("ab"));
+        assertThat(response.getContentAsString()).isEqualTo("ab");
+    }
+
+    @Test
+    void mixingWriterAndOutputStreamFollowsServletApiRules() throws Exception {
+        MockHttpServletRequest writerFirst = request("/annotated", "{}", "writer-first");
+        setAnnotatedHandler(writerFirst);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        assertThatThrownBy(() -> filter.doFilter(writerFirst, new MockHttpServletResponse(), (req, res) -> {
+                    res.getWriter();
+                    res.getOutputStream();
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("getWriter() has already been called");
+
+        MockHttpServletRequest streamFirst = request("/annotated", "{}", "stream-first");
+        setAnnotatedHandler(streamFirst);
+        assertThatThrownBy(() -> filter.doFilter(streamFirst, new MockHttpServletResponse(), (req, res) -> {
+                    res.getOutputStream();
+                    res.getWriter();
+                }))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("getOutputStream() has already been called");
+    }
+
+    @Test
+    void asynchronousResponseIsDeliveredWithoutStoringReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        request.setAsyncSupported(true);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            req.startAsync(req, res);
+            res.getWriter().write("async");
+        });
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getContentAsString()).isEqualTo("async");
+    }
+
+    @Test
+    void propagatesApplicationFailureWithoutCompletingReplay() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+        IllegalStateException failure = new IllegalStateException("application failed");
+
+        assertThatThrownBy(() -> filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
+                    throw failure;
+                }))
+                .isSameAs(failure);
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
     }
 
     private void setAnnotatedHandler(MockHttpServletRequest request) throws NoSuchMethodException, Exception {

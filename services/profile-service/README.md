@@ -1,10 +1,10 @@
 # TutorNET Profile Service
 
-Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở service này; bản v2 và database cũ được giữ riêng. Identity là WireMock local, hợp đồng liên dịch vụ chưa phải tích hợp production.
+Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở service này; bản v2 và database cũ được giữ riêng. Identity integration uses the merged private API-45 Basic-auth contract; local HTTP is only allowed on loopback and non-local deployments must use HTTPS.
 
 ## Technology Stack
 
-Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
+Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, AWS SDK v2 S3, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
 
 ## Project Structure
 
@@ -12,11 +12,13 @@ Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, J
 - application/port/in và usecase: hợp đồng đầu vào, transaction, điều phối nghiệp vụ.
 - application/port/out: persistence, Identity, file, sự kiện.
 - adapter/in/web và messaging: HTTP/Kafka đầu vào.
-- adapter/out/persistence, http, storage, messaging: JPA/projection, Identity, MinIO, outbox adapter.
+- adapter/out/persistence, http, storage, messaging: JPA/projection, Identity, one S3-compatible object-storage adapter, outbox adapter.
 - platform: nền tảng kế thừa; dùng ProblemDetail, request context, ID, Clock và outbox.
 - infrastructure: wiring kỹ thuật riêng của service.
 
 Chi tiết chuyển đổi và các breaking change: [conversion.md](docs/profile/conversion.md).
+Đánh giá áp dụng platform, ma trận capability và cổng thiết kế cache:
+[platform-conformance.md](docs/profile/platform-conformance.md).
 
 ## Run Local (PowerShell)
 
@@ -50,9 +52,9 @@ Nếu Windows chặn script local đã đọc/kiểm tra, chạy qua powershell 
 | PostgreSQL | localhost:55434 / profile_template |
 | Kafka | localhost:59094 |
 | Identity mock | http://localhost:58083 |
-| MinIO S3 / console | http://localhost:59100 / http://localhost:59101 |
+| Local object storage | MinIO S3 / console: http://localhost:59100 / http://localhost:59101 |
 
-Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Không dùng credential local cho production.
+Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Local dùng MinIO qua S3 protocol; AWS dùng Amazon S3 qua instance-role credentials, không dùng static key hoặc local credential cho production.
 
 ## Postman
 
@@ -69,7 +71,7 @@ verify bao gồm Testcontainers và các gate template. Kết quả thực tế:
 
 ## Contracts
 
-[OpenAPI](docs/openapi.json) mô tả API Profile. Error dùng ProblemDetail, event dùng payload của EventEnvelope template; không dùng message/data envelope v2. Kafka/outbox bật; Inbox/Cache/REST Idempotency tắt. Tích hợp Identity/Search thật, vòng đời tài khoản và nguồn địa danh production chưa thuộc bản local này.
+[OpenAPI](docs/openapi.json) mô tả API Profile. Error dùng ProblemDetail, event dùng payload của EventEnvelope template; không dùng message/data envelope v2. Kafka/outbox bật; Inbox/Cache/REST Idempotency và client-log ingestion tắt theo mặc định. Kafka và Outbox là bắt buộc ở môi trường ngoài `local`/`test`; tắt Kafka sẽ ngừng nhận sự kiện Identity, còn tắt Outbox khiến thao tác cần phát sự kiện thất bại rõ ràng thay vì bỏ sự kiện. Tích hợp Identity/Search thật, vòng đời tài khoản và nguồn địa danh production chưa thuộc bản local này.
 
 
 ## Kiểm tra sau khi chạy local

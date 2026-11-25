@@ -122,7 +122,7 @@ public final class Profile {
                 new State(
                         id,
                         user,
-                        new FullName(name).value(),
+                        name == null ? null : new FullName(name).value(),
                         null,
                         null,
                         null,

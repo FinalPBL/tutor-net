@@ -1,5 +1,33 @@
+# Frontend dependencies
+node_modules/
+frontend/web/node_modules/
 
-# TutorNet local operations environment
+# Frontend environment variables
+frontend/web/.env
+frontend/web/.env.*
+
+# Build outputs
+dist/
+frontend/web/dist/
+
+# macOS
+.DS_Store
+
+# TutorNET local operations environment
 ops/.env
 ops/*.env
+
+# AWSR local emulator credentials and Terraform working state
+infrastructure/local/awsr/*.env
+infrastructure/terraform/awsr-demo/.terraform/
+infrastructure/terraform/awsr-demo/*.tfstate*
+infrastructure/terraform/awsr-demo/crash.log
+infrastructure/terraform/awsr-demo/*.plan
+
+# API-only demo seeding state/input (never commit credentials or tokens)
+scripts/demo-seed-state*.json
+scripts/demo-seed-input*.json
+
 !ops/.env.example
+frontend/app/.idea/planningMode.xml
+

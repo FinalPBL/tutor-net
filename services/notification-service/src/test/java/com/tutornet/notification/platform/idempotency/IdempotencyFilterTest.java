@@ -1,0 +1,301 @@
+package com.tutornet.notification.platform.idempotency;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.tutornet.notification.platform.configuration.IdempotencyProperties;
+import com.tutornet.notification.platform.security.CurrentActor;
+import com.tutornet.notification.platform.security.CurrentActorProvider;
+import com.tutornet.notification.platform.web.error.ApiProblemFactory;
+import jakarta.servlet.FilterChain;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.HandlerExecutionChain;
+import org.springframework.web.servlet.HandlerMapping;
+
+class IdempotencyFilterTest {
+    private IdempotencyStore store;
+    private IdempotencyFilter filter;
+    private HandlerMapping mappings;
+
+    @BeforeEach
+    void setUp() {
+        store = mock(IdempotencyStore.class);
+        mappings = mock(HandlerMapping.class);
+        CurrentActorProvider actorProvider = () -> new CurrentActor("actor-1", java.util.Set.of("ROLE_USER"), true);
+        filter = new IdempotencyFilter(
+                store,
+                new IdempotencySupport(),
+                actorProvider,
+                new IdempotencyProperties(Duration.ofHours(1), 32, 32),
+                new ApiProblemFactory(),
+                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                List.of(mappings));
+    }
+
+    @Test
+    void bypassesUnannotatedEndpointEvenWhenKeyIsPresent() throws Exception {
+        MockHttpServletRequest request = request("/unannotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(mappings.getHandler(request))
+                .thenReturn(new HandlerExecutionChain(
+                        new HandlerMethod(new TestController(), TestController.class.getMethod("unannotated"))));
+
+        filter.doFilter(request, response, (req, res) -> res.getWriter().write("ok"));
+
+        verify(store, never()).claim(any(), any(), any());
+        assertThat(response.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void usesOperationCallerAndRawBodyFingerprintForAnnotatedEndpoint() throws Exception {
+        MockHttpServletRequest request = request("/annotated?x=1", "{\"value\":1}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            assertThat(req.getInputStream().readAllBytes()).isEqualTo("{\"value\":1}".getBytes(StandardCharsets.UTF_8));
+            ((jakarta.servlet.http.HttpServletResponse) res).setStatus(201);
+            res.setContentType("text/plain");
+            res.getWriter().write("created");
+        });
+
+        verify(store)
+                .claim(
+                        eq(new IdempotencyScope("create-thing", "actor:actor-1", new IdempotencyKey("key-1"))),
+                        any(),
+                        any());
+        verify(store)
+                .complete(
+                        eq(new IdempotencyScope("create-thing", "actor:actor-1", new IdempotencyKey("key-1"))),
+                        any(),
+                        eq(201),
+                        eq("text/plain"),
+                        eq("created"));
+        assertThat(response.getContentAsString()).isEqualTo("created");
+    }
+
+    @Test
+    void excludesTransportSecurityAndObservabilityHeadersFromFingerprint() throws Exception {
+        MockHttpServletRequest first = request("/annotated", "{\"value\":1}", "key-1");
+        first.addHeader("Content-Length", "999");
+        first.addHeader("Authorization", "Bearer token-one");
+        first.addHeader("X-Request-Id", "request-one");
+        first.addHeader("traceparent", "00-aaa-bbb-01");
+        MockHttpServletRequest second = request("/annotated", "{\"value\":1}", "key-1");
+        second.addHeader("Content-Length", "1");
+        second.addHeader("Authorization", "Bearer token-two");
+        second.addHeader("X-Request-Id", "request-two");
+        second.addHeader("traceparent", "00-ccc-ddd-01");
+        setAnnotatedHandler(first);
+        setAnnotatedHandler(second);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(first, new MockHttpServletResponse(), (req, res) -> {});
+        filter.doFilter(second, new MockHttpServletResponse(), (req, res) -> {});
+
+        org.mockito.ArgumentCaptor<String> fingerprints = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(store, org.mockito.Mockito.times(2)).claim(any(), fingerprints.capture(), any());
+        assertThat(fingerprints.getAllValues()).containsOnly(fingerprints.getValue());
+    }
+
+    @Test
+    void includesRelevantIfMatchPreconditionInFingerprint() throws Exception {
+        MockHttpServletRequest first = request("/annotated", "{\"value\":1}", "key-1");
+        MockHttpServletRequest second = request("/annotated", "{\"value\":1}", "key-1");
+        first.addHeader("If-Match", "\"10\"");
+        second.addHeader("If-Match", "\"11\"");
+        setAnnotatedHandler(first);
+        setAnnotatedHandler(second);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(first, new MockHttpServletResponse(), (req, res) -> {});
+        filter.doFilter(second, new MockHttpServletResponse(), (req, res) -> {});
+
+        org.mockito.ArgumentCaptor<String> fingerprints = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(store, org.mockito.Mockito.times(2)).claim(any(), fingerprints.capture(), any());
+        assertThat(fingerprints.getAllValues().get(0))
+                .isNotEqualTo(fingerprints.getAllValues().get(1));
+    }
+
+    @Test
+    void preservesExactRawBodyDifferencesInFingerprint() throws Exception {
+        MockHttpServletRequest first = request("/annotated", "{\"a\":1,\"b\":2}", "key-1");
+        MockHttpServletRequest second = request("/annotated", "{\"b\":2, \"a\":1}", "key-1");
+        setAnnotatedHandler(first);
+        setAnnotatedHandler(second);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(first, new MockHttpServletResponse(), (req, res) -> {});
+        filter.doFilter(second, new MockHttpServletResponse(), (req, res) -> {});
+
+        org.mockito.ArgumentCaptor<String> fingerprints = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(store, org.mockito.Mockito.times(2)).claim(any(), fingerprints.capture(), any());
+        assertThat(fingerprints.getAllValues().get(0))
+                .isNotEqualTo(fingerprints.getAllValues().get(1));
+    }
+
+    @Test
+    void usesSeparateScopesForDifferentOperationsWithSameCallerAndKey() throws Exception {
+        MockHttpServletRequest first = request("/annotated", "{\"value\":1}", "key-1");
+        MockHttpServletRequest second = request("/other", "{\"value\":1}", "key-1");
+        setAnnotatedHandler(first);
+        when(mappings.getHandler(second))
+                .thenReturn(new HandlerExecutionChain(
+                        new HandlerMethod(new TestController(), TestController.class.getMethod("otherOperation"))));
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(first, new MockHttpServletResponse(), (req, res) -> {});
+        filter.doFilter(second, new MockHttpServletResponse(), (req, res) -> {});
+
+        org.mockito.ArgumentCaptor<IdempotencyScope> scopes =
+                org.mockito.ArgumentCaptor.forClass(IdempotencyScope.class);
+        verify(store, org.mockito.Mockito.times(2)).claim(scopes.capture(), any(), any());
+        assertThat(scopes.getAllValues())
+                .extracting(IdempotencyScope::operation)
+                .containsExactly("create-thing", "update-thing");
+    }
+
+    @Test
+    void replaysStoredStatusBodyAndContentType() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.REPLAY, 202, "text/plain", "replayed"));
+
+        filter.doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(response.getContentType()).isEqualTo("text/plain");
+        assertThat(response.getContentAsString()).isEqualTo("replayed");
+    }
+
+    @Test
+    void returnsConflictProblemForSameScopeKeyDifferentFingerprint() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.CONFLICT, null, null, null));
+
+        filter.doFilter(request, response, mock(FilterChain.class));
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        assertThat(response.getContentAsString()).contains("IDEMPOTENCY_CONFLICT");
+    }
+
+    @Test
+    void bypassesMultipartRequests() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        request.setContentType("multipart/form-data; boundary=x");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> res.getWriter().write("ok"));
+
+        verify(store, never()).claim(any(), any(), any());
+        assertThat(response.getContentAsString()).isEqualTo("ok");
+    }
+
+    @Test
+    void rejectsOversizeAnnotatedBodyWithProblemDetail() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "x".repeat(33), "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+
+        filter.doFilter(request, response, mock(FilterChain.class));
+
+        verify(store, never()).claim(any(), any(), any());
+        assertThat(response.getStatus()).isEqualTo(413);
+        assertThat(response.getContentAsString()).contains("IDEMPOTENCY_BODY_TOO_LARGE");
+    }
+
+    @Test
+    void rejectsUnauthenticatedCallerWith401Unauthorized() throws Exception {
+        CurrentActorProvider unauthProvider = () -> new CurrentActor(null, java.util.Set.of(), false);
+        IdempotencyFilter unauthFilter = new IdempotencyFilter(
+                store,
+                new IdempotencySupport(),
+                unauthProvider,
+                new IdempotencyProperties(Duration.ofHours(1), 32, 32),
+                new ApiProblemFactory(),
+                new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(),
+                List.of(mappings));
+
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+
+        unauthFilter.doFilter(request, response, mock(FilterChain.class));
+
+        verify(store, never()).claim(any(), any(), any());
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getContentType()).startsWith("application/problem+json");
+        assertThat(response.getContentAsString()).contains("UNAUTHENTICATED_IDEMPOTENT_OPERATION");
+    }
+
+    @Test
+    void limitsResponseStreamSizeAndDoesNotStoreWhenOverLimit() throws Exception {
+        MockHttpServletRequest request = request("/annotated", "{}", "key-1");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        setAnnotatedHandler(request);
+        when(store.claim(any(), any(), any()))
+                .thenReturn(new IdempotencyStore.Claim(IdempotencyStore.Status.ACQUIRED, null, null, null));
+
+        filter.doFilter(request, response, (req, res) -> {
+            ((jakarta.servlet.http.HttpServletResponse) res).setStatus(200);
+            res.setContentType("text/plain");
+            res.getWriter().write("x".repeat(100));
+        });
+
+        verify(store, never()).complete(any(), any(), any(Integer.class), any(), any());
+        assertThat(response.getContentAsString().length()).isLessThanOrEqualTo(32);
+    }
+
+    private void setAnnotatedHandler(MockHttpServletRequest request) throws NoSuchMethodException, Exception {
+        when(mappings.getHandler(request))
+                .thenReturn(new HandlerExecutionChain(
+                        new HandlerMethod(new TestController(), TestController.class.getMethod("annotated"))));
+    }
+
+    private MockHttpServletRequest request(String path, String body, String key) {
+        int queryIndex = path.indexOf('?');
+        MockHttpServletRequest request =
+                new MockHttpServletRequest("POST", queryIndex < 0 ? path : path.substring(0, queryIndex));
+        if (queryIndex >= 0) {
+            request.setQueryString(path.substring(queryIndex + 1));
+        }
+        request.setContentType("application/json; charset=UTF-8");
+        request.addHeader("Idempotency-Key", key);
+        request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        return request;
+    }
+
+    static class TestController {
+        @IdempotentOperation("create-thing")
+        public void annotated() {}
+
+        @IdempotentOperation("update-thing")
+        public void otherOperation() {}
+
+        public void unannotated() {}
+    }
+}

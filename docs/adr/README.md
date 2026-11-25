@@ -39,5 +39,9 @@ What are the trade-offs? What becomes easier or harder?
 
 ## Current State
 
-No ADRs have been written yet. Create the first ADR when the first significant
-architectural decision is made.
+- [Profile template conversion](0001-profile-template-conversion.md).
+- [VM3 stateful runtime ownership](0002-vm3-stateful-runtime-ownership.md) — proposed; no live deployment authorization.
+- [Identity first-party authentication](0002-identity-first-party-authentication.md).
+- [Identity account management and Profile access](0003-identity-account-management-and-profile-access.md).
+- [Identity security and email delivery](0004-identity-security-and-delivery-hardening.md).
+- [Internal gRPC communication and versioned protobuf contracts](0005-internal-grpc-communication.md) — proposed; owner approval required before operational acceptance.

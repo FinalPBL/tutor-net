@@ -21,4 +21,8 @@ For multi-service local development, infrastructure stacks live in:
 
 ## Current State
 
-Operational documentation will be added as the platform matures.
+[VM3 Phase 1 inventory and gaps](vm3/inventory-evidence.md),
+[external service contracts](vm3/external-services-contract.md),
+[backup and recovery](vm3/backup-restore-runbook.md), and
+[Phase 2 handoff](vm3/phase2-handoff.md) are source-only plans; no runtime
+verification or deployment is implied.

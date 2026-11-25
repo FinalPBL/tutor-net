@@ -1,0 +1,30 @@
+# Owner-reviewed Sydney demo inputs. Copy to an untracked *.tfvars file and
+# replace the HTTPS CIDR with the demo operator's approved source range.
+enabled                         = true
+aws_region                      = "ap-southeast-2"
+vpc_id                          = "vpc-0ad670e003807c5f2"
+subnet_id                       = "subnet-0d9518ad369cf86df"
+ami_id                          = "ami-09629a07905075888"
+instance_type                   = "m7i-flex.large"
+ssh_key_name                    = null
+admin_cidr                      = null
+enable_public_ip                = true
+public_https_ingress_cidrs     = ["0.0.0.0/0"]
+https_egress_cidrs             = ["0.0.0.0/0"]
+dns_egress_cidrs               = ["0.0.0.0/0"]
+root_volume_size_gib            = 30
+data_volume_size_gib            = 60
+data_volume_type                = "gp3"
+data_volume_iops                = 3000
+data_volume_throughput          = 125
+enable_backup                   = false
+social_content_s3_mode          = "create"
+profile_s3_bucket_name          = "tutornet-awsr-profile-316658061951-ap-southeast-2"
+social_content_s3_bucket_name   = "tutornet-awsr-social-316658061951-ap-southeast-2"
+approved_budget_limit           = null
+tags = {
+  Project     = "TutorNET"
+  Environment = "aws-demo"
+  ManagedBy   = "Terraform"
+  Region      = "ap-southeast-2"
+}

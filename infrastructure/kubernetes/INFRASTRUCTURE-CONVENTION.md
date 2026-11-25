@@ -1,4 +1,6 @@
-﻿# TutorNET Kubernetes Infrastructure Convention
+# TutorNET Kubernetes Infrastructure Convention
+
+> Historical convention superseded for OPS2/OPS3: business PostgreSQL/PgBouncer, Gateway Redis, Kafka and MinIO belong on VM3 outside K3s. The endpoints below are historical, not approved client inputs. Preserve legacy data pending approved migration. Argo control-plane Redis and H3 VM2 telemetry PVCs are separate exceptions. See [VM3 contract](../../docs/operations/vm3/external-services-contract.md) and [OPS2 runbook](../../docs/ops/phase2-runbook.md).
 
 ## Purpose
 

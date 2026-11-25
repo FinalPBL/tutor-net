@@ -8,8 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -18,13 +16,16 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
+import tools.jackson.databind.ObjectMapper;
 
 class KafkaEventPublisherTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(KafkaErrorHandlingConfiguration.class))
             .withUserConfiguration(KafkaEventPublisher.class)
-            .withBean(ObjectMapper.class, () -> new ObjectMapper().registerModule(new JavaTimeModule()));
+            .withBean(ObjectMapper.class, () -> tools.jackson.databind.json.JsonMapper.builder()
+                    .findAndAddModules()
+                    .build());
 
     @Test
     void testKafkaDisabledByDefault() {
@@ -62,7 +63,9 @@ class KafkaEventPublisherTest {
     void testPublishSuccess() {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> mockKafkaTemplate = mock(KafkaTemplate.class);
-        ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
         KafkaEventPublisher publisher = new KafkaEventPublisher(mockKafkaTemplate, objectMapper);
 
         EventEnvelope<String> event = new EventEnvelope<>(
@@ -89,7 +92,11 @@ class KafkaEventPublisherTest {
     void publishRawPreservesStoredPayloadExactly() {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> mockKafkaTemplate = mock(KafkaTemplate.class);
-        KafkaEventPublisher publisher = new KafkaEventPublisher(mockKafkaTemplate, new ObjectMapper());
+        KafkaEventPublisher publisher = new KafkaEventPublisher(
+                mockKafkaTemplate,
+                tools.jackson.databind.json.JsonMapper.builder()
+                        .findAndAddModules()
+                        .build());
         String storedPayload = "{\"a\":1, \"b\": [2, 3]}";
         when(mockKafkaTemplate.send("test-topic", "key-123", storedPayload))
                 .thenReturn(CompletableFuture.completedFuture(null));
@@ -103,7 +110,9 @@ class KafkaEventPublisherTest {
     void testPublishFailureThrowsIllegalStateException() {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> mockKafkaTemplate = mock(KafkaTemplate.class);
-        ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
+        ObjectMapper objectMapper = tools.jackson.databind.json.JsonMapper.builder()
+                .findAndAddModules()
+                .build();
         KafkaEventPublisher publisher = new KafkaEventPublisher(mockKafkaTemplate, objectMapper);
 
         EventEnvelope<String> event = new EventEnvelope<>(

@@ -1,0 +1,24 @@
+[Unit]
+Description=TutorNET VM3 Kafka KRaft (single-node, not installed in Phase 1)
+After=local-fs.target network-online.target
+Wants=network-online.target
+RequiresMountsFor={{ vm3_kafka_metadata_mount | default('UNKNOWN', true) }} {{ vm3_kafka_logs_mount | default('UNKNOWN', true) }}
+
+[Service]
+Type=simple
+User={{ vm3_kafka_service_user | default('UNKNOWN', true) }}
+Group={{ vm3_kafka_service_user | default('UNKNOWN', true) }}
+ExecStart={{ vm3_kafka_exec }} {{ vm3_kafka_server_properties_path | default('UNKNOWN', true) }}
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths={{ vm3_kafka_metadata_mount | default('UNKNOWN', true) }} {{ vm3_kafka_logs_mount | default('UNKNOWN', true) }}
+
+# The rendered Kafka config must set separate persistent metadata.log.dir and log.dirs.
+# It must never use /tmp or container overlay storage.
+
+[Install]
+WantedBy=multi-user.target

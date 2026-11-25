@@ -1,0 +1,51 @@
+.my-applications-toolbar {
+  margin-bottom: .75rem;
+  padding-block: .5rem;
+  background: var(--color-stone-100);
+}
+.my-applications-toolbar > [role="tablist"] {
+  padding: .5rem .75rem;
+  border: 1px solid var(--color-stone-200);
+  border-radius: .75rem;
+  background: white;
+}
+.my-applications-heading { padding-block: .75rem; }
+.my-applications-list { min-width: 0; padding: .25rem; }
+
+@media (min-width: 768px) {
+  .my-applications-layout [data-testid="three-column-layout"] {
+    height: calc(100dvh - var(--home-header-height));
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    padding-block: var(--home-column-gap);
+    overflow: hidden;
+  }
+  .my-applications-layout [data-layout-slot],
+  .my-applications-layout main {
+    position: static;
+    height: 100%;
+    min-height: 0;
+  }
+  .my-applications-layout [data-layout-slot] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .my-applications-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+  }
+  .my-applications-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .my-applications-layout [data-layout-slot="right"] { display: none; }
+}

@@ -1,0 +1,21 @@
+[Unit]
+Description=TutorNET VM3 Redis Gateway limiter (not installed in Phase 1)
+After=local-fs.target network-online.target
+Wants=network-online.target
+RequiresMountsFor={{ vm3_redis_data_mount | default('UNKNOWN', true) }}
+
+[Service]
+Type=notify
+User={{ vm3_redis_service_user | default('UNKNOWN', true) }}
+Group={{ vm3_redis_service_user | default('UNKNOWN', true) }}
+ExecStart={{ vm3_redis_exec | default('UNKNOWN', true) }} {{ vm3_redis_config_path | default('UNKNOWN', true) }}
+Restart=on-failure
+RestartSec=5
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths={{ vm3_redis_data_mount | default('UNKNOWN', true) }}
+
+[Install]
+WantedBy=multi-user.target

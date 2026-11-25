@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tutornet-grafana
+  namespace: argocd
+  annotations:
+    # VERIFY_BEFORE_DEPLOY: chart index/schema/render validation is pending.
+    tutornet.io/verification: pending
+spec:
+  project: default
+  sources:
+    - repoURL: https://grafana.github.io/helm-charts
+      chart: grafana
+      targetRevision: 8.5.12
+      helm:
+        releaseName: tutornet-grafana
+        valueFiles:
+          - $values/infrastructure/observability/helm/grafana/values.yaml
+    - repoURL: https://github.com/FinalPBL/tutor-net.git
+      targetRevision: dev
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    syncOptions:
+      - ApplyOutOfSyncOnly=true
+      - PruneLast=true

@@ -2,14 +2,16 @@ package com.tutornet.profile.adapter.out.http;
 
 import com.tutornet.profile.application.error.ApiException;
 import com.tutornet.profile.application.port.out.IdentityClient;
+import java.net.URI;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.MediaType;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 @Component
+@ConditionalOnProperty(name = "identity.transport", havingValue = "rest", matchIfMissing = true)
 public class HttpIdentityClient implements IdentityClient {
     private final RestClient http;
     private final String base, client, secret;
@@ -20,25 +22,16 @@ public class HttpIdentityClient implements IdentityClient {
             @Value("${identity.client-id}") String client,
             @Value("${identity.client-secret}") String secret) {
         this.http = http;
-        this.base = base;
-        this.client = client;
-        this.secret = secret;
+        this.base = validateBaseUrl(base);
+        this.client = requireCredential(client, "identity.client-id");
+        this.secret = requireCredential(secret, "identity.client-secret");
     }
 
     public AccessContext fetch(UUID id) {
         try {
-            var token = http.post()
-                    .uri(base + "/oauth2/token")
-                    .headers(h -> h.setBasicAuth(client, secret))
-                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                    .body("grant_type=client_credentials&scope=identity.users.access-context.read")
-                    .retrieve()
-                    .body(Map.class);
-            if (token == null || !(token.get("access_token") instanceof String value) || value.isBlank())
-                throw unavailable();
             return http.get()
                     .uri(base + "/internal/v1/users/" + id + "/access-context")
-                    .headers(h -> h.setBearerAuth(value))
+                    .headers(h -> h.setBasicAuth(client, secret))
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() == 404) return new AccessContext(id, Set.of(), false, 0L);
                         if (response.getStatusCode().value() != 200) throw unavailable();
@@ -58,5 +51,30 @@ public class HttpIdentityClient implements IdentityClient {
 
     private ApiException unavailable() {
         return new ApiException(503, "DEPENDENCY_UNAVAILABLE", "Identity is unavailable");
+    }
+
+    private static String validateBaseUrl(String value) {
+        URI uri = URI.create(requireCredential(value, "identity.base-url").replaceAll("/+$", ""));
+        if (uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || !("https".equalsIgnoreCase(uri.getScheme())
+                        || isLoopback(uri.getHost()) && "http".equalsIgnoreCase(uri.getScheme())))
+            throw new IllegalArgumentException(
+                    "identity.base-url must use HTTPS (HTTP is allowed only for loopback) without embedded credentials");
+        return uri.toString();
+    }
+
+    private static boolean isLoopback(String host) {
+        return "localhost".equalsIgnoreCase(host)
+                || "127.0.0.1".equals(host)
+                || "[::1]".equals(host)
+                || "::1".equals(host);
+    }
+
+    private static String requireCredential(String value, String name) {
+        if (value == null || value.isBlank()) throw new IllegalArgumentException(name + " is required");
+        return value;
     }
 }

@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package tutornet.skill.v1;
+
+import "google/protobuf/empty.proto";
+
+option java_multiple_files = true;
+option java_package = "com.tutornet.contracts.skill.v1";
+option java_outer_classname = "SkillValidationProto";
+
+// Private, read-only validation used by Marketplace before an opportunity write.
+service SkillValidationService {
+  // Successful completion is the validation result; Empty avoids a redundant boolean.
+  // buf:lint:ignore RPC_RESPONSE_STANDARD_NAME
+  rpc ValidateActiveSubjectGrade(ValidateActiveSubjectGradeRequest)
+      returns (google.protobuf.Empty);
+}
+
+message ValidateActiveSubjectGradeRequest {
+  // Canonical lowercase UUID text, for example 123e4567-e89b-12d3-a456-426614174000.
+  string subject_id = 1;
+  // Canonical lowercase UUID text, for example 123e4567-e89b-12d3-a456-426614174000.
+  string grade_id = 2;
+}

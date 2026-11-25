@@ -99,20 +99,6 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: tutornet-viewers
-  namespace: tutornet-infra
-subjects:
-  - kind: Group
-    name: tutornet:viewers
-    apiGroup: rbac.authorization.k8s.io
-roleRef:
-  kind: ClusterRole
-  name: view
-  apiGroup: rbac.authorization.k8s.io
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: tutornet-viewers
   namespace: observability
 subjects:
   - kind: Group

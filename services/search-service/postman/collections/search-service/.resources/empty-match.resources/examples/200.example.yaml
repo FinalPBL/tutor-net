@@ -1,0 +1,15 @@
+$kind: http-example
+name: 200 OK
+request:
+  method: GET
+  url: '{{baseUrl}}/api/v1/search/tutors?areaId=ffffffff-ffff-4fff-8fff-ffffffffffff'
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+  - key: Content-Type
+    value: application/json
+  body:
+    type: json
+    content: "{\n  \"items\": [],\n  \"page\": 0,\n  \"size\": 20,\n  \"hasNext\"\
+      : false\n}"

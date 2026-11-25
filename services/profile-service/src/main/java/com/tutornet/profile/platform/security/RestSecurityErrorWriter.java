@@ -1,13 +1,17 @@
 package com.tutornet.profile.platform.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URI;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 @Component
 public class RestSecurityErrorWriter {
@@ -32,6 +36,21 @@ public class RestSecurityErrorWriter {
         if (status == HttpStatus.UNAUTHORIZED) {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
-        objectMapper.writeValue(response.getOutputStream(), problems.create(status, type, title, title, code, request));
+        ProblemDetail problem = problems.create(status, type, title, title, code, request);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", problem.getType() == null ? null : problem.getType().toString());
+        payload.put("title", problem.getTitle());
+        payload.put("status", problem.getStatus());
+        payload.put("detail", problem.getDetail());
+        URI instance = problem.getInstance();
+        payload.put("instance", instance == null ? null : instance.toString());
+        if (problem.getProperties() != null) {
+            problem.getProperties().forEach((key, value) -> {
+                if (value != null) {
+                    payload.put(key, value);
+                }
+            });
+        }
+        objectMapper.writeValue(response.getOutputStream(), payload);
     }
 }

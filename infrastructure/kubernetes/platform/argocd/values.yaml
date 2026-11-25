@@ -20,7 +20,6 @@ global:
 # ------------------------------------------------------------
 
 configs:
-
   params:
     # TLS is terminated by Traefik at the edge.
     # Argo CD therefore serves HTTP/gRPC internally.
@@ -76,4 +75,10 @@ redis:
 # Single-node cluster:
 # do NOT enable redis-ha here.
 redis-ha:
+  enabled: false
+
+dex:
+  enabled: false
+
+notifications:
   enabled: false

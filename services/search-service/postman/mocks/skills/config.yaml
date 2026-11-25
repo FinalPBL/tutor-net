@@ -1,0 +1,9 @@
+version: 1
+name: search-skills-draft
+slug: search-skills-draft
+protocol: http
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.company.microservice.platform.clientlog.ClientLogIngestionService;
 import com.company.microservice.platform.clientlog.ClientLogRateLimiter;
@@ -18,6 +20,7 @@ import com.company.microservice.platform.persistence.outbox.OutboxEventRepositor
 import com.company.microservice.platform.persistence.outbox.OutboxPersistenceService;
 import com.company.microservice.platform.persistence.outbox.OutboxPublisherJob;
 import com.company.microservice.platform.persistence.outbox.OutboxService;
+import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.jpa.EntityManagerFactoryBuilder;
 import org.springframework.boot.jpa.autoconfigure.EntityManagerFactoryBuilderCustomizer;
@@ -29,6 +32,112 @@ class CapabilityActivationIntegrationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withUserConfiguration(FlywayCapabilityConfiguration.class, CapabilityJpaConfiguration.class);
+
+    @Test
+    void flywayCustomizerAddsCoreWhenMissingAndPreservesServiceOrder() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(false, false, false);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-a"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-b")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {
+            "classpath:db/migration/service-a", "classpath:db/migration/service-b", "classpath:db/migration/core"
+        });
+    }
+
+    @Test
+    void flywayCustomizerRemovesDisabledPreconfiguredOptionalLocations() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(false, false, false);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/idempotency"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/inbox")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {"classpath:db/migration/service", "classpath:db/migration/core"});
+    }
+
+    @Test
+    void flywayCustomizerPreservesConfiguredOptionalOrderAndAppendsMissingLocations() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(true, true, true);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/core"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {
+            "classpath:db/migration/service",
+            "classpath:db/migration/core",
+            "classpath:db/migration/optional/outbox",
+            "classpath:db/migration/optional/idempotency",
+            "classpath:db/migration/optional/inbox"
+        });
+    }
+
+    @Test
+    void flywayCustomizerPreservesConfiguredOrderAndDeduplicatesLocations() {
+        FlywayCapabilityConfiguration configuration = new FlywayCapabilityConfiguration();
+        var customizer = configuration.flywayCapabilityCustomizer(true, true, true);
+        FluentConfiguration flyway = mock(FluentConfiguration.class);
+        when(flyway.getLocations()).thenReturn(new org.flywaydb.core.api.Location[] {
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-a"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/core"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/idempotency"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/core"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/outbox"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/service-b"),
+            new org.flywaydb.core.api.Location("classpath:db/migration/optional/inbox")
+        });
+
+        customizer.customize(flyway);
+
+        verify(flyway).locations(new String[] {
+            "classpath:db/migration/service-a",
+            "classpath:db/migration/optional/outbox",
+            "classpath:db/migration/core",
+            "classpath:db/migration/optional/idempotency",
+            "classpath:db/migration/service-b",
+            "classpath:db/migration/optional/inbox"
+        });
+    }
+
+    @Test
+    void clientLoggingEnabledConstructsIngestionServiceWithFullConstructor() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(ClientLogIngestionService.class)
+                .withBean(com.company.microservice.platform.logging.PlatformEventLogger.class, () -> mock())
+                .withBean(
+                        com.company.microservice.platform.logging.LogSanitizer.class,
+                        com.company.microservice.platform.logging.LogSanitizer::new)
+                .withBean(java.time.Clock.class, java.time.Clock::systemUTC)
+                .withBean(ObservabilityProperties.class, () -> new ObservabilityProperties(null, null, null))
+                .withBean(com.company.microservice.platform.security.CurrentActorProvider.class, () -> () -> null)
+                .withPropertyValues(
+                        "platform.observability.client-logging.enabled=true",
+                        "spring.application.name=template-test",
+                        "platform.environment=test")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ClientLogIngestionService.class);
+                    assertThat(context.getBean(ClientLogIngestionService.class)).isNotNull();
+                });
+    }
 
     @Test
     void optionalCapabilitiesDisabledByDefault() {
