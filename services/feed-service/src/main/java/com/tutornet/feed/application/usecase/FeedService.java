@@ -187,7 +187,7 @@ public class FeedService implements FeedQueryUseCasePort, FeedEventUseCasePort {
     private void updateTaxonomy(Map<String, Object> event, String idField, String labelField) {
         String name = text(event.get("name"));
         if (name == null || name.isBlank()) return;
-        projections.updateTaxonomyLabel("TUTORING_OPPORTUNITY", requiredUuid(event, idField), labelField, name);
+        projections.updateTaxonomyLabel(FeedItemType.TUTORING_OPPORTUNITY, requiredUuid(event, idField), labelField, name);
     }
 
     private static String encodeCursor(UUID viewer, FeedItemType type, FeedItemView item) {

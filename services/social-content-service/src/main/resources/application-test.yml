@@ -1,0 +1,13 @@
+platform:
+  security:
+    mode: PERMIT_ALL
+  messaging:
+    kafka:
+      enabled: false
+  observability:
+    client-logging:
+      enabled: false
+
+logging:
+  file:
+    name: target/test-logs/application.log

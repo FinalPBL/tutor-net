@@ -166,7 +166,8 @@ public final class Profile {
     }
 
     public void changed(ProfileChanged.Kind kind) {
-        var e = new ProfileChanged(original.userId(), kind);
+        String avatarUrl = avatar == null ? null : "/api/v1/profiles/" + original.userId() + "/avatar";
+        var e = new ProfileChanged(original.userId(), kind, name, avatarUrl, updated);
         if (!events.contains(e)) events.add(e);
     }
 
