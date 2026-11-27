@@ -16,12 +16,12 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -63,6 +64,7 @@ class SocialGraphFeedIT {
     private static final UUID B = UUID.randomUUID();
     private static final UUID C = UUID.randomUUID();
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern TOMCAT_PORT = Pattern.compile("Tomcat started on port (\\d+)");
     private static final HttpClient HTTP =
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private static RSAKey key;
@@ -245,19 +247,15 @@ class SocialGraphFeedIT {
     }
 
     private static int startService(String service, PostgreSQLContainer<?> database, String... extra) throws Exception {
-        int port;
-        try (var socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
         Path log = Path.of("target", service + "-integration-process.log").toAbsolutePath();
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         List<String> args = new ArrayList<>(List.of(
                 java,
                 "-Xmx384m",
-                        "-XX:ActiveProcessorCount=2",
+                "-XX:ActiveProcessorCount=2",
                 "-jar",
                 Path.of(System.getProperty(service + ".jar")).toAbsolutePath().toString(),
-                "--server.port=" + port,
+                "--server.port=0",
                 "--spring.application.name=" + service + "-service",
                 "--spring.datasource.url=" + database.getJdbcUrl(),
                 "--spring.datasource.username=" + database.getUsername(),
@@ -277,6 +275,19 @@ class SocialGraphFeedIT {
                 .redirectOutput(log.toFile())
                 .start();
         processes.add(process);
+        int port = await().atMost(Duration.ofSeconds(150))
+                .until(
+                        () -> {
+                            if (!process.isAlive()) throw new IllegalStateException(service + " exited; see " + log);
+                            try (var lines = Files.lines(log, StandardCharsets.UTF_8)) {
+                                return lines.map(TOMCAT_PORT::matcher)
+                                        .filter(matcher -> matcher.find())
+                                        .mapToInt(matcher -> Integer.parseInt(matcher.group(1)))
+                                        .findFirst()
+                                        .orElse(0);
+                            }
+                        },
+                        portNumber -> portNumber > 0);
         await().atMost(Duration.ofSeconds(150)).untilAsserted(() -> {
             if (!process.isAlive()) throw new IllegalStateException(service + " exited; see " + log);
             assertThat(expect(port, "GET", "/actuator/health", null, 200)
