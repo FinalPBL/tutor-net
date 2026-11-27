@@ -109,7 +109,7 @@ public class JdbcFeedProjectionAdapter implements FeedProjectionPort, FeedQueryP
                         )
                         FROM feed_items prior
                         WHERE prior.author_user_id = :authorUserId
-                          AND prior.payload ? 'authorSnapshotUpdatedAt'
+                          AND jsonb_exists(prior.payload, 'authorSnapshotUpdatedAt')
                         ORDER BY prior.updated_at DESC, prior.id DESC
                         LIMIT 1
                     ), '{}'::jsonb) || COALESCE((
@@ -136,7 +136,7 @@ public class JdbcFeedProjectionAdapter implements FeedProjectionPort, FeedQueryP
                     source_status = EXCLUDED.source_status,
                     visibility_status = EXCLUDED.visibility_status,
                     payload = EXCLUDED.payload || CASE
-                        WHEN feed_items.payload ? 'authorSnapshotUpdatedAt' THEN jsonb_build_object(
+                        WHEN jsonb_exists(feed_items.payload, 'authorSnapshotUpdatedAt') THEN jsonb_build_object(
                             'authorName', feed_items.payload -> 'authorName',
                             'authorAvatarUrl', feed_items.payload -> 'authorAvatarUrl',
                             'authorSnapshotUpdatedAt', feed_items.payload -> 'authorSnapshotUpdatedAt'
