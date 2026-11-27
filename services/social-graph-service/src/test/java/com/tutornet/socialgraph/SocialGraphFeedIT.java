@@ -25,6 +25,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -65,7 +67,8 @@ class SocialGraphFeedIT {
             HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private static RSAKey key;
     private static HttpServer jwks;
-    private static Process feed;
+    private static final List<Process> processes = new ArrayList<>();
+    private static final List<PostgreSQLContainer<?>> extraDatabases = new ArrayList<>();
 
     @Container
     static final PostgreSQLContainer<?> graphDb = new PostgreSQLContainer<>("postgres:18-alpine");
@@ -94,6 +97,16 @@ class SocialGraphFeedIT {
                 response.write(body);
             }
         });
+        jwks.createContext("/internal/v1/users/", exchange -> {
+            String[] path = exchange.getRequestURI().getPath().split("/");
+            byte[] body = JSON.writeValueAsBytes(
+                    Map.of("userId", path[4], "roles", List.of("LEARNER"), "accountEnabled", true, "version", 1));
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var response = exchange.getResponseBody()) {
+                response.write(body);
+            }
+        });
         jwks.start();
         registry.add("spring.datasource.url", graphDb::getJdbcUrl);
         registry.add("spring.datasource.username", graphDb::getUsername);
@@ -107,16 +120,36 @@ class SocialGraphFeedIT {
 
     @AfterAll
     static void cleanup() throws InterruptedException {
-        if (feed != null && feed.isAlive()) {
-            feed.destroy();
-            if (!feed.waitFor(10, TimeUnit.SECONDS)) feed.destroyForcibly();
+        for (Process process : processes.reversed()) {
+            if (process.isAlive()) {
+                process.destroy();
+                if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                    process.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+                }
+            }
         }
+        for (var database : extraDatabases.reversed()) database.stop();
         if (jwks != null) jwks.stop(0);
     }
 
     @Test
     void followEventsChangeRealFeedRankingAndReplayDoesNotRestoreRemovedFollow() throws Exception {
         int feedPort = startFeed();
+        boolean allServices = System.getProperty("social-content.jar") != null;
+        assertThat(System.getProperty("profile.jar") != null).isEqualTo(allServices);
+        int contentPort = allServices ? startService("social-content", database()) : 0;
+        int profilePort = allServices
+                ? startService(
+                        "profile",
+                        database(),
+                        "--identity.base-url=" + fixtureBase(),
+                        "--identity.client-id=profile-integration",
+                        "--identity.client-secret=local-test-credential",
+                        "--profile.storage.endpoint=http://127.0.0.1:1",
+                        "--profile.storage.access-key=integration-key",
+                        "--profile.storage.secret-key=integration-secret",
+                        "--management.health.redis.enabled=false")
+                : 0;
         String tokenA = token(A.toString(), null);
         String tokenB = token(B.toString(), null);
         String messaging = token("messaging-service", "social-graph.connection.read");
@@ -126,8 +159,17 @@ class SocialGraphFeedIT {
 
         try (var producer = new KafkaProducer<>(broker, new StringSerializer(), new StringSerializer());
                 var admin = Admin.create(broker)) {
-            seedPost(producer, B, "2026-10-01T00:00:00Z");
-            seedPost(producer, C, "2026-10-02T00:00:00Z");
+            String post = null;
+            if (allServices) {
+                post = createPost(contentPort, tokenB, "Initial lesson");
+                Instant next = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(2);
+                await().atMost(Duration.ofSeconds(5)).until(() -> !Instant.now().isBefore(next));
+                createPost(contentPort, token(C.toString(), null), "Newer lesson");
+                verifyPostAndProfile(producer, feedPort, contentPort, profilePort, post, tokenA, tokenB);
+            } else {
+                seedPost(producer, B, "2026-10-01T00:00:00Z");
+                seedPost(producer, C, "2026-10-02T00:00:00Z");
+            }
             assertRanking(feedPort, tokenA, C, B, false);
 
             expect(graphPort, "PUT", followB, null, 401);
@@ -184,36 +226,58 @@ class SocialGraphFeedIT {
                 assertThat(offsets.get(partition).offset()).isGreaterThan(replay.offset());
             });
             assertRanking(feedPort, tokenA, C, B, false);
+            if (allServices) {
+                request(contentPort, "DELETE", "/api/v1/posts/" + post, tokenB, null, 204);
+                assertAbsent(feedPort, tokenA, post);
+            }
         }
     }
 
     private static int startFeed() throws Exception {
+        return startService("feed", feedDb);
+    }
+
+    private static PostgreSQLContainer<?> database() {
+        var database = new PostgreSQLContainer<>("postgres:18-alpine");
+        extraDatabases.add(database);
+        database.start();
+        return database;
+    }
+
+    private static int startService(String service, PostgreSQLContainer<?> database, String... extra) throws Exception {
         int port;
         try (var socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        Path log = Path.of("target", "feed-integration-process.log").toAbsolutePath();
+        Path log = Path.of("target", service + "-integration-process.log").toAbsolutePath();
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        feed = new ProcessBuilder(
-                        java,
-                        "-jar",
-                        Path.of(System.getProperty("feed.jar")).toAbsolutePath().toString(),
-                        "--server.port=" + port,
-                        "--spring.application.name=feed-service",
-                        "--spring.datasource.url=" + feedDb.getJdbcUrl(),
-                        "--spring.datasource.username=" + feedDb.getUsername(),
-                        "--spring.datasource.password=" + feedDb.getPassword(),
-                        "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
-                        "--platform.security.mode=JWT",
-                        "--platform.security.jwt-issuer-uri=" + ISSUER,
-                        "--platform.security.jwt-jwk-set-uri=" + jwksUri(),
-                        "--platform.security.jwt-audience=tutornet-api",
-                        "--logging.file.name=" + log.resolveSibling("feed-integration-application.log"))
+        List<String> args = new ArrayList<>(List.of(
+                java,
+                "-Xmx384m",
+                "-jar",
+                Path.of(System.getProperty(service + ".jar")).toAbsolutePath().toString(),
+                "--server.port=" + port,
+                "--spring.application.name=" + service + "-service",
+                "--spring.datasource.url=" + database.getJdbcUrl(),
+                "--spring.datasource.username=" + database.getUsername(),
+                "--spring.datasource.password=" + database.getPassword(),
+                "--spring.kafka.bootstrap-servers=" + kafka.getBootstrapServers(),
+                "--platform.security.mode=JWT",
+                "--platform.security.jwt-issuer-uri=" + ISSUER,
+                "--platform.security.jwt-jwk-set-uri=" + jwksUri(),
+                "--platform.security.jwt-audience=tutornet-api",
+                "--identity.issuer=" + ISSUER,
+                "--identity.jwks-uri=" + jwksUri(),
+                "--identity.audience=tutornet-api",
+                "--logging.file.name=" + log.resolveSibling(service + "-integration-application.log")));
+        args.addAll(List.of(extra));
+        Process process = new ProcessBuilder(args)
                 .redirectErrorStream(true)
                 .redirectOutput(log.toFile())
                 .start();
-        await().atMost(Duration.ofSeconds(75)).untilAsserted(() -> {
-            assertThat(feed.isAlive()).as("Feed process; see %s", log).isTrue();
+        processes.add(process);
+        await().atMost(Duration.ofSeconds(100)).untilAsserted(() -> {
+            if (!process.isAlive()) throw new IllegalStateException(service + " exited; see " + log);
             assertThat(expect(port, "GET", "/actuator/health", null, 200)
                             .path("status")
                             .asText())
@@ -256,14 +320,114 @@ class SocialGraphFeedIT {
         producer.send(new ProducerRecord<>(POSTS_TOPIC, post, event)).get(15, TimeUnit.SECONDS);
     }
 
+    private static String createPost(int port, String jwt, String content) throws Exception {
+        String id = request(
+                        port, "POST", "/api/v1/posts", jwt, JSON.writeValueAsString(Map.of("content", content)), 201)
+                .path("id")
+                .asText();
+        UUID.fromString(id);
+        return id;
+    }
+
+    private static void verifyPostAndProfile(
+            KafkaProducer<String, String> producer,
+            int feedPort,
+            int contentPort,
+            int profilePort,
+            String post,
+            String viewer,
+            String owner)
+            throws Exception {
+        String path = "/api/v1/posts/" + post;
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> assertThat(
+                        feedCard(feedPort, viewer, post).path("contentPreview").asText())
+                .isEqualTo("Initial lesson"));
+        expect(contentPort, "PUT", path + "/like", viewer, 200);
+        request(contentPort, "POST", path + "/comments", viewer, "{\"content\":\"Thanks\"}", 201);
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> {
+            JsonNode card = feedCard(feedPort, viewer, post);
+            assertThat(card.path("likeCount").asInt()).isEqualTo(1);
+            assertThat(card.path("commentCount").asInt()).isEqualTo(1);
+        });
+
+        String admin = token(UUID.randomUUID().toString(), null, "ADMIN");
+        expect(contentPort, "POST", path + "/moderation/hide", admin, 200);
+        assertAbsent(feedPort, viewer, post);
+        expect(contentPort, "POST", path + "/moderation/restore", admin, 200);
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> assertThat(
+                        feedCard(feedPort, viewer, post).path("contentPreview").asText())
+                .isEqualTo("Initial lesson"));
+
+        // Identity is outside the four-service boundary. Use its provisioning contract as a fixture.
+        String created = JSON.writeValueAsString(Map.of(
+                "eventId",
+                UUID.randomUUID().toString(),
+                "eventType",
+                "identity.user.created",
+                "eventVersion",
+                1,
+                "occurredAt",
+                Instant.now().toString(),
+                "producer",
+                "identity-service",
+                "payload",
+                Map.of("userId", B.toString())));
+        producer.send(new ProducerRecord<>("identity.user-events.v1", B.toString(), created))
+                .get(15, TimeUnit.SECONDS);
+        String me = "/api/v1/profiles/me";
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> assertThat(expect(profilePort, "GET", me, owner, 200)
+                        .path("onboardingStatus")
+                        .asText())
+                .isEqualTo("PENDING"));
+        request(profilePort, "PATCH", me, owner, "{\"fullName\":\"TutorNET Author\"}", 200);
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> assertThat(
+                        feedCard(feedPort, viewer, post).path("authorName").asText())
+                .isEqualTo("TutorNET Author"));
+
+        request(contentPort, "PUT", path, owner, "{\"content\":\"Updated lesson\"}", 200);
+        await().atMost(Duration.ofSeconds(35)).untilAsserted(() -> {
+            JsonNode card = feedCard(feedPort, viewer, post);
+            assertThat(card.path("contentPreview").asText()).isEqualTo("Updated lesson");
+            assertThat(card.path("authorName").asText()).isEqualTo("TutorNET Author");
+        });
+    }
+
+    private static void assertAbsent(int port, String viewer, String post) {
+        await().atMost(Duration.ofSeconds(35))
+                .untilAsserted(() ->
+                        assertThat(feedCard(port, viewer, post).isMissingNode()).isTrue());
+    }
+
+    private static JsonNode feedCard(int port, String viewer, String post) throws Exception {
+        for (JsonNode item : expect(port, "GET", "/api/v1/feed", viewer, 200).path("items")) {
+            if (post.equals(item.path("sourceId").asText())) return item.path("payload");
+        }
+        return JSON.missingNode();
+    }
+
     private static String jwksUri() {
-        return "http://127.0.0.1:" + jwks.getAddress().getPort() + "/jwks";
+        return fixtureBase() + "/jwks";
+    }
+
+    private static String fixtureBase() {
+        return "http://127.0.0.1:" + jwks.getAddress().getPort();
     }
 
     private static JsonNode expect(int port, String method, String path, String jwt, int status) throws Exception {
+        return request(port, method, path, jwt, null, status);
+    }
+
+    private static JsonNode request(int port, String method, String path, String jwt, String body, int status)
+            throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
                 .timeout(Duration.ofSeconds(3))
-                .method(method, HttpRequest.BodyPublishers.noBody());
+                .method(
+                        method,
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        if (body != null) {
+            builder.header(
+                    "Content-Type", method.equals("PATCH") ? "application/merge-patch+json" : "application/json");
+        }
         if (jwt != null) builder.header("Authorization", "Bearer " + jwt);
         HttpResponse<String> response;
         try {
@@ -278,13 +442,17 @@ class SocialGraphFeedIT {
     }
 
     private static String token(String subject, String scope) throws Exception {
+        return token(subject, scope, "LEARNER");
+    }
+
+    private static String token(String subject, String scope, String role) throws Exception {
         var claims = new JWTClaimsSet.Builder()
                 .issuer(ISSUER)
                 .audience("tutornet-api")
                 .subject(subject)
                 .issueTime(new Date())
                 .expirationTime(Date.from(Instant.now().plusSeconds(600)))
-                .claim("roles", List.of("LEARNER"));
+                .claim("roles", List.of(role));
         if (scope != null) claims.claim("scope", scope);
         var jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256)

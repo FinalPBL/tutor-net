@@ -46,6 +46,11 @@ public class OutboxPostEventAdapter implements PostEventPort {
         enqueue("social-content.post.deleted.v1", post, "DELETED");
     }
 
+    @Override
+    public void postEngagementUpdated(Post post) {
+        enqueue("social-content.post.engagement-updated.v1", post, post.status().name());
+    }
+
     private void enqueue(String eventType, Post post, String status) {
         PostPayload payload = new PostPayload(
                 post.id(),
@@ -53,6 +58,8 @@ public class OutboxPostEventAdapter implements PostEventPort {
                 post.content(),
                 post.imageObjectKey(),
                 status,
+                post.likeCount(),
+                post.commentCount(),
                 post.createdAt(),
                 post.updatedAt());
         outbox.enqueue(topic, post.id().toString(), envelopes.create(eventType, 1, null, payload));
@@ -64,6 +71,8 @@ public class OutboxPostEventAdapter implements PostEventPort {
             String content,
             String imageObjectKey,
             String status,
+            long likeCount,
+            long commentCount,
             Instant createdAt,
             Instant updatedAt) {}
 }
