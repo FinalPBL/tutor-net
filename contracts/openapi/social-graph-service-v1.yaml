@@ -1,0 +1,156 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Social Graph Service
+  version: 1.0.0
+  description: Directional follow operations and internal mutual-follow connection check.
+servers:
+  - url: /
+paths:
+  /actuator/health:
+    get:
+      operationId: socialGraphHealth
+      summary: Check application health
+      security: []
+      responses:
+        '200':
+          description: Health is UP; does not certify downstream projection freshness.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Aggregated health is DOWN.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /api/v1/me/following/{userId}:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: followUser
+      summary: Follow a user as the authenticated actor
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Follow state after the command; repeated requests are safe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowResult'
+        '400':
+          description: Invalid target or self-follow.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication required or actor subject is not a UUID.
+    delete:
+      operationId: unfollowUser
+      summary: Remove the authenticated actor's directional follow
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Follow state after the command; repeated requests are safe.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FollowResult'
+        '400':
+          description: Invalid target or self-follow.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication required or actor subject is not a UUID.
+  /internal/api/v1/connections/{userAId}/{userBId}:
+    parameters:
+      - name: userAId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: userBId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: checkConnection
+      summary: Check whether two users have mutual follows
+      description: Requires a trusted service JWT with SCOPE_social-graph.connection.read.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Authoritative connection state from PostgreSQL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConnectionResult'
+        '400':
+          description: A path value is not a valid UUID.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          description: Authentication required.
+        '403':
+          description: Service token lacks the required scope.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+    FollowResult:
+      type: object
+      required: [changed, connected]
+      properties:
+        changed:
+          type: boolean
+        connected:
+          type: boolean
+    ConnectionResult:
+      type: object
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri
+        code:
+          type: string
