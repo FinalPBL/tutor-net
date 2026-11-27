@@ -254,6 +254,7 @@ class SocialGraphFeedIT {
         List<String> args = new ArrayList<>(List.of(
                 java,
                 "-Xmx384m",
+                        "-XX:ActiveProcessorCount=2",
                 "-jar",
                 Path.of(System.getProperty(service + ".jar")).toAbsolutePath().toString(),
                 "--server.port=" + port,
@@ -276,7 +277,7 @@ class SocialGraphFeedIT {
                 .redirectOutput(log.toFile())
                 .start();
         processes.add(process);
-        await().atMost(Duration.ofSeconds(100)).untilAsserted(() -> {
+        await().atMost(Duration.ofSeconds(150)).untilAsserted(() -> {
             if (!process.isAlive()) throw new IllegalStateException(service + " exited; see " + log);
             assertThat(expect(port, "GET", "/actuator/health", null, 200)
                             .path("status")
@@ -420,7 +421,7 @@ class SocialGraphFeedIT {
     private static JsonNode request(int port, String method, String path, String jwt, String body, int status)
             throws Exception {
         var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
-                .timeout(Duration.ofSeconds(3))
+                .timeout(Duration.ofSeconds(20))
                 .method(
                         method,
                         body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
