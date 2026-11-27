@@ -453,7 +453,9 @@ class SocialGraphFeedIT {
                 .subject(subject)
                 .issueTime(new Date())
                 .expirationTime(Date.from(Instant.now().plusSeconds(600)))
-                .claim("roles", List.of(role));
+                .claim("roles", List.of(role))
+                .claim("sid", UUID.randomUUID().toString())
+                .claim("auth_version", 1);
         if (scope != null) claims.claim("scope", scope);
         var jwt = new SignedJWT(
                 new JWSHeader.Builder(JWSAlgorithm.RS256)
