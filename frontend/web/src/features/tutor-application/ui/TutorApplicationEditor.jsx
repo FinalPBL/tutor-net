@@ -7,8 +7,9 @@ import { useUnsavedNavigation } from '@/shared/model/useUnsavedNavigation'
 import { mockDelay } from '@/shared/utils/mockDelay'
 import { ROUTES } from '@/shared/config'
 
-export function TutorApplicationEditor({ preview }) {
-  const [baseline, setBaseline] = useState(() => cleanTutor({ ...preview.tutorDraft, teachingMode: preview.tutorDraft.teachingMode || 'ONLINE', fullName: preview.tutorDraft.fullName || preview.personalProfile.fullName, location: preview.tutorDraft.location || preview.personalProfile.location }))
+// `profileName` is read from the real Profile (read-only prefill for the local draft).
+export function TutorApplicationEditor({ preview, profileName = '' }) {
+  const [baseline, setBaseline] = useState(() => cleanTutor({ ...preview.tutorDraft, teachingMode: preview.tutorDraft.teachingMode || 'ONLINE', fullName: preview.tutorDraft.fullName || profileName }))
   const [values, setValues] = useState(baseline)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -37,5 +38,6 @@ export function TutorApplicationEditor({ preview }) {
     {error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm leading-relaxed text-red-600">{error}</p>}
     <ConfirmDialog open={cancel || blocker.state === 'blocked'} title="Leave without saving this draft?" confirmLabel="Discard unsaved changes" cancelLabel="Keep editing"
       onCancel={() => { setCancel(false); blocker.reset?.() }} onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed(); else { allowNavigation.current = true; navigate(ROUTES.me) } }} />
+    {blocker.guard}
   </>
 }

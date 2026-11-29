@@ -1,7 +1,7 @@
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useMockOnboarding } from '@/entities/onboarding'
+import { ProfileStatus, getLearnerCompletion, useMyProfile } from '@/entities/profile'
 import { NETWORK_PEOPLE } from '@/entities/user'
 import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { Card, TextField, Avatar } from '@/shared/ui'
@@ -9,7 +9,8 @@ import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { ROUTES } from '@/shared/config'
 
 export function LearnerActionPage({ action }) {
-  const state = useMockOnboarding()
+  const query = useMyProfile()
+  const completion = getLearnerCompletion(query.profile)
   const account = useAccountMode()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -20,10 +21,11 @@ export function LearnerActionPage({ action }) {
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-5 py-10">
       <Link to={ROUTES.home} className="mb-6 inline-block text-sm text-primary underline">Back to Dashboard</Link>
-      {!state?.learnerProfileCompleted ? <Card>
+      {!query.profile ? <Card><ProfileStatus query={query} /></Card> : !completion.complete ? <Card>
         <h1 className="text-2xl font-semibold">Complete your learner profile</h1>
-        <p className="my-5 text-sm leading-relaxed text-neutral-600">Add your grade, location and subjects before {find ? 'finding a tutor' : 'posting a learning request'}. You can keep browsing the Dashboard without completing this step.</p>
-        <Link to={`${ROUTES.learnerCompletion}?next=${action}`} className={getPillButtonClassName({ variant: 'solid', className: 'inline-block' })}>Complete Learner Profile</Link>
+        <p className="my-5 text-sm leading-relaxed text-neutral-600">{completion.status} ({completion.summary}). Complete it before {find ? 'finding a tutor' : 'posting a learning request'}. You can keep browsing the Dashboard without completing this step.</p>
+        {/* Full name is edited in My Profile; the learner form covers the grade. */}
+        <Link to={completion.missing.length && completion.missing.every(field => field === 'fullName') ? ROUTES.me : `${ROUTES.learnerCompletion}?next=${action}`} className={getPillButtonClassName({ variant: 'solid', className: 'inline-block' })}>{completion.missing.length && completion.missing.every(field => field === 'fullName') ? 'Add your full name' : 'Complete Learner Profile'}</Link>
       </Card> : find ? <>
         <h1 className="mb-4 text-3xl font-medium">Find Tutors</h1>
         <p className="mb-5 text-sm text-neutral-600">UI preview: sample tutors only. Search does not contact a server.</p>

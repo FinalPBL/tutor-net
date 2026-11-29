@@ -1,6 +1,6 @@
 # FE–BE integration status (13 microservices)
 
-As of 2026-11-25 · branch `codex/final-integration`. The service inventory comes from
+As of 2026-11-25 · branch `integration/fe-be-v2`. The service inventory comes from
 `services/README.md`; Backend problems are listed in [BACKEND_ISSUES.md](BACKEND_ISSUES.md).
 
 **Status legend**
@@ -19,8 +19,8 @@ is intentionally dormant until real AWS values and secrets are supplied.
 
 | # | Service | BE source | FE status | FE today | Notes |
 |---|---|---|---|---|---|
-| 01 | identity-service | Yes | **Integrated** (local, direct; Gateway routes verified) | Register, login, verification, resend, refresh, logout | AWS HTTPS execution pending. [Details](integration/identity-service.md) |
-| 02 | profile-service | Yes | **In progress** (Learner Profile; tracked separately) | `getMyProfile()` not yet implemented; profile UI is mock | Not part of the Identity integration |
+| 01 | identity-service | Yes | **Integrated** (local, direct; Gateway routes verified) | Register, login, verification, resend, forgot and reset password, refresh, logout | AWS HTTPS execution pending. Change password, change email, Google and session management are not integrated yet. [Details](integration/identity-service.md) |
+| 02 | profile-service | Yes | **Learner Profile integrated** (local, via local edge); Tutor deferred | My Profile (email from Identity `users/me`), Personal Information, Learner completion, avatar upload/remove, Education CRUD, locations | No mock or fallback; disabled unsupported fields (BE-013); signed avatar URLs (BE-018); Gateway routes configured on `dev`, runtime verification pending (BE-019); plausibility gaps (BE-020); Tutor blocked (BE-012). [Details](integration/profile-service.md) |
 | 03 | skill-service | Yes | Not started | Subjects and skills are FE constants | REST under `/api/v1/subjects`, `/api/v1/skills`, `/api/v1/tutors/{id}/capabilities`; also gRPC to Marketplace |
 | 04 | social-graph-service | No | Blocked | My Network uses mock data | Service not instantiated |
 | 05 | social-content-service | No | Blocked | Posts and media upload are mock (`postApi`, `uploadMedia`) | Service not instantiated |
@@ -33,4 +33,9 @@ is intentionally dormant until real AWS values and secrets are supplied.
 | 12 | search-service | No | Blocked | Find Tutors and Find Requests filter locally | Service not instantiated |
 | 13 | feed-service | No | Blocked | Home feed uses mock data | Service not instantiated |
 
-Summary: 1 of 13 integrated, 1 in progress, 2 not started (BE ready), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
+Summary: 1 of 13 integrated, 1 partly integrated (Profile: Learner), 2 not started (BE ready), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
+
+Multi-service local environment: `VITE_API_URL` points at the local edge
+(`scripts/local-edge.mjs`, 127.0.0.1:8090), which routes exact contract paths to Identity
+(`:8081`) and Profile (`:8083`) and denies everything else. Runbook:
+[local-environment.md](integration/local-environment.md). Production target: the API Gateway.

@@ -1,8 +1,10 @@
 import { CameraIcon } from '@/shared/ui/icons'
 import { useAvatarUploader } from '@/shared/model'
 
-export function AvatarUploader({ id, file, onChange }) {
-  const { preview, error, input, handlePhotoChange } = useAvatarUploader(onChange)
+// `serverError` shows a rejection from the Backend under the same control.
+export function AvatarUploader({ id, file, onChange, validate, serverError = '', onPendingChange }) {
+  const { preview, error: localError, input, handlePhotoChange } = useAvatarUploader(onChange, validate, onPendingChange)
+  const error = localError || serverError
   return (
     <div className="mb-5">
       <p className="mb-3 text-sm font-medium">Profile photo <span className="font-normal text-neutral-600">(optional)</span></p>
@@ -16,8 +18,8 @@ export function AvatarUploader({ id, file, onChange }) {
           <button type="button" aria-label={file ? 'Change profile photo' : 'Choose profile photo'} onClick={() => input.current?.click()} className="mt-1 inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><CameraIcon size="small" />{file ? 'Change photo' : 'Choose photo'}</button>
         </div>
       </div>
-      <input ref={input} id={id} type="file" accept="image/png,image/jpeg" onChange={handlePhotoChange} className="hidden" />
-      {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
+      <input ref={input} id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} type="file" accept="image/png,image/jpeg" onChange={handlePhotoChange} className="hidden" />
+      {error && <p id={`${id}-error`} role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
     </div>
   )
 }

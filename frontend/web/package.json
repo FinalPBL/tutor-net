@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:e2e": "node e2e/selenium/run.js"
+    "test:e2e": "node e2e/selenium/run.js",
+    "edge:local": "node scripts/local-edge.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.104.0",

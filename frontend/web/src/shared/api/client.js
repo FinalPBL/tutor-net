@@ -23,13 +23,30 @@ function writeTokens(access, refresh) {
   if (refresh) localStorage.setItem('refresh_token', refresh)
 }
 
+// Session-change listeners (login, logout, forced clear, and another tab changing the stored
+// access token). User-scoped caches subscribe so one account never sees another's data.
+const sessionListeners = new Set()
+// Listeners receive the cause: 'set' (sign-in), 'clear' (sign-out) or 'storage' (another tab;
+// a refresh rotation there also lands here, so listeners compare the token subject).
+const notifySessionChange = cause => sessionListeners.forEach(listener => listener(cause))
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (event.key === 'access_token' || event.key === null) notifySessionChange('storage')
+  })
+}
+
 export const tokenStore = {
   get access() { return hasStorage() ? localStorage.getItem('access_token') : null },
   get refresh() { return hasStorage() ? localStorage.getItem('refresh_token') : null },
   get epoch() { return sessionEpoch },
+  subscribe(listener) {
+    sessionListeners.add(listener)
+    return () => sessionListeners.delete(listener)
+  },
   set(access, refresh) {
     sessionEpoch += 1
     writeTokens(access, refresh)
+    notifySessionChange('set')
   },
   // Same session, rotated tokens (refresh). Does not change the epoch.
   rotate(access, refresh) {
@@ -41,6 +58,7 @@ export const tokenStore = {
       localStorage.removeItem('access_token')
       localStorage.removeItem('refresh_token')
     }
+    notifySessionChange('clear')
   },
 }
 

@@ -31,6 +31,23 @@ export async function verifyEmail(token) {
   return data
 }
 
+// Forgot password (Identity: generic 202 for every email; the same answer is returned for
+// unknown, Google-only and disabled accounts, so the UI never reveals which one it is).
+export async function requestPasswordReset(email) {
+  await api.post('/api/v1/auth/password/reset/request', {
+    email: email?.trim(),
+  })
+}
+
+// Reset password with the single-use token from the email link. 204 on success; the session
+// is NOT started here (the user signs in again). The password is sent unchanged.
+export async function confirmPasswordReset({ token, password }) {
+  await api.post('/api/v1/auth/password/reset/confirm', {
+    token,
+    password,
+  })
+}
+
 // Local logout is immediate and unconditional: tokens are cleared (and the session epoch
 // bumped, so an in-flight refresh cannot restore them) before the network call.
 // Resolves { serverRevoked } to distinguish server-side revocation from local-only logout
@@ -51,3 +68,8 @@ export function isLoggedIn() {
   return Boolean(tokenStore.access)
 }
 
+// Current account from Identity (API-11): { userId, email, roles }. Requires the bearer token.
+export async function getCurrentAccount({ signal } = {}) {
+  const { data } = await api.get('/api/v1/users/me', { signal })
+  return data
+}

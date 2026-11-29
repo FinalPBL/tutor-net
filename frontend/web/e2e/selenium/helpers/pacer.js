@@ -5,10 +5,12 @@
 // test file in its own process (sequentially, --test-concurrency=1).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { RUN_DIR } from '../config.js'
+import { webRoot } from '../config.js'
 
-export const BUDGET = Object.freeze({ register: 4, resend: 4, login: 15, confirm: 15 })
-const file = () => resolve(RUN_DIR, '.rate-pacer.json')
+export const BUDGET = Object.freeze({ register: 4, resend: 4, reset: 4, login: 15, confirm: 15 })
+// One file for all runs: Identity's windows are per IP, not per run, so a later run must see
+// requests an earlier run already sent in the same minute.
+const file = () => resolve(webRoot, 'test-results/selenium-e2e/.rate-pacer.json')
 const minute = () => Math.floor(Date.now() / 60000)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
@@ -26,7 +28,7 @@ export async function pace(scope, count = 1) {
     const entry = state[scope]?.minute === now ? state[scope] : { minute: now, used: 0 }
     if (entry.used + count <= limit) {
       state[scope] = { minute: now, used: entry.used + count }
-      mkdirSync(RUN_DIR, { recursive: true })
+      mkdirSync(resolve(webRoot, 'test-results/selenium-e2e'), { recursive: true })
       writeFileSync(file(), JSON.stringify(state))
       return
     }
@@ -34,4 +36,14 @@ export async function pace(scope, count = 1) {
     console.log(`# pacing ${scope}: waiting ${Math.ceil(wait / 1000)}s for the next rate-limit window`)
     await sleep(wait)
   }
+}
+
+// Records calls sent directly (not through pace) so the budget reflects what Identity counted.
+export function recordUsage(scope, count = 1) {
+  const state = read()
+  const now = minute()
+  const entry = state[scope]?.minute === now ? state[scope] : { minute: now, used: 0 }
+  state[scope] = { minute: now, used: entry.used + count }
+  mkdirSync(resolve(webRoot, 'test-results/selenium-e2e'), { recursive: true })
+  writeFileSync(file(), JSON.stringify(state))
 }

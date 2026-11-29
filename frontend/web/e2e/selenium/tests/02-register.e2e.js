@@ -28,7 +28,7 @@ async function reachedCheckEmail(b, email) {
   const traffic = await b.apiTraffic()
   assert.deepEqual(traffic.filter(r => r.path === REGISTER), [{ method: 'POST', path: REGISTER, status: 201 }])
   const mail = await waitForVerificationLink(email)
-  assert.equal(mail.base, new URL('/verify/result', BASE_URL).href, 'email links to the frontend verification route')
+  assert.equal(mail.base, new URL('/verify-email', BASE_URL).href, 'email links to the approved frontend verification route')
   return { route: await b.path(), registerResponse: 201, mailpit: { messages: mail.count, link: `${mail.base}#token=[REDACTED-TOKEN]` } }
 }
 

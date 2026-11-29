@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as onboarding from '@/entities/onboarding'
 
-// Local workspace for not-yet-integrated Profile/Tutor features. It is never an
-// authentication mechanism: it exists only for a signed-in session and grants nothing.
+// Local workspace for the tutor application draft only (BE-012). Learner/personal details
+// are in the Profile Service. It exists only for a signed-in session and grants nothing.
 const WORKSPACE_KEY = 'tutornet.ui-preview.authenticated-tutor.v1'
 const LEGACY_PREVIEW_KEYS = ['tutornet.ui-preview.onboarding.v2', 'tutornet.ui-preview.onboarding.v1']
 
@@ -23,13 +23,14 @@ afterEach(() => { onboarding.resetMockOnboarding(); vi.unstubAllGlobals(); vi.un
 test('signed-out visitors have no workspace and cannot create one', () => {
   expect(onboarding.ensureMockWorkspace()).toBe(false)
   expect(onboarding.getMockOnboarding()).toBeNull()
-  expect(onboarding.completeMockLearnerProfile()).toBe(false)
   expect(onboarding.startMockTutorApplication()).toBe(false)
-  expect(onboarding.saveMockPersonalProfile({ fullName: 'Someone' })).toBe(false)
+  expect(onboarding.saveMockTutorDraft({ headline: 'Someone' })).toBe(false)
   expect(storage.size).toBe(0)
 })
 test('removed registration/verification preview API is gone', () => {
-  for (const name of ['registerMockAccount', 'verifyMockEmail', 'activateAuthenticatedMockAccount', 'startAuthenticatedTutorDemo', 'getMockProfileUser', 'getMockLearnerUser', 'MOCK_ONBOARDING_KEY']) {
+  for (const name of ['registerMockAccount', 'verifyMockEmail', 'activateAuthenticatedMockAccount', 'startAuthenticatedTutorDemo', 'getMockProfileUser', 'getMockLearnerUser', 'MOCK_ONBOARDING_KEY',
+    // Learner/personal profile now comes from the Profile Service only (no local fallback).
+    'completeMockLearnerProfile', 'saveMockPersonalProfile']) {
     expect(onboarding[name]).toBeUndefined()
   }
 })
@@ -46,37 +47,38 @@ test.each(LEGACY_PREVIEW_KEYS)('a stale preview session (%s) grants nothing and 
 test('a signed-in session opens a fresh Learner workspace', () => {
   signIn()
   expect(onboarding.ensureMockWorkspace()).toBe(true)
-  expect(onboarding.getMockOnboarding()).toMatchObject({ status: 'EMAIL_VERIFIED', role: 'learner', learnerProfileCompleted: false, tutorApplication: 'NONE', email: '' })
-  expect(onboarding.getMockOnboarding().personalProfile.fullName).toBe('')
+  expect(onboarding.getMockOnboarding()).toMatchObject({ status: 'EMAIL_VERIFIED', role: 'learner', tutorApplication: 'NONE', email: '' })
+  expect(onboarding.getMockOnboarding()).not.toHaveProperty('personalProfile')
+  expect(onboarding.getMockOnboarding()).not.toHaveProperty('learnerProfile')
   expect([...storage.keys()]).toEqual([WORKSPACE_KEY])
   expect(onboarding.ensureMockWorkspace()).toBe(true)
   signOut()
   expect(onboarding.getMockOnboarding()).toBeNull()
 })
-test('profile completion and tutor application are independent and never switch the Learner role', () => {
+test('the tutor application never switches the Learner role', () => {
   signIn(); onboarding.ensureMockWorkspace()
   expect(onboarding.submitMockTutorApplication()).toBe(false)
   expect(onboarding.startMockTutorApplication()).toBe(true)
-  expect(onboarding.getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'DRAFT', learnerProfileCompleted: false })
+  expect(onboarding.getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'DRAFT' })
   expect(onboarding.submitMockTutorApplication()).toBe(true)
   expect(onboarding.submitMockTutorApplication()).toBe(false)
-  expect(onboarding.getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'SUBMITTED', learnerProfileCompleted: false })
-  expect(onboarding.completeMockLearnerProfile()).toBe(true)
-  expect(onboarding.getMockOnboarding()).toMatchObject({ role: 'learner', learnerProfileCompleted: true })
+  expect(onboarding.getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'SUBMITTED' })
 })
 test('refresh rehydrates the workspace of the signed-in session', async () => {
   signIn(); onboarding.ensureMockWorkspace()
-  onboarding.completeMockLearnerProfile(); onboarding.startMockTutorApplication()
+  onboarding.startMockTutorApplication(); onboarding.saveMockTutorDraft({ headline: 'Math tutor' })
   vi.resetModules()
   const refreshed = await import('@/entities/onboarding')
   expect(refreshed.getMockOnboarding()).toEqual(onboarding.getMockOnboarding())
 })
 test.each([
   'bad JSON',
-  JSON.stringify({ version: 2, email: '', status: 'EMAIL_VERIFIED', role: 'tutor', learnerProfileCompleted: true, tutorApplication: 'SUBMITTED' }),
-  JSON.stringify({ version: 2, email: '', status: 'REGISTERED_UNVERIFIED', role: 'learner', learnerProfileCompleted: false, tutorApplication: 'NONE' }),
-  JSON.stringify({ version: 2, email: '', status: 'EMAIL_VERIFIED', role: 'learner', learnerProfileCompleted: false, tutorApplication: 'APPROVED' }),
-])('ignores malformed or approved workspace storage: %s', async value => {
+  JSON.stringify({ version: 3, email: '', status: 'EMAIL_VERIFIED', role: 'tutor', tutorApplication: 'SUBMITTED' }),
+  JSON.stringify({ version: 3, email: '', status: 'REGISTERED_UNVERIFIED', role: 'learner', tutorApplication: 'NONE' }),
+  JSON.stringify({ version: 3, email: '', status: 'EMAIL_VERIFIED', role: 'learner', tutorApplication: 'APPROVED' }),
+  // A v2 workspace carried a local learner/personal profile: it is ignored, never migrated.
+  JSON.stringify({ version: 2, email: '', status: 'EMAIL_VERIFIED', role: 'learner', learnerProfileCompleted: true, tutorApplication: 'NONE', personalProfile: { fullName: 'Local Name' } }),
+])('ignores malformed, approved or legacy workspace storage: %s', async value => {
   storage.set(WORKSPACE_KEY, value)
   signIn()
   vi.resetModules()
@@ -87,17 +89,6 @@ test('unavailable storage falls back to memory', () => {
   signIn()
   expect(onboarding.ensureMockWorkspace()).toBe(true)
   expect(onboarding.getMockOnboarding().status).toBe('EMAIL_VERIFIED')
-})
-test('personal and learner data persist in the workspace without retaining photos', async () => {
-  signIn(); onboarding.ensureMockWorkspace()
-  expect(onboarding.saveMockPersonalProfile({ fullName: '', phone: 'bad' })).toBe(false)
-  expect(onboarding.saveMockPersonalProfile({ fullName: 'Local Name', phone: '+84 901234567', location: 'Da Nang', bio: 'Learning mathematics' })).toBe(true)
-  onboarding.completeMockLearnerProfile({ grade: '9', location: 'hai-chau', interestedSubjects: ['math'], learningGoal: 'Improve algebra', photo: { name: 'private.png' } })
-  expect(onboarding.getMockOnboarding().learnerProfile.interestedSubjects).toEqual(['math'])
-  expect(storage.get(WORKSPACE_KEY)).not.toContain('private.png')
-  vi.resetModules()
-  const refreshed = await import('@/entities/onboarding')
-  expect(refreshed.getMockOnboarding()).toEqual(onboarding.getMockOnboarding())
 })
 test('saved tutor draft survives refresh with text only and is not submitted', async () => {
   signIn(); onboarding.ensureMockWorkspace(); onboarding.startMockTutorApplication()
@@ -127,12 +118,11 @@ test('production cannot trigger review simulations', () => {
 })
 test('a new session (reset on sign-in/sign-out) cannot inherit the previous workspace', () => {
   signIn(); onboarding.ensureMockWorkspace()
-  onboarding.saveMockPersonalProfile({ fullName: 'First Person', phone: '0901234567' })
-  onboarding.startMockTutorApplication(); onboarding.saveMockTutorDraft({ headline: 'First draft' })
+  onboarding.startMockTutorApplication(); onboarding.saveMockTutorDraft({ fullName: 'First Person', headline: 'First draft' })
   onboarding.resetMockOnboarding()
   expect(storage.has(WORKSPACE_KEY)).toBe(false)
   onboarding.ensureMockWorkspace()
-  expect(onboarding.getMockOnboarding()).toMatchObject({ tutorApplication: 'NONE', personalProfile: { fullName: '' }, tutorDraft: { headline: '' } })
+  expect(onboarding.getMockOnboarding()).toMatchObject({ tutorApplication: 'NONE', tutorDraft: { fullName: '', headline: '' } })
 })
 test('workspace writes never touch authentication storage', () => {
   auth = new Map([['access_token', 'original-token'], ['refresh_token', 'original-refresh']])

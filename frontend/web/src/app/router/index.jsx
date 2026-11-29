@@ -11,6 +11,8 @@ import { Protected } from '@/app/router/Protected.jsx'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { VerifyPage } from '@/pages/verify'
+import { ForgotPasswordPage } from '@/pages/forgot-password'
+import { ResetPasswordPage } from '@/pages/reset-password'
 import { TutorProfilePage } from '@/pages/tutor-profile'
 import { LearnerProfilePage } from '@/pages/learner-profile'
 import { FindRequestsPage } from '@/pages/find-requests'
@@ -34,11 +36,13 @@ export const routeConfig = [
   // state: links are opened from email in a fresh tab, browser or cleared session.
   { path: ROUTES.verify, element: <VerifyPage /> },
   { path: ROUTES.verificationResult, element: <VerifyPage result /> },
+  // Approved local config sends verification links to /verify-email (same result page).
+  { path: '/verify-email', element: <VerifyPage result /> },
   { path: '/onboarding/role', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: '/onboarding/profile', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
-  { path: ROUTES.learnerCompletion, element: <OnboardingGuard><LearnerCompletionPage /></OnboardingGuard> },
-  { path: ROUTES.findTutors, element: <OnboardingGuard><LearnerActionPage action="find-tutors" /></OnboardingGuard> },
-  { path: ROUTES.createLearningRequest, element: <OnboardingGuard><RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard></OnboardingGuard> },
+  { path: ROUTES.learnerCompletion, element: protectedPage(<LearnerCompletionPage />) },
+  { path: ROUTES.findTutors, element: protectedPage(<LearnerActionPage action="find-tutors" />) },
+  { path: ROUTES.createLearningRequest, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard>) },
   { path: ROUTES.becomeTutor, element: <OnboardingGuard><BecomeTutorPage /></OnboardingGuard> },
   { path: ROUTES.tutorProfile, element: <TutorProfilePage /> },
   { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
@@ -52,7 +56,8 @@ export const routeConfig = [
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
-  { path: ROUTES.forgotPassword, element: <PlaceholderPage title="Forgot password" /> },
+  { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
+  { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
   { path: ROUTES.terms, element: <PlaceholderPage title="Terms of Service" /> },
   { path: ROUTES.privacy, element: <PlaceholderPage title="Privacy Policy" /> },
   { path: '*', element: <NotFoundPage /> },

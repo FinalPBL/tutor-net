@@ -7,8 +7,15 @@ import '@/app/index.css'
 const pause = () => new Promise(resolve => setTimeout(resolve, 120))
 const assert = (value, message) => { if (!value) throw new Error(message) }
 let requests = 0
-window.fetch = () => { requests++; throw new Error('Network forbidden') }
-XMLHttpRequest.prototype.send = function () { requests++; throw new Error('Network forbidden') }
+// Every request is recorded and blocked. Real reads of integrated services (GET /profiles/me,
+// /profiles/me/educations, /locations, Identity /users/me) are expected for a signed-in session;
+// anything else — in particular any write from the local tutor workspace — is counted.
+const PROFILE_READS = /^GET (\/api\/v1\/profiles\/me(\/educations)?|\/api\/v1\/locations|\/api\/v1\/users\/me)(\?|$)/
+const record = (method, url) => { if (!PROFILE_READS.test(`${String(method).toUpperCase()} ${new URL(url, location.href).pathname}`)) requests++ }
+window.fetch = (url, init) => { record(init?.method ?? 'GET', String(url)); throw new Error('Network forbidden') }
+const open = XMLHttpRequest.prototype.open
+XMLHttpRequest.prototype.open = function (method, url, ...rest) { this.__request = [method, url]; return open.call(this, method, url, ...rest) }
+XMLHttpRequest.prototype.send = function () { record(...(this.__request ?? ['GET', ''])); throw new Error('Network forbidden') }
 async function run() {
   const checks = []
   let workspaceRequests = 0
@@ -72,7 +79,7 @@ async function run() {
     await router.navigate('/'); await pause(); await open()
     assert(!button('Tutor Mode') && !button('Learner Mode'), 'a submitted local application never authorizes Tutor mode')
     assert(localStorage.getItem('access_token') === REAL_LIKE_TOKEN, 'auth token untouched by the workspace')
-    assert(requests === 0, 'the local workspace never calls the backend')
+    assert(requests === 0, 'the local workspace never calls the backend (only real Profile reads)')
     workspaceRequests += requests
     // Log out is a real Identity call (network is blocked here, so it fails and clears locally).
     button('Log out').click(); await pause()
