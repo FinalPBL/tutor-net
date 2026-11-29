@@ -23,7 +23,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
-          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/web@sha256:7209e195ae69e9d2d8e97a7a5c97b15c44a2235d526815ca21edc5900e4d82a0
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/web@sha256:d09f60a718f22150a12d810dcd356e03b3802b4646195d05342dde1b0a728a8a
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
