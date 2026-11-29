@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Chat messages live here (ADR 0002). messaging-service creates conversations/{id} with the two member ids
+// (Admin SDK, bypasses these rules) after Marketplace says the pair may chat. Clients sign in with the custom
+// token from POST /api/v1/chat-token, so request.auth.uid is the TutorNET user id.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isMember(conversationId) {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.members;
+    }
+
+    match /conversations/{conversationId} {
+      // Clients list theirs with where('members', 'array-contains', uid).
+      allow read: if request.auth != null && request.auth.uid in resource.data.members;
+      allow write: if false;
+
+      // The document id is the client message id: resending the same id is an update, which is refused, so a
+      // retry cannot duplicate a message (BR-MS-06). Messages are never edited or deleted.
+      match /messages/{messageId} {
+        allow read: if isMember(conversationId);
+        allow create: if isMember(conversationId)
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.sentAt == request.time;
+      }
+
+      // Read state per member (FR-MS-06): messages with sentAt <= lastReadAt are read. Server time only.
+      match /reads/{userId} {
+        allow read: if isMember(conversationId);
+        allow write: if isMember(conversationId)
+          && userId == request.auth.uid
+          && request.resource.data.keys().hasOnly(['lastReadAt'])
+          && request.resource.data.lastReadAt == request.time;
+      }
+    }
+  }
+}

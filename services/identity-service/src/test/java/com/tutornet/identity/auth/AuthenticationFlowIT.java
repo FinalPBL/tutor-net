@@ -561,7 +561,7 @@ class AuthenticationFlowIT {
                 "UPDATE identity_action_tokens SET created_at=now()-interval '2 minutes' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
                 email);
         auth.requestVerification(email);
-        String newer = mail.token(email, "VERIFY_EMAIL");
+        String newer = mail.replacementToken(email, "VERIFY_EMAIL", old);
         assertThat(newer).isNotEqualTo(old);
         assertThatThrownBy(() -> auth.verify(old)).isInstanceOf(AuthFailure.class);
         auth.verify(newer);
@@ -1165,7 +1165,7 @@ class AuthenticationFlowIT {
         assertThat(call("POST", "/api/v1/users/me/email-change-requests/resend", token, null)
                         .statusCode())
                 .isEqualTo(202);
-        String fresh = mail.token(next, "CHANGE_EMAIL");
+        String fresh = mail.replacementToken(next, "CHANGE_EMAIL", old);
         assertThat(fresh).isNotEqualTo(old);
         assertThat(call("POST", "/api/v1/users/me/email-changes/confirm", token, Map.of("token", old))
                         .statusCode())
@@ -1235,10 +1235,28 @@ class AuthenticationFlowIT {
         assertThat(reclaimed.userId()).isEqualTo(squatted.userId());
         assertThatThrownBy(() -> auth.verify(squatterVerify)).isInstanceOf(AuthFailure.class);
 
-        auth.verify(mail.token(email, "VERIFY_EMAIL"));
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+        auth.verify(mail.replacementToken(email, "VERIFY_EMAIL", squatterVerify));
+        assertThat(auth.login(email, squatterPassword).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+
+        auth.requestReset(email);
+        auth.reset(mail.token(email, "RESET_PASSWORD"), PASSWORD);
         assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
         assertThatThrownBy(() -> auth.register(email, squatterPassword)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void reclaimingUnverifiedEmailDoesNotReplaceExistingPassword() {
+        String email = email();
+        var ownerRegistration = auth.register(email, PASSWORD);
+        var claimantRegistration = auth.register(email, "Claimant passphrase 2026!");
+
+        assertThat(claimantRegistration.userId()).isEqualTo(ownerRegistration.userId());
+        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!"))
+                .isInstanceOf(AuthFailure.class);
     }
 
     @Test
@@ -1346,6 +1364,7 @@ class AuthenticationFlowIT {
 
     static class CapturingMail implements IdentityMailTransport {
         private final Map<String, String> messages = new ConcurrentHashMap<>();
+        private final Map<String, List<String>> delivered = new ConcurrentHashMap<>();
         final Set<String> failFor = ConcurrentHashMap.newKeySet();
 
         @Override
@@ -1355,7 +1374,11 @@ class AuthenticationFlowIT {
                                     .isActualTransactionActive())
                     .isFalse();
             if (failFor.contains(email)) throw new AuthFailure(AuthFailure.Code.MAIL_UNAVAILABLE);
-            messages.put(email + ":" + purpose, token);
+            String key = email + ":" + purpose;
+            delivered
+                    .computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>())
+                    .add(token);
+            messages.put(key, token);
         }
 
         @org.springframework.beans.factory.annotation.Autowired
@@ -1366,8 +1389,23 @@ class AuthenticationFlowIT {
         }
 
         String token(String email, String purpose) {
-            deliver();
-            return Objects.requireNonNull(messages.get(email + ":" + purpose));
+            String key = email + ":" + purpose;
+            for (int attempt = 0; attempt < 10 && !messages.containsKey(key); attempt++) deliver();
+            return Objects.requireNonNull(messages.get(key));
+        }
+
+        String replacementToken(String email, String purpose, String previous) {
+            String key = email + ":" + purpose;
+            List<String> history = delivered.computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>());
+            int before = history.size();
+            for (int attempt = 0; attempt < 10; attempt++) {
+                deliver();
+                for (int i = before; i < history.size(); i++) {
+                    String current = history.get(i);
+                    if (!current.equals(previous)) return current;
+                }
+            }
+            return Objects.requireNonNull(messages.get(key));
         }
     }
 }

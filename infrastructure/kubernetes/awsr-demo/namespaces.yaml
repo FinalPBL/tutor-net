@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tutornet-infra
+  labels:
+    app.kubernetes.io/part-of: tutornet
+    tutornet.io/zone: data
+    tutornet.io/migration: awsr-20261120
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: tutornet-staging
+  labels:
+    app.kubernetes.io/part-of: tutornet
+    tutornet.io/zone: app
+    tutornet.io/migration: awsr-20261120
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    app.kubernetes.io/part-of: tutornet
+    tutornet.io/zone: observability
+    tutornet.io/migration: awsr-20261120

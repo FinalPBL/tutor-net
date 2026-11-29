@@ -1,10 +1,11 @@
 # Identity Service — FE integration
 
-Status as of 2026-11-24 · branch `integration/fe-be-v2` (HEAD `5398577`; Identity and
-Gateway source identical to `origin/dev` `586bdae`).
+Status as of 2026-11-25 · branch `codex/final-integration` (backend baseline merged
+to `dev` at `3a4cb241`; final security correction is pending this branch's merge).
 
-**Acceptance: ACCEPTED for local direct integration (Vite proxy → Identity).
-NOT ACCEPTED through the API Gateway** (see [BE-001], [BE-002], [BE-007]).
+**Acceptance: ACCEPTED for local direct integration (Vite proxy → Identity), with
+Gateway route configuration verified in source. AWS HTTPS execution is pending
+authorization and real deployment values.**
 
 ## Contract references
 
@@ -64,7 +65,8 @@ Secrets stay in `services/identity-service/.local/` and must never be copied int
   unverified accounts, so the UI shows one generic message.
 - **Register:**
   - A verified email returns 409 `EMAIL_EXISTS`.
-  - An unverified email returns 201 and resets the account (`reclaimUnverified`, [BE-003]).
+  - An unverified email returns 201 and rotates the verification link without replacing
+    the stored password (`reclaimUnverified`, [BE-003]).
   - The UI shows generic copy in both cases.
 - **Verification:**
   - Link format: `<IDENTITY_VERIFICATION_URL>#token=<43-char base64url>`. The token is
@@ -89,7 +91,7 @@ Secrets stay in `services/identity-service/.local/` and must never be copied int
 | Gate | Result | Evidence |
 |---|---|---|
 | Lint / build | PASS | `npx eslint .`, `npx vite build` |
-| Vitest | 551 pass / 2 fail / 11 skip | The 2 failures are a baseline unrelated to auth (`filter-presentation`, `opportunity-regressions`) |
+| Vitest | PR #80 merge check: 33 files, 2 failures | The two failures were concrete active-filter layout regressions; the fix adds the expected two-row overflow classes and the focused rerun is 26/26. |
 | Selenium E2E, 52 cases (email wait 30 s) | 51/52, then **52/52 PASS** | `test-results/selenium-e2e/RUN-20261124-134542`, `RUN-20261124-135004` |
 | Selenium E2E, 52 cases, through the local edge (Identity with Kafka) | 50/52, then **52/52 PASS** | `RUN-20261124-152124`, `RUN-20261124-152809` |
 
@@ -105,9 +107,10 @@ session, refresh and logout SES (6). All runs used the real Identity and Mailpit
 
 ## Remaining risks
 
-- Gateway routes for verification and logout are missing ([BE-001], [BE-002]); a
-  Gateway Base URL would break those flows.
-- Pre-verification account takeover through `reclaimUnverified` ([BE-003]).
+- AWS Gateway endpoint and live HTTP evidence are unavailable until the SCP/authorization
+  blocker is removed.
+- Pre-verification account takeover through `reclaimUnverified` is fixed on the final
+  integration branch ([BE-003]); the focused regression is 2/2.
 - Account enumeration through 201 vs 409 ([BE-004]).
 - Tokens are stored in `localStorage`, exposing them to XSS ([BE-005]).
 - Direct-mode builds need Backend CORS ([BE-006]).

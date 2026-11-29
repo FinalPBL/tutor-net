@@ -32,7 +32,12 @@ import org.testcontainers.kafka.KafkaContainer;
 
 /** Exercises the real service, PostgreSQL outbox, Kafka publisher, and Kafka consumer. */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.messaging.kafka.enabled=true", "platform.messaging.outbox.poll-interval=200"})
+@SpringBootTest(
+        properties = {
+            "platform.messaging.kafka.enabled=true",
+            "platform.messaging.outbox.poll-interval=200",
+            "spring.kafka.properties.security.protocol=PLAINTEXT"
+        })
 class SkillKafkaIT {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine");

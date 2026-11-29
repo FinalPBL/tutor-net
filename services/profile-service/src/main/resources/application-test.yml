@@ -2,6 +2,9 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
+  kafka:
+    properties:
+      security.protocol: PLAINTEXT
 platform:
   cache:
     enabled: false

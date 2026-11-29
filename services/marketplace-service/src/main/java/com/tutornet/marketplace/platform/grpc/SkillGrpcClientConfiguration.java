@@ -10,6 +10,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(SkillGrpcClientProperties.class)
@@ -22,6 +23,7 @@ public class SkillGrpcClientConfiguration {
     }
 
     @Bean
+    @Profile("!prod & !production & !aws-demo")
     @ConditionalOnProperty(name = "tutornet.grpc.skill.enabled", havingValue = "false", matchIfMissing = true)
     ActiveSubjectGradeValidationPort disabledSkillValidationClient() {
         return (subjectId, gradeId) -> {};

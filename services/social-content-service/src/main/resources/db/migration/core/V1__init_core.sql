@@ -1,0 +1,1 @@
+-- Core template baseline is intentionally empty. Business schema follows in V2.

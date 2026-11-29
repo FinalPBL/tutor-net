@@ -43,7 +43,11 @@ public class GrpcIdentityClientConfiguration {
 
     @Bean
     GrpcIdentityClient identityGrpcClient(ManagedChannel channel, GrpcIdentityProperties properties) {
-        return new GrpcIdentityClient(IdentityAccessServiceGrpc.newBlockingStub(channel), properties.deadline());
+        return new GrpcIdentityClient(
+                IdentityAccessServiceGrpc.newBlockingStub(channel),
+                properties.deadline(),
+                properties.maxRetries(),
+                properties.retryBackoff());
     }
 
     private static void requireFile(String value, String property) {
@@ -59,8 +63,11 @@ record GrpcIdentityProperties(
         String trustCertificateCollection,
         String clientCertificateChain,
         String clientPrivateKey,
-        java.time.Duration deadline) {
+        java.time.Duration deadline,
+        int maxRetries,
+        java.time.Duration retryBackoff) {
     GrpcIdentityProperties {
         if (deadline == null) deadline = java.time.Duration.ofSeconds(2);
+        if (retryBackoff == null) retryBackoff = java.time.Duration.ofMillis(50);
     }
 }

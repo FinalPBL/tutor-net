@@ -32,7 +32,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                 });
         Optional<IdentityAccount> existing = lockByEmail(email);
         if (existing.isPresent())
-            return new RegistrationResult(reclaimUnverified(existing.get(), email, hash, now), false);
+            return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -70,15 +70,15 @@ public final class JdbcIdentityStore implements IdentityStore {
     }
 
     /**
-     * Whoever registered an unverified email never proved ownership of it, so a new registration
-     * replaces their password and invalidates every token issued under it (pre-hijack defence).
+     * A registration for an unverified email may rotate the verification link, but it must not
+     * replace the password: the caller has not proved mailbox ownership yet. After verification,
+     * the mailbox owner can use the normal password-reset flow to choose a new password.
      */
-    private IdentityAccount reclaimUnverified(IdentityAccount existing, String email, String hash, Instant now) {
+    private IdentityAccount reclaimUnverified(IdentityAccount existing, String email) {
         if (existing.verified()
                 || !existing.active()
                 || existing.passwordHash() == null
                 || !existing.email().equals(email)) throw new AuthFailure(AuthFailure.Code.EMAIL_EXISTS);
-        resetPassword(existing.userId(), hash, now);
         return lockUser(existing.userId()).orElseThrow();
     }
 

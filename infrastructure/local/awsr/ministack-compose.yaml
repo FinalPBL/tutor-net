@@ -1,0 +1,27 @@
+services:
+  ministack:
+    image: ${MINISTACK_IMAGE:?Set a reviewed ministackorg/ministack image digest before use}
+    container_name: tn-awsr-ministack-20261120
+    restart: "no"
+    privileged: false
+    ports:
+      - "127.0.0.1:${MINISTACK_PORT:-14566}:4566"
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINISTACK_ACCESS_KEY:?Set an ephemeral local access key}
+      AWS_SECRET_ACCESS_KEY: ${MINISTACK_SECRET_KEY:?Set an ephemeral local secret}
+      AWS_DEFAULT_REGION: ${MINISTACK_REGION:-us-east-1}
+    networks: [awsr-local]
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:4566/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+networks:
+  awsr-local:
+    name: tn-awsr-ministack-20261120
+    driver: bridge
+
+# Deliberately no Docker socket, host networking, privileged mode, volumes or
+# public bind. Kubernetes Pods must use a reviewed private bridge/Service path;
+# localhost inside a Pod is not the Windows host.

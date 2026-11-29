@@ -1,0 +1,9 @@
+version: 1
+name: search-availability-draft
+slug: search-availability-draft
+protocol: http
+interceptRequests: true
+scenarios:
+  - name: default
+    path: ./default.js
+    default: true

@@ -1,0 +1,83 @@
+{
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "verdict": "PARTIAL",
+  "candidate": {
+    "workspace": "D:\\tutor-net-local-integration-20261123",
+    "base_sha": "586bdae8ee4a6238f3310c613c9625a105c13a58",
+    "source_head_sha": "4e75e996dc07295e83c1337329d5cf45ee0b9e54",
+    "head_sha": "6b58ee04e2d680e51b21c97ed2204e5b746e7818",
+    "applied_commits": [
+      "9480ec731cdc78c386a472aaaf94802483749747",
+      "092c2287d3665f069d626c4c929c6c0e6ad9ff4e",
+      "6ac07f084d09d767bd17c0e940654df1336b4dbf"
+    ]
+  },
+  "checks": [
+    {"id":"web-install","status":"PASS","evidence":"npm ci"},
+    {"id":"web-tests","status":"PASS","evidence":"25 files passed; 394 passed, 11 skipped, 405 total"},
+    {"id":"web-lint","status":"PASS","evidence":"npm run lint"},
+    {"id":"web-build","status":"PASS","evidence":"npm run build"},
+    {"id":"android-build-unit","status":"BLOCKED","evidence":"Android SDK location not configured"},
+    {"id":"identity-profile-contract","status":"PASS","evidence":"11 pytest tests passed"},
+    {"id":"e2e-runner-parse","status":"PASS","evidence":"PowerShell script parsed"},
+    {"id":"compose-model","status":"PASS","evidence":"docker compose config --quiet"},
+    {"id":"maven-service-gates","status":"PASS_WITH_LIMITATION","evidence":"Identity 240 unit + 62 IT; Profile 240 unit + 43 IT; Skill 28 IT; Marketplace 16 IT; Gateway 44 tests; Spotless/package/SBOM passed"},
+    {"id":"isolated-runtime-resume","status":"PARTIAL","evidence":"Kafka advertised-port correction removed Kafka readiness/replay failures; live run passed authentication/Kafka paths and reached the Profile PostgreSQL stop/recovery boundary; complete 25/25 not claimed"},
+    {"id":"full-stack-runtime","status":"BLOCKED","evidence":"Docker Desktop status remained starting; WSL2 docker-desktop bootstrap failed with Wsl/Service/CreateInstance/0x80072746"},
+    {"id":"kubernetes-render","status":"PASS","evidence":"kubectl kustomize exit 0"},
+    {"id":"kubernetes-runtime","status":"BLOCKED","evidence":"127.0.0.1:60401 refused; no k3d/k3s cluster; kind installed but not created because Docker was unavailable"},
+    {"id":"trivy-config-high-critical","status":"BLOCKED_BY_SCANNER","evidence":"Trivy exit 0 but Rego eval_conflict_error; current infrastructure scan counted 4 HIGH, 21 MEDIUM, 212 LOW, 14 unclassified findings"},
+    {"id":"checkov","status":"BLOCKED","evidence":"Checkov executable not installed"},
+    {"id":"trivy-scoped-secrets","status":"PASS","evidence":"No findings in scoped paths"},
+    {"id":"notion-local-00","status":"UPDATED_CONSERVATIVELY","evidence":"Evidence=STATIC_CHECKED; Status=Blocked preserved"}
+  ],
+  "security_hardening_resume_2026_11_25": {
+    "candidate_head_sha": "10693c69eeae1c64e82b6386f779cdc21afbb9c1",
+    "docker": {
+      "context": "desktop-linux",
+      "server": "29.9.2",
+      "cpus": 20,
+      "memory_bytes": 12342439936,
+      "status": "HEALTHY"
+    },
+    "wsl": {"default_distribution": "Ubuntu-24.04", "default_version": 2},
+    "kubernetes": {
+      "cluster": "kind-tutornet-int-20261125",
+      "status": "PASS_CONTROL_PLANE_ONLY",
+      "api": "PASS",
+      "node_ready": "PASS",
+      "coredns": "PASS",
+      "storageclass": "PASS",
+      "application_replicas": 0,
+      "full_overlay_server_dry_run": "BLOCKED_MISSING_ARGOCD_APPLICATION_CRD"
+    },
+    "checks": [
+      {"id":"maven-buf-generation-resume","status":"PASS_WITH_LIMITATION","evidence":"Identity/Profile/Skill/Marketplace generation exit 0; Gateway generation exit 0 via installed Maven; later Profile Buf invocation hit public-registry rate limit and used verified generated sources"},
+      {"id":"backend-unit-tests-resume","status":"PASS","evidence":"Identity 241, Profile 242, Skill 181, Marketplace 160; all zero failures/errors; Gateway 44 zero failures/errors"},
+      {"id":"grpc-retry-and-config-validation","status":"PASS","evidence":"Profile GrpcIdentityClientTest 4/4; Identity/Profile production Kafka validators reject plaintext"},
+      {"id":"kafka-security-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"SkillKafkaSecurityIT 9/9 and MarketplaceKafkaSecurityIT 9/9"},
+      {"id":"identity-grpc-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"Selected Identity gRPC lifecycle/access suite 6/6; focused verify later failed JaCoCo 0.58 < 0.60"},
+      {"id":"profile-grpc-tls-integration","status":"PASS_TESTCONTAINER_ONLY","evidence":"GrpcIdentityClientTlsIT 4/4; focused verify later failed JaCoCo 0.46 < 0.60"},
+      {"id":"profile-identity-live-e2e","status":"PASS","evidence":"ProfileIdentitySpringE2EIT 3/3, BUILD SUCCESS; disposable PostgreSQL/Kafka/S3Mock/Mailpit/Identity JAR and mTLS"},
+      {"id":"kubernetes-isolated-control-plane","status":"PASS_CONTROL_PLANE_ONLY","evidence":"kind-tutornet-int-20261125 API/node/CoreDNS/local-path and isolated apps/stateful/edge/policies apply"},
+      {"id":"kubernetes-render-security-assertions","status":"PASS_STATIC","evidence":"kubectl kustomize exit 0; SASL_SSL, gRPC, TLS mounts, authorizer and dormant replicas asserted"},
+      {"id":"trivy-config","status":"BLOCKED_BY_SCANNER","evidence":"Rego eval_conflict_error in configMap_with_secrets.rego; zero table not treated as PASS"},
+      {"id":"trivy-secrets","status":"PASS_SCOPED","evidence":"No secret findings in scanned repository paths"},
+      {"id":"checkov","status":"BLOCKED","evidence":"Executable not installed"}
+    ],
+    "runtime_verdict": "PARTIAL",
+    "notes": [
+      "Production Kafka broker remains dormant; ACL/user provisioning, rotation, broker startup and observability are not runtime-proven.",
+      "No protected workspace or runtime was modified; no AWS apply/deploy, PR merge or external Gmail send occurred.",
+      "No LOCAL_FULL_STACK_GO claimed."
+    ]
+  },
+  "prohibited_actions": {
+    "aws_apply": false,
+    "aws_deploy": false,
+    "protected_runtime_stopped": false,
+    "pr_merged": false,
+    "external_email_sent": false
+  }
+}

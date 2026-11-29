@@ -1,0 +1,7 @@
+$kind: collection
+name: Search operational commands
+description: Creates Search rebuild jobs. Run explicitly with an authorized operator
+  token.
+variables:
+- key: baseUrl
+  value: http://localhost:8080
