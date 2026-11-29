@@ -1,10 +1,13 @@
 import logo from '@/shared/assets/logo.png'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
 import { LoginForm } from '@/features/auth-login'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  // Set by the reset page after a successful reset; the user signs in again (no auto-login).
+  const passwordReset = location.state?.passwordReset === true
 
   return (
     <div className="grid min-h-screen gap-4 p-3 lg:grid-cols-[minmax(360px,1fr)_2fr] lg:p-5">
@@ -38,6 +41,11 @@ export function LoginPage() {
   <img src={logo} alt="TutorNET" className="size-9" />
   TutorNET
 </div>
+        {passwordReset && (
+          <p role="status" className="w-full max-w-[400px] rounded-lg bg-primary/10 px-4 py-3 text-sm text-primary">
+            Your password has been updated. Sign in with your new password.
+          </p>
+        )}
         <LoginForm onSuccess={() => navigate(ROUTES.home)} />
       </main>
     </div>

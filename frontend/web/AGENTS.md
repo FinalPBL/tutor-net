@@ -126,6 +126,10 @@ Record the gap in `docs/BACKEND_ISSUES.md`. Do not modify Backend code.
 - Mocks of services that are not integrated yet are allowed only as local UI data. They
   must never create a session, a verification state or a role, and a real API failure must
   never fall back to a mock success.
+- Profile (Learner) is integrated: personal/learner data, avatar, educations and locations
+  come only from the Profile Service, and the email from Identity `GET /api/v1/users/me`,
+  through `src/entities/profile` (cache keyed by user ID and reset on every session change).
+  Never configure or assume a storage host for avatar links. Fields not in the contract stay disabled and are never saved.
 - Never commit secrets or `.env.*.local` files. Only `.env.example` is tracked.
 
 ## Documentation map
@@ -135,6 +139,7 @@ Record the gap in `docs/BACKEND_ISSUES.md`. Do not modify Backend code.
 | `docs/INTEGRATION_STATUS.md` | Integration progress across the 13 microservices |
 | `docs/BACKEND_ISSUES.md` | Backend issues: ID, severity, evidence, owner, status |
 | `docs/integration/<service>.md` | Per-service contract references, setup, rules, test results |
+| `docs/integration/local-environment.md` | Local multi-service runbook (Identity + Kafka + Profile + local edge) |
 | `docs/auth/*.md` | Auth and profile UI behaviour |
 | `e2e/selenium/README.md` | Real-backend Selenium E2E |
 

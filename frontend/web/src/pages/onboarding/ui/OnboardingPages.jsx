@@ -4,6 +4,7 @@ import { isLoggedIn } from '@/entities/session'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useMockOnboarding, ensureMockWorkspace, TUTOR_APPLICATION, startMockTutorApplication, reviewMockTutorApplication, reopenMockTutorApplication } from '@/entities/onboarding'
 import { LearnerProfileEditor } from '@/features/edit-profile/ui/LearnerProfileEditor'
+import { useMyProfile } from '@/entities/profile'
 import { TutorApplicationEditor } from '@/features/tutor-application/ui/TutorApplicationEditor'
 import { AuthLayout } from '@/widgets/auth-layout'
 import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
@@ -21,20 +22,19 @@ export function OnboardingGuard({ children }) {
 }
 
 export function LearnerCompletionPage() {
-  const state = useMockOnboarding()
   const [params] = useSearchParams()
   const next = params.get('next') === 'find-tutors' ? ROUTES.findTutors : params.get('next') === 'create-request' ? ROUTES.createLearningRequest : params.get('next') === 'profile' ? ROUTES.me : ROUTES.home
   return (
-    <AuthLayout step={1} totalSteps={1} headline="Tell us what you want to learn." description="Add your learning details when you are ready to find a tutor or post a request." footer="Mock profile only. No profile data is sent to a server.">
+    <AuthLayout step={1} totalSteps={1} headline="Tell us what you want to learn." description="Add your learning details when you are ready to find a tutor or post a request." footer="Saved to your TutorNET profile.">
       <Link to={ROUTES.home} className="mb-6 inline-block text-sm text-primary underline">Back to Dashboard</Link>
-      <p className="mb-5 text-xs text-neutral-600">UI preview: unfinished form details reset after refresh. Saved text remains in this mock browser session; photos are not saved.</p>
-      <LearnerProfileEditor initialValues={state?.learnerProfile ?? undefined} next={next} />
+      <LearnerProfileEditor next={next} />
     </AuthLayout>
   )
 }
 
 export function BecomeTutorPage() {
   const state = useMockOnboarding()
+  const { profile } = useMyProfile()
   return (
     <AuthLayout showProgress={false} className="tutor-onboarding-presentation" step={1} totalSteps={1} headline="Share your knowledge as a tutor." description="Apply to add Tutor mode to your existing TutorNET account." footer="UI preview only. This is not tutor approval or real authorization.">
       {![TUTOR_APPLICATION.SUBMITTED, TUTOR_APPLICATION.APPROVED, TUTOR_APPLICATION.REJECTED].includes(state?.tutorApplication) && <>
@@ -49,7 +49,7 @@ export function BecomeTutorPage() {
         <p className="my-5 text-sm leading-relaxed text-neutral-600">Complete your teaching profile to submit a simulated tutor application. Review outcomes change only this demo application. Your account roles and permissions stay unchanged.</p>
         <p className="mb-4 text-sm text-neutral-600">Prepare your name, location, subjects, grades and teaching experience. Education, availability and expected rate are optional; documents are not required.</p><PillButton variant="solid" onClick={startMockTutorApplication}>Apply to Become a Tutor</PillButton>
       </Card>}
-      {state?.tutorApplication === TUTOR_APPLICATION.DRAFT && <TutorApplicationEditor key={state.email} preview={state} />}
+      {state?.tutorApplication === TUTOR_APPLICATION.DRAFT && <TutorApplicationEditor key={state.email} preview={state} profileName={profile?.fullName ?? ''} />}
       {[TUTOR_APPLICATION.SUBMITTED, TUTOR_APPLICATION.APPROVED, TUTOR_APPLICATION.REJECTED].includes(state?.tutorApplication) && <>
       <Card className="tutor-application-result rounded-2xl p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

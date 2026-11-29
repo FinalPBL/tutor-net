@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { inspect } from 'node:util'
 import { RUN_DIR } from './config.js'
 
-const ID = /^(FR01|REG|VER|SES)-\d{3}/
+const ID = /^(FR01|REG|VER|SES|PRO)-\d{3}/
 
 export default async function* reporter(source) {
   const tests = []

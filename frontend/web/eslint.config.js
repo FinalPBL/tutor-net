@@ -23,4 +23,10 @@ export default defineConfig([
     files: ['e2e/**/*.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
+  {
+    // Local development tooling (e.g. scripts/local-edge.mjs) runs in Node only.
+    files: ['scripts/**/*.mjs'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.node },
+  },
 ])

@@ -32,9 +32,9 @@ const SUGGESTED_PEOPLE = [
   { role: 'Student', location: LOCATIONS.DA_NANG, id: 'p-2', name: 'Gia Han Trinh', initials: 'GH', subtitle: `Student · ${LOCATIONS.DA_NANG}` },
 ]
 
-// Safe placeholder for a real authenticated account until Profile Service integration
-// (Phase 9). Carries no demo name, avatar, rating, tutor role or verified status; the
-// shape matches CURRENT_USER so existing consumers render without null references.
+// Safe placeholder for a real authenticated account: carries no demo name, avatar, rating,
+// tutor role or verified status. Pages overlay the real Profile (entities/profile) where it
+// is integrated; the shape matches CURRENT_USER so other consumers render safely.
 export const INCOMPLETE_PROFILE_USER = {
   id: 'me',
   name: 'TutorNET member',

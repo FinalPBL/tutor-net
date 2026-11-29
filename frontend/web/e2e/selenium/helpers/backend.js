@@ -73,3 +73,30 @@ export async function loginApi(email, password = E2E_PASSWORD) {
   await pace('login')
   return api('/api/v1/auth/login', { email, password })
 }
+
+const RESET_SUBJECT = /reset your password/i
+
+export async function resetMailCount(email) {
+  return (await mailpitSearch(email)).filter(m => RESET_SUBJECT.test(m.Subject)).length
+}
+
+// Waits for the newest password-reset email (more than `after` reset mails) and returns the
+// link exactly as delivered: `<reset-url>#token=<token>`.
+export async function waitForResetLink(email, { after = 0, timeoutMs = 30_000 } = {}) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    const messages = (await mailpitSearch(email)).filter(m => RESET_SUBJECT.test(m.Subject))
+    if (messages.length > after) {
+      const message = await (await fetch(new URL(`/api/v1/message/${messages[0].ID}`, MAILPIT_URL))).json()
+      const match = message.Text?.match(TOKEN_IN_LINK)
+      if (match) return { url: `${match[1]}#token=${match[2]}`, base: match[1], token: match[2], count: messages.length, subject: message.Subject }
+    }
+    await sleep(400)
+  }
+  throw new Error(`No password reset email for ${email} within ${timeoutMs} ms`)
+}
+
+// Fixture: a verified account, then a reset request paced through the reset bucket.
+export async function requestResetApi(email) {
+  return withRateRetry(async () => { await pace('reset'); return api('/api/v1/auth/password/reset/request', { email }) })
+}

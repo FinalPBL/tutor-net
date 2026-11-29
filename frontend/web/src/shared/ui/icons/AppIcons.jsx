@@ -115,6 +115,10 @@ export const ComposeIcon = createIcon(
   <><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7" /><path d="m16 3 5 5-10 10-5 1 1-5zM14 5l5 5" /></>,
 );
 
+export const PencilIcon = createIcon(
+  <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>,
+);
+
 export const ArrowLeftIcon = createIcon(<path d="M19 12H5m7-7-7 7 7 7" />);
 export const CameraIcon = createIcon(
   <><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></>,

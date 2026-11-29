@@ -37,7 +37,7 @@ e2eTest('VER-001', 'Luồng đầy đủ: đăng ký → email → mở link ở
     await pace('confirm')
     await f.driver.get(mail.url)
     const title = await resultTitle(f, 'Email verified successfully')
-    assert.equal(await f.path(), '/verify/result', 'no redirect to /register')
+    assert.equal(await f.path(), '/verify-email', 'no redirect to /register (approved verification route)')
     assert.doesNotMatch(await f.text(), /simulated/i)
     const confirms = (await f.apiTraffic()).filter(r => r.path === CONFIRM)
     assert.deepEqual(confirms, [{ method: 'POST', path: CONFIRM, status: 204 }], 'single-use token sent exactly once (Strict Mode)')

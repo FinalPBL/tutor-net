@@ -10,6 +10,23 @@
 >   the development review panel offers only *Simulate Rejected*.
 >
 > See [email-verification.md](email-verification.md#no-mock-authentication).
+>
+> **Status update (2026-11-25, Learner Profile integration).** Personal information,
+> learner details and the avatar now come from the Profile Service
+> ([profile-service.md](../integration/profile-service.md)). Superseded below: the local
+> `personalProfile`, `learnerProfile` and `learnerProfileCompleted` state, "Save persists
+> mock values", the static location list and the sample read-only fallback. My Profile
+> also shows the account email (Identity `GET /api/v1/users/me`), *Remove photo* and an
+> Education section (add/edit/delete). Phone,
+> interested subjects and learning goal are disabled (not in the contract). The local
+> workspace (v3) now holds only the tutor application draft.
+>
+> **Status update (2026-11-29).** *Edit Profile* (now with a pencil icon, right of the name)
+> is shown only when the signed-in user's own Profile has loaded (`GET /profiles/me`); while
+> it loads or fails, `ProfileStatus` explains why and offers *Try again*. Several forms can be
+> open at once (Personal Information, Education); one shared navigation guard keeps every
+> unsaved form, and only the first unsaved form asks to discard. See
+> [profile-service.md](../integration/profile-service.md#fe-implementation).
 
 My Profile is available from the existing Me/avatar navigation and Dashboard. It
 composes profile header (name/email/avatar initials/roles/verification), editable

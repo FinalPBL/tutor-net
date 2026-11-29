@@ -21,7 +21,8 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 
 const REAL_JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature'
 // Public by contract: authentication, verification, legal pages, public profiles, 404.
-const PUBLIC = new Set([ROUTES.login, ROUTES.register, ROUTES.verify, ROUTES.verificationResult, ROUTES.forgotPassword,
+const PUBLIC = new Set([ROUTES.login, ROUTES.register, ROUTES.verify, ROUTES.verificationResult, ROUTES.forgotPassword, ROUTES.resetPassword,
+  '/verify-email', // approved local verification link route (same result page)
   ROUTES.terms, ROUTES.privacy, ROUTES.tutorProfile, ROUTES.learnerProfile, '*'])
 const STALE_PREVIEW = JSON.stringify({ version: 2, email: 'preview@example.com', status: 'EMAIL_VERIFIED', role: 'learner', learnerProfileCompleted: true, tutorApplication: 'APPROVED' })
 

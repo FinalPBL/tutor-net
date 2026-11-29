@@ -21,6 +21,7 @@ export const ROUTES = Object.freeze({
   me: '/me',
   upgrade: '/upgrade',
   forgotPassword: '/forgot-password',
+  resetPassword: '/reset-password',
   terms: '/terms',
   privacy: '/privacy',
 })

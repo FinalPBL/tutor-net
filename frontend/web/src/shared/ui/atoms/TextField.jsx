@@ -26,7 +26,7 @@ export function TextField({ id, label, type = 'text', hint, error, className = '
           aria-describedby={description}
           className={
             TEXT_FIELD_SIZES[size] + ' w-full rounded-lg border bg-white px-3.5 placeholder:text-neutral-600 ' +
-            'focus:outline-none focus:ring-2 ' +
+            'focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-neutral-500 ' +
             (isPassword ? 'pr-11 ' : '') +
             (error
               ? 'border-red-500 focus:ring-red-500'

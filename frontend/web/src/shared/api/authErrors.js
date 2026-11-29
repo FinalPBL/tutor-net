@@ -90,3 +90,30 @@ export function getVerificationErrorStatus(error) {
   if (getProblemCode(error) === AUTH_ERROR_CODES.INVALID_TOKEN || isInvalidInput(error)) return 'invalid'
   return 'failed'
 }
+
+// Forgot password request (202 for every well-formed email). Only throttling and transport
+// failures are shown; a 202 is always the same generic success message in the UI.
+export function getPasswordResetRequestErrorMessage(error) {
+  if (isRateLimited(error)) return rateLimitMessage(error)
+  if (isNetworkError(error)) return 'Unable to reach TutorNET. Check your connection and try again.'
+  if (isInvalidInput(error)) return 'Enter a valid email address.'
+  return "We couldn't send the reset link right now. Please try again."
+}
+
+// Reset password confirm outcome. INVALID_TOKEN covers unknown, expired, already-used and
+// wrong-purpose tokens alike, so they stay one generic "invalid link" state.
+export function getPasswordResetConfirmStatus(error) {
+  if (isRateLimited(error)) return 'rate-limited'
+  if (getProblemCode(error) === AUTH_ERROR_CODES.INVALID_TOKEN) return 'invalid'
+  if (isNetworkError(error)) return 'network'
+  if (isInvalidInput(error)) return 'input'
+  return 'failed'
+}
+
+export function getPasswordResetConfirmMessage(error, status = getPasswordResetConfirmStatus(error)) {
+  if (status === 'rate-limited') return rateLimitMessage(error)
+  if (status === 'network') return 'Unable to reach TutorNET. Check your connection and try again.'
+  if (status === 'input') return 'Password does not meet the requirements.'
+  if (status === 'invalid') return 'This reset link is invalid, has expired or has already been used.'
+  return 'Unable to reset your password right now. Please try again.'
+}

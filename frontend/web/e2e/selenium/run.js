@@ -3,7 +3,8 @@
 //   npm run test:e2e -- --headed
 // Requires: Vite dev server on E2E_BASE_URL (mock authentication is removed from the app) and
 // VITE_API_URL → Identity (dev proxy); Identity with IDENTITY_VERIFICATION_URL=<BASE>/verify/result;
-// Mailpit HTTP API on E2E_MAILPIT_URL.
+// Mailpit HTTP API on E2E_MAILPIT_URL. 05-profile also needs Profile (+ Kafka provisioning and
+// S3 storage) behind the same VITE_API_URL, e.g. the local edge (docs/integration/local-environment.md).
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -33,9 +34,17 @@ async function preflight() {
   const [flagModule, checkEmail] = await Promise.all(['/src/shared/config/authMocks.js', '/src/features/auth-verify/ui/CheckEmail.jsx']
     .map(path => fetch(new URL(path, BASE_URL)).then(r => r.text()).catch(() => '')))
   checks.mockAuthRemoved = { ok: !/isAuthMockEnabled/.test(flagModule) && /requestVerification/.test(checkEmail) && !/Developer Demo Panel|mockResend/.test(checkEmail) }
+  // Profile suite only: 401 UNAUTHORIZED without a token proves /api/v1/profiles reaches Profile.
+  if (files.some(f => f.includes('05-profile'))) {
+    const profile = await fetch(new URL('/api/v1/profiles/me', BASE_URL)).then(async r => ({ status: r.status, code: (await r.json().catch(() => ({}))).code }), e => ({ error: e.message }))
+    checks.profileViaProxy = { ...profile, ok: profile.status === 401 }
+  }
   return checks
 }
 
+const only = args.find(a => a.startsWith('--only='))?.slice(7)
+const files = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset']
+  .filter(f => !only || f.includes(only)).map(f => `./e2e/selenium/tests/${f}.e2e.js`)
 const checks = await preflight()
 let git = {}
 try {
@@ -50,9 +59,6 @@ if (!Object.values(checks).every(c => c.ok)) {
   process.exit(2)
 }
 
-const only = args.find(a => a.startsWith('--only='))?.slice(7)
-const files = ['01-login', '02-register', '03-verification', '04-session']
-  .filter(f => !only || f.includes(only)).map(f => `./e2e/selenium/tests/${f}.e2e.js`)
 const env = { ...process.env, E2E_RUN_DIR: runDir, E2E_RUN_ID: runId }
 if (args.includes('--headed')) env.HEADLESS = 'false'
 if (args.includes('--headless')) env.HEADLESS = 'true'
