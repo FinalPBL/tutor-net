@@ -1,5 +1,5 @@
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { ChangePasswordForm, SessionsPanel } from '@/features/account-security'
+import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { TUTOR_APPLICATION } from '@/entities/onboarding'
@@ -93,7 +93,7 @@ export function MyProfilePage() {
       <Link to={ROUTES.home} className="text-sm text-primary underline">Back to Dashboard</Link>
     </main>
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
-      {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <SessionsPanel /> : null}
+      {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <AccountSettings /> : null}
       {security && security !== 'Change Password' && <PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton>}
     </Dialog>
   </>

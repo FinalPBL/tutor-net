@@ -92,3 +92,38 @@ export async function revokeSession(sessionId, { signal } = {}) {
 export async function revokeAllSessions({ signal } = {}) {
   await api.delete('/api/v1/users/me/sessions', { signal })
 }
+// Signs out every other session; this one stays signed in.
+export async function revokeOtherSessions({ signal } = {}) {
+  await api.delete('/api/v1/users/me/sessions/others', { signal })
+}
+
+// Sign-in methods: [{ accountId, provider: 'LOCAL' | 'GOOGLE', passwordAvailable }].
+export async function listSignInMethods({ signal } = {}) {
+  return (await api.get('/api/v1/users/me/auth-accounts', { signal })).data
+}
+
+// Username: 3–32 characters, a–z then a–z/0–9/_ (Identity `Username`), some names reserved.
+// Changing it signs out every session (Identity bumps the auth version).
+export async function checkUsernameAvailability(username, { signal } = {}) {
+  return (await api.get(`/api/v1/usernames/${encodeURIComponent(username)}/availability`, { signal })).data
+}
+export async function changeUsername({ username, currentPassword }, { signal } = {}) {
+  await api.put('/api/v1/users/me/username', { username, currentPassword }, { signal })
+}
+
+// Email change: a confirmation link is sent to the new address (same link page as email
+// verification); confirming it needs the signed-in session and signs out every session.
+export async function requestEmailChange({ email, currentPassword }, { signal } = {}) {
+  await api.post('/api/v1/users/me/email-change-requests', { email: email?.trim(), currentPassword }, { signal })
+}
+export async function resendEmailChange({ signal } = {}) {
+  await api.post('/api/v1/users/me/email-change-requests/resend', null, { signal })
+}
+export async function confirmEmailChange(token, { signal } = {}) {
+  await api.post('/api/v1/users/me/email-changes/confirm', { token: token?.trim() }, { signal })
+}
+
+// Disables this account (password proof). Every session ends; only an administrator can enable it again.
+export async function disableMyAccount({ currentPassword }, { signal } = {}) {
+  await api.post('/api/v1/users/me/disable', { currentPassword }, { signal })
+}

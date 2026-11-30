@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { listSessions, logout, revokeAllSessions, revokeSession } from '@/entities/session'
+import { listSessions, logout, revokeAllSessions, revokeOtherSessions, revokeSession } from '@/entities/session'
 import { useSessionUserId } from '@/entities/profile'
 import { getSessionsErrorMessage } from '@/features/account-security/model/accountSecurityErrors'
 import { ROUTES } from '@/shared/config'
@@ -22,12 +22,18 @@ export function SessionsPanel() {
   const sessions = useQuery({ queryKey: key, enabled: Boolean(userId), queryFn: ({ signal }) => listSessions({ signal }), retry: false })
   const revoke = useMutation({ mutationFn: id => revokeSession(id), retry: false, onSettled: () => client.invalidateQueries({ queryKey: key }) })
   const revokeAll = useMutation({ mutationFn: () => revokeAllSessions(), retry: false })
+  const revokeOthers = useMutation({ mutationFn: () => revokeOtherSessions(), retry: false, onSettled: () => client.invalidateQueries({ queryKey: key }) })
+  const [notice, setNotice] = useState('')
   const [confirmAll, setConfirmAll] = useState(false)
   const [error, setError] = useState('')
 
   async function signOutOne(id) {
     setError('')
     try { await revoke.mutateAsync(id) } catch (failure) { setError(getSessionsErrorMessage(failure)) }
+  }
+  async function signOutOthers() {
+    setError(''); setNotice('')
+    try { await revokeOthers.mutateAsync(); setNotice('Other sessions were signed out.') } catch (failure) { setError(getSessionsErrorMessage(failure)) }
   }
   async function signOutEverywhere() {
     setConfirmAll(false); setError('')
@@ -53,8 +59,8 @@ export function SessionsPanel() {
               {!session.current && <PillButton disabled={revoke.isPending} onClick={() => signOutOne(session.sessionId)}>Sign out</PillButton>}
             </li>
           ))}</ul>}
-      <div aria-live="polite">{error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>
-      <div className="flex justify-end"><PillButton disabled={revokeAll.isPending || !sessions.isSuccess} onClick={() => setConfirmAll(true)}>{revokeAll.isPending ? 'Signing out…' : 'Sign out everywhere'}</PillButton></div>
+      <div aria-live="polite">{error && <p role="alert" className="text-sm text-red-700">{error}</p>}{notice && <p role="status" className="text-sm text-primary">{notice}</p>}</div>
+      <div className="flex flex-wrap justify-end gap-2">{list.some(session => !session.current) && <PillButton disabled={revokeOthers.isPending || revokeAll.isPending} onClick={signOutOthers}>{revokeOthers.isPending ? 'Signing out…' : 'Sign out other sessions'}</PillButton>}<PillButton disabled={revokeAll.isPending || !sessions.isSuccess} onClick={() => setConfirmAll(true)}>{revokeAll.isPending ? 'Signing out…' : 'Sign out everywhere'}</PillButton></div>
       <ConfirmDialog open={confirmAll} title="Sign out of every session, including this one?" confirmLabel="Sign out everywhere" cancelLabel="Cancel" onCancel={() => setConfirmAll(false)} onConfirm={signOutEverywhere} />
     </section>
   )

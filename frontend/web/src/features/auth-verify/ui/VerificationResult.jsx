@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { verifyEmail } from '@/entities/session'
-import { getVerificationErrorStatus } from '@/shared/api'
+import { confirmEmailChange, isLoggedIn, logout, verifyEmail } from '@/entities/session'
+import { getProblemCode, getVerificationErrorStatus } from '@/shared/api'
 import { VerificationStatus } from './VerificationStatus'
 
 // Identity action tokens are 43-character base64url strings (AuthenticationController.Token).
@@ -25,8 +25,18 @@ export function VerificationResult() {
   const realQuery = useQuery({
     queryKey: ['email-verification', token],
     queryFn: async () => {
-      await verifyEmail(token)
-      return 'success'
+      try {
+        await verifyEmail(token)
+        return 'success'
+      } catch (error) {
+        // Identity sends the email-change link to the same page as the verification link. A token
+        // that is not a verification token is tried once as an email-change confirmation, which
+        // needs the signed-in session; confirming it signs out every session.
+        if (getProblemCode(error) !== 'INVALID_TOKEN' || !isLoggedIn()) throw error
+        await confirmEmailChange(token)
+        await logout()
+        return 'email-changed'
+      }
     },
     // Single-use token: never re-send automatically (Strict Mode remounts, focus, reconnect).
     enabled: wellFormed,
