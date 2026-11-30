@@ -1,6 +1,6 @@
 # Profile Service — FE integration
 
-Status as of 2026-11-25 · scope: **Learner Profile** (Tutor deferred, [BE-012]).
+Status as of 2026-11-30 · scope: **Learner Profile** and **Tutor Profile** (becoming a tutor is still blocked by [BE-012]).
 
 **Learner Profile is integrated (local, through the local edge).** Personal information,
 learner details, avatar (upload and *Remove photo*), educations (add, edit, delete) and
@@ -130,10 +130,39 @@ Two Backend states, verified live on 2026-11-25 (one account, step by step):
 **optional** (it was required by the earlier UI, but the contract and completion do not need
 it). No BE-020 business rule is applied before the Backend agrees on it.
 
-### Tutor
+### Tutor (integrated 2026-11-30)
 
-Unchanged and unsupported: the tutor application remains a labelled local draft; writing
-`tutor` returns `403 FORBIDDEN` for a LEARNER ([BE-012]). No role is granted or displayed.
+Shown on My Profile when the Identity token carries `TUTOR` (account mode follows the token
+roles only; a LEARNER-only account never sees tutor mode). Everything is read from
+`GET /profiles/me` → `tutor` and refetched after each change; nothing is stored locally.
+
+| Feature | API | FE |
+|---|---|---|
+| Create tutor extension / teaching details | `PATCH /profiles/me` `{ tutor: { experienceYears, teachingMode } }` (FE "Hybrid" = `BOTH`) | `features/edit-tutor-profile` `TeachingDetailsSection` |
+| Teaching areas | `PUT /profiles/me/tutor/teaching-areas` `{ locationIds }` (Online clears them) | same form, chips from `GET /locations` |
+| Rates | `PUT`/`DELETE /profiles/me/tutor/rates/{HOUR\|SESSION\|MONTH}` `{ amount }` (VND) | `RatesSection`; sidebar shows the hourly (else first) rate |
+| Experiences | `POST`/`PATCH`(merge)/`DELETE /profiles/me/tutor/experiences[/{id}]` | `ExperienceSection` |
+| Certificates | `POST` multipart (`metadata` JSON text + `file`), `PATCH` metadata, `PUT …/{id}/file`, `DELETE`; file via `GET /api/v1/tutors/{id}/certificates/{cid}/file` → signed URL | `CertificatesSection` (PDF/JPG/PNG ≤ 10 MB, checked before upload) |
+| Verification | status from `tutor.verificationStatus`; `POST /profiles/me/tutor/verification-requests` only when `REJECTED` (409 `INVALID_STATE` otherwise) | `VerificationCard` (+ visibility and missing fields) |
+| Subjects × grades | Skill `GET /api/v1/tutors/{id}/capabilities`, `PUT /teaching-pairs` | `TeachingCapabilitySection` (every chosen subject × every chosen grade) |
+| Public tutor profile | `GET /api/v1/tutors/{id}` (404 until visibility `PUBLIC`: full name + years + mode) | `/tutors/:userId`; linked from offers and learning relationships |
+
+Backend rules surfaced in the UI: every tutor change puts verification back to `PENDING`;
+`TUTOR_NOT_READY` (409) before the extension exists. Not offered (no contract field,
+[BE-013]): headline, achievements, availability, named skills (`/skills` catalog empty).
+
+Still MOCK / blocked: "Become a Tutor" application (local draft, [BE-012] — no self-service
+TUTOR role, re-checked 2026-11-30 on `origin/dev`); the unlinked `/tutor-profile` onboarding
+form. The admin decision endpoint is not exposed by the local edge (admin UI out of scope).
+Gateway (`workload.yaml`) routes every tutor path used here; it also routes
+`POST /profiles/me/tutor/certificates/{id}/verification-requests`, which the Profile Service
+does not implement (no `CertificateController` mapping), so the FE does not call it.
+
+Smoke (2026-11-30): `e2e/selenium/smoke/tutor-profile-smoke.mjs` PASS (name, teaching details,
+area, Skill pairs, session rate, experience add/delete, certificate upload/open/delete,
+verification pending + public, public profile); `tutor-verification-smoke.mjs` PASS (admin
+REJECTED via API → *Request verification again* → pending). API: another account reads the
+public profile and capability (200).
 
 ## Test results (2026-11-29, review fixes)
 
@@ -206,7 +235,7 @@ VS Code Java extension was writing to the workspace `target/`.
 - [BE-016]: only one fixture location is seeded.
 - [BE-018]: avatar links are signed URLs on the storage host; that host must be reachable
   from the browser in every environment.
-- Tutor features are blocked by [BE-012].
+- Becoming a tutor is blocked by [BE-012]; tutor accounts (role granted by an ADMIN) are fully supported.
 - [BE-020]: the contract accepts unrealistic education years (1–9999, e.g. 1 → 5) and
   unbounded `bio` / `description`.
 - [BE-019]: Gateway routes for `/api/v1/users/me` and the Profile paths are configured on

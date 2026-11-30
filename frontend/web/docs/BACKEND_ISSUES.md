@@ -186,6 +186,12 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   a Tutor" (DRAFT → SUBMITTED → APPROVED/REJECTED) has no Backend.
 - **Proposal:** a tutor application API (draft, submit, review, rejection reason) that
   grants TUTOR on approval.
+- **Re-check (2026-11-30, `origin/dev`):** still open. Identity has no role request or tutor
+  application endpoint (`AccountController` only has account, password and sessions; roles
+  change only through the admin API). Exactly what stays blocked: the "Become a Tutor"
+  application (draft/submit/review) and any learner → tutor upgrade. Not blocked: every
+  Profile tutor endpoint and Skill teaching pairs for an account that already has TUTOR —
+  these are now integrated (see `integration/profile-service.md`).
 
 <a id="be-013"></a>
 ## BE-013 — Profile contract lacks fields used by the UI

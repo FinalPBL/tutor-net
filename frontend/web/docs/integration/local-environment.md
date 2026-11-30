@@ -121,7 +121,7 @@ VITE_API_URL=http://localhost:8090 npx vite --port 5173 --strictPort --host 127.
 | Public auth paths, `/auth/me`, `/users/me/**`, `/usernames/{u}/availability` | Identity |
 | `/profiles/me/**`, `/profiles/{id}/avatar`, `/tutors/{id}`, `/tutors/{id}/certificates/{id}/file`, `/learners/{id}`, `/locations[/{id}]` | Profile |
 | `/opportunities` (GET, POST), `/opportunities/mine`, `/opportunities/{id}` (GET, PUT), `/opportunities/{id}/cancel`, `/opportunities/{id}/offers` (GET, POST), `/offers/mine`, `/offers/{id}/accept`, `/offers/{id}/reject`, `/learning-relationships/mine` | Marketplace (same set as the Gateway, `workload.yaml` lines 109–119) |
-| `GET /subjects[/{id}]`, `GET /grades[/{id}]` | Skill (catalog reads only; ADMIN writes are not exposed) |
+| `GET /subjects[/{id}]`, `GET /grades[/{id}]`, `GET /tutors/{id}/capabilit(y\|ies)`, `PUT /tutors/{id}/teaching-pairs` | Skill (catalog reads and tutor teaching pairs; ADMIN writes and `/skills` are not exposed) |
 | `/internal/**`, `/api/v1/admin/**`, `/actuator/**`, `/client-logs/**`, other Skill paths, anything else | Denied: 404 `EDGE_ROUTE_NOT_ALLOWED` (a wrong method returns 405) |
 
 The edge also removes `Forwarded` and `X-Forwarded-*` headers, never retries, and logs only
