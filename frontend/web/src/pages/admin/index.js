@@ -1,0 +1,7 @@
+export { AdminGuard } from '@/pages/admin/ui/AdminGuard'
+export { AdminUsersPage } from '@/pages/admin/ui/AdminUsersPage'
+export { AdminUserDetailPage } from '@/pages/admin/ui/AdminUserDetailPage'
+export { AdminRolesPage } from '@/pages/admin/ui/AdminRolesPage'
+export { AdminTutorsPage, AdminTutorDetailPage, AdminCertificatesPage } from '@/pages/admin/ui/AdminVerificationPages'
+export { AdminCatalogPage } from '@/pages/admin/ui/AdminCatalogPage'
+export { AdminModerationPage } from '@/pages/admin/ui/AdminModerationPage'

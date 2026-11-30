@@ -20,9 +20,25 @@ describe('local edge routing (deny by default)', () => {
     expect(route(method, path)).toEqual({ status: 200, service: 'notification' })
   })
 
+  // Admin routes: exactly the Gateway admin routes (each service authorizes ADMIN again).
   it.each([
-    ['GET', '/api/v1/moderation/posts'], ['POST', '/api/v1/posts/p1/moderation/hide'], ['POST', '/api/v1/comments/c1/moderation/restore'],
-  ])('%s %s (Social Content moderation, ADMIN) is not exposed', (method, path) => {
+    ['GET', '/api/v1/admin/users', 'identity'], ['GET', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'identity'], ['POST', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/lock', 'identity'],
+    ['POST', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/enable', 'identity'], ['GET', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/sessions', 'identity'], ['DELETE', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/sessions/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'identity'],
+    ['PUT', '/api/v1/admin/users/3fa85f64-5717-4562-b3fc-2c963f66afa6/roles/TUTOR', 'identity'], ['GET', '/api/v1/admin/roles', 'identity'], ['GET', '/api/v1/admin/permissions', 'identity'],
+    ['GET', '/api/v1/admin/roles/TUTOR/permissions', 'identity'], ['DELETE', '/api/v1/admin/roles/TUTOR/permissions/identity.users.read', 'identity'],
+    ['GET', '/api/v1/admin/profiles', 'profile'], ['GET', '/api/v1/admin/certificates/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'profile'], ['POST', '/api/v1/admin/tutors/3fa85f64-5717-4562-b3fc-2c963f66afa6/verification', 'profile'],
+    ['POST', '/api/v1/admin/certificates/3fa85f64-5717-4562-b3fc-2c963f66afa6/verification', 'profile'],
+    ['POST', '/api/v1/subjects', 'skill'], ['PATCH', '/api/v1/subjects/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'skill'], ['PUT', '/api/v1/grades/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'skill'], ['PATCH', '/api/v1/skills/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'skill'],
+    ['POST', '/api/v1/skills/relationships', 'skill'], ['GET', '/api/v1/skills/3fa85f64-5717-4562-b3fc-2c963f66afa6/relationships', 'skill'], ['DELETE', '/api/v1/skills/subjects/3fa85f64-5717-4562-b3fc-2c963f66afa6/skills/3fa85f64-5717-4562-b3fc-2c963f66afa6', 'skill'],
+    ['GET', '/api/v1/moderation/posts', 'social'], ['GET', '/api/v1/moderation/posts/3fa85f64-5717-4562-b3fc-2c963f66afa6/comments', 'social'], ['POST', '/api/v1/posts/3fa85f64-5717-4562-b3fc-2c963f66afa6/moderation/hide', 'social'], ['POST', '/api/v1/comments/3fa85f64-5717-4562-b3fc-2c963f66afa6/moderation/restore', 'social'],
+  ])('%s %s → %s (admin)', (method, path, service) => {
+    expect(route(method, path)).toEqual({ status: 200, service })
+  })
+
+  it.each([
+    ['GET', '/api/v1/admin/users/abc'], ['POST', '/api/v1/admin/tutors/abc/verification'], ['GET', '/api/v1/admin/reviews/3fa85f64-5717-4562-b3fc-2c963f66afa6/visibility'],
+    ['GET', '/api/v1/admin/audit'], ['POST', '/api/v1/posts/p1/moderation/hide'],
+  ])('%s %s → admin path outside the allowlist is denied (404)', (method, path) => {
     expect(route(method, path).status).toBe(404)
   })
 
@@ -50,9 +66,8 @@ describe('local edge routing (deny by default)', () => {
 
   it.each([
     ['GET', '/internal/v1/profiles/abc'], ['GET', '/internal/v1/users/abc/access-context'],
-    ['GET', '/api/v1/admin/users'], ['GET', '/api/v1/admin/profiles'], ['POST', '/api/v1/admin/tutors/abc/verification'],
     ['GET', '/actuator/health'], ['POST', '/api/v1/client-logs/batch'],
-    ['GET', '/api/v1/skills/relationships'], ['GET', '/api/v1/skills/abc/relationships'],
+    ['GET', '/api/v1/skills/abc/relationships'],
     ['GET', '/internal/v1/chat-eligibility'], ['GET', '/api/v1/opportunities/abc/offers/xyz'], ['GET', '/api/v1/offers/abc'],
     ['GET', '/.well-known/jwks.json'], ['GET', '/api/v1/auth/unknown'],
   ])('%s %s → denied (404)', (method, path) => {
@@ -76,8 +91,9 @@ describe('local edge routing (deny by default)', () => {
     expect(route('PUT', '/api/v1/opportunities/mine')).toEqual({ status: 405, allow: ['GET'] })
     expect(route('DELETE', '/api/v1/opportunities/abc')).toEqual({ status: 405, allow: ['GET', 'PUT'] })
     expect(route('GET', '/api/v1/offers/abc/accept')).toEqual({ status: 405, allow: ['POST'] })
-    expect(route('POST', '/api/v1/subjects')).toEqual({ status: 405, allow: ['GET'] })
-    expect(route('PATCH', '/api/v1/grades/abc')).toEqual({ status: 405, allow: ['GET'] })
+    expect(route('DELETE', '/api/v1/subjects')).toEqual({ status: 405, allow: ['GET', 'POST'] })
+    expect(route('PUT', '/api/v1/subjects/abc')).toEqual({ status: 405, allow: ['GET'] })
+    expect(route('GET', '/api/v1/skills/relationships')).toEqual({ status: 405, allow: ['POST'] })
   })
 
   it('rejects traversal and wrong methods', () => {

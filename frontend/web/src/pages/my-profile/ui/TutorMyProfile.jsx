@@ -8,6 +8,7 @@ import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
 import { EducationSection } from '@/features/edit-education'
 import { CertificatesSection, ExperienceSection, RatesSection, TeachingCapabilitySection, TeachingDetailsSection, VerificationCard } from '@/features/edit-tutor-profile'
 import { ROUTES } from '@/shared/config'
+import { useIsAdmin } from '@/entities/session'
 import { Avatar, Badge, Card, Dialog, PillButton } from '@/shared/ui'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
@@ -38,6 +39,7 @@ export function TutorMyProfile({ account }) {
   const [editing, setEditing] = useState(false)
   const [message, setMessage] = useState(null)
   const [security, setSecurity] = useState('')
+  const admin = useIsAdmin()
   const name = profile?.fullName?.trim() || account.user.name
   const displayUser = { ...account.user, name, initials: initialsOf(profile?.fullName) || account.user.initials }
   const personal = profile ? toPersonalValues(profile) : null
@@ -78,7 +80,7 @@ export function TutorMyProfile({ account }) {
     </div>}
     right={<div className="space-y-4">
       {profile && <VerificationCard tutor={tutor} />}
-      <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div></ProfileSection>
+      <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>{admin && <Link to={ROUTES.admin.root} className="mt-3 inline-block text-sm font-semibold text-primary underline">Open admin dashboard</Link>}</ProfileSection>
     </div>}
   />
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">

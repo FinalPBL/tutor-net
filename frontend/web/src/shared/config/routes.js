@@ -26,4 +26,17 @@ export const ROUTES = Object.freeze({
   resetPassword: '/reset-password',
   terms: '/terms',
   privacy: '/privacy',
+  admin: Object.freeze({
+    root: '/admin',
+    users: '/admin/users',
+    user: userId => `/admin/users/${userId}`,
+    roles: '/admin/roles',
+    tutors: '/admin/tutors',
+    tutor: userId => `/admin/tutors/${userId}`,
+    certificates: '/admin/certificates',
+    subjects: '/admin/subjects',
+    grades: '/admin/grades',
+    skills: '/admin/skills',
+    moderation: '/admin/moderation',
+  }),
 })

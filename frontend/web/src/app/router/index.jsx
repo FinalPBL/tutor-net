@@ -23,6 +23,8 @@ import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
 import { PublicTutorProfilePage } from '@/pages/public-tutor-profile'
+import { AdminGuard, AdminUsersPage, AdminUserDetailPage, AdminRolesPage, AdminTutorsPage, AdminTutorDetailPage, AdminCertificatesPage, AdminCatalogPage, AdminModerationPage } from '@/pages/admin'
+import { AdminLayout } from '@/widgets/admin-layout'
 import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
@@ -57,6 +59,20 @@ export const routeConfig = [
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
+  // Admin dashboard: ADMIN role from the Identity token (UI gate; each service authorizes the API).
+  { path: ROUTES.admin.root, element: <AdminGuard><AdminLayout /></AdminGuard>, errorElement: <RouterErrorPage />, children: [
+    { index: true, element: <Navigate to={ROUTES.admin.users} replace /> },
+    { path: 'users', element: <AdminUsersPage /> },
+    { path: 'users/:userId', element: <AdminUserDetailPage /> },
+    { path: 'roles', element: <AdminRolesPage /> },
+    { path: 'tutors', element: <AdminTutorsPage /> },
+    { path: 'tutors/:userId', element: <AdminTutorDetailPage /> },
+    { path: 'certificates', element: <AdminCertificatesPage /> },
+    { path: 'subjects', element: <AdminCatalogPage key="subjects" kind="subjects" /> },
+    { path: 'grades', element: <AdminCatalogPage key="grades" kind="grades" /> },
+    { path: 'skills', element: <AdminCatalogPage key="skills" kind="skills" /> },
+    { path: 'moderation', element: <AdminModerationPage /> },
+  ] },
   { path: ROUTES.publicTutorPattern, element: protectedPage(<PublicTutorProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },

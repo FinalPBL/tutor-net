@@ -3,7 +3,6 @@ import { AccountSettings, ChangePasswordForm } from '@/features/account-security
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { TUTOR_APPLICATION } from '@/entities/onboarding'
-import { isLoggedIn } from '@/entities/session'
 import { EditProfileForm, UNSUPPORTED_FIELD_HINT } from '@/features/edit-profile/ui/EditProfileForm'
 import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
 import { EducationSection } from '@/features/edit-education'
@@ -11,6 +10,7 @@ import { LearnerCompletionDetails, ProfileStatus, formatLocation, getLearnerComp
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { Avatar, Badge, Card, Dialog, GraduationCapIcon, PencilIcon, PillButton } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
+import { isLoggedIn, useIsAdmin } from '@/entities/session'
 import logo from '@/shared/assets/logo.png'
 import { TutorMyProfile } from './TutorMyProfile'
 
@@ -18,6 +18,7 @@ export function MyProfilePage() {
   const account = useAccountMode()
   const navigate = useNavigate()
   const authenticated = isLoggedIn()
+  const admin = useIsAdmin()
   // Personal and learner details come from the Profile Service (GET/PATCH /profiles/me).
   const query = useMyProfile()
   const profile = query.profile
@@ -79,6 +80,7 @@ export function MyProfilePage() {
         <h2 className="text-xl font-semibold">Account &amp; Security</h2>
         <p className="my-3 text-sm text-neutral-600">Change your password or review where your account is signed in.</p>
         <div className="flex flex-wrap gap-3"><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>
+        {admin && <Link to={ROUTES.admin.root} className="mt-3 inline-block text-sm font-semibold text-primary underline">Open admin dashboard</Link>}
       </Card>
       {account.applicationLabel && <Card>
         <div className="flex items-start gap-3">

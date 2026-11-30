@@ -36,3 +36,20 @@ export function getSessionRoles() {
 const subscribe = listener => tokenStore.subscribe(listener)
 export const useSessionRoles = () => useSyncExternalStore(subscribe, getSessionRoles, getSessionRoles)
 export const hasLearnerRole = roles => roles.includes(ROLES.LEARNER)
+
+// ADMIN is read separately: it is not an account mode (LEARNER/TUTOR) and never changes what the
+// learner or tutor screens offer. It only opens the admin dashboard UI; every admin endpoint is
+// still authorized by its service from the token (Identity also checks delegated permissions).
+export function isAdminToken(token) {
+  if (typeof token !== 'string') return false
+  const part = token.split('.')[1]
+  if (!part) return false
+  try {
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')))
+    return Array.isArray(json.roles) && json.roles.includes('ADMIN')
+  } catch {
+    return false
+  }
+}
+const getIsAdmin = () => isAdminToken(tokenStore.access)
+export const useIsAdmin = () => useSyncExternalStore(subscribe, getIsAdmin, getIsAdmin)

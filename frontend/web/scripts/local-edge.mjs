@@ -35,11 +35,14 @@ export function loadUpstreams(env = process.env) {
 }
 
 const ID = '[^/]+'
+const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
+const CODE = '[A-Za-z][A-Za-z0-9_.-]{0,63}'
 // [service, methods, path pattern]. Source: services/identity-service/docs/identity/openapi.yaml
 // (public auth + own account), services/profile-service/docs/openapi.json (non-admin,
 // non-internal), the Marketplace public routes of the API Gateway
 // (infrastructure/kubernetes/ops2/gateway/workload.yaml lines 109-119) and Skill catalog reads
-// (SubjectController, GradeController GET only; admin writes are not exposed).
+// (SubjectController, GradeController, SkillController) and, since 2026-12-01, the admin
+// routes of the same Gateway file.
 // Order matters only for readability: patterns do not overlap.
 export const ROUTES = [
   ['identity', ['POST'], /^\/api\/v1\/auth\/(register|login|refresh|token\/refresh|logout|verification\/request|verification\/confirm|password\/reset\/request|password\/reset\/confirm|password-reset-requests|password-resets\/confirm|email-verifications\/confirm|email-verifications\/resend|google)$/],
@@ -70,7 +73,7 @@ export const ROUTES = [
   ['skill', ['GET'], /^\/api\/v1\/skills(\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$/],
 
   // Social Content (SocialContentController): posts, comments, likes, image upload URLs.
-  // Moderation (ADMIN) and client logs are not exposed.
+  // Moderation (ADMIN) is listed with the admin routes below; client logs are not exposed.
   ['social', ['GET', 'POST'], /^\/api\/v1\/posts$/],
   ['social', ['GET', 'PUT', 'DELETE'], new RegExp(`^/api/v1/posts/${ID}$`)],
   ['social', ['GET'], new RegExp(`^/api/v1/posts/${ID}/image-url$`)],
@@ -79,14 +82,41 @@ export const ROUTES = [
   ['social', ['PUT', 'DELETE'], new RegExp(`^/api/v1/comments/${ID}$`)],
   ['social', ['POST'], /^\/api\/v1\/images\/upload-url$/],
 
+  // Admin (ADMIN role, authorized again by each service). Exactly the admin routes of the API
+  // Gateway (`workload.yaml`): Identity users/roles/permissions/sessions, Profile verification,
+  // Skill catalog writes and Social Content moderation. Review moderation (BE-027) is not added.
+  ['identity', ['GET'], /^\/api\/v1\/admin\/users$/],
+  ['identity', ['GET'], new RegExp(`^/api/v1/admin/users/${UUID}$`)],
+  ['identity', ['POST'], new RegExp(`^/api/v1/admin/users/${UUID}/(lock|unlock|disable|enable)$`)],
+  ['identity', ['GET', 'DELETE'], new RegExp(`^/api/v1/admin/users/${UUID}/sessions$`)],
+  ['identity', ['DELETE'], new RegExp(`^/api/v1/admin/users/${UUID}/sessions/${UUID}$`)],
+  ['identity', ['GET'], new RegExp(`^/api/v1/admin/users/${UUID}/roles$`)],
+  ['identity', ['PUT', 'DELETE'], new RegExp(`^/api/v1/admin/users/${UUID}/roles/${CODE}$`)],
+  ['identity', ['GET'], /^\/api\/v1\/admin\/(roles|permissions)$/],
+  ['identity', ['GET'], new RegExp(`^/api/v1/admin/roles/${CODE}(/permissions)?$`)],
+  ['identity', ['PUT', 'DELETE'], new RegExp(`^/api/v1/admin/roles/${CODE}/permissions/${CODE}$`)],
+  ['profile', ['GET'], /^\/api\/v1\/admin\/(profiles|certificates)$/],
+  ['profile', ['GET'], new RegExp(`^/api/v1/admin/(profiles|certificates)/${UUID}$`)],
+  ['profile', ['POST'], new RegExp(`^/api/v1/admin/(tutors|certificates)/${UUID}/verification$`)],
+  ['skill', ['POST'], /^\/api\/v1\/(subjects|grades|skills)$/],
+  ['skill', ['PATCH'], new RegExp(`^/api/v1/subjects/${UUID}$`)],
+  ['skill', ['PUT', 'PATCH'], new RegExp(`^/api/v1/(grades|skills)/${UUID}$`)],
+  ['skill', ['POST'], /^\/api\/v1\/skills\/(link-subject|relationships)$/],
+  ['skill', ['DELETE'], new RegExp(`^/api/v1/skills/subjects/${UUID}/skills/${UUID}$`)],
+  ['skill', ['GET'], new RegExp(`^/api/v1/skills/${UUID}/relationships$`)],
+  ['social', ['GET'], /^\/api\/v1\/moderation\/posts$/],
+  ['social', ['GET'], new RegExp(`^/api/v1/moderation/posts/${UUID}/comments$`)],
+  ['social', ['POST'], new RegExp(`^/api/v1/(posts|comments)/${UUID}/moderation/(hide|restore)$`)],
+
   // Notification (NotificationController): own inbox only.
   ['notification', ['GET'], /^\/api\/v1\/notifications(\/unread-count)?$/],
   ['notification', ['PATCH'], new RegExp(`^/api/v1/notifications/(?!unread-count$)${ID}/read$`)],
   ['notification', ['POST'], /^\/api\/v1\/notifications\/read-all$/],
 ]
 
-// Never routed, even if a future pattern would match (BE-011: admin paths overlap).
-const DENIED = [/^\/internal(\/|$)/, /^\/api\/v1\/admin(\/|$)/, /^\/actuator(\/|$)/, /^\/api\/v1\/client-logs(\/|$)/]
+// Never routed, even if a future pattern would match. Admin paths are allowed only through the
+// exact rules above (BE-011: one Base URL, so no prefix rules).
+const DENIED = [/^\/internal(\/|$)/, /^\/actuator(\/|$)/, /^\/api\/v1\/client-logs(\/|$)/]
 
 export function resolveRoute(method, rawPath) {
   let path
