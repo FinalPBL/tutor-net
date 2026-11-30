@@ -13,12 +13,14 @@ import { pathToFileURL } from 'node:url'
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
 
-// Upstreams default to the official local runbooks (Identity :8081, Profile :8083) and
-// can be overridden, but only with loopback HTTP(S) URLs.
+// Upstreams default to the official local runbooks (Identity :8081, Profile :8083) and the
+// Phase 2A/2B local runs (Marketplace :8084, Skill :8085). Overrides must be loopback HTTP(S) URLs.
 export function loadUpstreams(env = process.env) {
   const upstreams = {
     identity: env.EDGE_IDENTITY_URL || 'http://127.0.0.1:8081',
     profile: env.EDGE_PROFILE_URL || 'http://127.0.0.1:8083',
+    marketplace: env.EDGE_MARKETPLACE_URL || 'http://127.0.0.1:8084',
+    skill: env.EDGE_SKILL_URL || 'http://127.0.0.1:8085',
   }
   for (const [name, value] of Object.entries(upstreams)) {
     const url = new URL(value)
@@ -32,8 +34,11 @@ export function loadUpstreams(env = process.env) {
 
 const ID = '[^/]+'
 // [service, methods, path pattern]. Source: services/identity-service/docs/identity/openapi.yaml
-// (public auth + own account) and services/profile-service/docs/openapi.json (non-admin,
-// non-internal). Order matters only for readability: patterns do not overlap.
+// (public auth + own account), services/profile-service/docs/openapi.json (non-admin,
+// non-internal), the Marketplace public routes of the API Gateway
+// (infrastructure/kubernetes/ops2/gateway/workload.yaml lines 109-119) and Skill catalog reads
+// (SubjectController, GradeController GET only; admin writes are not exposed).
+// Order matters only for readability: patterns do not overlap.
 export const ROUTES = [
   ['identity', ['POST'], /^\/api\/v1\/auth\/(register|login|refresh|token\/refresh|logout|verification\/request|verification\/confirm|password\/reset\/request|password\/reset\/confirm|password-reset-requests|password-resets\/confirm|email-verifications\/confirm|email-verifications\/resend|google)$/],
   ['identity', ['GET'], /^\/api\/v1\/auth\/me$/],
@@ -46,6 +51,17 @@ export const ROUTES = [
   ['profile', ['GET'], new RegExp(`^/api/v1/tutors/${ID}/certificates/${ID}/file$`)],
   ['profile', ['GET'], new RegExp(`^/api/v1/learners/${ID}$`)],
   ['profile', ['GET'], new RegExp(`^/api/v1/locations(/${ID})?$`)],
+
+  ['marketplace', ['GET', 'POST'], /^\/api\/v1\/opportunities$/],
+  ['marketplace', ['GET'], /^\/api\/v1\/opportunities\/mine$/],
+  ['marketplace', ['GET', 'PUT'], new RegExp(`^/api/v1/opportunities/(?!mine$)${ID}$`)],
+  ['marketplace', ['POST'], new RegExp(`^/api/v1/opportunities/${ID}/cancel$`)],
+  ['marketplace', ['GET', 'POST'], new RegExp(`^/api/v1/opportunities/${ID}/offers$`)],
+  ['marketplace', ['GET'], /^\/api\/v1\/offers\/mine$/],
+  ['marketplace', ['POST'], new RegExp(`^/api/v1/offers/(?!mine$)${ID}/(accept|reject)$`)],
+  ['marketplace', ['GET'], /^\/api\/v1\/learning-relationships\/mine$/],
+
+  ['skill', ['GET'], new RegExp(`^/api/v1/(subjects|grades)(/${ID})?$`)],
 ]
 
 // Never routed, even if a future pattern would match (BE-011: admin paths overlap).

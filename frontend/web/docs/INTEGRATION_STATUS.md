@@ -1,16 +1,20 @@
 # FE–BE integration status (13 microservices)
 
-As of 2026-11-25 · branch `integration/fe-be-v2`. The service inventory comes from
+As of 2026-11-30 · branch `integration/fe-be-v2`. The service inventory comes from
 `services/README.md`; Backend problems are listed in [BACKEND_ISSUES.md](BACKEND_ISSUES.md).
 
 **Status legend**
 
 | Status | Meaning |
 |---|---|
-| **Integrated** | FE calls the real API, and E2E tests pass against the real service |
-| **Not started** | BE source exists, but FE integration is not scheduled yet |
-| **In progress** | Approved and being prepared; may be waiting on Backend issues |
-| **Blocked** | No BE service exists yet; the FE uses mock data |
+| **INTEGRATED & VERIFIED** | FE calls the real API and the Selenium E2E cases for it passed against the real service (local stack via the local edge unless stated) |
+| **INTEGRATED BUT UNVERIFIED** | FE calls the real API, but no passing E2E run against the real service backs it yet |
+| **MOCK** | The screen exists but reads or writes FE mock data (`*Store`, `*Api` mocks) |
+| **BLOCKED** | Needs a Backend service, route or contract that does not exist yet |
+| **NOT IMPLEMENTED** | The Backend API exists, but the FE does not call it yet |
+
+Gateway (BE-019) and AWS runtime paths are not verified for any service: every
+"VERIFIED" below means the local stack only.
 
 Base URL: one `VITE_API_URL` for all services, with a single shared Axios client
 (`src/shared/api/client.js`). Gateway route coverage now includes Identity, Profile,
@@ -21,21 +25,27 @@ is intentionally dormant until real AWS values and secrets are supplied.
 |---|---|---|---|---|---|
 | 01 | identity-service | Yes | **Integrated** (local, direct; Gateway routes verified) | Register, login, verification, resend, forgot and reset password, refresh, logout | AWS HTTPS execution pending. Change password, change email, Google and session management are not integrated yet. [Details](integration/identity-service.md) |
 | 02 | profile-service | Yes | **Learner Profile integrated** (local, via local edge); Tutor deferred | My Profile (email from Identity `users/me`), Personal Information, Learner completion, avatar upload/remove, Education CRUD, locations | No mock or fallback; disabled unsupported fields (BE-013); signed avatar URLs (BE-018); Gateway routes configured on `dev`, runtime verification pending (BE-019); plausibility gaps (BE-020); Tutor blocked (BE-012). [Details](integration/profile-service.md) |
-| 03 | skill-service | Yes | Not started | Subjects and skills are FE constants | REST under `/api/v1/subjects`, `/api/v1/skills`, `/api/v1/tutors/{id}/capabilities`; also gRPC to Marketplace |
-| 04 | social-graph-service | No | Blocked | My Network uses mock data | Service not instantiated |
-| 05 | social-content-service | No | Blocked | Posts and media upload are mock (`postApi`, `uploadMedia`) | Service not instantiated |
-| 06 | marketplace-service | Yes | Not started | Requests, offers and applications are mock (`createOpportunity`, `opportunityApi`) | FR-06 API under `/api/v1/opportunities` (JWT) |
-| 07 | scheduling-service | No | Blocked | No scheduling UI | Service not instantiated |
-| 08 | messaging-service | No | Blocked | Messaging pages use mock data | Service not instantiated |
-| 09 | review-service | No | Blocked | Ratings are sample data | Service not instantiated |
-| 10 | notification-service | No | Blocked | Notifications use mock data | Service not instantiated |
-| 11 | subscription-service | No | Blocked | No request quota enforced (SRS BR-12 undefined) | Service not instantiated |
-| 12 | search-service | No | Blocked | Find Tutors and Find Requests filter locally | Service not instantiated |
-| 13 | feed-service | No | Blocked | Home feed uses mock data | Service not instantiated |
+| 03 | skill-service | Yes | Catalog reads: **INTEGRATED & VERIFIED** (2026-11-30); other screens: MOCK (FE constants) | Create Tutor Request and My Requests read subjects and grades (`GET /api/v1/subjects`, `/grades`); inactive subjects show "(no longer offered)" | Marketplace → Skill gRPC (mTLS) verified locally; catalog is empty until an ADMIN creates it (BE-025) |
+| 04 | social-graph-service | No | BLOCKED (screen: MOCK) | My Network uses mock data | Service not instantiated |
+| 05 | social-content-service | No | BLOCKED (screen: MOCK) | Posts and media upload are mock (`postApi`, `uploadMedia`) | Service not instantiated |
+| 06 | marketplace-service | Yes | Create + My Requests: **INTEGRATED & VERIFIED** (2026-11-30, MKT-001–010); Edit/Close: NOT IMPLEMENTED; Find Requests, Home, offers: MOCK | `POST /api/v1/opportunities`, `GET /api/v1/opportunities/mine`; UI roles read from the JWT `roles` claim | Edit/Close buttons shown disabled; budget range not posted (BE-024); Home/Search need opportunity events (BE-023). [Details](integration/marketplace-service.md) |
+| 07 | scheduling-service | No | BLOCKED | No scheduling UI | Service not instantiated |
+| 08 | messaging-service | No | BLOCKED (screen: MOCK) | Messaging pages use mock data | Service not instantiated |
+| 09 | review-service | No | BLOCKED (screen: MOCK) | Ratings are sample data | Service not instantiated |
+| 10 | notification-service | No | BLOCKED (screen: MOCK) | Notifications use mock data | Service not instantiated |
+| 11 | subscription-service | No | BLOCKED (screen: MOCK) | No request quota enforced (SRS BR-12 undefined) | Service not instantiated |
+| 12 | search-service | No | BLOCKED (screen: MOCK) | Find Tutors and Find Requests filter locally | Service not instantiated |
+| 13 | feed-service | No | BLOCKED (screen: MOCK) | Home feed uses mock data | Service not instantiated |
 
-Summary: 1 of 13 integrated, 1 partly integrated (Profile: Learner), 2 not started (BE ready), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
+Summary: 1 of 13 integrated, 3 partly integrated (Profile: Learner; Skill: catalog reads; Marketplace: create + My Requests), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
 
 Multi-service local environment: `VITE_API_URL` points at the local edge
 (`scripts/local-edge.mjs`, 127.0.0.1:8090), which routes exact contract paths to Identity
-(`:8081`) and Profile (`:8083`) and denies everything else. Runbook:
+(`:8081`), Profile (`:8083`), Marketplace (`:8084`) and Skill catalog reads (`:8085`) and
+denies everything else. Runbook:
 [local-environment.md](integration/local-environment.md). Production target: the API Gateway.
+
+Latest local acceptance (2026-11-30, Identity/Skill/Marketplace built from HEAD `82ad3b4`,
+Profile from `332b60d^` because of BE-021): Selenium `RUN-20261130-123836` 80/81 PASS (REG-018
+flaky, re-run `RUN-20261130-125248` 20/20 PASS); Vitest with Chrome 914 PASS, 2 pre-existing
+FAIL (also failing on clean HEAD). Details: [marketplace-service.md](integration/marketplace-service.md#phase-2c1--my-requests-2026-11-30).

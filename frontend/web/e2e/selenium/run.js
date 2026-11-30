@@ -39,11 +39,18 @@ async function preflight() {
     const profile = await fetch(new URL('/api/v1/profiles/me', BASE_URL)).then(async r => ({ status: r.status, code: (await r.json().catch(() => ({}))).code }), e => ({ error: e.message }))
     checks.profileViaProxy = { ...profile, ok: profile.status === 401 }
   }
+  // Marketplace suite only: 401 without a token proves the edge routes to Marketplace and Skill.
+  if (files.some(f => f.includes('07-marketplace'))) {
+    for (const [name, path] of [['marketplaceViaProxy', '/api/v1/opportunities'], ['skillViaProxy', '/api/v1/subjects']]) {
+      const res = await fetch(new URL(path, BASE_URL)).then(async r => ({ status: r.status, code: (await r.json().catch(() => ({}))).code }), e => ({ error: e.message }))
+      checks[name] = { ...res, ok: res.status === 401 }
+    }
+  }
   return checks
 }
 
 const only = args.find(a => a.startsWith('--only='))?.slice(7)
-const files = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset']
+const files = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset', '07-marketplace']
   .filter(f => !only || f.includes(only)).map(f => `./e2e/selenium/tests/${f}.e2e.js`)
 const checks = await preflight()
 let git = {}

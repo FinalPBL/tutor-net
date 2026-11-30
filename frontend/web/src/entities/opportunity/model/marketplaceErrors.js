@@ -1,0 +1,80 @@
+import { getHttpStatus, getProblemCode } from '@/shared/api'
+
+// Marketplace RFC 9457 problems, mapped by status and `code` (never by parsing `detail`).
+export const MARKETPLACE_ERROR_CODES = Object.freeze({
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+  FORBIDDEN: 'FORBIDDEN',
+  RESOURCE_NOT_FOUND: 'RESOURCE_NOT_FOUND',
+  INVALID_STATE: 'INVALID_STATE',
+  DUPLICATE: 'DUPLICATE',
+  CONFLICT: 'CONFLICT',
+  DEPENDENCY_UNAVAILABLE: 'DEPENDENCY_UNAVAILABLE',
+  MALFORMED_JSON: 'MALFORMED_JSON',
+})
+
+export const isAbortedRequest = error => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED'
+
+export function getMarketplaceFieldErrors(error) {
+  const list = error?.response?.data?.fieldErrors
+  return Array.isArray(list) ? list.filter(item => typeof item?.field === 'string') : []
+}
+
+// Server field names → form fields. `skill` (Subject and grade must both be active Skill
+// resources) belongs to both selects; `timePreferences` to the time choices.
+const FORM_FIELDS = Object.freeze({
+  subjectId: ['subjectId'], gradeId: ['gradeId'], skill: ['subjectId', 'gradeId'], title: ['title'],
+  description: ['description'], teachingMode: ['teachingMode'], province: ['province'], district: ['district'],
+  onlinePlatform: ['onlinePlatform'], timePreferences: ['times'],
+})
+const SERVER_MESSAGES = Object.freeze({
+  skill: 'This subject or grade is no longer available. Choose another one.',
+  timePreferences: 'Choose valid preferred times.',
+})
+
+// Returns { formErrors, unmapped }: messages for fields the form shows, plus server fields it
+// does not (reported in the summary so nothing is silently lost).
+export function mapOpportunityFieldErrors(error) {
+  const formErrors = {}
+  const unmapped = []
+  for (const item of getMarketplaceFieldErrors(error)) {
+    const targets = FORM_FIELDS[item.field]
+    if (!targets) { unmapped.push(item.field); continue }
+    const message = SERVER_MESSAGES[item.field] ?? (typeof item.message === 'string' && item.message ? sentence(item.message) : 'Check this field.')
+    for (const field of targets) formErrors[field] ??= message
+  }
+  return { formErrors, unmapped }
+}
+const sentence = text => (/[.!?]$/.test(text) ? text : `${text}.`).replace(/^\w/, c => c.toUpperCase())
+
+export function getCreateOpportunityErrorMessage(error) {
+  if (!error) return ''
+  if (!error.response) return 'Unable to reach TutorNET. Check your connection and try again. Your request was not posted.'
+  const status = getHttpStatus(error)
+  const code = getProblemCode(error)
+  if (status === 401) return 'Your session has ended. Please sign in again. Your request was not posted.'
+  if (status === 403) return 'Only accounts with the Learner role can post tutoring requests. Nothing was posted.'
+  if (status === 422 || code === MARKETPLACE_ERROR_CODES.VALIDATION_FAILED) {
+    const { unmapped } = mapOpportunityFieldErrors(error)
+    return unmapped.length
+      ? `Please check: ${unmapped.join(', ')}. Your request was not posted.`
+      : 'Please check the highlighted fields. Your request was not posted.'
+  }
+  if (status === 400) return 'Some details were not in a format TutorNET accepts. Check your choices and try again.'
+  if (status === 404) return 'This item no longer exists. Refresh and try again.'
+  if (status === 409) return 'This request conflicts with existing data. Refresh and try again.'
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  if (code === MARKETPLACE_ERROR_CODES.DEPENDENCY_UNAVAILABLE || status === 503) return 'Subject and grade checks are temporarily unavailable. Your request was not posted; please try again shortly.'
+  return 'Something went wrong while posting your request. Please try again.'
+}
+
+// Messages for reading the signed-in Learner's requests (GET /api/v1/opportunities/mine). Nothing is
+// being posted here, so the create messages above do not apply.
+export function getMyOpportunitiesErrorMessage(error) {
+  if (!error) return ''
+  if (!error.response) return 'Unable to reach TutorNET. Check your connection and try again.'
+  const status = getHttpStatus(error)
+  if (status === 401) return 'Your session has ended. Please sign in again.'
+  if (status === 403) return 'My Requests is available to accounts with the Learner role.'
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  return 'Something went wrong while loading your requests. Please try again.'
+}

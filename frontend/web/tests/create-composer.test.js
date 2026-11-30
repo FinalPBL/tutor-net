@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { Buffer } from 'node:buffer'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   composerReducer, COMPOSER_ACTIONS, INITIAL_COMPOSER_STATE, validateMedia,
   MEDIA_KINDS, MEDIA_RULES, uploadMedia, POST_VISIBILITY, createPost,
@@ -144,14 +146,38 @@ test.each(['', '   ', 'Hà Nội, Cầu Giấy', 'Hồ Chí Minh, Quận 1'])('a
   expect(edited.location).toBe('Huế')
 })
 
-test('request modal offers an optional location field without a Da Nang restriction', () => {
-  const markup = renderToStaticMarkup(React.createElement(CreateTutorRequestModal, { user: user(), onClose: vi.fn(), onSuccess: vi.fn() }))
-  expect(markup).toContain('Location (optional)')
+// Create posts to Marketplace (Phase 2B): location is split into the contract's optional
+// province/district (shown for Offline/Hybrid) and online platform (shown for Online/Hybrid).
+test('create modal offers optional, unrestricted location fields from the Marketplace contract', () => {
+  const client = new QueryClient()
+  // The form is offered only to a session whose Identity token has the Learner role.
+  const payload = Buffer.from(JSON.stringify({ sub: 'u1', roles: ['LEARNER'] })).toString('base64url')
+  const storage = new Map([['access_token', `e30.${payload}.sig`]])
+  vi.stubGlobal('localStorage', { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) })
+  const markup = renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(CreateTutorRequestModal, { user: user(), onClose: vi.fn(), onSuccess: vi.fn() })))
   expect(markup).not.toContain('Da Nang district')
-  const input = markup.match(/<input\b[^>]*id="request-area"[^>]*>/)?.[0]
-  expect(input).toBeTruthy()
-  expect(input).not.toMatch(/\brequired(?:=|\s|>)/)
-  expect(input).not.toContain('list=')
+  const platform = markup.match(/<input\b[^>]*id="request-platform"[^>]*>/)?.[0]
+  expect(platform).toBeTruthy()
+  expect(platform).not.toMatch(/\brequired(?:=|\s|>)/)
+  expect(platform).not.toContain('list=')
+  expect(markup).toContain('id="request-title"')
+  expect(markup).not.toContain('id="request-area"')
+  // Budget range: shown disabled with the reason (no contract field, BE-024), never required.
+  expect(markup).toMatch(/<fieldset disabled=""[^>]*aria-describedby="request-budget-note"/)
+  expect(markup).toContain('Budget can’t be added yet')
+  client.clear()
+})
+
+test('create modal explains the role requirement instead of a form for non-Learner sessions', () => {
+  const client = new QueryClient()
+  for (const roles of [['TUTOR'], []]) {
+    const payload = Buffer.from(JSON.stringify({ sub: 'u2', roles })).toString('base64url')
+    vi.stubGlobal('localStorage', { getItem: key => (key === 'access_token' ? `e30.${payload}.sig` : null), setItem() {}, removeItem() {} })
+    const markup = renderToStaticMarkup(React.createElement(QueryClientProvider, { client }, React.createElement(CreateTutorRequestModal, { user: user(), onClose: vi.fn(), onSuccess: vi.fn() })))
+    expect(markup).toContain('Only accounts with the Learner role can post tutoring requests.')
+    expect(markup).not.toContain('id="request-title"')
+  }
+  client.clear()
 })
 
 test('dual-role learners can create and edit without changing assigned roles', async () => {

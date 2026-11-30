@@ -34,6 +34,12 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-018](#be-018) | Medium | Avatar links are signed URLs on the storage host, behind an extra authenticated call | Profile Service | Open (FE handles it) |
 | [BE-019](#be-019) | Medium | Gateway does not route `GET /api/v1/users/me` or any Profile path | API Gateway | Configuration resolved — Runtime verification pending |
 | [BE-020](#be-020) | Medium | BACKEND_CONTRACT_GAP: implausible names, education values and years are accepted; two completion states without a shared meaning | Profile Service | Open |
+| [BE-021](#be-021) | High | Profile Service at `dev` HEAD does not start: `ObjectStorage` has two constructors and no `@Autowired` | Profile Service | Open (re-checked 2026-11-30; local runs use `332b60d^`) |
+| [BE-022](#be-022) | Medium | Identity `run-local.sh` uses profile `local-docs`, which the Kafka SASL startup check now rejects | Identity Service | Open (env-only workaround, re-checked 2026-11-30) |
+| [BE-023](#be-023) | High | Marketplace publishes no opportunity created/updated event; Feed and Search never receive opportunities | Marketplace (+ Feed, Search) | Open |
+| [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Open |
+| [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open |
+| [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -351,3 +357,102 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   return a learner status (`missingFields`, `visibility`) even when the extension does not
   exist yet, so clients do not derive it.
 
+
+<a id="be-021"></a>
+## BE-021 — Profile Service at `dev` HEAD does not start
+
+- **Evidence (2026-11-29):** a HEAD build of `services/profile-service` fails at startup with
+  `No default constructor found` for `adapter/out/storage/ObjectStorage`. The class has two
+  constructors (lines 40 and 60) and neither is annotated. Commit `332b60d` removed the
+  `@Autowired` that `10693c6` had. Unchanged on `origin/dev` `ed598a9`.
+- **Impact:** Profile cannot run from the current source. Local FE acceptance (Phase 1, Phase 2A)
+  ran against a `10693c6` build; there are no web, DTO or migration changes between the two.
+- **Proposal:** restore `@Autowired` on the public constructor (line 40).
+- **Re-checked (2026-11-30):** still reproduces. A clean `git archive HEAD` (`82ad3b4`) build of
+  Profile fails with the same `No default constructor found`. `git diff 332b60d^ HEAD --
+  services/profile-service` is exactly the two removed lines, so Phase 2C.1 ran Profile from a
+  `332b60d^` build (no source modified). FE untouched.
+
+<a id="be-022"></a>
+## BE-022 — Identity `run-local.sh` profile rejected by the Kafka startup check
+
+- **Evidence (2026-11-29):** `StartupConfigurationValidator` (commit `f05923e`) requires SASL_SSL
+  unless every active profile is `local` or `test`. `run-local.sh` starts with `local-docs`, so
+  Identity fails with "Production Kafka requires injected SASL credentials".
+- **Workaround (configuration only):** `SPRING_PROFILES_ACTIVE=local` with the same
+  `runtime.env`.
+- **Proposal:** treat `local-docs` as a local profile, or update the runbook.
+- **Re-checked (2026-11-30):** Identity built from HEAD (`82ad3b4`) starts with
+  `SPRING_PROFILES_ACTIVE=local` and the same `runtime.env`; protected routes still answer 401
+  without a token. The prebuilt `services/identity-service/target` jar (2026-11-20) predates
+  `10693c6`, `f05923e` and `2c74a48`; Phase 2C.1 acceptance used the HEAD build.
+
+<a id="be-023"></a>
+## BE-023 — Marketplace publishes no opportunity created/updated event
+
+- **Evidence (2026-11-29, live):** `marketplace.events.v1` received only
+  `marketplace.offer.created`, `.offer.accepted`, `.offer.rejected` and
+  `.opportunity.cancelled` (17 messages read from Kafka; same set in
+  `contracts/events/marketplace-service/`). `MarketplaceEventJournal` has no create or update
+  method.
+- **Consumers waiting for events that never come:**
+  - Feed `FeedService` lines 62–63 handle `marketplace.opportunity.created` / `.updated`.
+  - Search `SearchProjectionConsumer` reads `search.opportunity.v1` with source
+    `marketplace-service`; Marketplace produces nothing on that topic.
+- **Impact:** new tutoring requests never appear in the Home feed, and
+  `GET /api/v1/search/opportunities` has no data. Find Requests must use the Marketplace list.
+- **Proposal:** add versioned `marketplace.opportunity.created` / `.updated` event contracts
+  and the projection for Search, then publish them through the existing outbox.
+
+<a id="be-024"></a>
+## BE-024 — BACKEND_CONTRACT_GAP: Marketplace list and UI fields
+
+- **Evidence (2026-11-29, live, HEAD build):**
+  - `GET /api/v1/opportunities` returns a bare JSON array (no `hasNext` or total), newest
+    first, `size` 1–50. Query filters (`subjectId`, `teachingMode`, …) are ignored.
+    `/opportunities/mine`, `/offers/mine`, `/learning-relationships/mine` are unpaged.
+  - An offer has only `message` (TEXT, unbounded; 20 000 characters → `201`). There is no
+    proposed rate and no withdraw endpoint.
+  - An opportunity has one `feeAmount` + `feeUnit`, not a min–max budget; `teachingMode` is
+    `ONLINE | OFFLINE | BOTH`; statuses are `OPEN | CLOSED | CANCELLED`.
+  - Responses carry user ids only (no poster name/avatar) and no applicant count. A
+    relationship has no `opportunityId` (only `acceptedOfferId`).
+  - `description` and `tutorRequirements` are unbounded. Lengths are counted in UTF-16 units
+    (`String.length`), unlike Profile (code points).
+  - No cross-field rules: `OFFLINE` without a location, `feeUnit` without `feeAmount`, and a
+    past `expectedStartDate` are all accepted.
+  - A tutor who already offered on a CLOSED request gets `409 DUPLICATE`, not
+    `409 INVALID_STATE` (the duplicate check runs first).
+- **Impact:** the current UI (budget range, offer rate, withdraw, applicant count, poster card,
+  server-side filters, infinite list) has no contract. The FE may not invent these.
+- **Proposal (owner decides):** page metadata and filters on the list; maximum lengths for
+  `description`, `tutorRequirements` and offer `message`; decide whether offers carry a rate and
+  whether withdraw exists; expose `opportunityId` on relationships; cross-field rules for mode
+  vs location and fee.
+
+<a id="be-025"></a>
+## BE-025 — Skill validation is a no-op outside production
+
+- **Evidence:** `SkillGrpcClientConfiguration` registers a validator that accepts everything
+  unless `SKILL_GRPC_ENABLED=true`, which also needs mTLS material. The live test created
+  opportunities with arbitrary UUIDs for `subjectId` and `gradeId` (`201`).
+- **Impact:** locally, any UUID is accepted. The FE keeps subject and grade ids as constants
+  (`'math'`, `'1'`), which are not UUIDs and would be rejected; it must load real ids from
+  Skill (`/api/v1/subjects`, `/api/v1/grades`), which is not in the local runbook or edge.
+- **Proposal:** a local Skill runbook (or seeded ids) and a documented local mTLS setup, so the
+  validation path can be exercised before production.
+- **Update (2026-11-29, Phase 2B):** verified for real locally. Skill (HEAD) ran with its gRPC
+  listener and Marketplace (HEAD) with `SKILL_GRPC_ENABLED=true`, using a throwaway local CA
+  (client SAN `spiffe://tutornet/marketplace-service`). Catalog ids → `201`; a random UUID or a
+  deactivated subject → `422` `fieldErrors[0].field = "skill"`. The Skill catalog has no seed
+  data: subjects and grades had to be created through the ADMIN API. The FE now reads the
+  catalog (`GET /api/v1/subjects`, `/grades`); the local-runbook gap remains.
+
+<a id="be-026"></a>
+## BE-026 — No local runbook for Marketplace
+
+- **Evidence:** `services/marketplace-service/compose.yaml` is a placeholder and `scripts/` is
+  empty. Phase 2A ran it with a dedicated `postgres:18-alpine` container, the Profile Kafka
+  broker, `SPRING_PROFILES_ACTIVE=local`, `SECURITY_MODE=JWT` and the Identity issuer/JWKS
+  (see `integration/marketplace-service.md`).
+- **Proposal:** add the service's local dependencies and a run script.

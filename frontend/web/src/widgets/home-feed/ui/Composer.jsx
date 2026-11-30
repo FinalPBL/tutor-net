@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { getCurrentUser } from '@/entities/user'
 import { useCreatePost, COMPOSER_ACTIONS, POST_MAX_LENGTH, POST_VISIBILITY, MEDIA_KINDS, MEDIA_RULES } from '@/features/create-post'
 import { canCreateTutorRequest, CreateTutorRequestModal } from '@/features/create-tutor-request'
+import { hasLearnerRole, isLoggedIn, useSessionRoles } from '@/entities/session'
 import { Avatar, Card, ConfirmDialog, PillButton, TextAreaField } from '@/shared/ui'
 import { PostComposerActions } from '@/widgets/home-feed/ui/PostComposerActions'
 import { PostAttachments } from '@/widgets/home-feed/ui/PostAttachments'
@@ -16,6 +17,9 @@ const VISIBILITY_OPTIONS = [
 
 export function Composer({ user = getCurrentUser(), userInitials = user.initials, onCreateRequest }) {
   const account = useAccountMode()
+  // A signed-in account may post requests only when its Identity token has the Learner role.
+  const sessionRoles = useSessionRoles()
+  const learnerSession = !isLoggedIn() || hasLearnerRole(sessionRoles)
   const [toast, setToast] = useState('')
   const [requestOpen, setRequestOpen] = useState(false)
   const model = useCreatePost(user, setToast)
@@ -49,7 +53,7 @@ export function Composer({ user = getCurrentUser(), userInitials = user.initials
             ? <button type="button" onFocus={expand} onClick={expand} className="min-w-0 flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-3 text-left text-sm text-stone-500 focus-visible:outline-2 focus-visible:outline-primary">Share what you're thinking…</button>
             : <label className="flex-1 text-right text-xs text-stone-500">Visibility <select aria-label="Post visibility" value={model.visibility} disabled={model.submitting} onChange={event => model.setVisibility(event.target.value)} className="rounded-lg border border-stone-200 bg-white p-2 text-sm text-stone-700">{VISIBILITY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
           <PostComposerActions onPhoto={() => photoRef.current.click()} onDocument={() => documentRef.current.click()}
-            onCreateRequest={account.mode === ROLES.LEARNER && canCreateTutorRequest(user) ? openRequest : undefined} disabled={model.submitting} />
+            onCreateRequest={account.mode === ROLES.LEARNER && canCreateTutorRequest(user) && learnerSession ? openRequest : undefined} disabled={model.submitting} />
         </div>
         <input ref={photoRef} type="file" multiple accept={MEDIA_RULES[MEDIA_KINDS.PHOTO].accept} aria-label="Choose photos" className="sr-only focus:not-sr-only focus-visible:outline-2 focus-visible:outline-primary" disabled={model.submitting} onChange={event => pick(event, MEDIA_KINDS.PHOTO)} />
         <input ref={documentRef} type="file" multiple accept={MEDIA_RULES[MEDIA_KINDS.DOCUMENT].accept} aria-label="Choose PDF documents" className="sr-only focus:not-sr-only focus-visible:outline-2 focus-visible:outline-primary" disabled={model.submitting} onChange={event => pick(event, MEDIA_KINDS.DOCUMENT)} />

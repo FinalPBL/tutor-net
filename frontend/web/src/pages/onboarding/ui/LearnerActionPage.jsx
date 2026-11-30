@@ -39,8 +39,7 @@ export function LearnerActionPage({ action }) {
         {!tutors.length && <p role="status" className="mt-5 text-sm text-neutral-600">No sample tutors match your search.</p>}
       </> : <>
         <h1 className="text-3xl font-medium">Post Learning Request</h1>
-        <p className="mt-3 text-sm text-neutral-600">UI preview: requests are created locally and are not sent to a server.</p>
-        {created ? <p role="status" className="mt-5 text-primary">Learning request created (mock).</p>
+        {created ? <p role="status" className="mt-5 text-primary">Learning request posted. <Link to={ROUTES.myRequests} className="underline">View it in My Requests</Link>.</p>
           : <CreateTutorRequestModal user={account.user} onSuccess={() => { succeeded.current = true; setCreated(true) }} onClose={() => { if (!succeeded.current) navigate(ROUTES.home) }} />}
       </>}
     </main>

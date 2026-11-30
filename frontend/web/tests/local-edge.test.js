@@ -24,10 +24,32 @@ describe('local edge routing (deny by default)', () => {
     ['GET', '/internal/v1/profiles/abc'], ['GET', '/internal/v1/users/abc/access-context'],
     ['GET', '/api/v1/admin/users'], ['GET', '/api/v1/admin/profiles'], ['POST', '/api/v1/admin/tutors/abc/verification'],
     ['GET', '/actuator/health'], ['POST', '/api/v1/client-logs/batch'],
-    ['GET', '/api/v1/tutors/abc/capabilities'], ['PUT', '/api/v1/tutors/abc/skills'], ['GET', '/api/v1/subjects'],
-    ['GET', '/api/v1/opportunities'], ['GET', '/.well-known/jwks.json'], ['GET', '/api/v1/auth/unknown'],
+    ['GET', '/api/v1/tutors/abc/capabilities'], ['PUT', '/api/v1/tutors/abc/skills'], ['GET', '/api/v1/skills'],
+    ['GET', '/internal/v1/chat-eligibility'], ['GET', '/api/v1/opportunities/abc/offers/xyz'], ['GET', '/api/v1/offers/abc'],
+    ['GET', '/.well-known/jwks.json'], ['GET', '/api/v1/auth/unknown'],
   ])('%s %s → denied (404)', (method, path) => {
     expect(route(method, path).status).toBe(404)
+  })
+
+  it.each([
+    ['GET', '/api/v1/opportunities?page=0&size=20'], ['POST', '/api/v1/opportunities'], ['GET', '/api/v1/opportunities/mine'],
+    ['GET', '/api/v1/opportunities/abc'], ['PUT', '/api/v1/opportunities/abc'], ['POST', '/api/v1/opportunities/abc/cancel'],
+    ['GET', '/api/v1/opportunities/abc/offers'], ['POST', '/api/v1/opportunities/abc/offers'], ['GET', '/api/v1/offers/mine'],
+    ['POST', '/api/v1/offers/abc/accept'], ['POST', '/api/v1/offers/abc/reject'], ['GET', '/api/v1/learning-relationships/mine'],
+  ])('%s %s → marketplace', (method, path) => {
+    expect(route(method, path)).toEqual({ status: 200, service: 'marketplace' })
+  })
+
+  it.each([['GET', '/api/v1/subjects?activeOnly=true'], ['GET', '/api/v1/subjects/abc'], ['GET', '/api/v1/grades'], ['GET', '/api/v1/grades/abc']])('%s %s → skill', (method, path) => {
+    expect(route(method, path)).toEqual({ status: 200, service: 'skill' })
+  })
+
+  it('exposes only the methods each Marketplace and Skill route allows', () => {
+    expect(route('PUT', '/api/v1/opportunities/mine')).toEqual({ status: 405, allow: ['GET'] })
+    expect(route('DELETE', '/api/v1/opportunities/abc')).toEqual({ status: 405, allow: ['GET', 'PUT'] })
+    expect(route('GET', '/api/v1/offers/abc/accept')).toEqual({ status: 405, allow: ['POST'] })
+    expect(route('POST', '/api/v1/subjects')).toEqual({ status: 405, allow: ['GET'] })
+    expect(route('PATCH', '/api/v1/grades/abc')).toEqual({ status: 405, allow: ['GET'] })
   })
 
   it('rejects traversal and wrong methods', () => {
@@ -38,7 +60,11 @@ describe('local edge routing (deny by default)', () => {
   })
 
   it('accepts only loopback upstreams', () => {
-    expect(loadUpstreams({})).toEqual({ identity: 'http://127.0.0.1:8081', profile: 'http://127.0.0.1:8083' })
+    expect(loadUpstreams({})).toEqual({
+      identity: 'http://127.0.0.1:8081', profile: 'http://127.0.0.1:8083',
+      marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085',
+    })
+    expect(() => loadUpstreams({ EDGE_MARKETPLACE_URL: 'http://192.168.1.9:8084' })).toThrow(/loopback/)
     expect(() => loadUpstreams({ EDGE_PROFILE_URL: 'http://10.0.0.5:8083' })).toThrow(/loopback/)
     expect(() => loadUpstreams({ EDGE_IDENTITY_URL: 'https://api.example.com' })).toThrow(/loopback/)
   })

@@ -61,6 +61,45 @@ docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U profile_local -d prof
 - Never run `publish-fixtures`: it publishes fake users.
 - The location seed contains one fixture location only ([BE-016]).
 
+## 3b. Marketplace (:8084) and Skill (:8085) — Phase 2A/2B
+
+Neither service has a local runbook yet ([BE-026]). Phase 2B ran both from `git archive HEAD`
+builds (`mvnw -o -DskipTests package`), each with its own `postgres:18-alpine` container:
+
+| Service | Database | Key environment |
+|---|---|---|
+| Skill | `127.0.0.1:55437` `skill_db` | `SPRING_PROFILES_ACTIVE=local SECURITY_MODE=JWT APP_PORT=8085`, Identity issuer/JWKS, `GRPC_SERVER_ENABLED=true GRPC_SERVER_PORT=59090` + `GRPC_TLS_*` |
+| Marketplace | `127.0.0.1:55436` `marketplace_db` | `SPRING_PROFILES_ACTIVE=local SECURITY_MODE=JWT APP_PORT=8084`, Identity issuer/JWKS, `KAFKA_BOOTSTRAP_SERVERS=localhost:59094 KAFKA_ENABLED=true`, `SKILL_GRPC_ENABLED=true SKILL_GRPC_TARGET=localhost:59090 SKILL_GRPC_AUTHORITY=localhost` + `SKILL_GRPC_*` certificates |
+
+- Skill validation runs for real (no no-op validator): the gRPC link needs mTLS. A throwaway
+  local CA, a server certificate (`DNS:localhost`) and a client certificate with
+  `URI:spiffe://tutornet/marketplace-service` were generated with `openssl` outside the
+  repository (PKCS#8 keys, 7-day validity). Never commit them.
+- The Skill catalog starts empty. Subjects and grades were created through the Skill ADMIN API
+  (`POST /api/v1/subjects`, `/api/v1/grades`, ADMIN JWT); Skill generates the UUIDs. The local
+  ADMIN comes from `services/identity-service/scripts/bootstrap-admin.sql` (one-time).
+- TUTOR is granted by that ADMIN through `PUT /api/v1/admin/users/{id}/roles/TUTOR` ([BE-012]).
+
+## 3c. Restarting after a reboot (verified 2026-11-30)
+
+- The local containers (`tutornet-identity-local-*`, `tutornet-profile-template-local-*`,
+  `tutornet-profile-local-s3`, `tutornet-marketplace-local-postgres`,
+  `tutornet-skill-local-postgres`) have restart policy `no`: after Docker stops they stay
+  `Exited` until `docker start <name>`. Data survives in their volumes.
+- **Mailpit:** the Selenium preflight fails with `mailpit.ok=false` when
+  `tutornet-identity-local-mailpit-1` is stopped (the 2026-11-29 04:17Z run started 29 s before
+  the container came back). Check `curl -s localhost:58025/api/v1/info` before `npm run test:e2e`.
+- **Builds:** build every service from a `git archive HEAD` copy outside the repository. The
+  prebuilt `services/identity-service/target` jar can be older than HEAD.
+- **Identity (HEAD):** start with `SPRING_PROFILES_ACTIVE=local` ([BE-022]); `local,local-docs`
+  is rejected (`PERMIT_ALL` check).
+- **Profile (HEAD) does not start** ([BE-021]); run a `332b60d^` build, which differs from HEAD
+  only by the missing `@Autowired`.
+- gRPC certificate properties are plain file paths (`Path.of`), not `file:` URLs.
+- Start Skill before Marketplace. The first `POST /opportunities` after starting both together
+  once answered `503 DEPENDENCY_UNAVAILABLE` after 10.4 s; it was not reproduced after
+  restarting either service alone (see marketplace-service.md).
+
 ## 4. Local edge and Vite
 
 ```bash
@@ -74,19 +113,27 @@ VITE_API_URL=http://localhost:8090 npx vite --port 5173 --strictPort --host 127.
 |---|---|
 | Public auth paths, `/auth/me`, `/users/me/**`, `/usernames/{u}/availability` | Identity |
 | `/profiles/me/**`, `/profiles/{id}/avatar`, `/tutors/{id}`, `/tutors/{id}/certificates/{id}/file`, `/learners/{id}`, `/locations[/{id}]` | Profile |
-| `/internal/**`, `/api/v1/admin/**`, `/actuator/**`, `/client-logs/**`, Skill/Marketplace paths, anything else | Denied: 404 `EDGE_ROUTE_NOT_ALLOWED` (a wrong method returns 405) |
+| `/opportunities` (GET, POST), `/opportunities/mine`, `/opportunities/{id}` (GET, PUT), `/opportunities/{id}/cancel`, `/opportunities/{id}/offers` (GET, POST), `/offers/mine`, `/offers/{id}/accept`, `/offers/{id}/reject`, `/learning-relationships/mine` | Marketplace (same set as the Gateway, `workload.yaml` lines 109–119) |
+| `GET /subjects[/{id}]`, `GET /grades[/{id}]` | Skill (catalog reads only; ADMIN writes are not exposed) |
+| `/internal/**`, `/api/v1/admin/**`, `/actuator/**`, `/client-logs/**`, other Skill paths, anything else | Denied: 404 `EDGE_ROUTE_NOT_ALLOWED` (a wrong method returns 405) |
 
 The edge also removes `Forwarded` and `X-Forwarded-*` headers, never retries, and logs only
 method, path, service, status and duration. Upstreams can be overridden through
-`EDGE_IDENTITY_URL` and `EDGE_PROFILE_URL`, but only with loopback URLs. Unit tests:
+`EDGE_IDENTITY_URL`, `EDGE_PROFILE_URL`, `EDGE_MARKETPLACE_URL` and `EDGE_SKILL_URL`, but only
+with loopback URLs. Unit tests:
 `tests/local-edge.test.js`.
 
 ## Health checks
 
 ```bash
 curl -s localhost:8081/actuator/health; curl -s localhost:8083/actuator/health
+curl -s localhost:8084/actuator/health; curl -s localhost:8085/actuator/health
 curl -s localhost:5173/api/v1/locations          # through Vite → edge → Profile
 ```
 
+[BE-012]: ../BACKEND_ISSUES.md#be-012
 [BE-015]: ../BACKEND_ISSUES.md#be-015
+[BE-026]: ../BACKEND_ISSUES.md#be-026
 [BE-016]: ../BACKEND_ISSUES.md#be-016
+[BE-021]: ../BACKEND_ISSUES.md#be-021
+[BE-022]: ../BACKEND_ISSUES.md#be-022

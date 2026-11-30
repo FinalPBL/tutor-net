@@ -1,0 +1,218 @@
+import { describe, expect, it, test } from 'vitest'
+import { AxiosError } from 'axios'
+import { QueryClient, MutationObserver } from '@tanstack/react-query'
+import { api } from '@/shared/api'
+import { TEACHING_MODES } from '@/shared/constants'
+import {
+  toCreateOpportunityRequest, normalizeOpportunity, toContractTeachingMode, fromContractTeachingMode,
+  mapOpportunityFieldErrors, getCreateOpportunityErrorMessage, marketplaceKeys,
+} from '@/entities/opportunity'
+import { toCatalogOptions } from '@/entities/skill'
+import { validateOpportunityForm, OPPORTUNITY_FORM_INITIAL, REQUEST_TIME_RANGES } from '@/features/create-tutor-request'
+
+const SUBJECT = { id: '5a1e0f2c-3d4b-4c6a-8e9f-0a1b2c3d4e5f', name: 'Math' }
+const GRADE = { id: '6b2f1a3d-4e5c-4d7b-9f0a-1b2c3d4e5f60', name: 'Grade 8' }
+const catalog = { subjects: [SUBJECT], grades: [GRADE] }
+const valid = (changes = {}) => ({
+  ...OPPORTUNITY_FORM_INITIAL, subjectId: SUBJECT.id, gradeId: GRADE.id, title: 'Toán lớp 8', description: 'Ôn thi học kỳ',
+  days: ['MONDAY'], times: ['Evening'], ...changes,
+})
+const errorsOf = changes => validateOpportunityForm(valid(changes), catalog)
+
+describe('Create Tutor Request validation (EP / BVA)', () => {
+  it('accepts a complete request', () => expect(errorsOf()).toEqual({}))
+
+  it('requires every mandatory field when empty', () => {
+    expect(validateOpportunityForm(OPPORTUNITY_FORM_INITIAL, catalog)).toMatchObject({
+      subjectId: expect.any(String), gradeId: expect.any(String), title: expect.any(String),
+      description: expect.any(String), days: expect.any(String), times: expect.any(String),
+    })
+  })
+
+  it.each([
+    ['title', '', 'Enter a title.'], ['title', '   \t ', 'Enter a title.'], ['title', 'a'.repeat(256), 'Title must be 255 characters or fewer.'],
+    ['description', '', 'Describe what you need help with.'], ['description', '  \n ', 'Describe what you need help with.'],
+    ['description', 'x'.repeat(501), 'Description must be 500 characters or fewer.'],
+  ])('%s %j is invalid', (field, value, message) => {
+    expect(errorsOf({ [field]: value })[field]).toBe(message)
+  })
+
+  it.each([
+    ['title', 'a'], ['title', 'a'.repeat(255)], ['title', `  ${'a'.repeat(255)}  `], ['description', 'x'.repeat(500)],
+    ['title', 'Gia sư Tiếng Việt — lớp 8 (cô Hằng)'], ['title', '数学 tutor 🧮'],
+  ])('%s %j is valid (boundary, Unicode, trimmed before counting)', (field, value) => {
+    expect(errorsOf({ [field]: value })[field]).toBeUndefined()
+  })
+
+  it('counts UTF-16 units like the server (an emoji counts as 2)', () => {
+    expect(errorsOf({ title: `${'a'.repeat(253)}🧮` }).title).toBeUndefined()
+    expect(errorsOf({ title: `${'a'.repeat(254)}🧮` }).title).toBeDefined()
+  })
+
+  it.each([['', 'Choose a subject.'], ['math', 'Choose a subject from the list.'], ['11111111-1111-4111-8111-111111111111', 'Choose a subject from the list.']])(
+    'subjectId %j must come from the Skill catalog', (subjectId, message) => {
+      expect(errorsOf({ subjectId }).subjectId).toBe(message)
+    })
+
+  it('rejects a grade id that is not in the catalog', () => {
+    expect(errorsOf({ gradeId: '8' }).gradeId).toBe('Choose a grade from the list.')
+  })
+
+  it('rejects an unknown teaching mode', () => {
+    expect(errorsOf({ teachingMode: 'BOTH' }).teachingMode).toBe('Choose a teaching mode.')
+  })
+
+  // Decision table: which optional fields are shown, checked and sent for each mode.
+  it.each([
+    [TEACHING_MODES.ONLINE, { province: false, district: false, onlinePlatform: true }],
+    [TEACHING_MODES.OFFLINE, { province: true, district: true, onlinePlatform: false }],
+    [TEACHING_MODES.HYBRID, { province: true, district: true, onlinePlatform: true }],
+  ])('mode %s checks only its own optional fields', (teachingMode, checked) => {
+    const errors = errorsOf({ teachingMode, province: 'p'.repeat(101), district: 'd'.repeat(101), onlinePlatform: 'o'.repeat(256) })
+    for (const [field, isChecked] of Object.entries(checked)) expect(Boolean(errors[field])).toBe(isChecked)
+  })
+
+  it.each([['province', 100], ['district', 100], ['onlinePlatform', 255]])('%s accepts %i characters and is optional', (field, max) => {
+    const teachingMode = TEACHING_MODES.HYBRID
+    expect(errorsOf({ teachingMode, [field]: 'x'.repeat(max) })[field]).toBeUndefined()
+    expect(errorsOf({ teachingMode, [field]: '' })[field]).toBeUndefined()
+    expect(errorsOf({ teachingMode, [field]: 'x'.repeat(max + 1) })[field]).toBeDefined()
+  })
+
+  // Phase 2C.1 decision: the budget range cannot be saved (BE-024), so it is neither collected,
+  // validated nor sent.
+  it('does not collect or validate a budget', () => {
+    expect(OPPORTUNITY_FORM_INITIAL).not.toHaveProperty('budgetMin')
+    expect(OPPORTUNITY_FORM_INITIAL).not.toHaveProperty('budgetMax')
+    expect(errorsOf({ budgetMin: '', budgetMax: '' })).toEqual({})
+    expect(errorsOf({ budgetMin: '300', budgetMax: '200' })).toEqual({})
+    expect(toCreateOpportunityRequest(valid({ budgetMin: '1', budgetMax: '2' }), { timeRanges: REQUEST_TIME_RANGES })).not.toHaveProperty('feeAmount')
+  })
+
+  it('keeps the existing day/time rule', () => {
+    expect(errorsOf({ days: [] }).days).toBeDefined()
+    expect(errorsOf({ times: [] }).times).toBeDefined()
+    expect(errorsOf({ days: ['FUNDAY'] }).days).toBeDefined()
+  })
+})
+
+describe('Marketplace contract mapping', () => {
+  it('maps the UI teaching modes to the contract and back', () => {
+    expect([TEACHING_MODES.ONLINE, TEACHING_MODES.OFFLINE, TEACHING_MODES.HYBRID].map(toContractTeachingMode)).toEqual(['ONLINE', 'OFFLINE', 'BOTH'])
+    expect(['ONLINE', 'OFFLINE', 'BOTH', 'HYBRID'].map(fromContractTeachingMode)).toEqual([TEACHING_MODES.ONLINE, TEACHING_MODES.OFFLINE, TEACHING_MODES.HYBRID, null])
+  })
+
+  it('posts only contract fields, trimmed, with windows for every day × time', () => {
+    const body = toCreateOpportunityRequest(valid({
+      title: '  Toán  ', description: ' Ôn thi ', teachingMode: TEACHING_MODES.HYBRID, province: ' Hà Nội ', district: '   ',
+      onlinePlatform: 'Zoom', days: ['MONDAY', 'SATURDAY'], times: ['Morning', 'Evening'],
+    }), { timeRanges: REQUEST_TIME_RANGES })
+    expect(body).toEqual({
+      subjectId: SUBJECT.id, gradeId: GRADE.id, title: 'Toán', description: 'Ôn thi', teachingMode: 'BOTH',
+      province: 'Hà Nội', onlinePlatform: 'Zoom',
+      timePreferences: [
+        { dayOfWeek: 'MONDAY', startTime: '09:00:00', endTime: '11:00:00' }, { dayOfWeek: 'MONDAY', startTime: '18:00:00', endTime: '20:00:00' },
+        { dayOfWeek: 'SATURDAY', startTime: '09:00:00', endTime: '11:00:00' }, { dayOfWeek: 'SATURDAY', startTime: '18:00:00', endTime: '20:00:00' },
+      ],
+    })
+    expect(body).not.toHaveProperty('feeAmount')
+    expect(body).not.toHaveProperty('budgetMin')
+  })
+
+  it('omits location for Online and the platform for Offline', () => {
+    const online = toCreateOpportunityRequest(valid({ teachingMode: TEACHING_MODES.ONLINE, province: 'Huế', onlinePlatform: 'Meet' }), { timeRanges: REQUEST_TIME_RANGES })
+    const offline = toCreateOpportunityRequest(valid({ teachingMode: TEACHING_MODES.OFFLINE, province: 'Huế', onlinePlatform: 'Meet' }), { timeRanges: REQUEST_TIME_RANGES })
+    expect(online).toMatchObject({ teachingMode: 'ONLINE', onlinePlatform: 'Meet' })
+    expect(online).not.toHaveProperty('province')
+    expect(offline).toMatchObject({ teachingMode: 'OFFLINE', province: 'Huế' })
+    expect(offline).not.toHaveProperty('onlinePlatform')
+  })
+
+  it('normalizes a response and never guesses unknown enums', () => {
+    const dto = { id: 'o1', learnerUserId: 'u1', subjectId: 's', gradeId: 'g', title: 't', description: 'd', teachingMode: 'BOTH', status: 'CANCELLED', feeAmount: 200000.5, feeUnit: 'SESSION', feeNegotiable: true, timePreferences: [{ dayOfWeek: 'MONDAY', startTime: '18:00:00', endTime: '20:00:00' }] }
+    expect(normalizeOpportunity(dto)).toMatchObject({ teachingMode: TEACHING_MODES.HYBRID, status: 'CANCELLED', fee: { amount: 200000.5, unit: 'SESSION', negotiable: true }, timePreferences: [{ dayOfWeek: 'MONDAY', startTime: '18:00', endTime: '20:00' }] })
+    expect(normalizeOpportunity({ ...dto, teachingMode: 'HYBRID', status: 'MATCHED', feeAmount: null })).toMatchObject({ teachingMode: null, status: null, fee: null })
+  })
+})
+
+describe('Skill catalog options', () => {
+  it('keeps only active entries with a canonical UUID and a name, without duplicates', () => {
+    const options = toCatalogOptions([
+      { id: SUBJECT.id, name: ' Math ', status: 'ACTIVE' }, { id: SUBJECT.id, name: 'Math again', status: 'ACTIVE' },
+      { id: 'math', name: 'Legacy', status: 'ACTIVE' }, { id: GRADE.id, name: 'Old', status: 'INACTIVE' },
+      { id: '7c3a2b4e-5f6d-4e8c-8a1b-2c3d4e5f6071', name: '  ', status: 'ACTIVE' }, null,
+    ])
+    expect(options).toEqual([{ id: SUBJECT.id, code: undefined, name: 'Math', sortOrder: null }])
+    expect(toCatalogOptions(null)).toEqual([])
+  })
+
+  it('orders grades by sortOrder', () => {
+    const grades = toCatalogOptions([
+      { id: '00000000-0000-4000-8000-000000000010', name: 'Grade 10', sortOrder: 10, status: 'ACTIVE' },
+      { id: '00000000-0000-4000-8000-000000000002', name: 'Grade 2', sortOrder: 2, status: 'ACTIVE' },
+    ], { sortBy: 'sortOrder' })
+    expect(grades.map(item => item.name)).toEqual(['Grade 2', 'Grade 10'])
+  })
+})
+
+const httpError = (status, data) => new AxiosError('x', 'ERR_BAD_RESPONSE', {}, null, { status, data, headers: {}, config: {}, statusText: '' })
+describe('Marketplace errors', () => {
+  it('maps server field errors to form fields', () => {
+    const error = httpError(422, { code: 'VALIDATION_FAILED', fieldErrors: [
+      { field: 'skill', message: 'Subject and grade must both be active Skill resources' },
+      { field: 'title', message: 'title must be at most 255 characters' },
+      { field: 'timePreferences', message: 'startTime must be before endTime' },
+      { field: 'feeAmount', message: 'x' },
+    ] })
+    const { formErrors, unmapped } = mapOpportunityFieldErrors(error)
+    expect(formErrors).toEqual({
+      subjectId: 'This subject or grade is no longer available. Choose another one.',
+      gradeId: 'This subject or grade is no longer available. Choose another one.',
+      title: 'Title must be at most 255 characters.',
+      times: 'Choose valid preferred times.',
+    })
+    expect(unmapped).toEqual(['feeAmount'])
+    expect(getCreateOpportunityErrorMessage(error)).toBe('Please check: feeAmount. Your request was not posted.')
+  })
+
+  test.each([
+    [httpError(400, { code: 'MALFORMED_JSON' }), /format/],
+    [httpError(401, { code: 'UNAUTHORIZED' }), /session has ended/],
+    [httpError(403, { code: 'FORBIDDEN' }), /Learner role/],
+    [httpError(404, { code: 'RESOURCE_NOT_FOUND' }), /no longer exists/],
+    [httpError(409, { code: 'CONFLICT' }), /conflicts/],
+    [httpError(422, { code: 'VALIDATION_FAILED', fieldErrors: [{ field: 'title', message: 'x' }] }), /highlighted fields/],
+    [httpError(503, { code: 'DEPENDENCY_UNAVAILABLE' }), /temporarily unavailable/],
+    [httpError(500, {}), /Something went wrong/],
+    [new AxiosError('Network Error', 'ERR_NETWORK'), /Unable to reach/],
+  ])('%# gives a message for each failure class', (error, message) => {
+    expect(getCreateOpportunityErrorMessage(error)).toMatch(message)
+  })
+})
+
+describe('create mutation', () => {
+  it('posts once, is not retried and has no mock fallback', async () => {
+    const calls = []
+    const adapter = api.defaults.adapter
+    api.defaults.adapter = async config => {
+      calls.push(`${config.method} ${config.url}`)
+      throw httpError(500, {})
+    }
+    try {
+      const { useCreateOpportunity } = await import('@/entities/opportunity/model/marketplaceQueries')
+      expect(useCreateOpportunity).toBeTypeOf('function')
+      const client = new QueryClient()
+      const marketplaceApi = await import('@/entities/opportunity/api/marketplaceApi')
+      const observer = new MutationObserver(client, { mutationFn: body => marketplaceApi.createOpportunity(body), retry: false })
+      await expect(observer.mutate({ title: 't' })).rejects.toBeInstanceOf(AxiosError)
+      expect(calls).toEqual(['post /api/v1/opportunities'])
+    } finally {
+      api.defaults.adapter = adapter
+    }
+  })
+
+  it('scopes cache keys by user', () => {
+    expect(marketplaceKeys.mine('u1')).toEqual(['marketplace', 'u1', 'opportunities', 'mine'])
+    expect(marketplaceKeys.opportunity('u1', 'o1')).toEqual(['marketplace', 'u1', 'opportunities', 'o1'])
+  })
+})

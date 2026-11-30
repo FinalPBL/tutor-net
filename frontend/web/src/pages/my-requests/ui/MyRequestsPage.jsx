@@ -2,74 +2,77 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { useFeedPosts } from '@/features/feed'
-import { closeOpportunity } from '@/entities/opportunity'
+import { getMyOpportunitiesErrorMessage, MARKETPLACE_STATUS, useMyOpportunities } from '@/entities/opportunity'
+import { hasLearnerRole, useSessionRoles } from '@/entities/session'
+import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
-import { OPPORTUNITY_STATUS } from '@/shared/constants'
-import { formatPreferredTimes, formatPriceRange, formatTeachingMode } from '@/shared/utils'
-import { Card, Chip, ConfirmDialog, FileIcon, PageHeaderCard, PillButton, SearchIcon } from '@/shared/ui'
+import { Card, Chip, FileIcon, PageHeaderCard, PillButton, SearchIcon } from '@/shared/ui'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
-import { OpportunityCard } from '@/widgets/opportunity-card'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
+import { describeRequest, matchesSearch, STATUS_LABELS } from '../model/requestView'
+import { MyRequestCard, REQUEST_ACTIONS_UNAVAILABLE } from './MyRequestCard'
 import { RequestDetailsModal } from './RequestDetailsModal'
 
+// Marketplace statuses (OPEN, CLOSED = an offer was accepted, CANCELLED = withdrawn by the Learner).
 const STATUS_FILTERS = [
   { id: 'all', label: 'All Requests' },
-  { id: OPPORTUNITY_STATUS.OPEN, label: 'Open' },
-  { id: OPPORTUNITY_STATUS.MATCHED, label: 'Matched' },
-  { id: OPPORTUNITY_STATUS.CLOSED, label: 'Closed' },
+  ...Object.values(MARKETPLACE_STATUS).map(status => ({ id: status, label: STATUS_LABELS[status] })),
 ]
 
 function RequestSummary({ requests }) {
+  const count = status => requests.filter(request => request.status === status).length
   return (
     <Card padding="compact">
       <h2 className="text-lg font-semibold text-stone-900">Request overview</h2>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-stone-500">All requests</dt><dd className="font-semibold">{requests.length}</dd></div>
-        <div><dt className="text-stone-500">Open</dt><dd className="font-semibold">{requests.filter(request => request.status === OPPORTUNITY_STATUS.OPEN).length}</dd></div>
-        <div><dt className="text-stone-500">Matched</dt><dd className="font-semibold">{requests.filter(request => request.status === OPPORTUNITY_STATUS.MATCHED).length}</dd></div>
-        <div><dt className="text-stone-500">Closed</dt><dd className="font-semibold">{requests.filter(request => request.status === OPPORTUNITY_STATUS.CLOSED).length}</dd></div>
+        {Object.values(MARKETPLACE_STATUS).map(status => (
+          <div key={status}><dt className="text-stone-500">{STATUS_LABELS[status]}</dt><dd className="font-semibold">{count(status)}</dd></div>
+        ))}
       </dl>
     </Card>
   )
 }
 
-function RequestDetails({ request }) {
+function StateCard({ title, text, action, role }) {
   return (
-    <Card padding="compact">
-      <h2 className="text-lg font-semibold text-stone-900">Request details</h2>
-      <dl className="mt-4 space-y-3 text-sm">
-        <div><dt className="text-stone-500">Teaching mode</dt><dd className="font-medium text-stone-800">{formatTeachingMode(request.teachingMode)}</dd></div>
-        <div><dt className="text-stone-500">Location</dt><dd className="font-medium text-stone-800">{request.location}</dd></div>
-        <div><dt className="text-stone-500">Budget</dt><dd className="font-medium text-stone-800">{formatPriceRange(request.rate)}</dd></div>
-        {request.preferredTimes?.length > 0 && <div><dt className="text-stone-500">Preferred schedule</dt><dd className="font-medium text-stone-800">{formatPreferredTimes(request.preferredTimes)}</dd></div>}
-      </dl>
+    <Card className="flex flex-col items-center px-6 py-12 text-center">
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary"><FileIcon className="h-7 w-7" /></span>
+      <h2 className="mt-4 text-lg font-semibold" role={role}>{title}</h2>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">{text}</p>
+      {action && <div className="mt-4">{action}</div>}
     </Card>
+  )
+}
+
+function LoadingCards() {
+  return (
+    <div role="status" aria-label="Loading your requests" className="space-y-4">
+      {[0, 1].map(item => <Card key={item} padding="compact"><div className="h-28 animate-pulse rounded-lg bg-stone-100" /></Card>)}
+    </div>
   )
 }
 
 export function MyRequestsPage() {
   const account = useAccountMode()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const posts = useFeedPosts()
   const user = account.user ?? getCurrentUser()
-  const [modalRequest, setModalRequest] = useState(null)
-  const [closeRequest, setCloseRequest] = useState(null)
-  const [detailRequest, setDetailRequest] = useState(null)
+  const roles = useSessionRoles()
+  const learner = hasLearnerRole(roles)
+  const mine = useMyOpportunities({ enabled: learner })
+  const lookup = useSkillLookup()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [creating, setCreating] = useState(false)
+  const [detail, setDetail] = useState(null)
   const [notice, setNotice] = useState('')
   const activeStatus = searchParams.get('status') ?? 'all'
   const search = searchParams.get('search') ?? ''
-  const ownedPosts = useMemo(
-    () => posts.filter(post => post.request?.createdBy === user.id),
-    [posts, user.id],
-  )
-  const requests = useMemo(() => ownedPosts
-    .map(post => post.request)
-    .filter(request => activeStatus === 'all' || request.status === activeStatus)
-    .filter(request => `${request.title} ${request.location}`.toLowerCase().includes(search.toLowerCase().trim()))
-    .sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)), [activeStatus, ownedPosts, search])
+  const all = useMemo(() => mine.data ?? [], [mine.data])
+  const rows = useMemo(() => all
+    .map(request => ({ request, view: describeRequest(request, lookup) }))
+    .filter(({ request }) => activeStatus === 'all' || request.status === activeStatus)
+    .filter(({ request, view }) => matchesSearch(request, view, search)), [all, lookup, activeStatus, search])
 
   const setQuery = (key, value) => setSearchParams(current => {
     const next = new URLSearchParams(current)
@@ -78,90 +81,58 @@ export function MyRequestsPage() {
     return next
   }, { replace: true })
 
-  const openDetail = request => setDetailRequest(request)
-  const handleClose = () => {
-    if (!closeRequest) return
-    closeOpportunity(closeRequest.id)
-    setNotice('Request closed.')
-    setCloseRequest(null)
+  let content
+  if (!learner) {
+    content = <StateCard role="alert" title="Learner role required" text="My Requests is available to accounts with the Learner role. Your account can’t post tutoring requests." />
+  } else if (mine.isPending) {
+    content = <LoadingCards />
+  } else if (mine.isError) {
+    content = <StateCard role="alert" title="Couldn’t load your requests" text={getMyOpportunitiesErrorMessage(mine.error)} action={<PillButton variant="solid" onClick={() => mine.refetch()} disabled={mine.isFetching}>{mine.isFetching ? 'Retrying…' : 'Try again'}</PillButton>} />
+  } else if (!all.length) {
+    content = <StateCard title="Create your first request" text="Post your learning goals and find the right tutor for you." />
+  } else if (!rows.length) {
+    content = <StateCard title="No matching requests" text="Try another status or search term." />
+  } else {
+    content = rows.map(({ request, view }) => <MyRequestCard key={request.id} request={request} view={view} onOpen={() => setDetail({ request, view })} />)
   }
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.MY_REQUESTS} userInitials={user.initials} />
-
+  const ready = learner && mine.isSuccess
   return (
     <>
       <HomeLayout
         header={header}
-        left={
-          <ProfileSidebar user={user} requestCount={ownedPosts.length} />
-        }
+        left={<ProfileSidebar user={user} requestCount={ready ? all.length : undefined} />}
         center={
           <section className="space-y-4">
             <PageHeaderCard title="My Requests" subtitle="Manage your tutoring requests and track tutor applications.">
-              <PillButton variant="solid" onClick={() => setModalRequest(undefined)}>Create Request</PillButton>
+              {learner && <PillButton variant="solid" onClick={() => setCreating(true)}>Create Request</PillButton>}
             </PageHeaderCard>
-            <Card padding="compact" className="space-y-3">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
-                  <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={event => setQuery('search', event.target.value)}
-                    placeholder="Search your requests"
-                    aria-label="Search your requests"
-                    className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                  />
-                </label>
-                <span className="shrink-0 text-sm text-stone-500">{requests.length} shown</span>
-              </div>
-              <div className="flex flex-wrap gap-2" role="tablist" aria-label="Request status">
-                {STATUS_FILTERS.map(filter => (
-                  <Chip key={filter.id} selected={activeStatus === filter.id} size="sm" role="tab" aria-selected={activeStatus === filter.id} onClick={() => setQuery('status', filter.id)}>
-                    {filter.label}
-                  </Chip>
-                ))}
-              </div>
-            </Card>
-            {notice && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice}</p>}
-            {!requests.length
-              ? <Card className="flex flex-col items-center px-6 py-12 text-center">
-                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary"><FileIcon className="h-7 w-7" /></span>
-                <h2 className="mt-4 text-lg font-semibold">{ownedPosts.length ? 'No matching requests' : 'Create your first request'}</h2>
-                <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">{ownedPosts.length ? 'Try another status or search term.' : 'Post your learning goals and find the right tutor for you.'}</p>
+            {learner && (
+              <Card padding="compact" className="space-y-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                    <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
+                    <input type="search" value={search} onChange={event => setQuery('search', event.target.value)} placeholder="Search your requests" aria-label="Search your requests" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                  </label>
+                  <span className="shrink-0 text-sm text-stone-500">{ready ? `${rows.length} shown` : ''}</span>
+                </div>
+                <div className="flex flex-wrap gap-2" role="tablist" aria-label="Request status">
+                  {STATUS_FILTERS.map(filter => (
+                    <Chip key={filter.id} selected={activeStatus === filter.id} size="sm" role="tab" aria-selected={activeStatus === filter.id} onClick={() => setQuery('status', filter.id)}>{filter.label}</Chip>
+                  ))}
+                </div>
+                {ready && all.length > 0 && <p className="text-xs text-stone-500">{REQUEST_ACTIONS_UNAVAILABLE}</p>}
               </Card>
-              : requests.map(request => {
-                const post = ownedPosts.find(item => item.request.id === request.id)
-                return (
-                  <OpportunityCard
-                    key={request.id}
-                    variant="list"
-                    post={post}
-                    applications={[]}
-                    canApply={false}
-                    onOpen={() => openDetail(request)}
-                    extraActions={
-                      <div className="mt-3 flex flex-wrap justify-end gap-2">
-                        <PillButton onClick={() => openDetail(request)}>View Details</PillButton>
-                        {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setModalRequest(request)}>Edit Request</PillButton>}
-                        {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setCloseRequest(request)}>Close Request</PillButton>}
-                      </div>
-                    }
-                  />
-                )
-              })}
+            )}
+            {notice && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice}</p>}
+            {content}
           </section>
         }
-        right={
-          <div className="space-y-4">
-            <RequestSummary requests={ownedPosts.map(post => post.request)} />
-            {requests[0] && <RequestDetails request={requests[0]} />}
-          </div>
-        }
+        right={ready ? <RequestSummary requests={all} /> : null}
       />
-      {modalRequest !== null && <CreateTutorRequestModal key={modalRequest?.id ?? 'new'} user={user} request={modalRequest} onClose={() => setModalRequest(null)} onSuccess={setNotice} />}
-      {detailRequest && <RequestDetailsModal request={detailRequest} onClose={() => setDetailRequest(null)} onEdit={() => { setModalRequest(detailRequest); setDetailRequest(null) }} />}
-      <ConfirmDialog open={Boolean(closeRequest)} title="Close this tutoring request?" confirmLabel="Close request" onCancel={() => setCloseRequest(null)} onConfirm={handleClose} />
+      {creating && <CreateTutorRequestModal user={user} onClose={() => setCreating(false)} onSuccess={setNotice} />}
+      {detail && <RequestDetailsModal request={detail.request} view={detail.view} onClose={() => setDetail(null)} />}
     </>
   )
 }

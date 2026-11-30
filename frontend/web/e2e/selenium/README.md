@@ -15,6 +15,7 @@ Excel data and API blocking were replaced by real-contract checks.
 | Mailpit | HTTP API on `http://localhost:58025` (SMTP target of Identity) |
 | Vite dev server | `VITE_API_URL=<Identity :8081 or local edge :8090> npx vite --port 5173 --strictPort` (dev proxy → Backend Base URL) |
 | Profile Service (05-profile only) | reachable behind the same `VITE_API_URL` (local edge `:8090`), with Kafka provisioning and S3 storage — see [local-environment.md](../../docs/integration/local-environment.md) |
+| Marketplace + Skill (07-marketplace only) | Marketplace `:8084` (JWT, `SKILL_GRPC_ENABLED=true`) and Skill `:8085` (gRPC mTLS listener, ADMIN API reachable on `http://localhost:8085` for MKT-003/MKT-010) behind the same local edge; Skill catalog contains `MATH`, `PHYSICS`, `CHEMISTRY` and `GRADE_9`–`GRADE_11`. Set `E2E_MKT_ADMIN_EMAIL` (verified ADMIN) and `E2E_MKT_TUTOR_EMAIL` (verified TUTOR-only account, granted by that ADMIN, BE-012); both use the suite password |
 | Chrome | installed; Selenium Manager resolves the matching chromedriver (or set `CHROMEDRIVER_PATH`) |
 
 ## Run
@@ -22,7 +23,7 @@ Excel data and API blocking were replaced by real-contract checks.
 ```bash
 npm run test:e2e                 # headless, all suites
 npm run test:e2e -- --headed     # visible Chrome
-npm run test:e2e -- --only=03    # one file (01-login, 02-register, 03-verification, 04-session, 05-profile)
+npm run test:e2e -- --only=03    # one file (01-login, 02-register, 03-verification, 04-session, 05-profile, 06-reset, 07-marketplace)
 ```
 
 Overrides: `E2E_BASE_URL`, `E2E_MAILPIT_URL` (local hosts only), `HEADLESS`, `CHROMEDRIVER_PATH`.
@@ -31,7 +32,8 @@ A preflight aborts the run (exit 2, no tests executed) unless the frontend answe
 proxy reaches Identity (`400 VALIDATION_ERROR` probe), Mailpit answers and the served app
 contains no mock authentication (no auth-mock module, no Check Email demo panel). When
 `05-profile` is selected it also requires `GET /api/v1/profiles/me` without a token to
-answer `401` (the proxy reaches Profile).
+answer `401` (the proxy reaches Profile). When `07-marketplace` is selected, `GET /api/v1/opportunities` and
+`GET /api/v1/subjects` without a token must answer `401` (the edge reaches Marketplace and Skill).
 
 ## Results / evidence
 

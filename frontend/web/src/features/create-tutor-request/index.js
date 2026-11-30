@@ -2,3 +2,5 @@ export { CreateTutorRequestModal } from '@/features/create-tutor-request/ui/Crea
 export { createTutorRequest, updateTutorRequest } from '@/features/create-tutor-request/model/createTutorRequest'
 export { validateTutorRequest, canCreateTutorRequest } from '@/features/create-tutor-request/model/validation'
 export * from '@/features/create-tutor-request/model/constants'
+export { OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, OPPORTUNITY_FORM_FIELDS, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
+export { CreateOpportunityModal } from '@/features/create-tutor-request/ui/CreateOpportunityModal'

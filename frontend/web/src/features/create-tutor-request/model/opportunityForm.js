@@ -1,0 +1,67 @@
+import { TEACHING_MODES } from '@/shared/constants'
+import { DAY_OPTIONS, TIME_OPTIONS } from '@/features/opportunity-filter'
+import { MARKETPLACE_LIMITS, teachingModeFields, toContractTeachingMode } from '@/entities/opportunity'
+import { REQUEST_DESCRIPTION_MAX } from '@/features/create-tutor-request/model/constants'
+
+// Create Tutor Request (POST /api/v1/opportunities). Every rule names its source:
+//   BE  = Marketplace OpportunityDetails / TimePreference (verified live, Phase 2A)
+//   FE  = rule the form already had before the integration (kept, listed for approval)
+// No rule here is stricter than the Backend unless it is marked FE.
+export const OPPORTUNITY_FORM_LIMITS = Object.freeze({
+  title: MARKETPLACE_LIMITS.title, // BE 255
+  province: MARKETPLACE_LIMITS.province, // BE 100
+  district: MARKETPLACE_LIMITS.district, // BE 100
+  onlinePlatform: MARKETPLACE_LIMITS.onlinePlatform, // BE 255
+  description: REQUEST_DESCRIPTION_MAX, // FE 500 (BE: no maximum)
+})
+
+export const OPPORTUNITY_FORM_INITIAL = Object.freeze({
+  subjectId: '', gradeId: '', title: '', teachingMode: TEACHING_MODES.ONLINE,
+  province: '', district: '', onlinePlatform: '',
+  days: [], times: [], description: '',
+})
+
+export const OPPORTUNITY_FORM_FIELDS = Object.freeze(['subjectId', 'gradeId', 'title', 'teachingMode', 'province', 'district', 'onlinePlatform', 'days', 'times', 'description'])
+
+// The server trims and then counts UTF-16 units (String.length); so does the form.
+const trimmed = value => (typeof value === 'string' ? value.trim() : '')
+function maxLength(errors, field, value, max, label) {
+  if (trimmed(value).length > max) errors[field] = `${label} must be ${max} characters or fewer.`
+}
+
+export function validateOpportunityForm(values, { subjects = [], grades = [] } = {}) {
+  const errors = {}
+  // BE: required UUIDs that Skill validates; FE only offers ids the Skill catalog returned.
+  if (!values.subjectId) errors.subjectId = 'Choose a subject.'
+  else if (!subjects.some(item => item.id === values.subjectId)) errors.subjectId = 'Choose a subject from the list.'
+  if (!values.gradeId) errors.gradeId = 'Choose a grade.'
+  else if (!grades.some(item => item.id === values.gradeId)) errors.gradeId = 'Choose a grade from the list.'
+
+  // BE: title required (not blank after trimming), at most 255.
+  if (!trimmed(values.title)) errors.title = 'Enter a title.'
+  else maxLength(errors, 'title', values.title, OPPORTUNITY_FORM_LIMITS.title, 'Title')
+
+  // BE: teachingMode required, ONLINE | OFFLINE | BOTH.
+  if (!toContractTeachingMode(values.teachingMode)) errors.teachingMode = 'Choose a teaching mode.'
+
+  // BE: optional, at most 100 / 100 / 255. Only the fields shown for the mode are checked and sent.
+  const fields = teachingModeFields(values.teachingMode)
+  if (fields.location) {
+    maxLength(errors, 'province', values.province, OPPORTUNITY_FORM_LIMITS.province, 'Province or city')
+    maxLength(errors, 'district', values.district, OPPORTUNITY_FORM_LIMITS.district, 'District')
+  }
+  if (fields.platform) maxLength(errors, 'onlinePlatform', values.onlinePlatform, OPPORTUNITY_FORM_LIMITS.onlinePlatform, 'Online platform')
+
+  // Budget: not validated and not collected. The form's min–max range has no contract field
+  // (BE-024) and a single fee was not approved, so the field is disabled (Phase 2C.1 decision).
+
+  // FE (existing): at least one day and one time of day. BE: windows are optional, start < end.
+  if (!values.days?.length || !values.days.every(day => DAY_OPTIONS.some(option => option.id === day))) errors.days = 'Choose at least one day.'
+  if (!values.times?.length || !values.times.every(time => TIME_OPTIONS.some(option => option.id === time))) errors.times = 'Choose at least one time of day.'
+
+  // BE: description required (not blank). FE (existing): at most 500.
+  if (!trimmed(values.description)) errors.description = 'Describe what you need help with.'
+  else maxLength(errors, 'description', values.description, OPPORTUNITY_FORM_LIMITS.description, 'Description')
+
+  return errors
+}
