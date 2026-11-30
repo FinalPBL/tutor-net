@@ -1,0 +1,258 @@
+diff --git a/frontend/web/src/pages/notifications/ui/NotificationsPage.jsx b/frontend/web/src/pages/notifications/ui/NotificationsPage.jsx
+index d49cc89..cd0206b 100644
+--- a/frontend/web/src/pages/notifications/ui/NotificationsPage.jsx
++++ b/frontend/web/src/pages/notifications/ui/NotificationsPage.jsx
+@@ -1,97 +1,93 @@
+-import { useId, useState } from 'react'
++import { useId, useMemo, useState } from 'react'
+ import { useNavigate } from 'react-router-dom'
+-import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
+-import { useNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead } from '@/entities/notification'
+-import { getApplications, getRecommendedOpportunities, useOffers } from '@/entities/opportunity'
+-import { useConversations, openOpportunityConversation } from '@/entities/conversation'
+-import { useFeedPosts } from '@/features/feed'
+-import { Avatar, BellIcon, Card, CheckIcon, MessageIcon, PillButton } from '@/shared/ui'
++import { getCurrentUser } from '@/entities/user'
++import { NOTIFICATION_TYPES, useMarkAllNotificationsRead, useMarkNotificationRead, useNotificationList } from '@/entities/notification'
++import { useMyOffers } from '@/entities/opportunity'
++import { useAccountMode } from '@/features/account-mode/model/accountMode'
++import { BellIcon, Card, CheckIcon, PillButton } from '@/shared/ui'
++import { ROLES } from '@/shared/constants'
+ import { handleTabKeyDown } from '@/shared/utils/tabKeyboard'
+ import { formatMessageDate, formatMessageTime, formatConversationDate } from '@/shared/utils/messageDate'
+ import { ROUTES } from '@/shared/config'
+ import { AppHeader } from '@/widgets/app-header'
+ import { HomeLayout } from '@/widgets/home-layout'
+ import { ProfileSidebar } from '@/widgets/profile-sidebar'
+-import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedOpportunities'
+ import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
+-import { getMessagingView, rememberMessagingView } from '@/pages/messaging/model/messagingViewState'
+-import { groupNotifications, presentNotification } from '../model/notificationPresentation'
++import { groupNotifications } from '../model/notificationPresentation'
+ import logoSrc from '@/shared/assets/logo.png'
+ import './notifications.css'
+ 
++const EMPTY = []
++
++// Notifications from the Notification Service (offer received / accepted / rejected, written by the
++// server from Marketplace events). The API can mark notifications read, not unread.
+ export function NotificationsPage() {
+   const user = getCurrentUser()
+-  const notifications = useNotifications()
+-  const applications = useOffers(getApplications())
+-  const posts = useFeedPosts()
+-  const conversations = useConversations()
++  const account = useAccountMode()
++  const list = useNotificationList()
++  const markRead = useMarkNotificationRead()
++  const markAll = useMarkAllNotificationsRead()
++  const offers = useMyOffers({ enabled: account.mode === ROLES.TUTOR })
+   const [tab, setTab] = useState('all')
+   const tabsId = useId()
+   const navigate = useNavigate()
+-  const unread = getUnreadNotificationCount(notifications, user.id)
+-  const context = { user, people: NETWORK_PEOPLE, posts, applications, conversations }
+-  const visible = selectNotifications(notifications, user.id, tab === 'unread')
+-  function openConversation(item, view) {
+-    const id = view.conversation?.id ?? openOpportunityConversation(view.post, NETWORK_PEOPLE)
+-    if (!id) return
+-    const conversation = conversations.find(conversation => conversation.id === id)
+-    rememberMessagingView({ ...getMessagingView(), activeId: id, folder: conversation?.folder ?? 'focused', search: '' })
+-    setNotificationRead(item.id, user.id)
+-    navigate(ROUTES.messaging)
+-  }
+-  function open(item, view) {
+-    if (view.conversation) openConversation(item, view)
+-    else {
+-      setNotificationRead(item.id, user.id)
+-      navigate(ROUTES.opportunityDetail(view.post.request.id), { state: { origin: 'notifications' } })
+-    }
++  const all = useMemo(() => (list.data?.pages ?? EMPTY).flat(), [list.data])
++  const unread = all.filter(item => !item.isRead).length
++  const visible = tab === 'unread' ? all.filter(item => !item.isRead) : all
++  function open(item) {
++    if (!item.isRead) markRead.mutate(item.id)
++    navigate(ROUTES.opportunityDetail(item.opportunityId), { state: { origin: item.type === NOTIFICATION_TYPES.OFFER_RECEIVED ? 'my-requests' : 'applications' } })
+   }
+ 
+-  return <div className="notifications-page">
+-    <HomeLayout
+-      header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
+-      left={<ProfileSidebar user={user} applications={applications} />}
+-      right={<div className="space-y-4">
+-        <RecommendedOpportunities opportunities={getRecommendedOpportunities(posts, applications)} applications={applications} showPricingContext onApply={request => navigate(ROUTES.opportunityDetail(request.id), { state: { origin: 'notifications' } })} />
+-        <YourApplications applications={applications} />
+-      </div>}
+-      center={<Card padding="flush" className="overflow-hidden">
+-        <header className="notifications-heading">
+-          <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
+-          <button type="button" className="notifications-mark-all" disabled={!unread} onClick={() => markAllNotificationsRead(user.id)}>Mark all as read</button>
+-        </header>
+-        <div className="notifications-tabs" role="tablist" aria-label="Notification filters" onKeyDown={handleTabKeyDown}>
+-          {['all', 'unread'].map(value => <button type="button" key={value} role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)}>{value === 'all' ? 'All' : `Unread (${unread})`}</button>)}
+-        </div>
+-        <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="notifications-panel">
++  let panel
++  if (list.isPending) panel = <p role="status" className="px-5 py-12 text-center text-sm text-stone-500">Loading notifications…</p>
++  else if (list.isError) panel = <div role="alert" className="px-5 py-12 text-center text-sm text-red-700">Couldn’t load your notifications.<div className="mt-3"><PillButton onClick={() => list.refetch()}>Try again</PillButton></div></div>
++  else panel = <>
+           {!visible.length ? <div className="px-5 py-12 text-center"><span className="inline-flex rounded-full bg-primary/10 p-4 text-primary"><BellIcon /></span><h2 className="mt-4 font-semibold">You’re all caught up</h2><p role="status" className="mt-2 text-sm text-stone-500">{tab === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p></div> :
+             groupNotifications(visible).map(([label, items]) => <section key={label} aria-label={label}>
+               <h2 className="notifications-group-heading">{label}</h2>
+               <ul>{items.map(item => {
+-                const view = presentNotification(item, context)
++                const accepted = item.type === NOTIFICATION_TYPES.OFFER_ACCEPTED
+                 return <li key={item.id} data-notification-id={item.id} className={`notification-row ${!item.isRead ? 'is-unread' : ''}`}>
+                   <div className="notification-avatar">
+                     {!item.isRead && <span className="notification-unread-dot" aria-hidden="true" />}
+-                    {view ? <Avatar initials={view.actor.initials} name={view.actor.name} userId={view.actor.id} /> : <span className="text-stone-500"><BellIcon /></span>}
+-                    {view && <span className={`notification-type-icon ${view.post ? 'is-accepted' : ''}`} aria-hidden="true">{view.post ? <CheckIcon size="small" /> : <MessageIcon size="small" />}</span>}
++                    <span className="text-stone-500"><BellIcon /></span>
++                    {accepted && <span className="notification-type-icon is-accepted" aria-hidden="true"><CheckIcon size="small" /></span>}
+                   </div>
+                   <div className="min-w-0 flex-1">
+-                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.post
+-                      ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
+-                      : <><strong>{view.actor.name}</strong> sent you a message.</>}</button> : <p className="text-sm text-stone-600">This notification’s content is no longer available.</p>}
++                    {item.opportunityId
++                      ? <button type="button" className="notification-content" onClick={() => open(item)}><strong>{item.title}</strong> {item.body}</button>
++                      : <p className="text-sm text-stone-700"><strong>{item.title}</strong> {item.body}</p>}
+                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                       <time dateTime={item.createdAt} title={`${formatMessageDate(item.createdAt)} · ${formatMessageTime(item.createdAt)} (Vietnam time)`}>{formatConversationDate(item.createdAt)}</time>
+                       {!item.isRead && <span className="font-semibold text-primary">Unread</span>}
+                     </div>
+                     <div className="notification-actions">
+-                      {view && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
+-                      {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
+-                      <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>
++                      {item.opportunityId && <PillButton variant={accepted ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item)}>View request</PillButton>}
++                      {!item.isRead && <button type="button" className="notification-read-action" disabled={markRead.isPending} onClick={() => markRead.mutate(item.id)}>Mark as read</button>}
+                     </div>
+                   </div>
+                 </li>
+               })}</ul>
+             </section>)}
++          {list.hasNextPage && <div className="p-4"><PillButton className="w-full" disabled={list.isFetchingNextPage} onClick={() => list.fetchNextPage()}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</PillButton></div>}
++  </>
++
++  return <div className="notifications-page">
++    <HomeLayout
++      header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
++      left={<ProfileSidebar user={user} applications={offers.data ?? EMPTY} />}
++      right={account.mode === ROLES.TUTOR ? <YourApplications applications={offers.data ?? EMPTY} /> : null}
++      center={<Card padding="flush" className="overflow-hidden">
++        <header className="notifications-heading">
++          <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
++          <button type="button" className="notifications-mark-all" disabled={!unread || markAll.isPending} onClick={() => markAll.mutate()}>Mark all as read</button>
++        </header>
++        <div className="notifications-tabs" role="tablist" aria-label="Notification filters" onKeyDown={handleTabKeyDown}>
++          {['all', 'unread'].map(value => <button type="button" key={value} role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)}>{value === 'all' ? 'All' : `Unread (${unread})`}</button>)}
++        </div>
++        <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="notifications-panel">
++          {panel}
+         </div>
+       </Card>}
+     />
+diff --git a/frontend/web/src/widgets/app-header/ui/AppHeader.jsx b/frontend/web/src/widgets/app-header/ui/AppHeader.jsx
+index ca4d5c5..76f098e 100644
+--- a/frontend/web/src/widgets/app-header/ui/AppHeader.jsx
++++ b/frontend/web/src/widgets/app-header/ui/AppHeader.jsx
+@@ -3,10 +3,9 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
+ import { useEffect, useRef, useState } from 'react'
+ import { useNavigate, useLocation } from 'react-router-dom'
+ import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
+-import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
++import { useUnreadNotificationCount } from '@/entities/notification'
+ import { logout } from '@/entities/session'
+ import { resetMockOnboarding } from '@/entities/onboarding'
+-import { getCurrentUser } from '@/entities/user'
+ import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
+ import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
+ import { ROUTES } from '@/shared/config'
+@@ -61,12 +60,12 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
+     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
+     [ROUTES.me]:             NAV_IDS.ME,
+   }[pathname] ?? activeId
+-  const currentUser = getCurrentUser()
+   const conversations = useConversations()
+-  const notifications = useNotifications()
++  // Unread notifications come from the Notification Service (signed-in sessions only).
++  const unreadNotifications = useUnreadNotificationCount()
+   const resolvedBadgeCounts = {
+     ...badgeCounts,
+-    [NAV_IDS.NOTIFICATIONS]: getUnreadNotificationCount(notifications, currentUser.id),
++    [NAV_IDS.NOTIFICATIONS]: unreadNotifications,
+     [NAV_IDS.MESSAGING]: getUnreadMessageCount(conversations),
+   }
+ 
+diff --git a/frontend/web/tests/notifications.test.jsx b/frontend/web/tests/notifications.test.jsx
+index ee6ae20..4b3d284 100644
+--- a/frontend/web/tests/notifications.test.jsx
++++ b/frontend/web/tests/notifications.test.jsx
+@@ -10,22 +10,36 @@ import { getApplications } from '@/entities/opportunity'
+ import { getPostsForFeed } from '@/features/feed'
+ import { groupNotifications, presentNotification } from '@/pages/notifications/model/notificationPresentation'
+ import { AppHeader, NAV_IDS } from '@/widgets/app-header'
++import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
++import { notificationKeys, normalizeNotification } from '@/entities/notification'
++import { queryClient as appQueryClient } from '@/shared/api/queryClient'
++import { SESSION_USER, signIn } from './fixtures/marketplaceSession'
++
++// Contract-shaped Notification Service answers for a signed-in learner.
++const SERVER = [
++  { id: 'n1', type: 'OFFER_RECEIVED', title: 'Bạn có đề nghị dạy mới', body: 'Một gia sư vừa ứng tuyển vào yêu cầu của bạn.', data: { opportunityId: 'o-1', offerId: 'f-1' }, readAt: null, createdAt: '2026-11-30T09:00:00Z' },
++  { id: 'n2', type: 'OFFER_ACCEPTED', title: 'Đề nghị của bạn đã được chấp nhận', body: 'Học viên đã chọn bạn.', data: { opportunityId: 'o-2' }, readAt: '2026-11-30T10:00:00Z', createdAt: '2026-11-29T09:00:00Z' },
++]
++function renderWithServer(element, unread = 1) {
++  signIn(['LEARNER'])
++  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } })
++  client.setQueryData(notificationKeys.list(SESSION_USER), { pages: [SERVER.map(normalizeNotification)], pageParams: [0] })
++  appQueryClient.setQueryData(notificationKeys.unread(SESSION_USER), unread)
++  return renderToStaticMarkup(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/notifications']}>{element}</MemoryRouter></QueryClientProvider>)
++}
+ 
+ beforeEach(() => { resetNotifications(); vi.stubGlobal('React', React) })
+ afterEach(() => vi.unstubAllGlobals())
+ const user = getCurrentUser()
+ const context = () => ({ user, people: NETWORK_PEOPLE, applications: getApplications(), posts: getPostsForFeed(), conversations: getConversations() })
+-const render = element => renderToStaticMarkup(<MemoryRouter initialEntries={['/notifications']}>{element}</MemoryRouter>)
+ 
+-test('page composes shared layout, sidebars, active navbar, filters and real local events', () => {
+-  const markup = render(<NotificationsPage />)
+-  for (const text of ['Notifications', 'Mark all as read', 'Notification filters', 'Recommended Opportunities', 'Your Applications', user.name, 'Your application for <strong>Math Tutor', 'Open conversation', 'Message parent', 'Budget:']) expect(markup).toContain(text)
++test('page lists Notification Service items with server text, request links and read actions only', () => {
++  const markup = renderWithServer(<NotificationsPage />)
++  for (const text of ['Notifications', 'Mark all as read', 'Notification filters', 'Bạn có đề nghị dạy mới', 'Một gia sư vừa ứng tuyển', 'View request', 'Mark as read']) expect(markup).toContain(text)
+   expect(markup).toContain('aria-label="Notifications" aria-current="page"')
+-  expect(markup.match(/data-notification-id=/g)).toHaveLength(getNotifications().length)
+-  expect(markup).not.toContain('Trial lesson invitation')
+-  expect(markup).not.toContain('Plan your lessons')
+-  expect(markup).not.toContain('Hello! Could we discuss') // no private message preview
+-  expect(markup).not.toContain('View profile') // placeholder route is not an action
++  expect(markup.match(/data-notification-id=/g)).toHaveLength(SERVER.length)
++  expect(markup.match(/>Mark as read</g)).toHaveLength(1) // only the unread one
++  expect(markup).not.toContain('Mark as unread') // the API cannot mark unread
+ })
+ test('selectors scope by recipient, filter unread, sort without mutation, and derive counts', () => {
+   const items = getNotifications()
+@@ -59,14 +73,12 @@ test('mark all only affects current recipient and never changes Messaging unread
+   expect(getConversations()).toBe(conversations)
+   expect(getUnreadMessageCount(getConversations())).toBe(unread)
+ })
+-test('navbar derives notification count from store and ignores obsolete badge overrides', () => {
+-  const header = () => render(<AppHeader badgeCounts={{ [NAV_IDS.NOTIFICATIONS]: 99 }} />)
+-  expect(header()).toContain('3 unread notifications')
+-  setNotificationRead(getNotifications()[0].id, user.id)
+-  expect(header()).toContain('2 unread notifications')
+-  expect(header()).not.toContain('99 unread notifications')
+-  markAllNotificationsRead(user.id)
+-  expect(header()).not.toContain('unread notifications')
++test('navbar shows the server unread count and ignores obsolete badge overrides', () => {
++  const header = unread => renderWithServer(<AppHeader badgeCounts={{ [NAV_IDS.NOTIFICATIONS]: 99 }} />, unread)
++  expect(header(3)).toContain('3 unread notifications')
++  expect(header(3)).not.toContain('99 unread notifications')
++  expect(header(0)).not.toContain('unread notifications')
++  appQueryClient.clear()
+ })
+ test('grouping uses Vietnam calendar boundaries, Monday week start, and omits empty groups', () => {
+   const items = ['2026-11-05T00:30:00+07:00', '2026-11-04T20:00:00+07:00', '2026-11-02T09:00:00+07:00', '2026-11-01T12:00:00+07:00'].map((createdAt, id) => ({ id, createdAt }))

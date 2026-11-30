@@ -22,6 +22,7 @@ export function loadUpstreams(env = process.env) {
     marketplace: env.EDGE_MARKETPLACE_URL || 'http://127.0.0.1:8084',
     skill: env.EDGE_SKILL_URL || 'http://127.0.0.1:8085',
     social: env.EDGE_SOCIAL_URL || 'http://127.0.0.1:8086',
+    notification: env.EDGE_NOTIFICATION_URL || 'http://127.0.0.1:8087',
   }
   for (const [name, value] of Object.entries(upstreams)) {
     const url = new URL(value)
@@ -73,6 +74,11 @@ export const ROUTES = [
   ['social', ['POST', 'PUT', 'DELETE'], new RegExp(`^/api/v1/posts/${ID}/like$`)],
   ['social', ['PUT', 'DELETE'], new RegExp(`^/api/v1/comments/${ID}$`)],
   ['social', ['POST'], /^\/api\/v1\/images\/upload-url$/],
+
+  // Notification (NotificationController): own inbox only.
+  ['notification', ['GET'], /^\/api\/v1\/notifications(\/unread-count)?$/],
+  ['notification', ['PATCH'], new RegExp(`^/api/v1/notifications/(?!unread-count$)${ID}/read$`)],
+  ['notification', ['POST'], /^\/api\/v1\/notifications\/read-all$/],
 ]
 
 // Never routed, even if a future pattern would match (BE-011: admin paths overlap).

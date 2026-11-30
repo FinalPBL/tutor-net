@@ -14,6 +14,13 @@ describe('local edge routing (deny by default)', () => {
   })
 
   it.each([
+    ['GET', '/api/v1/notifications?page=0&size=20'], ['GET', '/api/v1/notifications/unread-count'],
+    ['PATCH', '/api/v1/notifications/n1/read'], ['POST', '/api/v1/notifications/read-all'],
+  ])('%s %s → notification', (method, path) => {
+    expect(route(method, path)).toEqual({ status: 200, service: 'notification' })
+  })
+
+  it.each([
     ['GET', '/api/v1/moderation/posts'], ['POST', '/api/v1/posts/p1/moderation/hide'], ['POST', '/api/v1/comments/c1/moderation/restore'],
   ])('%s %s (Social Content moderation, ADMIN) is not exposed', (method, path) => {
     expect(route(method, path).status).toBe(404)
@@ -77,7 +84,7 @@ describe('local edge routing (deny by default)', () => {
   it('accepts only loopback upstreams', () => {
     expect(loadUpstreams({})).toEqual({
       identity: 'http://127.0.0.1:8081', profile: 'http://127.0.0.1:8083',
-      marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085', social: 'http://127.0.0.1:8086',
+      marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085', social: 'http://127.0.0.1:8086', notification: 'http://127.0.0.1:8087',
     })
     expect(() => loadUpstreams({ EDGE_MARKETPLACE_URL: 'http://192.168.1.9:8084' })).toThrow(/loopback/)
     expect(() => loadUpstreams({ EDGE_PROFILE_URL: 'http://10.0.0.5:8083' })).toThrow(/loopback/)

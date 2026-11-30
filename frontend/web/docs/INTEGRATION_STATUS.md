@@ -32,7 +32,7 @@ is intentionally dormant until real AWS values and secrets are supplied.
 | 07 | scheduling-service | No | BLOCKED | No scheduling UI | Service not instantiated |
 | 08 | messaging-service | No | BLOCKED (screen: MOCK) | Messaging pages use mock data | Service not instantiated |
 | 09 | review-service | No | BLOCKED (screen: MOCK) | Ratings are sample data | Service not instantiated |
-| 10 | notification-service | No | BLOCKED (screen: MOCK) | Notifications use mock data | Service not instantiated |
+| 10 | notification-service | Yes | **BLOCKED** (BE-027); FE API layer ready | Notifications page and badge: MOCK (sample inbox) | Every Identity token is rejected with 401. [Details](integration/notification-service.md) |
 | 11 | subscription-service | No | BLOCKED (screen: MOCK) | No request quota enforced (SRS BR-12 undefined) | Service not instantiated |
 | 12 | search-service | No | BLOCKED (screen: MOCK) | Find Tutors and Find Requests filter locally | Service not instantiated |
 | 13 | feed-service | No | BLOCKED (screen: MOCK) | Home feed uses mock data | Service not instantiated |

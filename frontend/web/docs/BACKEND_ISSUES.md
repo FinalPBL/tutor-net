@@ -40,6 +40,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Open |
 | [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open |
 | [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
+| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -456,3 +457,18 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   broker, `SPRING_PROFILES_ACTIVE=local`, `SECURITY_MODE=JWT` and the Identity issuer/JWKS
   (see `integration/marketplace-service.md`).
 - **Proposal:** add the service's local dependencies and a run script.
+
+<a id="be-027"></a>
+## BE-027 — Four services reject Identity access tokens (`typ: at+jwt`)
+
+- **Evidence (2026-11-30, HEAD `86c7f4d` builds):** Identity issues access tokens with the JOSE header
+  `typ: at+jwt`. Marketplace, Profile, Skill, Social Content and Feed configure
+  `NimbusJwtDecoder.withJwkSetUri(...).validateType(false)` (Marketplace comments why) and accept
+  them. `SecurityConfiguration` of **Notification, Review, Messaging and Search** does not, so the
+  default type validation rejects every Identity token: the same token returned `200` from
+  Marketplace and `401 UNAUTHORIZED` (`WWW-Authenticate: Bearer`) from Notification
+  (`GET /api/v1/notifications/unread-count`), with `iss` and `aud` matching the configuration.
+- **Impact:** no signed-in call to these four services can succeed; their FE integration is blocked
+  (Notification API layer ready, UI patch kept in `integration/patches/`).
+- **Proposal:** apply the Marketplace decoder setup (`validateType(false)` plus the explicit
+  `at+jwt` type check in `tokenValidator`) to the four services.

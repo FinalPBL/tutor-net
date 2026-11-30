@@ -3,12 +3,14 @@ import { queryClient } from '@/shared/api/queryClient'
 import { bindProfileSession } from '@/entities/profile'
 import { bindMarketplaceSession } from '@/entities/opportunity'
 import { bindSocialSession } from '@/entities/post'
+import { bindNotificationSession } from '@/entities/notification'
 
 // Sign-in, sign-out and account switches in another tab drop user-scoped Profile,
-// Marketplace and Social Content data.
+// Marketplace, Social Content and Notification data.
 bindProfileSession(queryClient)
 bindMarketplaceSession(queryClient)
 bindSocialSession(queryClient)
+bindNotificationSession(queryClient)
 
 export function QueryProvider({ children }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
