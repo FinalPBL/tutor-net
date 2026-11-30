@@ -2,11 +2,9 @@ import { Card, PillButton } from '@/shared/ui'
 import { formatOpportunityTitle } from '@/shared/utils'
 import { MARKETPLACE_STATUS } from '@/entities/opportunity'
 
-export const REQUEST_ACTIONS_UNAVAILABLE = 'Editing and closing a request are not available yet.'
-
 // One Marketplace opportunity of the signed-in Learner, with only Backend data. Edit and Close are
-// shown but disabled: PUT /opportunities/{id} and /cancel are not integrated yet (Phase 2C.1).
-export function MyRequestCard({ request, view, onOpen }) {
+// offered only while the request is OPEN (the Backend answers 409 otherwise).
+export function MyRequestCard({ request, view, onOpen, onEdit, onClose, busy = false }) {
   const rows = [
     ['Subject', view.subject.label],
     ['Grade', view.grade.label],
@@ -34,8 +32,8 @@ export function MyRequestCard({ request, view, onOpen }) {
       </dl>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <PillButton onClick={onOpen}>View Details</PillButton>
-        {open && <PillButton disabled aria-disabled="true" title={REQUEST_ACTIONS_UNAVAILABLE}>Edit Request</PillButton>}
-        {open && <PillButton disabled aria-disabled="true" title={REQUEST_ACTIONS_UNAVAILABLE}>Close Request</PillButton>}
+        {open && <PillButton disabled={busy} onClick={onEdit}>Edit Request</PillButton>}
+        {open && <PillButton disabled={busy} onClick={onClose}>{busy ? 'Closing…' : 'Close Request'}</PillButton>}
       </div>
       </div>
     </Card>

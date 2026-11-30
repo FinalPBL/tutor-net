@@ -3,6 +3,7 @@ import { tokenStore } from '@/shared/api'
 import { getSessionUserId, useSessionUserId } from '@/entities/profile'
 import * as marketplaceApi from '@/entities/opportunity/api/marketplaceApi'
 import { normalizeOpportunity } from '@/entities/opportunity/model/marketplaceContract'
+import { isStaleOpportunityError } from '@/entities/opportunity/model/marketplaceErrors'
 
 // Every Marketplace cache entry lives under ['marketplace', <userId>, ...] (token subject, used only
 // to scope the cache; the Backend authorizes with the token itself).
@@ -66,5 +67,41 @@ export function useMyOpportunities({ enabled = true } = {}) {
       return data.map(normalizeOpportunity).filter(Boolean).sort(byNewest)
     },
     retry: (count, error) => count < 2 && !(error?.response?.status >= 400 && error?.response?.status < 500),
+  })
+}
+
+// Writes one stored opportunity into the user's cache (detail + the /mine list), then refetches
+// /mine so the list always ends up equal to the server.
+function storeOpportunity(client, opportunity) {
+  const userId = getSessionUserId()
+  if (!userId || !opportunity?.id) return
+  client.setQueryData(marketplaceKeys.opportunity(userId, opportunity.id), opportunity)
+  client.setQueryData(marketplaceKeys.mine(userId), list => (Array.isArray(list) ? list.map(item => (item.id === opportunity.id ? opportunity : item)) : list))
+  client.invalidateQueries({ queryKey: marketplaceKeys.mine(userId) })
+}
+function refreshOnStale(client, error) {
+  const userId = getSessionUserId()
+  if (userId && isStaleOpportunityError(error)) client.invalidateQueries({ queryKey: marketplaceKeys.mine(userId) })
+}
+
+// PUT /api/v1/opportunities/{id} with a full body. Never retried; no mock fallback.
+export function useUpdateOpportunity() {
+  return useMutation({
+    mutationKey: [MARKETPLACE_ROOT, 'update-opportunity'],
+    retry: false,
+    mutationFn: ({ id, body }) => sessionScoped(signal => marketplaceApi.updateOpportunity(id, body, { signal })).then(normalizeOpportunity),
+    onSuccess: (opportunity, _vars, _context, { client }) => storeOpportunity(client, opportunity),
+    onError: (error, _vars, _context, { client }) => refreshOnStale(client, error),
+  })
+}
+
+// POST /api/v1/opportunities/{id}/cancel. Never retried; no mock fallback.
+export function useCancelOpportunity() {
+  return useMutation({
+    mutationKey: [MARKETPLACE_ROOT, 'cancel-opportunity'],
+    retry: false,
+    mutationFn: id => sessionScoped(signal => marketplaceApi.cancelOpportunity(id, { signal })).then(normalizeOpportunity),
+    onSuccess: (opportunity, _id, _context, { client }) => storeOpportunity(client, opportunity),
+    onError: (error, _id, _context, { client }) => refreshOnStale(client, error),
   })
 }

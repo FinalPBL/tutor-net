@@ -65,3 +65,33 @@ export function validateOpportunityForm(values, { subjects = [], grades = [] } =
 
   return errors
 }
+
+// Form values for editing a stored opportunity (normalizeOpportunity output). The form shows time
+// windows as preferred days × times of day (REQUEST_TIME_RANGES); `windowsFit` is false when the
+// stored windows cannot be shown that way exactly (another client, other hours), so the editor can
+// keep them unchanged instead of rewriting them.
+export function toOpportunityFormValues(opportunity, timeRanges) {
+  const timeOf = window => Object.entries(timeRanges).find(([, range]) => range.startTime === window.startTime && range.endTime === window.endTime)?.[0]
+  const windows = opportunity?.timePreferences ?? []
+  const days = [...new Set(windows.map(window => window.dayOfWeek))]
+  const times = Object.keys(timeRanges).filter(time => windows.some(window => timeOf(window) === time))
+  const key = (day, time) => `${day} ${time}`
+  const stored = new Set(windows.map(window => key(window.dayOfWeek, timeOf(window))))
+  const grid = days.flatMap(day => times.map(time => key(day, time)))
+  const windowsFit = windows.length > 0 && windows.every(window => timeOf(window)) && grid.length === stored.size && grid.every(cell => stored.has(cell))
+  return {
+    values: {
+      subjectId: opportunity?.subjectId ?? '',
+      gradeId: opportunity?.gradeId ?? '',
+      title: opportunity?.title ?? '',
+      teachingMode: opportunity?.teachingMode ?? OPPORTUNITY_FORM_INITIAL.teachingMode,
+      province: opportunity?.province ?? '',
+      district: opportunity?.district ?? '',
+      onlinePlatform: opportunity?.onlinePlatform ?? '',
+      days: windowsFit ? days : [],
+      times: windowsFit ? times : [],
+      description: opportunity?.description ?? '',
+    },
+    windowsFit,
+  }
+}

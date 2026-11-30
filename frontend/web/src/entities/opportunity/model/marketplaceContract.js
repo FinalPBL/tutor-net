@@ -53,6 +53,28 @@ export function toCreateOpportunityRequest(values, { timeRanges }) {
   return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined))
 }
 
+// Builds PUT /api/v1/opportunities/{id}. PUT replaces the whole opportunity, so contract fields the
+// form does not edit (sessions per week, tutor requirements, fee, expected start date) are sent back
+// unchanged from the stored opportunity; leaving them out would erase them. `timePreferences`, when
+// given, replaces the windows built from the form (used to keep windows the form cannot show).
+export function toUpdateOpportunityRequest(values, opportunity, { timeRanges, timePreferences } = {}) {
+  const body = toCreateOpportunityRequest(values, { timeRanges })
+  if (timePreferences) {
+    delete body.timePreferences
+    if (timePreferences.length) body.timePreferences = timePreferences.map(item => ({ dayOfWeek: item.dayOfWeek, startTime: withSeconds(item.startTime), endTime: withSeconds(item.endTime) }))
+  }
+  const kept = {
+    sessionsPerWeek: opportunity?.sessionsPerWeek ?? undefined,
+    tutorRequirements: opportunity?.tutorRequirements ?? undefined,
+    feeAmount: opportunity?.fee ? opportunity.fee.amount : undefined,
+    feeUnit: opportunity?.fee ? opportunity.fee.unit ?? undefined : undefined,
+    feeNegotiable: opportunity?.feeNegotiable === true ? true : undefined,
+    expectedStartDate: opportunity?.expectedStartDate ?? undefined,
+  }
+  for (const [key, value] of Object.entries(kept)) if (value !== undefined) body[key] = value
+  return body
+}
+
 const withoutSeconds = time => (typeof time === 'string' ? time.slice(0, 5) : time)
 // Normalizes an Opportunity response; unknown enum values stay visible as null, never guessed.
 export function normalizeOpportunity(dto) {

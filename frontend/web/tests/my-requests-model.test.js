@@ -96,3 +96,40 @@ describe('My Requests load errors (GET /opportunities/mine)', () => {
     expect(getMyOpportunitiesErrorMessage(null)).toBe('')
   })
 })
+
+describe('Edit Request (PUT /opportunities/{id})', async () => {
+  const { toUpdateOpportunityRequest } = await import('@/entities/opportunity')
+  const { toOpportunityFormValues, REQUEST_TIME_RANGES } = await import('@/features/create-tutor-request')
+  const stored = normalizeOpportunity({
+    id: 'o1', subjectId: 's1', gradeId: 'g1', title: 'Old', description: 'Old text', teachingMode: 'BOTH',
+    province: 'Hà Nội', district: 'Cầu Giấy', onlinePlatform: 'Meet', sessionsPerWeek: 2, tutorRequirements: 'IELTS 7.0',
+    feeAmount: 150000.5, feeUnit: 'SESSION', feeNegotiable: true, expectedStartDate: '2026-12-01',
+    timePreferences: [{ dayOfWeek: 'MONDAY', startTime: '18:00:00', endTime: '20:00:00' }, { dayOfWeek: 'SATURDAY', startTime: '18:00:00', endTime: '20:00:00' }],
+    status: 'OPEN',
+  })
+
+  it('maps a stored request to the form (days × times, Hybrid)', () => {
+    const { values, windowsFit } = toOpportunityFormValues(stored, REQUEST_TIME_RANGES)
+    expect(windowsFit).toBe(true)
+    expect(values).toMatchObject({ title: 'Old', teachingMode: 'HYBRID', days: ['MONDAY', 'SATURDAY'], times: ['Evening'], province: 'Hà Nội' })
+  })
+
+  it('sends back the fields the form does not edit (PUT replaces the whole request)', () => {
+    const { values } = toOpportunityFormValues(stored, REQUEST_TIME_RANGES)
+    const body = toUpdateOpportunityRequest({ ...values, title: ' New ', teachingMode: 'ONLINE' }, stored, { timeRanges: REQUEST_TIME_RANGES })
+    expect(body).toEqual({
+      subjectId: 's1', gradeId: 'g1', title: 'New', description: 'Old text', teachingMode: 'ONLINE', onlinePlatform: 'Meet',
+      timePreferences: [{ dayOfWeek: 'MONDAY', startTime: '18:00:00', endTime: '20:00:00' }, { dayOfWeek: 'SATURDAY', startTime: '18:00:00', endTime: '20:00:00' }],
+      sessionsPerWeek: 2, tutorRequirements: 'IELTS 7.0', feeAmount: 150000.5, feeUnit: 'SESSION', feeNegotiable: true, expectedStartDate: '2026-12-01',
+    })
+  })
+
+  it('keeps stored windows the chips cannot show', () => {
+    const odd = { ...stored, timePreferences: [{ dayOfWeek: 'MONDAY', startTime: '07:30', endTime: '08:30' }] }
+    const { values, windowsFit } = toOpportunityFormValues(odd, REQUEST_TIME_RANGES)
+    expect(windowsFit).toBe(false)
+    expect(values.days).toEqual([])
+    const body = toUpdateOpportunityRequest(values, odd, { timeRanges: REQUEST_TIME_RANGES, timePreferences: odd.timePreferences })
+    expect(body.timePreferences).toEqual([{ dayOfWeek: 'MONDAY', startTime: '07:30:00', endTime: '08:30:00' }])
+  })
+})

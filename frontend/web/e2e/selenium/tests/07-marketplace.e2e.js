@@ -221,7 +221,7 @@ async function createViaMyRequests(b, { subject, grade, title }) {
 }
 const OWNER = { email: null }
 
-e2eTest('MKT-005', 'My Requests: tạo request → hiện trong danh sách, reload và đăng nhập lại vẫn còn', 'POST /opportunities 201 rồi GET /mine 200 tự refetch; card hiển thị đúng dữ liệu BE (fee "Not specified" khi feeAmount null, Edit/Close bị vô hiệu); reload và logout→login lại vẫn thấy.', async (b, driver) => {
+e2eTest('MKT-005', 'My Requests: tạo request → hiện trong danh sách, reload và đăng nhập lại vẫn còn', 'POST /opportunities 201 rồi GET /mine 200 tự refetch; card hiển thị đúng dữ liệu BE (fee "Not specified" khi feeAmount null, Edit/Close bật cho request OPEN); reload và logout→login lại vẫn thấy.', async (b, driver) => {
   OWNER.email = await freshLearner('mine')
   await uiLoginSuccess(b, OWNER.email)
   const token = await b.storage('access_token')
@@ -236,7 +236,7 @@ e2eTest('MKT-005', 'My Requests: tạo request → hiện trong danh sách, relo
   assert.match(card, /Chemistry/); assert.match(card, /Grade 9/); assert.match(card, /Online/)
   assert.match(card, /Fee\s+Not specified/, 'no made-up fee'); assert.doesNotMatch(card, /₫|VND/)
   const disabled = await driver.executeScript(`const card=[...document.querySelectorAll('[data-request-id]')][0]; return ['Edit Request','Close Request'].map(l => [...card.querySelectorAll('button')].find(x => x.textContent.trim()===l)?.disabled)`)
-  assert.deepEqual(disabled, [true, true])
+  assert.deepEqual(disabled, [false, false], 'Edit and Close are offered for an OPEN request (Phase 2C.2)')
   const traffic = await b.apiTraffic()
   assert.ok(traffic.filter(r => r.method === 'GET' && r.path === MINE).length >= 2, 'list loaded and refetched after create')
   assert.ok(traffic.some(r => r.method === 'POST' && r.path === OPPORTUNITIES && r.status === 201))
@@ -249,7 +249,7 @@ e2eTest('MKT-005', 'My Requests: tạo request → hiện trong danh sách, relo
   await driver.wait(async () => (await cardTitles(b)).some(t => t.includes(OWNER.title)), 15000, 'missing after logging in again')
   const local = await b.storage('tutornet.opportunities.v1')
   assert.ok(!local || !local.includes(OWNER.title), 'the real request is never written to the local mock store')
-  return { title: OWNER.title, listedAfterCreate: true, afterReload: true, afterRelogin: true, fee: 'Not specified', editClose: 'disabled' }
+  return { title: OWNER.title, listedAfterCreate: true, afterReload: true, afterRelogin: true, fee: 'Not specified', editClose: 'enabled' }
 })
 
 e2eTest('MKT-006', 'Learner khác không thấy request; đổi tài khoản trong SPA không rò cache', 'Learner B (mới) thấy empty state; /mine của B không chứa request của A; đăng xuất A → đăng nhập B trong cùng tab (không reload) → My Requests của B không hiện dữ liệu A.', async (b, driver) => {
@@ -328,4 +328,59 @@ e2eTest('MKT-010', 'Subject bị tắt sau khi tạo: My Requests vẫn hiển t
     assert.equal((await toggle(true)).status, 200)
   }
   return { label: 'Chemistry (no longer offered)', storedSubjectUnchanged: true }
+})
+
+// ---------- Phase 2C.2: Edit (PUT /opportunities/{id}) and Close (POST /{id}/cancel) ----------
+const cardButton = (b, title, label) => b.driver.executeScript(`
+  const card = [...document.querySelectorAll('[data-request-id]')].find(el => el.querySelector('h2').textContent.includes(arguments[0]));
+  return card ? [...card.querySelectorAll('button')].find(x => x.textContent.trim() === arguments[1]) ?? null : null;`, title, label)
+const EDITED = {}
+
+e2eTest('MKT-011', 'Edit Request: PUT thay toàn bộ nhưng giữ field form không sửa', 'Request có fee/sessionsPerWeek/tutorRequirements/expectedStartDate (tạo qua API) → Edit trên UI đổi tiêu đề → đúng 1 PUT 200; card hiện tiêu đề mới; GET /{id}: tiêu đề mới, các field không có trên form và time windows giữ nguyên.', async (b, driver) => {
+  const email = await freshLearner('edit')
+  const token = await tokenFor(email)
+  const { subjects, grades } = await catalog(token)
+  const original = { subjectId: subjects.find(s => s.code === 'ENGLISH').id, gradeId: grades.find(g => g.code === 'GRADE_11').id, title: `Tiếng Anh 11 ${Date.now()}`, description: 'IELTS foundation', teachingMode: 'ONLINE', onlinePlatform: 'Zoom', sessionsPerWeek: 3, tutorRequirements: 'IELTS 7.5+', feeAmount: 200000, feeUnit: 'SESSION', feeNegotiable: true, expectedStartDate: '2027-01-05', timePreferences: [{ dayOfWeek: 'TUESDAY', startTime: '18:00:00', endTime: '20:00:00' }] }
+  const created = await api(OPPORTUNITIES, original, { method: 'POST', headers: bearer(token) })
+  assert.equal(created.status, 201)
+  await uiLoginSuccess(b, email)
+  await b.go('/my-requests')
+  await driver.wait(async () => (await cardTitles(b)).some(t => t.includes(original.title)), 15000)
+  await (await cardButton(b, original.title, 'Edit Request')).click()
+  await b.el(field.dialog)
+  assert.equal(await (await b.el(field.title)).getAttribute('value'), original.title, 'form prefilled from the stored request')
+  const title = `${original.title} (đã sửa)`
+  await setText(b, field.title, title)
+  await b.click(field.submit)
+  await b.waitText(`Tutoring request "${title}" updated.`, 15000)
+  await driver.wait(async () => (await cardTitles(b)).some(t => t.includes(title)), 15000, 'card not updated')
+  const puts = (await b.apiTraffic()).filter(r => r.method === 'PUT' && r.path === `${OPPORTUNITIES}/${created.data.id}`)
+  assert.deepEqual(puts.map(r => r.status), [200], 'exactly one PUT')
+  const after = (await api(`${OPPORTUNITIES}/${created.data.id}`, undefined, { method: 'GET', headers: bearer(token) })).data
+  assert.equal(after.title, title)
+  const kept = ({ sessionsPerWeek, tutorRequirements, feeAmount, feeUnit, feeNegotiable, expectedStartDate, onlinePlatform, timePreferences }) => ({ sessionsPerWeek, tutorRequirements, feeAmount: Number(feeAmount), feeUnit, feeNegotiable, expectedStartDate, onlinePlatform, timePreferences })
+  assert.deepEqual(kept(after), kept(original), 'fields outside the form are unchanged')
+  assert.match(await cardFor(b, title), /200,000 \/ session \(negotiable\)/)
+  Object.assign(EDITED, { email, token, id: created.data.id, title })
+  return { puts: 1, title, keptFields: Object.keys(kept(original)) }
+})
+
+e2eTest('MKT-012', 'Close Request: xác nhận → /cancel → CANCELLED, không còn Edit/Close; đóng lần 2 → 409', 'Close Request → hộp xác nhận → "Close request" → đúng 1 POST /cancel 200; card "Cancelled", không còn Edit/Close; GET /{id} status CANCELLED; POST /cancel lần 2 → 409.', async (b, driver) => {
+  assert.ok(EDITED.id, 'MKT-011 must run first')
+  await uiLoginSuccess(b, EDITED.email)
+  await b.go('/my-requests')
+  await driver.wait(async () => (await cardTitles(b)).some(t => t.includes(EDITED.title)), 15000)
+  await (await cardButton(b, EDITED.title, 'Close Request')).click()
+  await b.click(By.xpath("//dialog[@open]//button[normalize-space()='Close request']"))
+  await b.waitText(`Tutoring request "${EDITED.title}" closed.`, 15000)
+  await driver.wait(async () => /cancelled/i.test((await cardFor(b, EDITED.title)) ?? ''), 15000, 'status not shown')
+  assert.equal(await cardButton(b, EDITED.title, 'Edit Request'), null, 'no Edit after closing')
+  assert.equal(await cardButton(b, EDITED.title, 'Close Request'), null, 'no Close after closing')
+  const posts = (await b.apiTraffic()).filter(r => r.method === 'POST' && r.path === `${OPPORTUNITIES}/${EDITED.id}/cancel`)
+  assert.deepEqual(posts.map(r => r.status), [200])
+  const after = (await api(`${OPPORTUNITIES}/${EDITED.id}`, undefined, { method: 'GET', headers: bearer(EDITED.token) })).data
+  assert.equal(after.status, 'CANCELLED')
+  const again = await api(`${OPPORTUNITIES}/${EDITED.id}/cancel`, undefined, { method: 'POST', headers: bearer(EDITED.token) })
+  assert.equal(again.status, 409)
+  return { cancel: 200, status: after.status, secondCancel: again.status }
 })

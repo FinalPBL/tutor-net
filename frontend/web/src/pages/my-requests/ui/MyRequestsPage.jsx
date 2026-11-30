@@ -2,17 +2,17 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { getMyOpportunitiesErrorMessage, MARKETPLACE_STATUS, useMyOpportunities } from '@/entities/opportunity'
+import { getCancelOpportunityErrorMessage, getMyOpportunitiesErrorMessage, isAbortedRequest, MARKETPLACE_STATUS, useCancelOpportunity, useMyOpportunities } from '@/entities/opportunity'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
-import { Card, Chip, FileIcon, PageHeaderCard, PillButton, SearchIcon } from '@/shared/ui'
+import { Card, Chip, ConfirmDialog, FileIcon, PageHeaderCard, PillButton, SearchIcon } from '@/shared/ui'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
 import { describeRequest, matchesSearch, STATUS_LABELS } from '../model/requestView'
-import { MyRequestCard, REQUEST_ACTIONS_UNAVAILABLE } from './MyRequestCard'
+import { MyRequestCard } from './MyRequestCard'
 import { RequestDetailsModal } from './RequestDetailsModal'
 
 // Marketplace statuses (OPEN, CLOSED = an offer was accepted, CANCELLED = withdrawn by the Learner).
@@ -66,6 +66,21 @@ export function MyRequestsPage() {
   const [creating, setCreating] = useState(false)
   const [detail, setDetail] = useState(null)
   const [notice, setNotice] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [closing, setClosing] = useState(null)
+  const [actionError, setActionError] = useState('')
+  const cancel = useCancelOpportunity()
+  const confirmClose = async () => {
+    const request = closing
+    setClosing(null)
+    setActionError('')
+    try {
+      const closed = await cancel.mutateAsync(request.id)
+      setNotice(`Tutoring request "${closed.title}" closed. Pending tutor offers were declined.`)
+    } catch (error) {
+      if (!isAbortedRequest(error)) setActionError(getCancelOpportunityErrorMessage(error))
+    }
+  }
   const activeStatus = searchParams.get('status') ?? 'all'
   const search = searchParams.get('search') ?? ''
   const all = useMemo(() => mine.data ?? [], [mine.data])
@@ -93,7 +108,12 @@ export function MyRequestsPage() {
   } else if (!rows.length) {
     content = <StateCard title="No matching requests" text="Try another status or search term." />
   } else {
-    content = rows.map(({ request, view }) => <MyRequestCard key={request.id} request={request} view={view} onOpen={() => setDetail({ request, view })} />)
+    content = rows.map(({ request, view }) => (
+      <MyRequestCard key={request.id} request={request} view={view} onOpen={() => setDetail({ request, view })}
+        onEdit={() => { setNotice(''); setActionError(''); setEditing(request) }}
+        onClose={() => { setNotice(''); setActionError(''); setClosing(request) }}
+        busy={cancel.isPending && cancel.variables === request.id} />
+    ))
   }
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.MY_REQUESTS} userInitials={user.initials} />
@@ -122,16 +142,19 @@ export function MyRequestsPage() {
                     <Chip key={filter.id} selected={activeStatus === filter.id} size="sm" role="tab" aria-selected={activeStatus === filter.id} onClick={() => setQuery('status', filter.id)}>{filter.label}</Chip>
                   ))}
                 </div>
-                {ready && all.length > 0 && <p className="text-xs text-stone-500">{REQUEST_ACTIONS_UNAVAILABLE}</p>}
               </Card>
             )}
             {notice && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice}</p>}
+            {actionError && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}
             {content}
           </section>
         }
         right={ready ? <RequestSummary requests={all} /> : null}
       />
       {creating && <CreateTutorRequestModal user={user} onClose={() => setCreating(false)} onSuccess={setNotice} />}
+      {editing && <CreateTutorRequestModal user={user} request={editing} onClose={() => setEditing(null)} onSuccess={setNotice} />}
+      <ConfirmDialog open={Boolean(closing)} title={closing ? `Close "${closing.title}"? Tutors can no longer send offers, and pending offers will be declined.` : ''}
+        confirmLabel="Close request" cancelLabel="Keep open" onCancel={() => setClosing(null)} onConfirm={confirmClose} />
       {detail && <RequestDetailsModal request={detail.request} view={detail.view} onClose={() => setDetail(null)} />}
     </>
   )

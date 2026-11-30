@@ -1,6 +1,6 @@
 // Real-browser checks for My Requests on the Marketplace API (Phase 2C.1): loading, list from
 // /opportunities/mine with Skill names (incl. an inactive subject), fee shown only when stored,
-// disabled Edit/Close, details, error + retry (never an empty list), empty state, refresh after
+// Edit/Close offered only for OPEN requests, details, error + retry (never an empty list), empty state, refresh after
 // Create, TUTOR-only session, account switch without cache leaks, and layout at 390/768/1440.
 // Only the Axios adapter is replaced (a scripted Marketplace + Skill backend); the app is real.
 import { createRoot } from 'react-dom/client'
@@ -122,9 +122,8 @@ async function listAndDetails(frame, width) {
   assert(cards().map(card => card.querySelector('[data-request-status]').textContent).join(',') === 'Open,Closed,Cancelled', 'statuses from the response')
   const edit = [...first.querySelectorAll('button')].find(el => el.textContent.trim() === 'Edit Request')
   const closeButton = [...first.querySelectorAll('button')].find(el => el.textContent.trim() === 'Close Request')
-  assert(edit?.disabled && closeButton?.disabled, 'Edit and Close are disabled for real requests')
-  assert(![...closedCard.querySelectorAll('button')].some(el => el.textContent.trim() === 'Edit Request'), 'no Edit for a closed request')
-  assert(text().includes('Editing and closing a request are not available yet.'), 'limitation stated')
+  assert(edit && !edit.disabled && closeButton && !closeButton.disabled, 'Edit and Close are offered for an OPEN request')
+  assert(![...closedCard.querySelectorAll('button')].some(el => ['Edit Request', 'Close Request'].includes(el.textContent.trim())), 'no Edit/Close for a closed request')
   assert(text().includes('All requests3') || /All requests\s*3/.test(text()), 'summary counts real data')
   press('Cancelled')
   await until(() => cards().length === 1 && cards()[0].textContent.includes('Đã huỷ'), 'status filter')

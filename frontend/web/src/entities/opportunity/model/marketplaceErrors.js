@@ -78,3 +78,40 @@ export function getMyOpportunitiesErrorMessage(error) {
   if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
   return 'Something went wrong while loading your requests. Please try again.'
 }
+
+// PUT /opportunities/{id}: the same field rules as create, plus owner/state checks.
+export function getUpdateOpportunityErrorMessage(error) {
+  if (!error) return ''
+  if (!error.response) return 'Unable to reach TutorNET. Check your connection and try again. Your changes were not saved.'
+  const status = getHttpStatus(error)
+  if (status === 401) return 'Your session has ended. Please sign in again. Your changes were not saved.'
+  if (status === 403) return 'You can only edit your own tutoring requests. Your changes were not saved.'
+  if (status === 404) return 'This request no longer exists.'
+  if (status === 409) return 'This request is no longer open, so it can’t be edited.'
+  if (status === 422 || getProblemCode(error) === MARKETPLACE_ERROR_CODES.VALIDATION_FAILED) {
+    const { unmapped } = mapOpportunityFieldErrors(error)
+    return unmapped.length
+      ? `Please check: ${unmapped.join(', ')}. Your changes were not saved.`
+      : 'Please check the highlighted fields. Your changes were not saved.'
+  }
+  if (status === 400) return 'Some details were not in a format TutorNET accepts. Check your choices and try again.'
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  if (getProblemCode(error) === MARKETPLACE_ERROR_CODES.DEPENDENCY_UNAVAILABLE || status === 503) return 'Subject and grade checks are temporarily unavailable. Your changes were not saved; please try again shortly.'
+  return 'Something went wrong while saving your changes. Please try again.'
+}
+
+// POST /opportunities/{id}/cancel.
+export function getCancelOpportunityErrorMessage(error) {
+  if (!error) return ''
+  if (!error.response) return 'Unable to reach TutorNET. Check your connection and try again. The request is still open.'
+  const status = getHttpStatus(error)
+  if (status === 401) return 'Your session has ended. Please sign in again. The request is still open.'
+  if (status === 403) return 'You can only close your own tutoring requests.'
+  if (status === 404) return 'This request no longer exists.'
+  if (status === 409) return 'This request is already closed or cancelled.'
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  return 'Something went wrong while closing the request. Please try again.'
+}
+
+// The server state changed under the user (closed, cancelled or deleted elsewhere): refetch.
+export const isStaleOpportunityError = error => [404, 409].includes(getHttpStatus(error))

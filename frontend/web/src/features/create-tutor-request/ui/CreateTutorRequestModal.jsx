@@ -1,9 +1,8 @@
-import { CreateOpportunityModal } from '@/features/create-tutor-request/ui/CreateOpportunityModal'
-import { EditTutorRequestModal } from '@/features/create-tutor-request/ui/EditTutorRequestModal'
+import { CreateOpportunityModal, EditOpportunityModal } from '@/features/create-tutor-request/ui/CreateOpportunityModal'
 
-// Creating posts to the Marketplace API (Phase 2B). Editing still works on the existing local
-// requests until PUT /api/v1/opportunities/{id} is integrated (out of scope for Phase 2B).
-export function CreateTutorRequestModal({ user, request = null, onClose, onSuccess }) {
-  if (request) return <EditTutorRequestModal user={user} request={request} onClose={onClose} onSuccess={onSuccess} />
+// Create posts to the Marketplace API (Phase 2B); edit replaces a stored OPEN request with
+// PUT /api/v1/opportunities/{id} (Phase 2C.2). `request` is a normalized Marketplace opportunity.
+export function CreateTutorRequestModal({ request = null, onClose, onSuccess }) {
+  if (request) return <EditOpportunityModal opportunity={request} onClose={onClose} onSuccess={onSuccess} />
   return <CreateOpportunityModal onClose={onClose} onSuccess={onSuccess} />
 }

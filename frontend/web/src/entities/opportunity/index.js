@@ -13,6 +13,6 @@ export { addOpportunity, closeOpportunity, getOpportunities, initializeOpportuni
 
 // Marketplace Service (real API, Phase 2B: create only).
 export * as marketplaceApi from '@/entities/opportunity/api/marketplaceApi'
-export { MARKETPLACE_TEACHING_MODES, MARKETPLACE_STATUS, MARKETPLACE_DAYS, MARKETPLACE_LIMITS, toContractTeachingMode, fromContractTeachingMode, teachingModeFields, toCreateOpportunityRequest, normalizeOpportunity } from '@/entities/opportunity/model/marketplaceContract'
-export { MARKETPLACE_ERROR_CODES, getMarketplaceFieldErrors, mapOpportunityFieldErrors, getCreateOpportunityErrorMessage, getMyOpportunitiesErrorMessage, isAbortedRequest } from '@/entities/opportunity/model/marketplaceErrors'
-export { marketplaceKeys, bindMarketplaceSession, useCreateOpportunity, useMyOpportunities } from '@/entities/opportunity/model/marketplaceQueries'
+export { MARKETPLACE_TEACHING_MODES, MARKETPLACE_STATUS, MARKETPLACE_DAYS, MARKETPLACE_LIMITS, toContractTeachingMode, fromContractTeachingMode, teachingModeFields, toCreateOpportunityRequest, toUpdateOpportunityRequest, normalizeOpportunity } from '@/entities/opportunity/model/marketplaceContract'
+export { MARKETPLACE_ERROR_CODES, getMarketplaceFieldErrors, mapOpportunityFieldErrors, getCreateOpportunityErrorMessage, getMyOpportunitiesErrorMessage, getUpdateOpportunityErrorMessage, getCancelOpportunityErrorMessage, isStaleOpportunityError, isAbortedRequest } from '@/entities/opportunity/model/marketplaceErrors'
+export { marketplaceKeys, bindMarketplaceSession, useCreateOpportunity, useMyOpportunities, useUpdateOpportunity, useCancelOpportunity } from '@/entities/opportunity/model/marketplaceQueries'

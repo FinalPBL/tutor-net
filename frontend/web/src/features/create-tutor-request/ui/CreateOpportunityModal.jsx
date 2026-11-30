@@ -9,11 +9,12 @@ import { PriceRangeInput } from '@/features/opportunity-filter/ui/PriceRangeInpu
 import { useGrades, useSubjects } from '@/entities/skill'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import {
-  getCreateOpportunityErrorMessage, isAbortedRequest, mapOpportunityFieldErrors, teachingModeFields,
-  toCreateOpportunityRequest, useCreateOpportunity,
+  getCreateOpportunityErrorMessage, getUpdateOpportunityErrorMessage, isAbortedRequest, mapOpportunityFieldErrors, teachingModeFields,
+  toCreateOpportunityRequest, toUpdateOpportunityRequest, useCreateOpportunity, useUpdateOpportunity,
 } from '@/entities/opportunity'
+import { formatPreferredTimes } from '@/shared/utils'
 import { REQUEST_TIME_RANGES } from '@/features/create-tutor-request/model/constants'
-import { OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
+import { OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, toOpportunityFormValues, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
 
 const EMPTY = []
 
@@ -41,27 +42,54 @@ export function CreateOpportunityModal({ onClose, onSuccess }) {
       </Dialog>
     )
   }
-  return <CreateOpportunityForm onClose={onClose} onSuccess={onSuccess} />
+  return <OpportunityForm onClose={onClose} onSuccess={onSuccess} />
 }
 
-// Create Tutor Request against the real Marketplace API. Subject and grade come from the Skill
-// catalog; the request is posted only when every field passes the contract rules.
-function CreateOpportunityForm({ onClose, onSuccess }) {
+// Edit Request (PUT /api/v1/opportunities/{id}) for the owner of an OPEN request. Same form and
+// rules as create; the Backend still checks ownership and state (403 / 409).
+export function EditOpportunityModal({ opportunity, onClose, onSuccess }) {
+  const roles = useSessionRoles()
+  if (!hasLearnerRole(roles)) {
+    return (
+      <Dialog open title="Edit tutor request" onClose={onClose}>
+        <p role="alert" className="text-sm text-stone-700">Only accounts with the Learner role can edit tutoring requests.</p>
+        <div className="mt-4 flex justify-end"><PillButton onClick={onClose}>Close</PillButton></div>
+      </Dialog>
+    )
+  }
+  return <OpportunityForm opportunity={opportunity} onClose={onClose} onSuccess={onSuccess} />
+}
+
+// Create or edit a Tutor Request against the real Marketplace API. Subject and grade come from the
+// Skill catalog; the request is sent only when every field passes the contract rules.
+function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
+  const editing = Boolean(opportunity)
   const subjects = useSubjects()
   const grades = useGrades()
   const create = useCreateOpportunity()
-  const [values, setValues] = useState(OPPORTUNITY_FORM_INITIAL)
-  const [touched, setTouched] = useState({})
+  const save = useUpdateOpportunity()
+  const mutation = editing ? save : create
+  const [initial] = useState(() => (editing ? toOpportunityFormValues(opportunity, REQUEST_TIME_RANGES) : { values: OPPORTUNITY_FORM_INITIAL, windowsFit: true }))
+  const [values, setValues] = useState(initial.values)
+  // Stored windows the day × time chips cannot show stay unchanged until the user picks new ones.
+  const keepWindows = editing && !initial.windowsFit && !values.days.length && !values.times.length
+  // When editing, subject and grade are checked from the start (a retired catalog entry must be replaced).
+  const [touched, setTouched] = useState(() => (editing ? { subjectId: true, gradeId: true } : {}))
   const [submitted, setSubmitted] = useState(false)
   const [serverErrors, setServerErrors] = useState({})
   const [failure, setFailure] = useState(null)
   const locked = useRef(false)
 
   const catalog = { subjects: subjects.data ?? EMPTY, grades: grades.data ?? EMPTY }
-  const errors = useMemo(() => validateOpportunityForm(values, catalog), [values, catalog.subjects, catalog.grades]) // eslint-disable-line react-hooks/exhaustive-deps
+  const errors = useMemo(() => {
+    const next = validateOpportunityForm(values, catalog)
+    if (keepWindows) { delete next.days; delete next.times }
+    return next
+  }, [values, catalog.subjects, catalog.grades, keepWindows]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = field => serverErrors[field] ?? ((submitted || touched[field]) ? errors[field] : undefined)
   const fields = teachingModeFields(values.teachingMode)
-  const busy = create.isPending
+  const busy = mutation.isPending
+  const title = editing ? 'Edit tutor request' : 'Create tutor request'
   const subjectState = catalogState(subjects, 'subjects')
   const gradeState = catalogState(grades, 'grades')
   const catalogReady = !subjectState.disabled && !gradeState.disabled
@@ -96,20 +124,26 @@ function CreateOpportunityForm({ onClose, onSuccess }) {
     setFailure(null)
     setServerErrors({})
     try {
-      const created = await create.mutateAsync(toCreateOpportunityRequest(values, { timeRanges: REQUEST_TIME_RANGES }))
-      onSuccess?.(`Tutoring request "${created.title}" posted.`, created)
+      if (editing) {
+        const body = toUpdateOpportunityRequest(values, opportunity, { timeRanges: REQUEST_TIME_RANGES, timePreferences: keepWindows ? opportunity.timePreferences : undefined })
+        const saved = await save.mutateAsync({ id: opportunity.id, body })
+        onSuccess?.(`Tutoring request "${saved.title}" updated.`, saved)
+      } else {
+        const created = await create.mutateAsync(toCreateOpportunityRequest(values, { timeRanges: REQUEST_TIME_RANGES }))
+        onSuccess?.(`Tutoring request "${created.title}" posted.`, created)
+      }
       onClose()
     } catch (error) {
       if (isAbortedRequest(error)) return
       setServerErrors(mapOpportunityFieldErrors(error).formErrors)
-      setFailure(getCreateOpportunityErrorMessage(error))
+      setFailure(editing ? getUpdateOpportunityErrorMessage(error) : getCreateOpportunityErrorMessage(error))
     } finally {
       locked.current = false
     }
   }
 
   return (
-    <Dialog open title="Create tutor request" onClose={onClose} busy={busy}>
+    <Dialog open title={title} onClose={onClose} busy={busy}>
       <form onSubmit={submit} noValidate className="space-y-4">
         <fieldset disabled={busy} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -157,6 +191,7 @@ function CreateOpportunityForm({ onClose, onSuccess }) {
             <p className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel}`}>Preferred times *</p>
             <ChipGroup label="Preferred times" options={TIME_OPTIONS} values={values.times} onToggle={value => toggle('times', value)} />
             {shown('times') && <p className="mt-1.5 text-xs text-red-600">{shown('times')}</p>}
+            {keepWindows && <p className="mt-1.5 text-xs text-stone-500">{opportunity.timePreferences.length ? `Current times (${formatPreferredTimes(opportunity.timePreferences)}) stay unchanged unless you choose new days and times.` : 'No preferred times are saved. Choose days and times to add them.'}</p>}
           </div>
           <div data-field="description">
             <TextAreaField id="request-description" label="Description" required rows={3} maxLength={OPPORTUNITY_FORM_LIMITS.description} value={values.description} onChange={event => update('description', event.target.value)} onBlur={() => touch('description')} error={shown('description')} />
@@ -166,7 +201,7 @@ function CreateOpportunityForm({ onClose, onSuccess }) {
         <div aria-live="polite">{failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}</div>
         <div className="flex justify-end gap-2">
           <PillButton disabled={busy} onClick={onClose}>Cancel</PillButton>
-          <PillButton type="submit" variant="solid" disabled={busy || !catalogReady} aria-disabled={busy || !catalogReady}>{busy ? 'Posting…' : 'Create request'}</PillButton>
+          <PillButton type="submit" variant="solid" disabled={busy || !catalogReady} aria-disabled={busy || !catalogReady}>{busy ? (editing ? 'Saving…' : 'Posting…') : (editing ? 'Save changes' : 'Create request')}</PillButton>
         </div>
       </form>
     </Dialog>
