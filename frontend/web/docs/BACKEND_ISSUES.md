@@ -495,5 +495,6 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   `INVALID_TOKEN` with a signed-in session tries the email-change confirmation (two real calls;
   nothing is assumed). Opened while signed out, the page shows the invalid-link message with a
   hint to sign in and reopen it.
+- **Status:** the FE fallback is a workaround, not a contract solution.
 - **Proposal:** a separate `IDENTITY_EMAIL_CHANGE_URL` (e.g. `/confirm-email-change#token=`), or a
   purpose marker in the link.

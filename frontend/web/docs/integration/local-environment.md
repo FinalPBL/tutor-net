@@ -122,7 +122,8 @@ VITE_API_URL=http://localhost:8090 npx vite --port 5173 --strictPort --host 127.
 | `/profiles/me/**`, `/profiles/{id}/avatar`, `/tutors/{id}`, `/tutors/{id}/certificates/{id}/file`, `/learners/{id}`, `/locations[/{id}]` | Profile |
 | `/opportunities` (GET, POST), `/opportunities/mine`, `/opportunities/{id}` (GET, PUT), `/opportunities/{id}/cancel`, `/opportunities/{id}/offers` (GET, POST), `/offers/mine`, `/offers/{id}/accept`, `/offers/{id}/reject`, `/learning-relationships/mine` | Marketplace (same set as the Gateway, `workload.yaml` lines 109–119) |
 | `GET /subjects[/{id}]`, `GET /grades[/{id}]`, `GET /skills[/{uuid}]`, `GET /tutors/{id}/capabilit(y\|ies)`, `PUT /tutors/{id}/(teaching-pairs\|skills)` | Skill (catalog reads and tutor capability; ADMIN writes and skill relationships are not exposed) |
-| `/internal/**`, `/api/v1/admin/**`, `/actuator/**`, `/client-logs/**`, other Skill paths, anything else | Denied: 404 `EDGE_ROUTE_NOT_ALLOWED` (a wrong method returns 405) |
+| Admin (since 2026-12-01): the Gateway admin routes of Identity, Profile, Skill writes and Social Content moderation — see [admin-dashboard.md](admin-dashboard.md) | Identity / Profile / Skill / Social |
+| `/internal/**`, `/actuator/**`, `/client-logs/**`, other `/api/v1/admin/**` paths, anything else | Denied: 404 `EDGE_ROUTE_NOT_ALLOWED` (a wrong method returns 405) |
 
 The edge also removes `Forwarded` and `X-Forwarded-*` headers, never retries, and logs only
 method, path, service, status and duration. Upstreams can be overridden through

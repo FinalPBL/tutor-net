@@ -37,6 +37,8 @@ is intentionally dormant until real AWS values and secrets are supplied.
 | 12 | search-service | Yes (`/search/tutors`, `/search/opportunities`) | **BLOCKED** (BE-027, BE-023) | Find Tutors: MOCK; Find Requests uses the Marketplace list | Tokens rejected; no opportunity projection producer |
 | 13 | feed-service | Yes (`GET /api/v1/feed`, cursor) | NOT IMPLEMENTED (deferred) | Home reads Social Content posts and Marketplace requests directly | Ranking adds value only with follows (Social Graph) and opportunity events (BE-023); items would need one extra `GET /posts/{id}` each |
 
+**Admin Dashboard (2026-12-01): INTEGRATED & VERIFIED locally** — users (status, roles, sessions), roles & permissions, tutor and certificate verification, subjects/grades/skills, Social Content moderation; ADMIN-only route guard; exact Gateway admin routes on the local edge. [Details](integration/admin-dashboard.md)
+
 Summary (2026-11-30, after the account settings pass): integrated & verified locally — Identity (auth, password, sessions, username, email change, disable account), Profile (Learner + Tutor, public tutor profile, certificate review requests), Skill (catalog, teaching pairs, named skills), Marketplace (all public endpoints), Social Content (Home feed, composer, likes, comments, images). Blocked: becoming a tutor (BE-012), Notification/Review/Messaging/Search (BE-027, still open on every branch), Social Graph (not merged), Feed (needs Social Graph and BE-023), Google sign-in (no client ID). Not implemented in the backend: Scheduling, Subscription. Admin APIs (roles, verification decisions, catalogs) have no FE screen yet.
 
 Multi-service local environment: `VITE_API_URL` points at the local edge
