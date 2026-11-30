@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChangePasswordForm, SessionsPanel } from '@/features/account-security'
 import { Link } from 'react-router-dom'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { EditProfileForm } from '@/features/edit-profile/ui/EditProfileForm'
@@ -87,6 +88,9 @@ export function TutorMyProfile({ account, preview }) {
       <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div></ProfileSection>
     </div>}
   />
-    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm"><p className="text-sm leading-relaxed text-neutral-600">{security === 'Change Password' ? 'Password changes require backend support. No password has been changed.' : 'Account settings are a UI preview. No account settings have been changed.'}</p><PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton></Dialog>
+    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
+      {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <SessionsPanel /> : null}
+      {security && security !== 'Change Password' && <PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton>}
+    </Dialog>
   </div>
 }

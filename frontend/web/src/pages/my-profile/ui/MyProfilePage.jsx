@@ -1,4 +1,5 @@
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
+import { ChangePasswordForm, SessionsPanel } from '@/features/account-security'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { useMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
@@ -77,7 +78,7 @@ export function MyProfilePage() {
       {account.mode === 'learner' && editable && <EducationSection />}
       <Card>
         <h2 className="text-xl font-semibold">Account &amp; Security</h2>
-        <p className="my-3 text-sm text-neutral-600">Password and account settings are not available yet. No account changes are made here.</p>
+        <p className="my-3 text-sm text-neutral-600">Change your password or review where your account is signed in.</p>
         <div className="flex flex-wrap gap-3"><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>
       </Card>
       {account.applicationLabel && <Card>
@@ -92,6 +93,9 @@ export function MyProfilePage() {
       </Card>}
       <Link to={ROUTES.home} className="text-sm text-primary underline">Back to Dashboard</Link>
     </main>
-    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm"><p className="text-sm leading-relaxed text-neutral-600">{security === 'Change Password' ? 'Password changes require backend support. No password has been changed.' : 'Account settings are a UI preview. No account settings have been changed.'}</p><PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton></Dialog>
+    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
+      {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <SessionsPanel /> : null}
+      {security && security !== 'Change Password' && <PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton>}
+    </Dialog>
   </>
 }

@@ -73,3 +73,22 @@ export async function getCurrentAccount({ signal } = {}) {
   const { data } = await api.get('/api/v1/users/me', { signal })
   return data
 }
+
+// Own account (Identity AccountController). A password change bumps the account's auth version:
+// every session, including this one, must sign in again. Passwords are sent as typed, like
+// login and register (the server normalizes them).
+export async function changePassword({ currentPassword, newPassword }, { signal } = {}) {
+  await api.post('/api/v1/users/me/password', { currentPassword, newPassword }, { signal })
+}
+// Sessions: [{ sessionId, createdAt, lastUsedAt, expiresAt, current }].
+export async function listSessions({ signal } = {}) {
+  const { data } = await api.get('/api/v1/users/me/sessions', { signal })
+  return data
+}
+export async function revokeSession(sessionId, { signal } = {}) {
+  await api.delete(`/api/v1/users/me/sessions/${encodeURIComponent(sessionId)}`, { signal })
+}
+// Signs out every session of the account, this one included.
+export async function revokeAllSessions({ signal } = {}) {
+  await api.delete('/api/v1/users/me/sessions', { signal })
+}

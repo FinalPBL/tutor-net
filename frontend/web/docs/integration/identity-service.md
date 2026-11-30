@@ -192,3 +192,19 @@ the uncommitted Learner Profile work.
 [BE-007]: ../BACKEND_ISSUES.md#be-007
 [BE-008]: ../BACKEND_ISSUES.md#be-008
 [BE-017]: ../BACKEND_ISSUES.md#be-017
+
+## Account & Security on My Profile (2026-11-30)
+
+INTEGRATED & VERIFIED (local; browser smoke `e2e/selenium/smoke/account-security-smoke.mjs` PASS on a
+throwaway account). The existing "Change Password" and "Account settings" buttons (learner and tutor
+My Profile) now open real dialogs:
+
+| Feature | Endpoint | Behaviour |
+|---|---|---|
+| Change password | `POST /api/v1/users/me/password` `{ currentPassword, newPassword }` → 204 | Same password policy as register/reset (`checkNewPassword`); wrong current password → `AUTHENTICATION_FAILED`. Identity bumps the auth version, so **every session ends**: the dialog says so and "Sign in again" logs out locally. Verified: old password 401, new 200. |
+| Signed-in sessions | `GET /api/v1/users/me/sessions` | `{ sessionId, createdAt, lastUsedAt, expiresAt, current }`; "This device" first |
+| Sign out another session | `DELETE /api/v1/users/me/sessions/{id}` → 204 | Verified: that session's refresh token is then refused (401) |
+| Sign out everywhere | `DELETE /api/v1/users/me/sessions` → 204 | Confirmation first; ends this session too, then local logout |
+
+Not integrated yet (UI not designed): change username (`PUT /users/me/username`), change email
+(`/users/me/email-change-requests`, `/email-changes/confirm`), Google sign-in/link, disable account.
