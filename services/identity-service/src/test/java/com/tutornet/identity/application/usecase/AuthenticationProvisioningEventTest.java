@@ -82,11 +82,26 @@ class AuthenticationProvisioningEventTest {
                                         1,
                                         List.of("LEARNER")),
                                 false));
-        when(tokens.opaque()).thenReturn("token");
-        when(tokens.hash("token")).thenReturn("token-hash");
+        when(tokens.opaque()).thenReturn("verification-token", "unrecoverable-password", "reset-token");
+        when(passwords.encode("unrecoverable-password")).thenReturn("disabled-hash");
+        when(tokens.hash(any())).thenAnswer(call -> call.getArgument(0) + "-hash");
+        when(store.lockUser(userId))
+                .thenReturn(java.util.Optional.of(new IdentityAccount(
+                        userId, accountId, "a@example.test", "disabled-hash", false, "ACTIVE", 2, List.of("LEARNER"))));
 
         auth.register("a@example.test", "A strong passphrase 2026!");
         auth.register("a@example.test", "A strong passphrase 2026!");
+
+        var order = inOrder(store, mail);
+        order.verify(store).resetPassword(userId, "disabled-hash", clock.instant());
+        order.verify(store).lockUser(userId);
+        order.verify(store)
+                .addAction(
+                        argThat(action -> action.purpose().equals("RESET_PASSWORD")
+                                && action.authVersion() == 2
+                                && action.hash().equals("reset-token-hash")),
+                        eq(clock.instant()));
+        order.verify(mail).send("a@example.test", "RESET_PASSWORD", "reset-token");
 
         verify(publisher).publish(eq(userId), isNull());
     }

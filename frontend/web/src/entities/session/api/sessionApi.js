@@ -73,3 +73,10 @@ export async function getCurrentAccount({ signal } = {}) {
   const { data } = await api.get('/api/v1/users/me', { signal })
   return data
 }
+
+// Identity revokes every session after an email change; discard the local tokens too.
+export async function confirmEmailChange(token) {
+  const epoch = tokenStore.epoch
+  await api.post('/api/v1/users/me/email-changes/confirm', { token })
+  if (tokenStore.epoch === epoch) tokenStore.clear()
+}

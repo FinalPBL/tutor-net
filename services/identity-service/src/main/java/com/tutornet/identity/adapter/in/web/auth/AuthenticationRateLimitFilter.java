@@ -59,11 +59,11 @@ public final class AuthenticationRateLimitFilter extends OncePerRequestFilter {
             window = minute;
         }
         if (total >= totalAttempts) return false;
-        total++;
         Integer count = counters.get(key);
         if (count == null && counters.size() >= maxClients) return false;
         int used = count == null ? 0 : count;
         if (used >= limit) return false;
+        total++;
         counters.put(key, used + 1);
         return true;
     }

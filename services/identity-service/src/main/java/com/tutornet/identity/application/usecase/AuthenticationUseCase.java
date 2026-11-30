@@ -48,8 +48,16 @@ public final class AuthenticationUseCase implements AuthOperations {
         String hash = passwords.encode(PasswordPolicy.validateNewPassword(password));
         IdentityStore.RegistrationResult result = store.register(normalized, hash, clock.instant());
         IdentityAccount account = result.account();
-        if (result.created()) provisioningEvents.publish(account.userId(), null);
-        sendAction(account, "VERIFY_EMAIL", verificationTtl);
+        if (result.created()) {
+            provisioningEvents.publish(account.userId(), null);
+            sendAction(account, "VERIFY_EMAIL", verificationTtl);
+        } else {
+            // Neither registrant has proved mailbox ownership. Disable the old credential and
+            // all outstanding action tokens; only the mailbox owner can set a usable password.
+            store.resetPassword(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
+            account = store.lockUser(account.userId()).orElseThrow();
+            sendAction(account, "RESET_PASSWORD", resetTtl);
+        }
         return new Registration(account.userId(), account.accountId());
     }
 

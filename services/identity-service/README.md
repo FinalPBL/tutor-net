@@ -1,14 +1,15 @@
 # Identity Service — TutorNET
 
-**Cập nhật: 04/11/2026** · **Phạm vi: `services/identity-service`**
+**Cập nhật: 01/12/2026** · **Phạm vi: `services/identity-service`**
 
 Identity Service quản lý **danh tính và quyền truy cập** của TutorNET: đăng ký,
 xác minh email, mật khẩu, đăng nhập (LOCAL và Google), phiên đăng nhập, khoá tài
 khoản và phân quyền theo role/permission. Service có PostgreSQL riêng, không lưu
 hồ sơ Tutor/Learner (thuộc profile-service) và không đọc database của service khác.
 
-Trạng thái: backend, tài liệu API và công cụ chạy/kiểm thử local đã có. Giao diện
-frontend cho các luồng này chưa hoàn thành.
+Trạng thái: backend, tài liệu API và công cụ chạy/kiểm thử local đã có. Web đã
+tích hợp các luồng xác thực cơ bản và xác nhận đổi email. Phạm vi tích hợp chi tiết
+xem [tài liệu frontend](../../frontend/web/docs/integration/identity-service.md).
 
 ## 1. Tổng quan kết quả
 
@@ -16,13 +17,16 @@ frontend cho các luồng này chưa hoàn thành.
 |---|---|
 | API đã triển khai | **45 API** (không tính route alias và JWKS) |
 | Smoke test trên stack local (27/10) | 42 API, 73 HTTP checks đạt |
-| Unit và architecture tests (04/11) | **218 tests đạt** |
-| Integration tests (04/11) | **48 tests đạt**, trong đó `AuthenticationFlowIT` 35 tests |
+| Unit và architecture tests (01/12) | **243 tests đạt** |
+| Integration tests (01/12) | **63 tests đạt**, trong đó `AuthenticationFlowIT` 41 tests |
+| Frontend tests (01/12) | **807 tests đạt**, 11 tests bỏ qua; build và lint đạt |
 | Database | 15 bảng khi bật schema outbox; migration mới nhất **V20** |
 
 Ba API Google (06/19/20) mới được kiểm thử bằng token ký với khoá thử, chưa thử
-với tài khoản Google thật. Ngày 04/11 đã chạy lại toàn bộ build gate trên bản sao
-cô lập của source hiện tại; chưa chạy lại smoke trên stack local. Xem [verification.md](docs/identity/verification.md).
+với tài khoản Google thật. Ngày 01/12 đã chạy toàn bộ build gate trên bản sao
+cô lập có source giống workspace, với profile `test`: không lỗi hoặc test bị bỏ qua
+ở backend; Spotless và JaCoCo đạt. Chưa chạy lại smoke trên stack local hoặc luồng
+SMTP qua trình duyệt trong đợt này. Xem [verification.md](docs/identity/verification.md).
 
 ## 2. Chức năng
 
@@ -33,9 +37,12 @@ cô lập của source hiện tại; chưa chạy lại smoke trên stack local.
 - Gửi link xác minh (hạn mặc định 24 giờ); DB chỉ lưu bản băm SHA-256 của token.
 - Gửi lại link có thời gian chờ 60 giây; link mới làm link cũ mất hiệu lực.
 - Email chưa xác minh thì không đăng nhập được.
-- **Chống chiếm email trước khi chủ thật đăng ký (02/11):** đăng ký lại một
-  email chưa xác minh sẽ thay mật khẩu cũ và vô hiệu mọi token đã phát. Người
-  đăng ký trước mà không sở hữu email sẽ mất quyền truy cập.
+- **Đăng ký lại email chưa xác minh:** vô hiệu mật khẩu cũ và các action token,
+  gửi link reset để chủ hộp thư tự đặt mật khẩu. Không kích hoạt mật khẩu của
+  người đăng ký trước hoặc dùng mật khẩu từ request đăng ký lại. Link reset có hạn
+  mặc định 15 phút; reset thành công đồng thời xác minh email và thu hồi mọi phiên.
+  Link xác minh cũ không còn dùng được; gửi lại link xác minh cũng không khôi phục
+  mật khẩu cũ.
 
 ### 2.2. Đăng nhập, refresh token và đăng xuất
 - Đăng nhập bằng email hoặc username cùng mật khẩu. Sai thông tin vẫn chạy một
@@ -55,7 +62,13 @@ cô lập của source hiện tại; chưa chạy lại smoke trên stack local.
   mật khẩu hiện tại. Cả hai đều tăng `auth_version` và đăng xuất mọi phiên.
   Reset bằng token hợp lệ đồng thời xác minh email LOCAL.
 - Đặt và đổi username, kiểm tra username còn trống.
-- Đổi email: xếp hàng gửi link tới email mới, chỉ đổi sau khi xác nhận; TTL cấu hình được (mặc định 30 phút).
+- Đổi email: gửi link tới email mới, TTL mặc định 30 phút qua
+  `identity.auth.email-change-ttl`. Link có dạng
+  `<verification-url>#token=<token>&purpose=CHANGE_EMAIL`.
+- Web nhận diện link đổi email và gọi `POST /api/v1/users/me/email-changes/confirm`
+  bằng phiên đăng nhập hiện tại. Nếu chưa đăng nhập, người dùng đăng nhập bằng
+  email hiện tại rồi mở lại link trong cùng trình duyệt. Sau khi xác nhận, mọi phiên
+  bị thu hồi; web xóa token cục bộ và yêu cầu đăng nhập lại bằng email mới.
 - Đăng nhập, liên kết và gỡ liên kết Google. Không tự gộp tài khoản theo email.
 
 ### 2.4. Quản lý phiên
@@ -83,7 +96,11 @@ cô lập của source hiện tại; chưa chạy lại smoke trên stack local.
 - `GET /.well-known/jwks.json`: khoá công khai để service khác tự kiểm tra JWT.
 - `GET /internal/v1/users/{id}/access-context`: trả role và trạng thái mới nhất,
   chỉ client `profile-service` gọi được (Basic auth riêng; JWT người dùng bị từ chối).
-- Chưa kiểm chứng luồng end-to-end Identity–Profile; chưa phát sự kiện tạo Profile.
+- Có publisher sự kiện `identity.user.created` qua transactional outbox, topic mặc
+  định `identity.user-events.v1`. Cần bật rõ `identity.provisioning.enabled`,
+  `platform.messaging.outbox.enabled` và `platform.messaging.kafka.enabled` để gửi qua Kafka.
+- Đợt kiểm thử 01/12 đã kiểm tra phát sự kiện qua Kafka container; không bổ sung
+  bằng chứng end-to-end Identity–Profile trên môi trường triển khai.
 
 ## 3. Danh sách 45 API
 
@@ -148,7 +165,9 @@ Bản thiết kế ERD ban đầu có 9 bảng. Phần khác biệt (cấu trúc
 bảng bổ sung) và lý do được ghi trong
 [erd-business-alignment.md](docs/identity/erd-business-alignment.md).
 
-`outbox_events` hiện chỉ có bảng, chưa có code ghi hay phát sự kiện.
+`outbox_events` là bảng ERD riêng. Luồng phát sự kiện provisioning dùng
+`platform_outbox_event` của platform khi bật capability Outbox; không dùng bảng
+`outbox_events` để phát sự kiện.
 
 ## 6. Chạy local
 
@@ -156,9 +175,17 @@ bảng bổ sung) và lý do được ghi trong
 cd services/identity-service
 python3 scripts/prepare-local.py   # lần đầu: cấu hình, khóa ký và khóa mã hóa email
 docker compose --env-file .local/runtime.env -f compose.local.yaml up -d --wait   # PostgreSQL + Mailpit
-./mvnw -B -ntp clean verify        # build gate: unit + integration test (cần Docker)
+SPRING_PROFILES_ACTIVE=test ./mvnw -U -B -ntp clean verify  # build gate; cần Docker, Kafka thử nghiệm dùng PLAINTEXT
 bash scripts/run-local.sh          # chạy service, chi tiết: docs/identity/local-runtime.md
 ```
+
+Yêu cầu build: JDK 21 trở lên, Docker đang chạy và tài khoản có quyền truy cập
+Docker socket. Maven Wrapper sinh mã protobuf bằng container và integration test
+khởi tạo PostgreSQL/Kafka qua Testcontainers. Profile `test` cho phép listener
+Kafka `PLAINTEXT` trong môi trường kiểm thử; không dùng cấu hình này cho production.
+
+Nếu IDE tự biên dịch đồng thời vào `target/`, chạy build trên bản sao cô lập,
+đồng thời giữ cấu trúc tương đối `services/identity-service` và `contracts/proto`.
 
 | Thành phần | Địa chỉ |
 |---|---|
@@ -177,7 +204,20 @@ Script giữ nguyên secret của client và khóa mail đã có. Không làm m�
 vì Flyway tự áp dụng migration lúc khởi động. Môi trường đã có V18 mà chưa bật
 outbox thì sau này không bật V17 được nếu không cấu hình `outOfOrder`.
 
-## 7. Vấn đề còn tồn tại
+## 7. Các lỗi đã sửa và giới hạn
+
+### Bản sửa ngày 01/12/2026
+
+| Lỗi | Hành vi sau khi sửa |
+|---|---|
+| Đăng ký lại email chưa xác minh giữ mật khẩu người đăng ký trước | Vô hiệu mật khẩu và token cũ; chủ hộp thư đặt mật khẩu qua link reset |
+| Request đã bị giới hạn IP vẫn tiêu hao quota chung | Chỉ tăng bộ đếm toàn instance khi request vượt qua kiểm tra quota riêng và giới hạn bộ nhớ |
+| Link đổi email đi vào API xác minh đăng ký | Fragment phân biệt `CHANGE_EMAIL`; web gọi API đổi email có xác thực và xóa phiên sau thành công |
+
+Các test hồi quy kiểm tra mật khẩu cũ không đăng nhập được, quota của IP khác vẫn
+còn, nội dung link SMTP, định tuyến API trên web và trạng thái sau khi phiên bị thu hồi.
+
+### Các đợt hardening trước
 
 Đợt hardening 04/11 xử lý danh sách review như sau (chi tiết và giới hạn ở
 [ADR 0004](../../docs/adr/0004-identity-security-and-delivery-hardening.md)):
@@ -201,12 +241,12 @@ Giới hạn: quota hiện theo instance, chưa chống abuse phân tán; SMTP c
 sau crash và không bảo đảm gửi trước khi token hết hạn. Không tuyên bố thời gian phản hồi
 hoàn toàn đồng nhất. Cần giám sát hàng đợi/retry và quản lý khóa mã hóa ngoài DB.
 
-Chưa làm hoặc chưa kiểm chứng:
+### Giới hạn và phần chưa kiểm chứng
 
 | Hạng mục | Trạng thái |
 |---|---|
 | Google | Chưa thử với Client ID và tài khoản thật |
-| Frontend | Lệch contract: field `identifier`/`email` khi login, OTP hay link xác minh, độ dài mật khẩu, chọn role khi đăng ký |
+| Frontend | Đã đồng bộ login, xác minh bằng link và xác nhận đổi email; chưa chạy lại luồng SMTP qua trình duyệt trong đợt 01/12 |
 | Đăng ký mở rộng | Chưa chọn role, chưa hỗ trợ số điện thoại |
 | Lưu token phía client | Chưa có HttpOnly cookie |
 | Email thật | Local dùng Mailpit, chưa thử SMTP bên ngoài |
