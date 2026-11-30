@@ -154,9 +154,11 @@ Backend rules surfaced in the UI: every tutor change puts verification back to `
 Still MOCK / blocked: "Become a Tutor" application (local draft, [BE-012] — no self-service
 TUTOR role, re-checked 2026-11-30 on `origin/dev`); the unlinked `/tutor-profile` onboarding
 form. The admin decision endpoint is not exposed by the local edge (admin UI out of scope).
-Gateway (`workload.yaml`) routes every tutor path used here; it also routes
-`POST /profiles/me/tutor/certificates/{id}/verification-requests`, which the Profile Service
-does not implement (no `CertificateController` mapping), so the FE does not call it.
+Gateway (`workload.yaml`) routes every tutor path used here, including
+`POST /profiles/me/tutor/certificates/{id}/verification-requests` (implemented in
+`AdminCertificateController`; an earlier note here wrongly said it was missing). A REJECTED
+certificate shows *Request review again* (integrated 2026-11-30, browser smoke PASS after an
+admin rejection via the API).
 
 Smoke (2026-11-30): `e2e/selenium/smoke/tutor-profile-smoke.mjs` PASS (name, teaching details,
 area, Skill pairs, session rate, experience add/delete, certificate upload/open/delete,

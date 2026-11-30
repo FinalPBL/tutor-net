@@ -208,3 +208,24 @@ My Profile) now open real dialogs:
 
 Not integrated yet (UI not designed): change username (`PUT /users/me/username`), change email
 (`/users/me/email-change-requests`, `/email-changes/confirm`), Google sign-in/link, disable account.
+
+## Account settings (2026-11-30)
+
+*Account settings* on My Profile (learner and tutor modes) — `features/account-security/ui/AccountSettings.jsx`:
+
+| Feature | API | Notes |
+|---|---|---|
+| Sign-in methods | `GET /api/v1/users/me/auth-accounts` | Providers `LOCAL` / `GOOGLE` |
+| Username | `GET /api/v1/usernames/{u}/availability`, `PUT /api/v1/users/me/username` (`currentPassword`) | Rule `[a-z][a-z0-9_]{2,31}`, reserved names refused. Ends every session; sign-in with the username works. `/users/me` does not return the username, so the current one cannot be shown. |
+| Email change | `POST /users/me/email-change-requests` (`email`, `currentPassword`), `…/resend`, `POST /users/me/email-changes/confirm` (`token`) | Confirmation ends every session. The link uses the **verification URL** (BE-028): `/verify-email` first tries verification, and on `INVALID_TOKEN` with a signed-in session tries the email-change confirmation. |
+| Sign out other sessions | `DELETE /users/me/sessions/others` | In the sessions panel |
+| Disable account | `POST /users/me/disable` (`currentPassword`) | Confirm dialog; signs out. `LAST_ADMIN` (409) shown. |
+
+Not integrated: Google sign-in / link / unlink (`/auth/google`, `/users/me/auth-accounts/google`)
+need a Google ID token, and the FE has no Google client ID configured — the *Continue with
+Google* button still does nothing (BLOCKED: configuration decision). Admin endpoints have no FE screen.
+
+Smoke (2026-11-30): `e2e/selenium/smoke/account-settings-smoke.mjs` PASS on a throwaway
+account (sign-in methods, username → sign in with it, email change via the Mailpit link →
+sign in with the new email, disable → login 401). `DELETE /sessions/others` checked by API (204,
+current session still 200).

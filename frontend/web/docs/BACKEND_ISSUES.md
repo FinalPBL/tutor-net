@@ -40,7 +40,8 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Open |
 | [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open |
 | [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
-| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open |
+| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open (re-checked 2026-11-30 on all branches) |
+| [BE-028](#be-028) | Low | BACKEND_CONTRACT_GAP: the email-change link uses the email verification URL | Identity Service | Open (FE handles it) |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -478,3 +479,21 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   (Notification API layer ready, UI patch kept in `integration/patches/`).
 - **Proposal:** apply the Marketplace decoder setup (`validateType(false)` plus the explicit
   `at+jwt` type check in `tokenValidator`) to the four services.
+- **Re-check (2026-11-30, after fetch):** no `validateType` change in the four services on
+  `origin/dev`, `origin/integration/four-social-services` or their `feat/*` branches. Still open;
+  `notification-ui-wiring.patch` stays unapplied.
+
+<a id="be-028"></a>
+## BE-028 — BACKEND_CONTRACT_GAP: the email-change link uses the verification URL
+
+- **Evidence:** `SmtpIdentityMail.send` builds `CHANGE_EMAIL` links from the same `verifyUrl`
+  as `VERIFY_EMAIL` (`<verification-url>#token=…`), while the two tokens are confirmed by
+  different endpoints (`POST /auth/verification/confirm` public; `POST /users/me/email-changes/confirm`
+  with the signed-in session).
+- **Required FE behavior:** open the link and confirm the email change.
+- **Existing behavior / FE handling:** the verification page tries verification first, and on
+  `INVALID_TOKEN` with a signed-in session tries the email-change confirmation (two real calls;
+  nothing is assumed). Opened while signed out, the page shows the invalid-link message with a
+  hint to sign in and reopen it.
+- **Proposal:** a separate `IDENTITY_EMAIL_CHANGE_URL` (e.g. `/confirm-email-change#token=`), or a
+  purpose marker in the link.
