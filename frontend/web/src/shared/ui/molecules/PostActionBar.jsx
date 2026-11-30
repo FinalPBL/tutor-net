@@ -28,12 +28,16 @@ function PostAction({ Icon, label, isActive = false, onClick }) {
   )
 }
 
-export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSend, saved, onToggleSaved, showEngagement = true }) {
-  const [isLiked, toggleLiked] = usePostLiked(postId)
+// Uncontrolled (local like state) unless `liked` is given: then the like state, count and
+// handlers come from the caller (Social Content API), and Comment calls `onComment`.
+export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSend, saved, onToggleSaved, showEngagement = true, liked, likeCount: controlledLikes, onToggleLike, onComment, likeBusy = false, commentsOpen }) {
+  const [localLiked, toggleLocalLiked] = usePostLiked(postId)
   const [feedback, setFeedback] = useState('')
-  const likeCount = initialLikes + (isLiked ? 1 : 0)
-  const activeStates = { Like: isLiked }
-  const handlers = { Like: toggleLiked }
+  const controlled = typeof liked === 'boolean'
+  const isLiked = controlled ? liked : localLiked
+  const likeCount = controlled ? controlledLikes ?? 0 : initialLikes + (isLiked ? 1 : 0)
+  const activeStates = { Like: isLiked, Comment: Boolean(commentsOpen) }
+  const handlers = { Like: controlled ? (likeBusy ? undefined : onToggleLike) : toggleLocalLiked, Comment: onComment }
   async function handleSend() {
     try {
       const result = await onSend?.()

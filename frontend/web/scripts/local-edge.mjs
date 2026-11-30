@@ -21,6 +21,7 @@ export function loadUpstreams(env = process.env) {
     profile: env.EDGE_PROFILE_URL || 'http://127.0.0.1:8083',
     marketplace: env.EDGE_MARKETPLACE_URL || 'http://127.0.0.1:8084',
     skill: env.EDGE_SKILL_URL || 'http://127.0.0.1:8085',
+    social: env.EDGE_SOCIAL_URL || 'http://127.0.0.1:8086',
   }
   for (const [name, value] of Object.entries(upstreams)) {
     const url = new URL(value)
@@ -62,6 +63,16 @@ export const ROUTES = [
   ['marketplace', ['GET'], /^\/api\/v1\/learning-relationships\/mine$/],
 
   ['skill', ['GET'], new RegExp(`^/api/v1/(subjects|grades)(/${ID})?$`)],
+
+  // Social Content (SocialContentController): posts, comments, likes, image upload URLs.
+  // Moderation (ADMIN) and client logs are not exposed.
+  ['social', ['GET', 'POST'], /^\/api\/v1\/posts$/],
+  ['social', ['GET', 'PUT', 'DELETE'], new RegExp(`^/api/v1/posts/${ID}$`)],
+  ['social', ['GET'], new RegExp(`^/api/v1/posts/${ID}/image-url$`)],
+  ['social', ['GET', 'POST'], new RegExp(`^/api/v1/posts/${ID}/comments$`)],
+  ['social', ['POST', 'PUT', 'DELETE'], new RegExp(`^/api/v1/posts/${ID}/like$`)],
+  ['social', ['PUT', 'DELETE'], new RegExp(`^/api/v1/comments/${ID}$`)],
+  ['social', ['POST'], /^\/api\/v1\/images\/upload-url$/],
 ]
 
 // Never routed, even if a future pattern would match (BE-011: admin paths overlap).

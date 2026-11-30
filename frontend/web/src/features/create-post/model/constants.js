@@ -4,7 +4,9 @@ export const MEDIA_KINDS = Object.freeze({ PHOTO: 'photo', DOCUMENT: 'document' 
 export const MEDIA_STATUS = Object.freeze({ UPLOADING: 'uploading', READY: 'ready', ERROR: 'error' })
 const MB = 1024 * 1024
 export const MEDIA_RULES = Object.freeze({
-  [MEDIA_KINDS.PHOTO]: { types: ['image/jpeg', 'image/png', 'image/webp'], maxCount: 5, maxSize: 5 * MB, sizeLabel: '5 MB', accept: 'image/jpeg,image/png,image/webp' },
+  // Social Content accepts one image per post: JPEG, PNG or WebP, at most 10 MB.
+  [MEDIA_KINDS.PHOTO]: { types: ['image/jpeg', 'image/png', 'image/webp'], maxCount: 1, maxSize: 10 * MB, sizeLabel: '10 MB', accept: 'image/jpeg,image/png,image/webp' },
+  // Not supported by Social Content (no document attachments): the picker is shown disabled.
   [MEDIA_KINDS.DOCUMENT]: { types: ['application/pdf'], maxCount: 3, maxSize: 10 * MB, sizeLabel: '10 MB', accept: 'application/pdf' },
 })
 export const MOCK_UPLOAD_PROGRESS = [20, 60, 100]

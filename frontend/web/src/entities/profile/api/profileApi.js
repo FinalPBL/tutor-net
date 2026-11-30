@@ -77,3 +77,8 @@ export async function updateEducation(id, patch, { signal } = {}) {
 export async function deleteEducation(id, { signal } = {}) {
   await api.delete(`${EDUCATIONS_PATH}/${encodeURIComponent(id)}`, { signal })
 }
+
+// Public learner profile (Profile Service): 404 unless the learner completed a public profile.
+export async function getPublicLearner(userId, { signal } = {}) {
+  return (await api.get(`/api/v1/learners/${encodeURIComponent(userId)}`, { signal })).data
+}

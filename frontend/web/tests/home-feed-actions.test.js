@@ -6,6 +6,9 @@ import { getFeedPosts } from '@/entities/post'
 import { FEED_ITEM_TYPES, OPPORTUNITY_STATUS } from '@/shared/constants'
 import { PostCard } from '@/widgets/home-feed/ui/PostCard'
 import { HomeFeed } from '@/widgets/home-feed/ui/HomeFeed'
+import { describeRequest, normalizeOpportunity } from '@/entities/opportunity'
+import { normalizeSocialPost } from '@/entities/post'
+import { opportunityDto, seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 import { filterFeedPosts } from '@/widgets/home-feed/model/feedTabs'
 
 beforeEach(() => vi.stubGlobal('React', React))
@@ -60,13 +63,22 @@ test('feed tab filtering uses the post discriminator without changing source dat
 })
 
 test('home feed renders accessible tabs and all posts by default', () => {
-  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null,
-    React.createElement(HomeFeed, { userInitials: 'MT', posts, applications: [], onApply: vi.fn() })))
+  // Real-shaped items: one Social Content post and one OPEN Marketplace request.
+  signIn(['TUTOR'])
+  const post = normalizeSocialPost({ id: 'p1', authorUserId: 'someone', content: 'Hello', createdAt: '2026-11-30T10:00:00Z', likeCount: 2, commentCount: 1, likedByActor: false })
+  const request = normalizeOpportunity(opportunityDto(1))
+  const items = [
+    { id: 'post-p1', type: FEED_ITEM_TYPES.SOCIAL_POST, createdAt: post.createdAt, post },
+    { id: 'request-1', type: FEED_ITEM_TYPES.TUTORING_OPPORTUNITY, createdAt: 0, request, view: describeRequest(request) },
+  ]
+  const markup = renderToStaticMarkup(withClient(seededClient(), React.createElement(MemoryRouter, null,
+    React.createElement(HomeFeed, { userInitials: 'MT', items }))))
   expect(markup).toContain('role="tablist"')
   expect(markup).toContain('All Posts')
   expect(markup).toContain('Tutoring Requests')
   expect(markup).toContain('Community Posts')
   expect(markup).toContain('aria-selected="true"')
-  expect(markup.match(/data-opportunity-body/g).length).toBeGreaterThan(0)
+  expect(markup.match(/data-opportunity-id/g).length).toBe(1)
+  expect(markup.match(/data-social-post-id/g).length).toBe(1)
   expect(markup).toContain('aria-label="Share"')
 })

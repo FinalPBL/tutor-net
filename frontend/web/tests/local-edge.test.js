@@ -5,6 +5,21 @@ const route = (method, path) => resolveRoute(method, path)
 
 describe('local edge routing (deny by default)', () => {
   it.each([
+    ['GET', '/api/v1/posts?page=0&size=10'], ['POST', '/api/v1/posts'], ['GET', '/api/v1/posts/p1'], ['PUT', '/api/v1/posts/p1'],
+    ['DELETE', '/api/v1/posts/p1'], ['GET', '/api/v1/posts/p1/image-url'], ['GET', '/api/v1/posts/p1/comments'],
+    ['POST', '/api/v1/posts/p1/comments'], ['PUT', '/api/v1/posts/p1/like'], ['DELETE', '/api/v1/posts/p1/like'],
+    ['PUT', '/api/v1/comments/c1'], ['DELETE', '/api/v1/comments/c1'], ['POST', '/api/v1/images/upload-url'],
+  ])('%s %s → social', (method, path) => {
+    expect(route(method, path)).toEqual({ status: 200, service: 'social' })
+  })
+
+  it.each([
+    ['GET', '/api/v1/moderation/posts'], ['POST', '/api/v1/posts/p1/moderation/hide'], ['POST', '/api/v1/comments/c1/moderation/restore'],
+  ])('%s %s (Social Content moderation, ADMIN) is not exposed', (method, path) => {
+    expect(route(method, path).status).toBe(404)
+  })
+
+  it.each([
     ['POST', '/api/v1/auth/register'], ['POST', '/api/v1/auth/login'], ['POST', '/api/v1/auth/token/refresh'],
     ['POST', '/api/v1/auth/logout'], ['POST', '/api/v1/auth/verification/request'], ['POST', '/api/v1/auth/verification/confirm'],
     ['GET', '/api/v1/auth/me'], ['GET', '/api/v1/users/me/sessions'],
@@ -62,7 +77,7 @@ describe('local edge routing (deny by default)', () => {
   it('accepts only loopback upstreams', () => {
     expect(loadUpstreams({})).toEqual({
       identity: 'http://127.0.0.1:8081', profile: 'http://127.0.0.1:8083',
-      marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085',
+      marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085', social: 'http://127.0.0.1:8086',
     })
     expect(() => loadUpstreams({ EDGE_MARKETPLACE_URL: 'http://192.168.1.9:8084' })).toThrow(/loopback/)
     expect(() => loadUpstreams({ EDGE_PROFILE_URL: 'http://10.0.0.5:8083' })).toThrow(/loopback/)

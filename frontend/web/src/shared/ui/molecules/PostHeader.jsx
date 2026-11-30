@@ -16,7 +16,7 @@ function FollowButton({ followed, onToggle }) {
   )
 }
 
-export function PostHeader({ author, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true }) {
+export function PostHeader({ author, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true, showFollow = true }) {
   const compact = variant === 'list'
   return (
     <div data-post-header className={`flex items-center ${POST_HEADER_TOKENS.minHeight} ${POST_HEADER_TOKENS.verticalPadding} ${POST_HEADER_TOKENS.horizontalPadding} ${POST_HEADER_TOKENS.gap}`}>
@@ -30,7 +30,7 @@ export function PostHeader({ author, variant = 'feed', onDismiss, saved, onToggl
       </div>
       <div data-post-header-actions className={POST_HEADER_TOKENS.rightSlot}>
       {compact ? (showSave && <SaveButton saved={saved} onToggle={onToggleSaved} />) : <>
-        <FollowButton followed={followed} onToggle={onToggleFollow} />
+        {showFollow && <FollowButton followed={followed} onToggle={onToggleFollow} />}
         <button type="button" aria-label="More options" className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500 hover:bg-stone-100 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}><MoreIcon className="h-5 w-5" /></button>
         {onDismiss && <button type="button" aria-label="Hide post" onClick={onDismiss} className={`${POST_HEADER_TOKENS.iconHitArea} text-stone-500 hover:bg-stone-100 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}><CloseIcon className="h-5 w-5" /></button>}
       </>}

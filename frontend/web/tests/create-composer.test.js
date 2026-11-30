@@ -47,14 +47,17 @@ describe('file validation and mock upload', () => {
   test.each(['image/jpeg', 'image/png', 'image/webp'])('accepts %s up to the image size boundary', type => {
     expect(validateMedia([image({ type, size: MEDIA_RULES.photo.maxSize })], MEDIA_KINDS.PHOTO)[0].error).toBe('')
   })
-  test('rejects unsupported image types and images over 5 MB', () => {
+  // Social Content contract: one JPEG/PNG/WebP image per post, at most 10 MB.
+  test('rejects unsupported image types and images over 10 MB', () => {
     expect(validateMedia([image({ type: 'image/gif' })], MEDIA_KINDS.PHOTO)[0].error).toContain('JPEG')
-    expect(validateMedia([image({ size: MEDIA_RULES.photo.maxSize + 1 })], MEDIA_KINDS.PHOTO)[0].error).toContain('5 MB')
+    expect(validateMedia([image({ size: 10 * 1024 * 1024 })], MEDIA_KINDS.PHOTO)[0].error).toBe('')
+    expect(validateMedia([image({ size: MEDIA_RULES.photo.maxSize + 1 })], MEDIA_KINDS.PHOTO)[0].error).toContain('10 MB')
   })
-  test('limits image count across previous and new selections', () => {
-    const results = validateMedia([image(), image()], MEDIA_KINDS.PHOTO, 4)
+  test('limits a post to one image across previous and new selections', () => {
+    const results = validateMedia([image(), image()], MEDIA_KINDS.PHOTO)
     expect(results[0].error).toBe('')
-    expect(results[1].error).toContain('5 files')
+    expect(results[1].error).toContain('1 files')
+    expect(validateMedia([image()], MEDIA_KINDS.PHOTO, 1)[0].error).toContain('1 files')
   })
   test('PDF validation enforces type, 10 MB size and three-file count', () => {
     const pdf = image({ name: 'notes.pdf', type: 'application/pdf', size: MEDIA_RULES.document.maxSize })
@@ -86,10 +89,11 @@ describe('request roles and validation', () => {
   ])('Create request visibility follows roles %s', (roles, visible) => {
     const account = user(roles)
     expect(canCreateTutorRequest(account)).toBe(visible)
-    const markup = renderToStaticMarkup(React.createElement(Composer, { user: account }))
+    const markup = renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient() }, React.createElement(Composer, { user: account })))
     expect(markup.includes('aria-label="Create request"')).toBe(visible)
     expect(markup).toContain('aria-label="Photo"')
-    expect(markup).toContain('aria-label="Document"')
+    // Documents are not part of the Social Content contract: shown disabled with the reason.
+    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Document \(PDF attachments aren’t available yet\)"/)
     expect(markup).toContain('h-10 w-10')
     expect(markup).toContain('aria-label="Choose PDF documents"')
   })

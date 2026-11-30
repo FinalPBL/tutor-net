@@ -5,10 +5,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import * as accountMode from '@/features/account-mode/model/accountMode'
 import { RequestRoleGuard } from '@/features/account-mode/ui/RequestRoleGuard'
 import { Composer } from '@/widgets/home-feed/ui/Composer'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
-const render = element => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+const render = element => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>)
 
 test.each(['learner', 'tutor'])('%s can access only its request workspace', mode => {
   vi.spyOn(accountMode, 'useAccountMode').mockReturnValue({ mode })
