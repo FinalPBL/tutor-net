@@ -12,7 +12,7 @@ export const PROFILE_ERROR_CODES = Object.freeze({
   STORAGE_UNAVAILABLE: 'STORAGE_UNAVAILABLE',
 })
 
-const FIELD_LABELS = { fullName: 'Full name', bio: 'About me', locationId: 'Location', 'learner.currentGrade': 'Current grade or level', currentGrade: 'Current grade or level', file: 'Profile photo', institutionName: 'Institution', degree: 'Degree', fieldOfStudy: 'Field of study', startYear: 'Start year', endYear: 'End year' }
+const FIELD_LABELS = { fullName: 'Full name', bio: 'About me', locationId: 'Location', 'learner.currentGrade': 'Current grade or level', currentGrade: 'Current grade or level', file: 'Profile photo', institutionName: 'Institution', degree: 'Degree', fieldOfStudy: 'Field of study', startYear: 'Start year', endYear: 'End year', title: 'Title', organization: 'Organization', startDate: 'Start date', endDate: 'End date', description: 'Description', amount: 'Amount', locationIds: 'Teaching areas', certificateName: 'Certificate name', issuer: 'Issuer', 'tutor.experienceYears': 'Years of experience', 'tutor.teachingMode': 'Teaching mode', experienceYears: 'Years of experience', teachingMode: 'Teaching mode' }
 
 export const isProfileNotReady = error => getProblemCode(error) === PROFILE_ERROR_CODES.PROFILE_NOT_READY
 export const isAborted = error => error?.name === 'CanceledError' || error?.code === 'ERR_CANCELED'
@@ -55,4 +55,19 @@ export function getProfileErrorMessage(error) {
   if (code === PROFILE_ERROR_CODES.STORAGE_UNAVAILABLE) return 'Photo storage is unavailable right now. Your other details were not affected.'
   if (code === PROFILE_ERROR_CODES.DEPENDENCY_UNAVAILABLE || status === 503) return 'The profile service is temporarily unavailable. Please try again later.'
   return 'Something went wrong while loading or saving your profile. Please try again.'
+}
+
+// Tutor extension answers: 409 TUTOR_NOT_READY (extension not created yet), 409 INVALID_STATE
+// (verification request outside REJECTED) and certificate file problems (PDF, JPEG or PNG ≤ 10 MB).
+export function getTutorProfileErrorMessage(error, { file = false } = {}) {
+  if (!error?.response) return getProfileErrorMessage(error)
+  const status = getHttpStatus(error)
+  const code = getProblemCode(error)
+  if (code === 'TUTOR_NOT_READY') return 'Save your teaching details (years of experience and teaching mode) first.'
+  if (code === 'INVALID_STATE') return 'This action is not available for the current verification status. Refresh and try again.'
+  if (file && (code === PROFILE_ERROR_CODES.FILE_TOO_LARGE || status === 413)) return 'Choose a PDF, JPG or PNG file up to 10 MB.'
+  if (file && (code === PROFILE_ERROR_CODES.UNSUPPORTED_MEDIA_TYPE || status === 415)) return 'This file type is not supported. Use PDF, JPG or PNG.'
+  if (file && getFieldErrors(error).some(item => item.field === 'file')) return 'The file could not be accepted. Use a readable PDF, JPG or PNG up to 10 MB.'
+  if (code === PROFILE_ERROR_CODES.STORAGE_UNAVAILABLE) return 'File storage is unavailable right now. Please try again later.'
+  return getProfileErrorMessage(error)
 }

@@ -22,6 +22,7 @@ import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
+import { PublicTutorProfilePage } from '@/pages/public-tutor-profile'
 import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
@@ -56,6 +57,7 @@ export const routeConfig = [
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
+  { path: ROUTES.publicTutorPattern, element: protectedPage(<PublicTutorProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
   { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },

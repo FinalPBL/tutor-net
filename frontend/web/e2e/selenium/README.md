@@ -35,6 +35,14 @@ contains no mock authentication (no auth-mock module, no Check Email demo panel)
 answer `401` (the proxy reaches Profile). When `07-marketplace` is selected, `GET /api/v1/opportunities` and
 `GET /api/v1/subjects` without a token must answer `401` (the edge reaches Marketplace and Skill).
 
+### One-off smoke scripts (not part of the regression run)
+
+`e2e/selenium/smoke/*.mjs` are short browser checks used while integrating a feature, each run
+as `node e2e/selenium/smoke/<name>.mjs <email>` against the local stack: `social-smoke`,
+`notification-smoke` (blocked by BE-027), `account-security-smoke`, `tutor-profile-smoke`
+and `tutor-verification-smoke` (needs a TUTOR account; the second one also needs an admin to
+reject the profile first).
+
 ## Results / evidence
 
 `test-results/selenium-e2e/RUN-<timestamp>/`:

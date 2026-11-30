@@ -11,3 +11,13 @@ export async function listSubjects({ signal, activeOnly = true } = {}) {
 export async function listGrades({ signal, activeOnly = true } = {}) {
   return (await api.get('/api/v1/grades', { params: { activeOnly }, signal })).data
 }
+
+// Tutor capability (TutorCapabilityController): { tutorUserId, teachingPairs: [{ subjectId, gradeId }],
+// skillIds, updatedAt }. Readable by any signed-in user; only the tutor (TUTOR role, own id) can
+// replace it. PUT replaces the whole set; unknown subject or grade ids answer 404.
+export async function getTutorCapability(tutorUserId, { signal } = {}) {
+  return (await api.get(`/api/v1/tutors/${encodeURIComponent(tutorUserId)}/capabilities`, { signal })).data
+}
+export async function declareTeachingPairs(tutorUserId, teachingPairs, { signal } = {}) {
+  return (await api.put(`/api/v1/tutors/${encodeURIComponent(tutorUserId)}/teaching-pairs`, { teachingPairs }, { signal })).data
+}

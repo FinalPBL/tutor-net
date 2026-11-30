@@ -2,7 +2,7 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { ChangePasswordForm, SessionsPanel } from '@/features/account-security'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { useMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
+import { TUTOR_APPLICATION } from '@/entities/onboarding'
 import { isLoggedIn } from '@/entities/session'
 import { EditProfileForm, UNSUPPORTED_FIELD_HINT } from '@/features/edit-profile/ui/EditProfileForm'
 import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
@@ -16,7 +16,6 @@ import { TutorMyProfile } from './TutorMyProfile'
 
 export function MyProfilePage() {
   const account = useAccountMode()
-  const preview = useMockOnboarding()
   const navigate = useNavigate()
   const authenticated = isLoggedIn()
   // Personal and learner details come from the Profile Service (GET/PATCH /profiles/me).
@@ -35,7 +34,7 @@ export function MyProfilePage() {
   const [updated, setUpdated] = useState(false)
   const [security, setSecurity] = useState('')
   if (!authenticated) return <Navigate to={ROUTES.login} replace />
-  if (account.mode === 'tutor') return <TutorMyProfile account={account} preview={preview} />
+  if (account.mode === 'tutor') return <TutorMyProfile account={account} />
   const personal = { ...toPersonalValues(profile), location: formatLocation(profile?.location) }
   const completion = getLearnerCompletion(profile)
   const application = account.application

@@ -9,6 +9,8 @@ export const ROUTES = Object.freeze({
   createLearningRequest: '/learn/create-request',
   becomeTutor: '/become-a-tutor',
   tutorProfile: '/tutor-profile',
+  publicTutor: userId => `/tutors/${userId}`,
+  publicTutorPattern: '/tutors/:userId',
   learnerProfile: '/learner-profile',
   findRequests: '/find-requests',
   myRequests: '/my-requests',

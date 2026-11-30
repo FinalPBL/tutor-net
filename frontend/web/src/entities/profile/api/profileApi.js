@@ -82,3 +82,70 @@ export async function deleteEducation(id, { signal } = {}) {
 export async function getPublicLearner(userId, { signal } = {}) {
   return (await api.get(`/api/v1/learners/${encodeURIComponent(userId)}`, { signal })).data
 }
+
+// ---- Tutor extension (Profile Service; every call needs the TUTOR role, 409 TUTOR_NOT_READY
+// until the extension exists). `PATCH /profiles/me` with `tutor: { experienceYears, teachingMode }`
+// creates it. Any tutor change puts verification back to PENDING (Profile domain rule).
+const TUTOR_PATH = `${PROFILE_PATH}/tutor`
+const EXPERIENCES_PATH = `${TUTOR_PATH}/experiences`
+const CERTIFICATES_PATH = `${TUTOR_PATH}/certificates`
+export const BILLING_UNITS = Object.freeze(['HOUR', 'SESSION', 'MONTH'])
+// Certificate file links are API paths of the Profile Service that answer with a signed URL.
+const CERTIFICATE_FILE_PATH = /^\/api\/v1\/tutors\/[0-9a-fA-F-]{36}\/certificates\/[0-9a-fA-F-]{36}\/file$/
+
+export async function createExperience(experience, { signal } = {}) {
+  return (await api.post(EXPERIENCES_PATH, experience, { signal })).data
+}
+export async function updateExperience(id, patch, { signal } = {}) {
+  return (await api.patch(`${EXPERIENCES_PATH}/${encodeURIComponent(id)}`, patch, { headers: MERGE_PATCH, signal })).data
+}
+export async function deleteExperience(id, { signal } = {}) {
+  await api.delete(`${EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { signal })
+}
+
+export async function setRate(billingUnit, amount, { signal } = {}) {
+  if (!BILLING_UNITS.includes(billingUnit)) throw new Error('Unknown billing unit')
+  return (await api.put(`${TUTOR_PATH}/rates/${billingUnit}`, { amount }, { signal })).data
+}
+export async function deleteRate(billingUnit, { signal } = {}) {
+  if (!BILLING_UNITS.includes(billingUnit)) throw new Error('Unknown billing unit')
+  await api.delete(`${TUTOR_PATH}/rates/${billingUnit}`, { signal })
+}
+
+// Replaces the whole set of teaching areas (Location ids from GET /locations).
+export async function setTeachingAreas(locationIds, { signal } = {}) {
+  return (await api.put(`${TUTOR_PATH}/teaching-areas`, { locationIds }, { signal })).data
+}
+
+// multipart/form-data: `metadata` (JSON text: certificateName, issuer) + `file` (PDF, JPEG or PNG, ≤ 10 MB).
+export async function createCertificate({ certificateName, issuer, file }, { signal } = {}) {
+  const form = new FormData()
+  form.append('metadata', JSON.stringify({ certificateName, issuer }))
+  form.append('file', file)
+  return (await api.post(CERTIFICATES_PATH, form, { signal })).data
+}
+export async function updateCertificate(id, patch, { signal } = {}) {
+  return (await api.patch(`${CERTIFICATES_PATH}/${encodeURIComponent(id)}`, patch, { headers: MERGE_PATCH, signal })).data
+}
+export async function replaceCertificateFile(id, file, { signal } = {}) {
+  const form = new FormData()
+  form.append('file', file)
+  return (await api.put(`${CERTIFICATES_PATH}/${encodeURIComponent(id)}/file`, form, { signal })).data
+}
+export async function deleteCertificate(id, { signal } = {}) {
+  await api.delete(`${CERTIFICATES_PATH}/${encodeURIComponent(id)}`, { signal })
+}
+export async function getCertificateLink(filePath, { signal } = {}) {
+  if (!CERTIFICATE_FILE_PATH.test(filePath ?? '')) throw new Error('Unexpected certificate path')
+  return (await api.get(filePath, { signal })).data
+}
+
+// Only a REJECTED tutor profile can be sent for verification again (409 INVALID_STATE otherwise).
+export async function requestTutorVerification({ signal } = {}) {
+  return (await api.post(`${TUTOR_PATH}/verification-requests`, null, { signal })).data
+}
+
+// Public tutor profile: 404 unless the tutor profile is complete (visibility PUBLIC).
+export async function getPublicTutor(userId, { signal } = {}) {
+  return (await api.get(`/api/v1/tutors/${encodeURIComponent(userId)}`, { signal })).data
+}

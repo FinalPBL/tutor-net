@@ -19,6 +19,7 @@ export const profileKeys = Object.freeze({
   // Identity account (email) is user-scoped too, so it lives under the same reset root.
   account: userId => [PROFILE_ROOT, userId, 'account'],
   locations: () => [PROFILE_ROOT, 'locations'],
+  publicTutor: (userId, tutorUserId) => [PROFILE_ROOT, userId, 'public-tutor', tutorUserId],
 })
 
 export function getTokenSubject(token) {
@@ -190,6 +191,19 @@ export const PROFILE_MUTATIONS = Object.freeze({
   createEducation: [(education, options) => profileApi.createEducation(education, options), { educations: true }],
   updateEducation: [({ id, patch }, options) => profileApi.updateEducation(id, patch, options), { educations: true }],
   deleteEducation: [(id, options) => profileApi.deleteEducation(id, options), { educations: true }],
+  // Tutor extension: GET /profiles/me returns the whole tutor section, so every change refetches it.
+  updateTutor: [(tutor, options) => profileApi.updateMyProfile({ tutor }, options), { setsProfile: true }],
+  createExperience: [(experience, options) => profileApi.createExperience(experience, options)],
+  updateExperience: [({ id, patch }, options) => profileApi.updateExperience(id, patch, options)],
+  deleteExperience: [(id, options) => profileApi.deleteExperience(id, options)],
+  setRate: [({ billingUnit, amount }, options) => profileApi.setRate(billingUnit, amount, options)],
+  deleteRate: [(billingUnit, options) => profileApi.deleteRate(billingUnit, options)],
+  setTeachingAreas: [(locationIds, options) => profileApi.setTeachingAreas(locationIds, options)],
+  createCertificate: [(certificate, options) => profileApi.createCertificate(certificate, options)],
+  updateCertificate: [({ id, patch }, options) => profileApi.updateCertificate(id, patch, options)],
+  replaceCertificateFile: [({ id, file }, options) => profileApi.replaceCertificateFile(id, file, options)],
+  deleteCertificate: [(id, options) => profileApi.deleteCertificate(id, options)],
+  requestTutorVerification: [(_, options) => profileApi.requestTutorVerification(options)],
 })
 const useProfileMutation = name => useMutation(profileMutationOptions(...PROFILE_MUTATIONS[name]), appQueryClient)
 
@@ -199,3 +213,16 @@ export const useDeleteAvatar = () => useProfileMutation('deleteAvatar')
 export const useCreateEducation = () => useProfileMutation('createEducation')
 export const useUpdateEducation = () => useProfileMutation('updateEducation')
 export const useDeleteEducation = () => useProfileMutation('deleteEducation')
+export const useTutorProfileMutation = name => useProfileMutation(name)
+
+// Public tutor profile (GET /api/v1/tutors/{id}); 404 means not public (or no tutor profile).
+export function usePublicTutor(tutorUserId) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: profileKeys.publicTutor(userId, tutorUserId),
+    queryFn: ({ signal }) => profileApi.getPublicTutor(tutorUserId, { signal }),
+    enabled: Boolean(userId && tutorUserId),
+    retry: (count, error) => error?.response?.status !== 404 && profileRetry(count, error),
+    staleTime: 60_000,
+  }, appQueryClient)
+}

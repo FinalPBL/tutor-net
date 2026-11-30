@@ -72,14 +72,32 @@ test('learner mode shows existing learner fields and completion action', () => {
   expect(markup).not.toContain('Your listed rate')
 })
 
-test('switching to tutor mode restores the existing tutor presentation', () => {
+test('tutor mode shows the Profile Service tutor section, never mock rating or subjects', () => {
   state.mode = 'tutor'
-  state.profile = null
+  state.profile = {
+    userId: 'user-1', fullName: 'Profile Tutor', location: { id: 'l-1', province: 'Da Nang', district: 'Hai Chau' },
+    tutor: { verificationStatus: 'VERIFIED', rates: [{ id: 'r-2', billingUnit: 'SESSION', amount: 150000 }, { id: 'r-1', billingUnit: 'HOUR', amount: 200000 }] },
+  }
   const markup = renderSidebar(tutor)
 
+  expect(markup).toContain('Profile Tutor')
   expect(markup).toContain('Verified')
-  expect(markup).toContain('Math')
-  expect(markup).toContain('4.9')
+  expect(markup).toContain('>Verified<')
+  expect(markup).toContain('Hai Chau, Da Nang')
+  expect(markup).toContain('200,000 VND / hour') // the hourly rate is the listed one
   expect(markup).toContain('Your listed rate')
-  expect(markup).toContain('Open for new requests')
+  // Rating (Review Service) and headline/subjects have no source in the Profile contract.
+  expect(markup).not.toContain('4.9')
+  expect(markup).not.toContain('Open for new requests')
+  expect(markup).not.toContain('Math')
+})
+
+test('tutor mode without a tutor extension invites the tutor to set it up', () => {
+  state.mode = 'tutor'
+  state.profile = { userId: 'user-1', fullName: 'New Tutor', location: null, tutor: null }
+  const markup = renderSidebar(tutor)
+
+  expect(markup).toContain('Set up tutor profile')
+  expect(markup).toContain('Rate not added yet')
+  expect(markup).not.toContain('>Verified<')
 })

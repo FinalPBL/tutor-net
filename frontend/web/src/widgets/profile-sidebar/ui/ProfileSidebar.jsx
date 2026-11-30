@@ -5,8 +5,7 @@ import { Link } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
 import { APPLICATION_TOKENS, Avatar, Badge, Card, HOME_STYLES } from '@/shared/ui'
 
-import { ROLES, SUBJECTS, VERIFICATION_STATUS } from '@/shared/constants'
-import { formatPriceRange, pluralize } from '@/shared/utils'
+import { ROLES, VERIFICATION_STATUS } from '@/shared/constants'
 import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
 import { SidebarStatCard } from '@/widgets/profile-sidebar/ui/SidebarStatCard'
 
@@ -17,7 +16,8 @@ const VERIFICATION_LABELS = {
 }
 
 const FOOTER_LINKS = ['About', 'Help', 'Press', 'API', 'Jobs', 'Privacy', 'Terms', 'Locations', 'Language', 'DUT Verified']
-const MAX_SUBJECT_CHIPS = 2
+const RATE_SUFFIX = { HOUR: 'hour', SESSION: 'session', MONTH: 'month' }
+const formatRate = rate => `${Number(rate.amount).toLocaleString('en-US')} VND / ${RATE_SUFFIX[rate.billingUnit] ?? 'unit'}`
 const COPYRIGHT = '© 2026 TUTORNET FROM DUT'
 
 export function ProfileSidebar({ user, applications = [], applicationsActive = false, requestCount }) {
@@ -31,12 +31,15 @@ export function ProfileSidebar({ user, applications = [], applicationsActive = f
   const learnerGrade = profile?.learner?.currentGrade
   const learnerLocation = formatLocation(profile?.location)
   const completion = getLearnerCompletion(profile)
+  // Tutor details come from the Profile Service tutor section (no headline or rating in the contract).
+  const tutorProfile = profile?.tutor ?? null
+  const listedRate = tutorProfile?.rates?.find(rate => rate.billingUnit === 'HOUR') ?? tutorProfile?.rates?.[0] ?? null
   return (
     <>
       <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}><Card padding="flush" className="overflow-hidden text-center">
         <div className="h-12 bg-gradient-to-r from-primary to-rose-200" />
         <div className="p-5 pb-4">
-          <Avatar initials={displayUser.initials} name={profile?.fullName ?? ''} src={isLearner ? avatar.src : null} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" className="-mt-8 border-4 border-white" />
+          <Avatar initials={displayUser.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" className="-mt-8 border-4 border-white" />
           <h2 className="mt-2 text-lg font-semibold text-stone-900">{displayUser.name}</h2>
           {isLearner ? <>
             <Badge>Learner</Badge>
@@ -50,30 +53,16 @@ export function ProfileSidebar({ user, applications = [], applicationsActive = f
             </Link>}
           </> : <>
             <Badge>Tutor</Badge>
-            <Badge>{VERIFICATION_LABELS[displayUser.verificationStatus]}</Badge>
-            <p className="text-sm text-stone-500">{displayUser.headline}</p>
-            <p className="text-xs text-stone-500">{displayUser.location}</p>
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              {(displayUser.subjects ?? []).slice(0, MAX_SUBJECT_CHIPS).map((subject) => (
-                <Badge key={subject}>{SUBJECTS.find(item => item.id === subject)?.name}</Badge>
-              ))}
-            </div>
-            {displayUser.rating != null && <p className="mt-2 text-sm text-stone-600">
-              {displayUser.rating} ★ rating · {pluralize(displayUser.reviewCount ?? 0, 'review')}
-            </p>}
-            {displayUser.isOpenForRequests && (
-              <p className="mt-1 flex items-center justify-center gap-1.5 text-xs text-stone-500">
-                <span className="h-1.5 w-1.5 rounded-full bg-green-600" />
-                Open for new requests
-              </p>
-            )}
+            {tutorProfile && VERIFICATION_LABELS[tutorProfile.verificationStatus] && <Badge>{VERIFICATION_LABELS[tutorProfile.verificationStatus]}</Badge>}
+            {learnerLocation && <p className="mt-1 text-xs text-stone-500">{learnerLocation}</p>}
+            {profile && !tutorProfile && <Link to={ROUTES.me} className="mt-3 inline-block text-xs font-semibold text-primary underline">Set up tutor profile</Link>}
           </>}
         </div>
       </Card></div>
 
       {isLearner && <SidebarStatCard title="My Requests" subtitle="Manage your requests" count={requestCount} active linkTarget={ROUTES.myRequests} density="compact" />}
       {!isLearner && <SidebarStatCard title="Find Requests" subtitle="Discover tutoring opportunities" linkTarget={ROUTES.findRequests} density="compact" />}
-      {!isLearner && <SidebarStatCard title={displayUser.listedRate ? formatPriceRange(displayUser.listedRate) : 'Rate not added yet'} subtitle="Your listed rate" />}
+      {!isLearner && <SidebarStatCard title={listedRate ? formatRate(listedRate) : 'Rate not added yet'} subtitle="Your listed rate" />}
       <SidebarStatCard title="Connections" subtitle="Grow your network" count={getConnectionsCount(network)} linkTarget={ROUTES.network} />
       {!isLearner && <ApplicationsSummaryCard applications={applications} active={applicationsActive} />}
 

@@ -1,2 +1,3 @@
-export { listSubjects, listGrades } from '@/entities/skill/api/skillApi'
+export { listSubjects, listGrades, getTutorCapability, declareTeachingPairs } from '@/entities/skill/api/skillApi'
 export { skillKeys, toCatalogOptions, toCatalogLookup, describeCatalogRef, useSubjects, useGrades, useSkillLookup } from '@/entities/skill/model/skillCatalog'
+export { capabilityKey, splitTeachingPairs, toTeachingPairs, useTutorCapability, useDeclareTeachingPairs } from '@/entities/skill/model/tutorCapability'

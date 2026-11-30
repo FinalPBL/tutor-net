@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { getRequestsLocation } from '@/features/opportunity-filter'
 import {
@@ -104,7 +104,7 @@ function OwnerOffers({ opportunity }) {
     <ul className="space-y-3">
       {offers.data.map(offer => (
         <li key={offer.id} data-offer-id={offer.id} className="rounded-lg border border-stone-200 p-4">
-          <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-stone-900">Tutor {shortId(offer.tutorUserId)}</p><OfferStatusBadge status={offer.status} /></div>
+          <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-stone-900">Tutor {shortId(offer.tutorUserId)}{offer.tutorUserId && <Link to={ROUTES.publicTutor(offer.tutorUserId)} className="ml-2 text-xs font-semibold text-primary underline">View profile</Link>}</p><OfferStatusBadge status={offer.status} /></div>
           {offer.message && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-stone-700">{offer.message}</p>}
           <p className="mt-2 text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}</p>
           {open && offer.status === MARKETPLACE_OFFER_STATUS.PENDING && (
