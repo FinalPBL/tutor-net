@@ -3,6 +3,7 @@
 // Precondition: an administrator rejected the tutor profile (and, optionally, a certificate) (POST /api/v1/admin/tutors/{id}/verification).
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
+import { E2E_PASSWORD } from '../config.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +15,7 @@ const card = () => driver.findElement(By.css('section[aria-label="Verification"]
 try {
   await driver.get(`${BASE}/login`)
   await driver.findElement(By.id('identifier')).sendKeys(process.argv[2])
-  await driver.findElement(By.css('input[type="password"]')).sendKeys('TutorNET e2e passphrase 2026!!')
+  await driver.findElement(By.css('input[type="password"]')).sendKeys(E2E_PASSWORD)
   await driver.findElement(By.css('button[type="submit"]')).click()
   await driver.wait(async () => !(await driver.getCurrentUrl()).includes('/login'), 15000)
   await driver.get(`${BASE}/me`)

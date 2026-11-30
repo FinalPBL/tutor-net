@@ -6,6 +6,7 @@
 // profile if any is listed.
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
+import { E2E_PASSWORD } from '../config.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,7 +16,7 @@ const BASE = 'http://localhost:5173'
 const EDGE = 'http://localhost:8090'
 const MAILPIT = 'http://localhost:58025'
 const [ADMIN, TUTOR] = process.argv.slice(2)
-const PASSWORD = 'TutorNET e2e passphrase 2026!!'
+const PASSWORD = E2E_PASSWORD
 const stamp = Date.now().toString(36)
 const log = (step, value = '') => console.log(`✓ ${step}${value ? ` — ${value}` : ''}`)
 const options = new chrome.Options().addArguments('--headless=new', '--window-size=1366,1100', `--user-data-dir=${join(mkdtempSync(join(tmpdir(), 'admin-smoke-')), 'profile')}`)

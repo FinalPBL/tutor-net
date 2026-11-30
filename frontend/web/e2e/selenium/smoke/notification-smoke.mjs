@@ -3,13 +3,14 @@
 // Needs Identity, Marketplace and Notification :8087 behind the local edge, and Vite :5173.
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
+import { E2E_PASSWORD } from '../config.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const BASE = 'http://localhost:5173'
 const EMAIL = process.argv[2]
-const PASSWORD = 'TutorNET e2e passphrase 2026!!'
+const PASSWORD = E2E_PASSWORD
 const log = (step, value = '') => console.log(`✓ ${step}${value ? ` — ${value}` : ''}`)
 const options = new chrome.Options().addArguments('--headless=new', '--window-size=1280,1000', `--user-data-dir=${join(mkdtempSync(join(tmpdir(), 'notif-smoke-')), 'profile')}`)
 const driver = await new Builder().forBrowser('chrome').setChromeOptions(options).build()

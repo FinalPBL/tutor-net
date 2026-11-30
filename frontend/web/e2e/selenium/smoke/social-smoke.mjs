@@ -3,6 +3,7 @@
 // Needs the local stack (Identity, Social Content :8086 behind the local edge, Vite :5173).
 import { Builder, By, until } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
+import { E2E_PASSWORD } from '../config.js'
 import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +11,7 @@ import { Buffer } from 'node:buffer'
 
 const BASE = 'http://localhost:5173'
 const EMAIL = process.argv[2]
-const PASSWORD = 'TutorNET e2e passphrase 2026!!'
+const PASSWORD = E2E_PASSWORD
 const log = (step, value = '') => console.log(`✓ ${step}${value ? ` — ${value}` : ''}`)
 
 const dir = mkdtempSync(join(tmpdir(), 'social-smoke-'))

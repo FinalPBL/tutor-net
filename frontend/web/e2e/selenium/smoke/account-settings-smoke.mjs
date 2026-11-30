@@ -4,6 +4,7 @@
 // Needs Identity + Mailpit (API :58025) behind the local edge, and Vite :5173.
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
+import { E2E_PASSWORD } from '../config.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +12,7 @@ import { join } from 'node:path'
 const BASE = 'http://localhost:5173'
 const MAILPIT = 'http://localhost:58025'
 const EMAIL = process.argv[2]
-const PASSWORD = 'TutorNET e2e passphrase 2026!!'
+const PASSWORD = E2E_PASSWORD
 const stamp = Date.now().toString(36)
 const USERNAME = `smoke_${stamp}`
 const NEW_EMAIL = `changed-${stamp}@example.test`
