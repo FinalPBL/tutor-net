@@ -2,6 +2,7 @@ import React from 'react'
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MyNetworkPage } from '@/pages/my-network'
 import { PeopleYouMayKnow } from '@/widgets/home-sidebar/ui/PeopleYouMayKnow'
 import { PostCard } from '@/widgets/home-feed/ui/PostCard'
@@ -13,7 +14,8 @@ import * as accountMode from '@/features/account-mode/model/accountMode'
 
 beforeEach(() => { vi.stubGlobal('React', React); resetNetwork() })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
-const render = (element, route = '/network') => renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: [route] }, element))
+// The app always renders under a QueryClientProvider (real Marketplace offers feed the sidebar); queries do not run here.
+const render = (element, route = '/network') => renderToStaticMarkup(React.createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { enabled: false } } }) }, React.createElement(MemoryRouter, { initialEntries: [route] }, element)))
 const page = () => render(React.createElement(MyNetworkPage))
 
 test('network renders its sections with the learner profile and requests sidebar', () => {

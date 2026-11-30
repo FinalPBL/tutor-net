@@ -21,3 +21,12 @@ export async function getTutorCapability(tutorUserId, { signal } = {}) {
 export async function declareTeachingPairs(tutorUserId, teachingPairs, { signal } = {}) {
   return (await api.put(`/api/v1/tutors/${encodeURIComponent(tutorUserId)}/teaching-pairs`, { teachingPairs }, { signal })).data
 }
+
+// Named skills catalog ({ id, name, description, status, subjectIds }); ADMIN creates entries.
+export async function listSkills({ signal, activeOnly = true } = {}) {
+  return (await api.get('/api/v1/skills', { params: { activeOnly }, signal })).data
+}
+// Replaces the tutor's skill set; unknown ids answer 404.
+export async function declareSkills(tutorUserId, skillIds, { signal } = {}) {
+  return (await api.put(`/api/v1/tutors/${encodeURIComponent(tutorUserId)}/skills`, { skillIds }, { signal })).data
+}

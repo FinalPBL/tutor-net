@@ -31,6 +31,29 @@ export function useTutorCapability(tutorUserId) {
   })
 }
 
+// Active named skills; an empty catalog is a valid answer (nothing to offer yet).
+export function useSkillCatalog({ activeOnly = true } = {}) {
+  return useQuery({
+    queryKey: [SKILL_ROOT, 'skills', activeOnly ? 'active' : 'all'],
+    queryFn: async ({ signal }) => {
+      const items = await skillApi.listSkills({ signal, activeOnly })
+      return (Array.isArray(items) ? items : []).filter(item => item?.id && typeof item.name === 'string' && item.name.trim() && (!activeOnly || item.status === 'ACTIVE'))
+        .map(item => ({ id: item.id, name: item.name.trim(), active: item.status === 'ACTIVE' })).sort((a, b) => a.name.localeCompare(b.name))
+    },
+    staleTime: 10 * 60_000,
+    retry,
+  })
+}
+
+export function useDeclareSkills(tutorUserId) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: skillIds => skillApi.declareSkills(tutorUserId, skillIds),
+    retry: false,
+    onSuccess: data => client.setQueryData(capabilityKey(tutorUserId), data),
+  })
+}
+
 export function useDeclareTeachingPairs(tutorUserId) {
   const client = useQueryClient()
   return useMutation({

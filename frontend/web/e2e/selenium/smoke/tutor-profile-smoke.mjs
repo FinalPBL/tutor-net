@@ -57,10 +57,13 @@ try {
   const pick = async (fieldset, index) => { const items = await driver.findElements(By.css(`${fieldset} button[aria-pressed]`)); if ((await items[index].getAttribute('aria-pressed')) !== 'true') await items[index].click(); return items[index].getText() }
   const subject = await pick('#capability-subjects', 1)
   const grade = await pick('#capability-grades', 1)
+  const skillChips = await driver.findElements(By.css('#capability-skills button[aria-pressed]'))
+  const skill = skillChips.length ? await pick('#capability-skills', 0) : null
   await click(await section('Teaching capabilities'), ".//button[@type='submit']")
-  await waitIn('Teaching capabilities', 'Subjects and grades saved.')
+  await waitIn('Teaching capabilities', 'Teaching capabilities saved.')
   await waitIn('Teaching capabilities', subject)
-  log('subjects and grades saved via Skill', `${subject} / ${grade}`)
+  if (skill) await waitIn('Teaching capabilities', skill)
+  log('subjects, grades and skills saved via Skill', `${subject} / ${grade}${skill ? ` / ${skill}` : ''}`)
 
   // Rate per session.
   await click(await section('Rates'), ".//button[@aria-label='Add rate: Per session' or @aria-label='Edit rate: Per session']")

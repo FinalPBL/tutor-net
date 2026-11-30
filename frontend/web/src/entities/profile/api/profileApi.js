@@ -145,6 +145,11 @@ export async function requestTutorVerification({ signal } = {}) {
   return (await api.post(`${TUTOR_PATH}/verification-requests`, null, { signal })).data
 }
 
+// A REJECTED certificate can be sent for review again (409 INVALID_STATE otherwise).
+export async function requestCertificateVerification(id, { signal } = {}) {
+  return (await api.post(`${CERTIFICATES_PATH}/${encodeURIComponent(id)}/verification-requests`, null, { signal })).data
+}
+
 // Public tutor profile: 404 unless the tutor profile is complete (visibility PUBLIC).
 export async function getPublicTutor(userId, { signal } = {}) {
   return (await api.get(`/api/v1/tutors/${encodeURIComponent(userId)}`, { signal })).data

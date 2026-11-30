@@ -39,7 +39,7 @@ answer `401` (the proxy reaches Profile). When `07-marketplace` is selected, `GE
 
 `e2e/selenium/smoke/*.mjs` are short browser checks used while integrating a feature, each run
 as `node e2e/selenium/smoke/<name>.mjs <email>` against the local stack: `social-smoke`,
-`notification-smoke` (blocked by BE-027), `account-security-smoke`, `tutor-profile-smoke`
+`notification-smoke` (blocked by BE-027), `account-security-smoke`, `account-settings-smoke` (destructive: use a throwaway account), `tutor-profile-smoke`
 and `tutor-verification-smoke` (needs a TUTOR account; the second one also needs an admin to
 reject the profile first).
 

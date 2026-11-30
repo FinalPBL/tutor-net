@@ -1,6 +1,6 @@
 // One-off browser smoke: a REJECTED tutor profile offers "Request verification again" and returns to pending.
 //   node e2e/selenium/smoke/tutor-verification-smoke.mjs <tutor email>
-// Precondition: an administrator rejected the tutor profile (POST /api/v1/admin/tutors/{id}/verification).
+// Precondition: an administrator rejected the tutor profile (and, optionally, a certificate) (POST /api/v1/admin/tutors/{id}/verification).
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
 import { mkdtempSync } from 'node:fs'
@@ -26,6 +26,15 @@ try {
   await button.click()
   await driver.wait(async () => { const text = await (await card()).getText(); return text.includes('Verification requested.') && text.includes('Verification pending') }, 15000, 'pending again')
   console.log('✓ verification requested; status back to pending')
+  // Optional: a certificate rejected by an administrator can be sent for review again.
+  const certificates = await driver.findElement(By.css('section[aria-label="Certificates"]'))
+  const again = await certificates.findElements(By.xpath(".//button[normalize-space()='Request review again']"))
+  if (again.length) {
+    await driver.executeScript('arguments[0].scrollIntoView({ block: "center" })', again[0])
+    await again[0].click()
+    await driver.wait(async () => (await certificates.getText()).includes('was sent for review again'), 15000, 'certificate resubmitted')
+    console.log('✓ rejected certificate sent for review again')
+  }
   console.log('SMOKE PASS')
 } catch (error) {
   console.log('SMOKE FAIL:', error.message)

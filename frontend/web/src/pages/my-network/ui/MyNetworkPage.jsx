@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getCurrentUser, NETWORK_PEOPLE, useNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
-import { getApplications, useOffers } from '@/entities/opportunity'
+import { useMyOffers } from '@/entities/opportunity'
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { FollowButton } from '@/features/follow-user'
 import { Avatar, CloseIcon, Card, PageHeaderCard, PillButton, HOME_STYLES } from '@/shared/ui'
 import { AppHeader } from '@/widgets/app-header'
@@ -75,7 +76,9 @@ function RecommendationGroup({ title, people }) {
 
 export function MyNetworkPage() {
   const network = useNetwork()
-  const applications = useOffers(getApplications())
+  // Offers sent by this tutor (Marketplace); the network itself stays local until Social Graph is available.
+  const tutorMode = useAccountMode().mode === 'tutor'
+  const applications = useMyOffers({ enabled: tutorMode }).data ?? []
   const user = getCurrentUser()
   const [expanded, setExpanded] = useState(false)
   const [contactsExpanded, setContactsExpanded] = useState(false)

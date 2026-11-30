@@ -12,13 +12,14 @@ export function CertificatesSection({ tutor }) {
   const update = useTutorProfileMutation('updateCertificate')
   const replace = useTutorProfileMutation('replaceCertificateFile')
   const remove = useTutorProfileMutation('deleteCertificate')
+  const resubmit = useTutorProfileMutation('requestCertificateVerification')
   const [editing, setEditing] = useState(null)
   const [pendingDelete, setPendingDelete] = useState(null)
   const [links, setLinks] = useState({})
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const items = tutor?.certificates ?? []
-  const busy = create.isPending || update.isPending || replace.isPending || remove.isPending
+  const busy = create.isPending || update.isPending || replace.isPending || remove.isPending || resubmit.isPending
   const open = id => { setEditing(id); setNotice(''); setError('') }
 
   async function getLink(item) {
@@ -33,6 +34,10 @@ export function CertificatesSection({ tutor }) {
       setLinks(current => ({ ...current, [item.id]: null }))
       setError(failure?.response ? getTutorProfileErrorMessage(failure) : 'The certificate file could not be opened. Please try again.')
     }
+  }
+  async function requestReview(item) {
+    setNotice(''); setError('')
+    try { await resubmit.mutateAsync(item.id); setNotice(`${item.certificateName} was sent for review again.`) } catch (failure) { setError(getTutorProfileErrorMessage(failure)) }
   }
   async function confirmDelete() {
     const target = pendingDelete
@@ -55,6 +60,7 @@ export function CertificatesSection({ tutor }) {
             {links[item.id]?.url
               ? <a href={links[item.id].url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center rounded-full border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary/5">Open file</a>
               : <PillButton disabled={busy || links[item.id]?.loading} aria-label={`View file: ${item.certificateName}`} onClick={() => getLink(item)}>{links[item.id]?.loading ? 'Opening…' : 'View file'}</PillButton>}
+            {item.verificationStatus === 'REJECTED' && <PillButton disabled={busy} aria-label={`Request review again: ${item.certificateName}`} onClick={() => requestReview(item)}>Request review again</PillButton>}
             <PillButton disabled={busy} aria-label={`Edit certificate: ${item.certificateName}`} onClick={() => open(item.id)}>Edit</PillButton>
             <PillButton disabled={busy} aria-label={`Delete certificate: ${item.certificateName}`} onClick={() => setPendingDelete(item)}>Delete</PillButton>
           </div>}

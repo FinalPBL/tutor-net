@@ -204,6 +204,7 @@ export const PROFILE_MUTATIONS = Object.freeze({
   replaceCertificateFile: [({ id, file }, options) => profileApi.replaceCertificateFile(id, file, options)],
   deleteCertificate: [(id, options) => profileApi.deleteCertificate(id, options)],
   requestTutorVerification: [(_, options) => profileApi.requestTutorVerification(options)],
+  requestCertificateVerification: [(id, options) => profileApi.requestCertificateVerification(id, options)],
 })
 const useProfileMutation = name => useMutation(profileMutationOptions(...PROFILE_MUTATIONS[name]), appQueryClient)
 

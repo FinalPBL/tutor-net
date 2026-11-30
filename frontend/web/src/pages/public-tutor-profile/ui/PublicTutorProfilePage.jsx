@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { describeCatalogRef, splitTeachingPairs, useSkillLookup, useTutorCapability } from '@/entities/skill'
+import { describeCatalogRef, splitTeachingPairs, useSkillCatalog, useSkillLookup, useTutorCapability } from '@/entities/skill'
 import { formatLocation, getProfileErrorMessage, initialsOf, useAvatarImage, usePublicTutor, useSessionUserId } from '@/entities/profile'
 import { CERTIFICATE_STATUS_LABELS, VERIFICATION_COPY, formatApiTeachingMode, formatExperienceDates, formatRate, formatTeachingAreas } from '@/features/edit-tutor-profile'
 import { ROUTES } from '@/shared/config'
@@ -23,6 +23,7 @@ export function PublicTutorProfilePage() {
   const query = usePublicTutor(valid ? userId : null)
   const capability = useTutorCapability(valid ? userId : null)
   const lookup = useSkillLookup()
+  const skillCatalog = useSkillCatalog({ activeOnly: false })
   const data = query.data
   const avatar = useAvatarImage(data ? { avatarUrl: data.avatarUrl, updatedAt: null } : null)
   const tutor = data?.tutor
@@ -57,6 +58,7 @@ export function PublicTutorProfilePage() {
                   ['Rates', (tutor?.rates ?? []).map(formatRate).join(' · ')],
                   ['Subjects', capability.isError ? 'Unavailable right now' : names(subjectIds, lookup.subjects, 'subject')],
                   ['Grades', capability.isError ? 'Unavailable right now' : names(gradeIds, lookup.grades, 'grade')],
+                  ['Skills', capability.isError ? 'Unavailable right now' : (capability.data?.skillIds ?? []).map(id => skillCatalog.data?.find(item => item.id === id)?.name).filter(Boolean).join(', ')],
                 ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-neutral-500">{label}</dt><dd className="mt-1 break-words">{value || 'Not added yet'}</dd></div>)}</dl>
               </Section>
               {tutor?.experiences?.length > 0 && <Section title="Experience"><ul className="divide-y divide-stone-200">{tutor.experiences.map(item => <li key={item.id} className="py-3 text-sm"><p className="font-medium text-stone-900">{item.title}</p>{item.organization && <p className="text-stone-600">{item.organization}</p>}{formatExperienceDates(item) && <p className="text-xs text-stone-500">{formatExperienceDates(item)}</p>}{item.description && <p className="mt-1 whitespace-pre-wrap break-words text-stone-700">{item.description}</p>}</li>)}</ul></Section>}

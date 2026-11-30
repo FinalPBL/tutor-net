@@ -66,7 +66,8 @@ export const ROUTES = [
   ['skill', ['GET'], new RegExp(`^/api/v1/(subjects|grades)(/${ID})?$`)],
   // Tutor capability (Skill TutorCapabilityController); /api/v1/tutors/{id} itself is Profile.
   ['skill', ['GET'], new RegExp(`^/api/v1/tutors/${ID}/(capability|capabilities)$`)],
-  ['skill', ['PUT'], new RegExp(`^/api/v1/tutors/${ID}/teaching-pairs$`)],
+  ['skill', ['PUT'], new RegExp(`^/api/v1/tutors/${ID}/(teaching-pairs|skills)$`)],
+  ['skill', ['GET'], /^\/api\/v1\/skills(\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?$/],
 
   // Social Content (SocialContentController): posts, comments, likes, image upload URLs.
   // Moderation (ADMIN) and client logs are not exposed.

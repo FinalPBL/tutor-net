@@ -43,7 +43,7 @@ describe('local edge routing (deny by default)', () => {
   })
 
   it.each([
-    ['GET', '/api/v1/tutors/abc/capabilities'], ['GET', '/api/v1/tutors/abc/capability'], ['PUT', '/api/v1/tutors/abc/teaching-pairs'],
+    ['GET', '/api/v1/tutors/abc/capabilities'], ['GET', '/api/v1/tutors/abc/capability'], ['PUT', '/api/v1/tutors/abc/teaching-pairs'], ['PUT', '/api/v1/tutors/abc/skills'], ['GET', '/api/v1/skills'], ['GET', '/api/v1/skills/a540797d-c395-432e-b446-3452aec8ab67'],
   ])('%s %s → skill (tutor capability)', (method, path) => {
     expect(route(method, path)).toEqual({ status: 200, service: 'skill' })
   })
@@ -52,7 +52,7 @@ describe('local edge routing (deny by default)', () => {
     ['GET', '/internal/v1/profiles/abc'], ['GET', '/internal/v1/users/abc/access-context'],
     ['GET', '/api/v1/admin/users'], ['GET', '/api/v1/admin/profiles'], ['POST', '/api/v1/admin/tutors/abc/verification'],
     ['GET', '/actuator/health'], ['POST', '/api/v1/client-logs/batch'],
-    ['PUT', '/api/v1/tutors/abc/skills'], ['GET', '/api/v1/skills'],
+    ['GET', '/api/v1/skills/relationships'], ['GET', '/api/v1/skills/abc/relationships'],
     ['GET', '/internal/v1/chat-eligibility'], ['GET', '/api/v1/opportunities/abc/offers/xyz'], ['GET', '/api/v1/offers/abc'],
     ['GET', '/.well-known/jwks.json'], ['GET', '/api/v1/auth/unknown'],
   ])('%s %s → denied (404)', (method, path) => {
