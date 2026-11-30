@@ -4,7 +4,7 @@ import { MARKETPLACE_STATUS } from '@/entities/opportunity'
 
 // One Marketplace opportunity of the signed-in Learner, with only Backend data. Edit and Close are
 // offered only while the request is OPEN (the Backend answers 409 otherwise).
-export function MyRequestCard({ request, view, onOpen, onEdit, onClose, busy = false }) {
+export function MyRequestCard({ request, view, onOpen, onOffers, onEdit, onClose, busy = false }) {
   const rows = [
     ['Subject', view.subject.label],
     ['Grade', view.grade.label],
@@ -32,6 +32,7 @@ export function MyRequestCard({ request, view, onOpen, onEdit, onClose, busy = f
       </dl>
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <PillButton onClick={onOpen}>View Details</PillButton>
+        {onOffers && <PillButton onClick={onOffers}>View offers</PillButton>}
         {open && <PillButton disabled={busy} onClick={onEdit}>Edit Request</PillButton>}
         {open && <PillButton disabled={busy} onClick={onClose}>{busy ? 'Closing…' : 'Close Request'}</PillButton>}
       </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { HomeFeed } from '@/widgets/home-feed/ui/HomeFeed'
 import { MyApplicationsPage } from '@/pages/my-applications'
@@ -54,7 +55,7 @@ async function run() {
       { path: '/notifications', element: <PlaceholderPage title="Notifications" /> },
       { path: '/yourapps', element: <YourApplications applications={[]} /> },
     ], { initialEntries: ['/fields'] })
-    root.render(<RouterProvider router={router} />)
+    root.render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
     await pause()
     const button = text => [...doc.querySelectorAll('button')].find(node => node.textContent.trim() === text)
     const key = (node, value, shiftKey = false) => node.dispatchEvent(new view.KeyboardEvent('keydown', { key: value, shiftKey, bubbles: true, cancelable: true }))

@@ -287,18 +287,21 @@ e2eTest('MKT-007', 'My Requests: lỗi mạng hiển thị error state (không p
   return { errorState: true, emptyStateShownOnError: false, retry: 'loaded' }
 })
 
-e2eTest('MKT-008', 'TUTOR-only: không có Create Request, My Requests báo cần role Learner, không gọi /mine', 'Token chỉ có TUTOR: Home không có nút Create request; /my-requests hiện "Learner role required", không có nút Create Request, 0 request tới /opportunities/mine.', async b => {
+// Since Phase 2D the account mode follows the token roles: a TUTOR-only account is in Tutor mode, so
+// the existing RequestRoleGuard sends /my-requests to /find-requests (the page's own "Learner role
+// required" state remains for a mode/role mismatch and is covered by the component test).
+e2eTest('MKT-008', 'TUTOR-only: không có Create Request, /my-requests chuyển sang Find Requests, không gọi /mine', 'Token chỉ có TUTOR: Home không có nút Create request; /my-requests → /find-requests (chế độ Tutor theo JWT), không có nút Create Request, 0 request tới /opportunities/mine.', async b => {
   assert.ok(TUTOR, 'E2E_MKT_TUTOR_EMAIL is required')
   await uiLoginSuccess(b, TUTOR)
   await b.go('/')
   await b.driver.sleep(1500)
   assert.equal((await b.driver.findElements(field.open)).length, 0, 'no Create request in the composer')
   await b.go('/my-requests')
-  await b.waitText('Learner role required', 15000)
+  await b.waitPath('/find-requests')
   assert.equal((await b.driver.findElements(By.xpath("//button[normalize-space()='Create Request']"))).length, 0)
   await b.driver.sleep(1000)
   assert.equal(countApi(await b.apiTraffic(), 'GET', MINE), 0, 'no /mine call')
-  return { composerCreate: 0, myRequests: 'Learner role required', mineCalls: 0 }
+  return { composerCreate: 0, myRequests: 'redirected to /find-requests', mineCalls: 0 }
 })
 
 e2eTest('MKT-009', 'Guest không truy cập được My Requests', 'Không có phiên: /my-requests chuyển về /login, không gọi /opportunities/mine.', async b => {
@@ -383,4 +386,84 @@ e2eTest('MKT-012', 'Close Request: xác nhận → /cancel → CANCELLED, không
   const again = await api(`${OPPORTUNITIES}/${EDITED.id}/cancel`, undefined, { method: 'POST', headers: bearer(EDITED.token) })
   assert.equal(again.status, 409)
   return { cancel: 200, status: after.status, secondCancel: again.status }
+})
+
+// ---------- Phase 2D: Find Requests, Tutor Offer, Accept/Reject, Learning relationships ----------
+const FLOW = {}
+const offersOf = async (token, id) => (await api(`${OPPORTUNITIES}/${id}/offers`, undefined, { method: 'GET', headers: bearer(token) })).data
+const findCard = (b, title) => b.driver.executeScript(`return [...document.querySelectorAll('[data-opportunity-id]')].find(card => card.querySelector('h2').textContent.includes(arguments[0]))?.innerText ?? null`, title)
+
+e2eTest('MKT-013', 'Find Requests (TUTOR): danh sách OPEN thật, tìm kiếm và lọc môn', 'Learner tạo 2 request qua API → tutor (TUTOR-only) mở /find-requests: GET /opportunities 200 và /offers/mine 200; tìm theo tiêu đề thấy cả 2; lọc Subject=Physics chỉ còn request Vật lý; không có budget giả.', async (b, driver) => {
+  assert.ok(TUTOR, 'E2E_MKT_TUTOR_EMAIL is required')
+  FLOW.learner = await freshLearner('flow')
+  FLOW.learnerToken = await tokenFor(FLOW.learner)
+  const { subjects, grades } = await catalog(FLOW.learnerToken)
+  const tag = Date.now()
+  const make = async (code, title) => (await api(OPPORTUNITIES, { subjectId: subjects.find(s => s.code === code).id, gradeId: grades.find(g => g.code === 'GRADE_12').id, title, description: 'Luồng offer E2E', teachingMode: 'ONLINE', onlinePlatform: 'Meet', timePreferences: [{ dayOfWeek: 'FRIDAY', startTime: '18:00:00', endTime: '20:00:00' }] }, { method: 'POST', headers: bearer(FLOW.learnerToken) })).data
+  FLOW.math = await make('MATH', `Flow Toán ${tag}`)
+  FLOW.physics = await make('PHYSICS', `Flow Vật lý ${tag}`)
+  await uiLoginSuccess(b, TUTOR)
+  await b.go(`/find-requests?search=${tag}`)
+  await driver.wait(async () => (await findCard(b, FLOW.math.title)) && (await findCard(b, FLOW.physics.title)), 15000, 'both requests listed')
+  assert.match(await findCard(b, FLOW.math.title), /Math/); assert.doesNotMatch(await findCard(b, FLOW.math.title), /₫|Budget/)
+  await b.go(`/find-requests?search=${tag}&subjects=physics`)
+  await driver.wait(async () => (await findCard(b, FLOW.physics.title)) !== null, 15000)
+  assert.equal(await findCard(b, FLOW.math.title), null, 'subject filter excludes the Math request')
+  const traffic = await b.apiTraffic()
+  assert.ok(traffic.some(r => r.method === 'GET' && r.path === OPPORTUNITIES && r.status === 200), 'GET /opportunities 200')
+  assert.ok(traffic.some(r => r.method === 'GET' && r.path === '/api/v1/offers/mine' && r.status === 200), 'GET /offers/mine 200')
+  await screenshot(driver, 'MKT-013-find-requests')
+  return { listed: 2, subjectFilter: 'physics only' }
+})
+
+e2eTest('MKT-014', 'Tutor Offer: gửi đề nghị qua UI, xem trong My Applications; gửi lần 2 → 409 DUPLICATE', 'Tutor mở chi tiết 2 request → gửi message → đúng 1 POST /offers 201 mỗi request, hiện "Your offer · Pending"; My Applications liệt kê 2 offer; POST lại bằng API → 409 DUPLICATE.', async (b, driver) => {
+  assert.ok(FLOW.math, 'MKT-013 must run first')
+  await uiLoginSuccess(b, TUTOR)
+  for (const request of [FLOW.math, FLOW.physics]) {
+    await b.go(`/opportunity/${request.id}`)
+    await b.waitText('Send an offer', 15000)
+    await setText(b, css('#offer-message'), `Em nhận dạy ${request.title}`)
+    await b.click(By.xpath("//button[normalize-space()='Send offer']"))
+    await b.waitText('Your offer was sent. The learner will accept or decline it.', 15000)
+  }
+  const posts = (await b.apiTraffic()).filter(r => r.method === 'POST' && /\/offers$/.test(r.path))
+  assert.deepEqual(posts.map(r => r.status), [201, 201])
+  await b.go('/my-applications')
+  await driver.wait(async () => /Flow Toán/.test(await b.text()) && /Flow Vật lý/.test(await b.text()), 15000, 'applications listed')
+  const tutorToken = await b.storage('access_token')
+  const again = await api(`${OPPORTUNITIES}/${FLOW.math.id}/offers`, { message: 'again' }, { method: 'POST', headers: bearer(tutorToken) })
+  assert.equal(again.status, 409); assert.equal(again.data.code, 'DUPLICATE')
+  await screenshot(driver, 'MKT-014-applications')
+  return { offers: [201, 201], duplicate: [again.status, again.data.code] }
+})
+
+e2eTest('MKT-015', 'Accept / Reject offer và Learning relationship', 'Learner: request Vật lý → Decline → POST /reject 200 (REJECTED); request Toán → Accept → POST /accept 201; request Toán CLOSED; Learning relationships hiện 1 match (learner) và tutor thấy offer ACCEPTED + 1 relationship.', async (b, driver) => {
+  assert.ok(FLOW.math, 'MKT-013 must run first')
+  await uiLoginSuccess(b, FLOW.learner)
+  const decide = async (request, button, confirm, notice) => {
+    await b.go(`/opportunity/${request.id}`)
+    await b.waitText('Tutor offers', 15000)
+    await b.click(By.xpath(`//section[@aria-label='Tutor offers']//button[normalize-space()='${button}']`))
+    await b.click(By.xpath(`//dialog[@open]//button[normalize-space()='${confirm}']`))
+    await b.waitText(notice, 15000)
+  }
+  await decide(FLOW.physics, 'Decline', 'Decline offer', 'Offer declined.')
+  await decide(FLOW.math, 'Accept', 'Accept offer', 'Offer accepted.')
+  const traffic = await b.apiTraffic()
+  assert.deepEqual(traffic.filter(r => r.method === 'POST' && /\/offers\/[^/]+\/(accept|reject)$/.test(r.path)).map(r => `${r.path.split('/').pop()} ${r.status}`), ['reject 200', 'accept 201'])
+  const math = (await api(`${OPPORTUNITIES}/${FLOW.math.id}`, undefined, { method: 'GET', headers: bearer(FLOW.learnerToken) })).data
+  assert.equal(math.status, 'CLOSED')
+  assert.deepEqual((await offersOf(FLOW.learnerToken, FLOW.physics.id)).map(o => o.status), ['REJECTED'])
+  await b.go('/my-requests')
+  await driver.wait(async () => /Matched/.test(await b.text()), 15000, 'relationship listed for the learner')
+  await screenshot(driver, 'MKT-015-learner')
+  await b.click(header.me); await b.click(header.logout); await b.waitPath('/login')
+  await uiLoginSuccess(b, TUTOR)
+  const tutorToken = await b.storage('access_token')
+  const mineOffers = (await api('/api/v1/offers/mine', undefined, { method: 'GET', headers: bearer(tutorToken) })).data
+  assert.equal(mineOffers.find(o => o.opportunityId === FLOW.math.id).status, 'ACCEPTED')
+  assert.equal(mineOffers.find(o => o.opportunityId === FLOW.physics.id).status, 'REJECTED')
+  await b.go('/my-applications?status=ACCEPTED')
+  await driver.wait(async () => /Flow Toán/.test(await b.text()) && /Matched/.test(await b.text()), 15000, 'accepted offer and relationship for the tutor')
+  return { reject: 200, accept: 201, request: 'CLOSED', relationship: 'listed for both' }
 })

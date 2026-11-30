@@ -19,7 +19,8 @@ import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/use
 import { ensureMockWorkspace, getMockOnboarding, resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication } from '@/entities/onboarding'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 
-const REAL_JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature'
+// Identity access tokens always carry the `roles` claim; this one is a plain Learner.
+const REAL_JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIiwicm9sZXMiOlsiTEVBUk5FUiJdfQ.signature'
 // Public by contract: authentication, verification, legal pages, public profiles, 404.
 const PUBLIC = new Set([ROUTES.login, ROUTES.register, ROUTES.verify, ROUTES.verificationResult, ROUTES.forgotPassword, ROUTES.resetPassword,
   '/verify-email', // approved local verification link route (same result page)

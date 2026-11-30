@@ -58,7 +58,7 @@ export function toCatalogLookup(items) {
   for (const item of items) {
     if (!item || typeof item.id !== 'string' || !UUID.test(item.id)) continue
     const name = typeof item.name === 'string' ? item.name.trim() : ''
-    if (name && !lookup.has(item.id)) lookup.set(item.id, { name, active: item.status === 'ACTIVE' })
+    if (name && !lookup.has(item.id)) lookup.set(item.id, { name, active: item.status === 'ACTIVE', code: typeof item.code === 'string' ? item.code : null })
   }
   return lookup
 }

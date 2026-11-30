@@ -107,7 +107,7 @@ async function listAndDetails(frame, width) {
   appQueryClient.clear()
   const localBefore = JSON.stringify(getOpportunities())
   const page = await mount(frame)
-  const { doc, text, cards, press, button } = page
+  const { doc, text, cards, press } = page
   await until(() => doc.querySelector('[aria-label="Loading your requests"]') || cards().length, 'loading state or list')
   await until(() => cards().length === 3, `three requests: ${text().slice(0, 300)}`)
   const titles = cards().map(card => card.querySelector('h2').textContent)
@@ -131,7 +131,7 @@ async function listAndDetails(frame, width) {
   await until(() => cards().length === 3, 'all again')
   ;[...cards()[0].querySelectorAll('button')].find(el => el.textContent.trim() === 'View Details').click()
   await until(() => doc.querySelector('dialog[open]')?.textContent.includes('Ôn thi học kỳ'), 'details dialog')
-  assert(!button('Edit Request') || button('Edit Request').disabled, 'details offer no enabled edit')
+  assert(![...doc.querySelectorAll('dialog[open] button')].some(el => el.textContent.trim() === 'Edit Request'), 'the details dialog offers no edit')
   doc.querySelector('dialog[open] [aria-label="Close dialog"]')?.click() ?? press('Close')
   await until(() => !doc.querySelector('dialog[open]'), 'details closed')
   assert(doc.documentElement.scrollWidth <= width + 1, `no horizontal overflow at ${width}px (${doc.documentElement.scrollWidth})`)
@@ -177,12 +177,23 @@ async function tutorOnly(frame) {
   tokenStore.set(token(USER_B, ['TUTOR']), 't'.repeat(43))
   appQueryClient.clear()
   const before = mineCalls()
+  // The account mode follows the token roles: a TUTOR-only session is in Tutor mode and the route
+  // guard sends /my-requests to Find Requests.
   const page = await mount(frame)
-  await until(() => page.text().includes('Learner role required'), 'tutor-only message')
+  await until(() => page.router.state.location.pathname === '/find-requests', 'tutor-only redirect')
   await sleep(50)
   assert(mineCalls() === before, 'no /mine call for a TUTOR-only session')
   assert(!page.button('Create Request'), 'no Create Request for a TUTOR-only session')
   page.close()
+  // A session with neither role stays in Learner mode, so the page explains the missing role itself.
+  tokenStore.set(token(USER_B, ['ADMIN']), 'a'.repeat(43))
+  appQueryClient.clear()
+  const other = await mount(frame)
+  await until(() => other.text().includes('Learner role required'), 'missing-role message')
+  await sleep(50)
+  assert(mineCalls() === before, 'no /mine call without the Learner role')
+  assert(!other.button('Create Request'), 'no Create Request without the Learner role')
+  other.close()
 }
 
 async function run() {

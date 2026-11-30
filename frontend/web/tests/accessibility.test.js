@@ -9,6 +9,7 @@ import { MyApplicationsPage } from '@/pages/my-applications'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
 import { handleTabKeyDown } from '@/shared/utils/tabKeyboard'
+import { seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
@@ -60,7 +61,8 @@ test('feed tabs expose one keyboard stop and control their content panel', () =>
   expect(markup.match(/aria-controls="feed-panel"/g)).toHaveLength(3)
 })
 test('Applications tabs use tab state without redundant pressed semantics', () => {
-  const markup = page(MyApplicationsPage)
+  signIn(['TUTOR'])
+  const markup = renderToStaticMarkup(withClient(seededClient(), React.createElement(MemoryRouter, null, React.createElement(MyApplicationsPage))))
   const tabs = [...markup.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map(match => match[0])
   expect(tabs).toHaveLength(4)
   expect(tabs.filter(tab => tab.includes('tabindex="0"'))).toHaveLength(1)

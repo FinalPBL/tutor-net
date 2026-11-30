@@ -8,11 +8,11 @@ const VISIBILITY_CONTROLS = Object.freeze([
   { key: 'includeClosed', label: 'Include closed', defaultValue: false },
 ])
 
-export function RequestVisibilityControls({ filters, onChange }) {
+export function RequestVisibilityControls({ filters, onChange, hidden = [] }) {
   return (
     <fieldset className="space-y-3 border-t border-stone-200 py-3">
       <legend className="sr-only">Request visibility</legend>
-      {VISIBILITY_CONTROLS.map(control => (
+      {VISIBILITY_CONTROLS.filter(control => !hidden.includes(control.key)).map(control => (
         <label key={control.key} className={`flex items-center justify-between gap-3 ${FILTER_CONTROL_TOKENS.subLabel} text-stone-700`}>
           {control.label}
           <input type="checkbox" role="switch" className="h-4 w-4 accent-primary"

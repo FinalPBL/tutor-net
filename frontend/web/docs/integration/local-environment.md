@@ -96,6 +96,13 @@ builds (`mvnw -o -DskipTests package`), each with its own `postgres:18-alpine` c
 - **Profile (HEAD) does not start** ([BE-021]); run a `332b60d^` build, which differs from HEAD
   only by the missing `@Autowired`.
 - gRPC certificate properties are plain file paths (`Path.of`), not `file:` URLs.
+- **Mailpit SMTP hangs through the Docker port (observed 2026-11-30 after heavy swapping):**
+  Mailpit looks up the client's reverse DNS before its greeting, and Docker Desktop's embedded DNS
+  stopped answering PTR queries for the forwarded gateway address, so the greeting took longer than
+  Identity's 5 s SMTP timeout and no verification email was sent (a Docker restart did not help).
+  Local workaround, nothing committed: a relay on the same network,
+  `docker run -d --name tutornet-local-smtp-relay --network tutornet-identity-local_default -p 127.0.0.1:51026:1025 alpine/socat TCP-LISTEN:1025,fork,reuseaddr TCP:tutornet-identity-local-mailpit-1:1025`,
+  and Identity started with `SMTP_PORT=51026`. On an 8 GB machine, close other JVMs before Selenium.
 - Start Skill before Marketplace. The first `POST /opportunities` after starting both together
   once answered `503 DEPENDENCY_UNAVAILABLE` after 10.4 s; it was not reproduced after
   restarting either service alone (see marketplace-service.md).

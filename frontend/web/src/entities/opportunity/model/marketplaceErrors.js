@@ -115,3 +115,32 @@ export function getCancelOpportunityErrorMessage(error) {
 
 // The server state changed under the user (closed, cancelled or deleted elsewhere): refetch.
 export const isStaleOpportunityError = error => [404, 409].includes(getHttpStatus(error))
+
+// Offer actions: send (TUTOR), accept / reject (owner LEARNER).
+export function getOfferErrorMessage(error, action) {
+  if (!error) return ''
+  const unchanged = { send: 'Your offer was not sent.', accept: 'Nothing was changed.', reject: 'Nothing was changed.' }[action] ?? ''
+  if (!error.response) return `Unable to reach TutorNET. Check your connection and try again. ${unchanged}`.trim()
+  const status = getHttpStatus(error)
+  const code = getProblemCode(error)
+  if (status === 401) return `Your session has ended. Please sign in again. ${unchanged}`.trim()
+  if (status === 403) return action === 'send' ? 'Only tutors can send offers, and not on their own requests.' : 'Only the learner who posted this request can decide on its offers.'
+  if (status === 404) return 'This request or offer no longer exists.'
+  if (status === 409 && code === MARKETPLACE_ERROR_CODES.DUPLICATE) return 'You have already sent an offer for this request.'
+  if (status === 409) return action === 'send' ? 'This request is no longer open for offers.' : 'This offer has already been decided, or the request is no longer open.'
+  if (status === 422) return `Please check your message. ${unchanged}`.trim()
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  return `Something went wrong. Please try again. ${unchanged}`.trim()
+}
+
+// Reading lists other than /mine (open requests, offers, relationships).
+export function getMarketplaceLoadErrorMessage(error, noun = 'requests') {
+  if (!error) return ''
+  if (!error.response) return 'Unable to reach TutorNET. Check your connection and try again.'
+  const status = getHttpStatus(error)
+  if (status === 401) return 'Your session has ended. Please sign in again.'
+  if (status === 403) return `Your account can’t view these ${noun}.`
+  if (status === 404) return 'This request no longer exists.'
+  if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
+  return `Something went wrong while loading ${noun}. Please try again.`
+}

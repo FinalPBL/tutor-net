@@ -16,7 +16,7 @@ import { ResetPasswordPage } from '@/pages/reset-password'
 import { TutorProfilePage } from '@/pages/tutor-profile'
 import { LearnerProfilePage } from '@/pages/learner-profile'
 import { FindRequestsPage } from '@/pages/find-requests'
-import { OpportunityDetailPage, OpportunityDetailSkeleton } from '@/pages/opportunity-detail'
+import { OpportunityDetailEntry, OpportunityDetailSkeleton, isMarketplaceId } from '@/pages/opportunity-detail'
 import { NotificationsPage } from '@/pages/notifications'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
@@ -48,7 +48,8 @@ export const routeConfig = [
   { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
   { path: ROUTES.home, element: <HomeEntry />, errorElement: <RouterErrorPage /> },
   { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },
-  { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailPage />) },
+  // Marketplace requests have UUID ids (real API); the remaining mock feed items keep the legacy page.
+  { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => (isMarketplaceId(params.opportunityId) ? null : getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null), hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailEntry />) },
   { path: ROUTES.myApplications, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><MyApplicationsPage /></RequestRoleGuard>) },
   { path: ROUTES.myRequests, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><MyRequestsPage /></RequestRoleGuard>) },
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },

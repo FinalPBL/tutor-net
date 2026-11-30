@@ -1,16 +1,20 @@
 # Marketplace Service — FE integration contract
 
-Status (2026-11-30): **Phase 2C.1 — My Requests integrated and verified (local, via local edge).**
+Status (2026-11-30): **Phase 2D — every public Marketplace API the FE needs is integrated (local, via local edge).**
 
 | Feature | Endpoint | Status |
 |---|---|---|
-| Create Tutor Request | `POST /api/v1/opportunities` | INTEGRATED & VERIFIED (local; MKT-001–004) |
-| My Requests list, detail modal | `GET /api/v1/opportunities/mine` | INTEGRATED & VERIFIED (local; MKT-005–010) |
-| Edit Request | `PUT /api/v1/opportunities/{id}` | NOT IMPLEMENTED (button shown disabled; the local editor never touches real requests) |
-| Close Request | `POST /api/v1/opportunities/{id}/cancel` | NOT IMPLEMENTED (button shown disabled) |
-| Find Requests, Home feed, Opportunity detail | `GET /api/v1/opportunities`, `/{id}` | MOCK (`opportunityStore`); Home also BLOCKED by BE-023 |
-| Tutor offers, My Applications, accept/reject | `/opportunities/{id}/offers`, `/offers/**` | MOCK (`offerStore`, `opportunityApi`) |
-| Learning relationships | `/learning-relationships/mine` | NOT IMPLEMENTED |
+| Create Tutor Request | `POST /api/v1/opportunities` | INTEGRATED & VERIFIED (MKT-001–004) |
+| My Requests list, detail modal | `GET /api/v1/opportunities/mine` | INTEGRATED & VERIFIED (MKT-005–010) |
+| Edit Request | `PUT /api/v1/opportunities/{id}` | INTEGRATED & VERIFIED (MKT-011) |
+| Close Request | `POST /api/v1/opportunities/{id}/cancel` | INTEGRATED & VERIFIED (MKT-012) |
+| Find Requests (TUTOR) | `GET /api/v1/opportunities?page&size` | INTEGRATED & VERIFIED (MKT-013); filters are client-side on loaded pages |
+| Request detail (real ids) | `GET /api/v1/opportunities/{id}` | INTEGRATED & VERIFIED (MKT-014/015) |
+| Send offer, My Applications | `POST /api/v1/opportunities/{id}/offers`, `GET /api/v1/offers/mine` | INTEGRATED & VERIFIED (MKT-014) |
+| Offers on my request, accept / reject | `GET /api/v1/opportunities/{id}/offers`, `POST /api/v1/offers/{id}/accept`, `/reject` | INTEGRATED & VERIFIED (MKT-015) |
+| Learning relationships | `GET /api/v1/learning-relationships/mine` | INTEGRATED & VERIFIED (MKT-015; ids and date only, BE-024) |
+| Home feed request cards, mock-id detail page | — | MOCK (feed needs opportunity events, BE-023) |
+| Withdraw offer, offer rate, budget filter, rate sort, poster/applicant info | — | BLOCKED (no contract, BE-024) |
 
 Backend issues: BE-023 to BE-026 in [BACKEND_ISSUES.md](../BACKEND_ISSUES.md). Gateway
 runtime routing is still unverified (BE-019); everything above is local acceptance only.
@@ -239,3 +243,37 @@ Unit and component tests: `npx vitest run` 904 pass, 12 skipped (no `CHROME_BIN`
   was not filled before submit); passed on re-run against the same Identity.
 - Two other one-off failures (PRO-013, PRO-017 in `RUN-20261130-115438`) were Chrome
   disconnects (`invalid session id`), not assertions.
+
+## Phase 2C.2 / 2D — Edit, Close, Find Requests, Offers, Relationships (2026-11-30)
+
+### Decisions applied (no contract change)
+
+- **PUT replaces the whole request.** The editor reuses the create form; fields the form cannot
+  edit (`sessionsPerWeek`, `tutorRequirements`, `feeAmount`/`feeUnit`/`feeNegotiable`,
+  `expectedStartDate`) are sent back unchanged. Stored time windows the day × time chips cannot
+  show stay unchanged unless the learner picks new days and times.
+- **Close** asks for confirmation (pending offers are declined by the server) and then hides
+  Edit/Close; 404/409 refresh the list.
+- **Account mode follows the JWT `roles` claim** (it was always Learner before). A TUTOR-only
+  account is in Tutor mode; LEARNER+TUTOR defaults to Tutor (existing rule) and can switch. The
+  mode preference is kept per token subject.
+- **Find Requests:** newest first only (no rate to sort by); subject, grade, mode, location and
+  schedule filters and search run on the pages loaded so far (no server filters, BE-024) and say
+  so; budget filters are shown disabled with the reason; "Include closed" is hidden (the list is
+  OPEN only). Skill ids map to the existing filter ids through the Skill `code`.
+- **Detail page:** `/opportunity/{uuid}` uses the real API; non-UUID ids (mock Home feed) keep the
+  legacy page.
+- **Offers:** message only. FE keeps its existing rules (required, ≤ 500); the server accepts an
+  empty or unbounded message. No rate field and no withdraw (BE-024). Tutors and learners are
+  shown by a short id because offers and relationships carry user ids only (BE-024).
+
+### Smoke results
+
+| Run | Scope | Result |
+|---|---|---|
+| `RUN-20261130-134836` | 07-marketplace incl. MKT-011/012 | **12/12 PASS** |
+| `RUN-20261130-140104` | 07-marketplace incl. MKT-013–015 | **14/15 PASS** — MKT-008 expected the old "Learner role required" page; updated to the role-aware redirect |
+| `RUN-20261130-151541` | **07-marketplace, final code (MKT-001–015)** | **15/15 PASS** |
+
+Vitest with Chrome: 917 pass, 2 pre-existing fail (`post-header-layout`,
+`sidebar-navigation-browser`). ESLint clean, `vite build` succeeds.

@@ -1,8 +1,8 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/api'
 import { getSessionUserId, useSessionUserId } from '@/entities/profile'
 import * as marketplaceApi from '@/entities/opportunity/api/marketplaceApi'
-import { normalizeOpportunity } from '@/entities/opportunity/model/marketplaceContract'
+import { normalizeOffer, normalizeOpportunity, normalizeRelationship } from '@/entities/opportunity/model/marketplaceContract'
 import { isStaleOpportunityError } from '@/entities/opportunity/model/marketplaceErrors'
 
 // Every Marketplace cache entry lives under ['marketplace', <userId>, ...] (token subject, used only
@@ -13,6 +13,10 @@ export const marketplaceKeys = Object.freeze({
   user: userId => [MARKETPLACE_ROOT, userId],
   mine: userId => [MARKETPLACE_ROOT, userId, 'opportunities', 'mine'],
   opportunity: (userId, id) => [MARKETPLACE_ROOT, userId, 'opportunities', id],
+  open: userId => [MARKETPLACE_ROOT, userId, 'opportunities', 'open'],
+  offers: (userId, opportunityId) => [MARKETPLACE_ROOT, userId, 'opportunities', opportunityId, 'offers'],
+  myOffers: userId => [MARKETPLACE_ROOT, userId, 'offers', 'mine'],
+  relationships: userId => [MARKETPLACE_ROOT, userId, 'learning-relationships', 'mine'],
 })
 
 const inFlight = new Set()
@@ -105,3 +109,100 @@ export function useCancelOpportunity() {
     onError: (error, _id, _context, { client }) => refreshOnStale(client, error),
   })
 }
+
+const noClientRetry = (count, error) => count < 2 && !(error?.response?.status >= 400 && error?.response?.status < 500)
+const list = (data, normalize, path) => {
+  if (!Array.isArray(data)) throw new Error(`Unexpected response for ${path}`)
+  return data.map(normalize).filter(Boolean)
+}
+
+// GET /api/v1/opportunities (OPEN only, newest first), page by page. The contract has no total:
+// a page shorter than the page size is the last one.
+export function useOpenOpportunities({ enabled = true } = {}) {
+  const userId = useSessionUserId()
+  return useInfiniteQuery({
+    queryKey: marketplaceKeys.open(userId),
+    enabled: Boolean(userId) && enabled,
+    initialPageParam: 0,
+    queryFn: async ({ pageParam, signal }) => list(await marketplaceApi.listOpenOpportunities({ page: pageParam, signal }), normalizeOpportunity, '/api/v1/opportunities'),
+    getNextPageParam: (lastPage, pages) => (lastPage.length === marketplaceApi.OPEN_PAGE_SIZE ? pages.length : undefined),
+    retry: noClientRetry,
+  })
+}
+
+// GET /api/v1/opportunities/{id} (any status, any signed-in role).
+export function useOpportunity(id, { enabled = true } = {}) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: marketplaceKeys.opportunity(userId, id),
+    enabled: Boolean(userId && id) && enabled,
+    queryFn: async ({ signal }) => normalizeOpportunity(await marketplaceApi.getOpportunity(id, { signal })),
+    retry: noClientRetry,
+  })
+}
+
+// GET /api/v1/offers/mine (TUTOR).
+export function useMyOffers({ enabled = true } = {}) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: marketplaceKeys.myOffers(userId),
+    enabled: Boolean(userId) && enabled,
+    queryFn: async ({ signal }) => list(await marketplaceApi.listMyOffers({ signal }), normalizeOffer, '/api/v1/offers/mine'),
+    retry: noClientRetry,
+  })
+}
+
+// GET /api/v1/opportunities/{id}/offers (owner LEARNER).
+export function useOpportunityOffers(opportunityId, { enabled = true } = {}) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: marketplaceKeys.offers(userId, opportunityId),
+    enabled: Boolean(userId && opportunityId) && enabled,
+    queryFn: async ({ signal }) => list(await marketplaceApi.listOpportunityOffers(opportunityId, { signal }), normalizeOffer, 'offers'),
+    retry: noClientRetry,
+  })
+}
+
+// GET /api/v1/learning-relationships/mine (as learner or tutor).
+export function useMyRelationships({ enabled = true } = {}) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: marketplaceKeys.relationships(userId),
+    enabled: Boolean(userId) && enabled,
+    queryFn: async ({ signal }) => list(await marketplaceApi.listMyRelationships({ signal }), normalizeRelationship, '/api/v1/learning-relationships/mine'),
+    retry: noClientRetry,
+  })
+}
+
+// POST /api/v1/opportunities/{id}/offers (TUTOR). Never retried (a retry could duplicate the offer).
+export function useSubmitOffer() {
+  return useMutation({
+    mutationKey: [MARKETPLACE_ROOT, 'submit-offer'],
+    retry: false,
+    mutationFn: ({ opportunityId, message }) => sessionScoped(signal => marketplaceApi.submitOffer(opportunityId, message, { signal })).then(normalizeOffer),
+    onSettled: (_offer, _error, _vars, _context, { client }) => {
+      const userId = getSessionUserId()
+      if (userId) client.invalidateQueries({ queryKey: marketplaceKeys.myOffers(userId) })
+    },
+  })
+}
+
+// Accept (201 relationship; other PENDING offers → REJECTED; request → CLOSED) or reject one offer
+// (owner LEARNER). Both refresh every list the decision changes.
+function useOfferDecision(kind) {
+  return useMutation({
+    mutationKey: [MARKETPLACE_ROOT, `${kind}-offer`],
+    retry: false,
+    mutationFn: ({ offerId }) => sessionScoped(signal => (kind === 'accept' ? marketplaceApi.acceptOffer(offerId, { signal }).then(normalizeRelationship) : marketplaceApi.rejectOffer(offerId, { signal }).then(normalizeOffer))),
+    onSettled: (_result, _error, { opportunityId }, _context, { client }) => {
+      const userId = getSessionUserId()
+      if (!userId) return
+      client.invalidateQueries({ queryKey: marketplaceKeys.offers(userId, opportunityId) })
+      client.invalidateQueries({ queryKey: marketplaceKeys.mine(userId) })
+      client.invalidateQueries({ queryKey: marketplaceKeys.opportunity(userId, opportunityId) })
+      client.invalidateQueries({ queryKey: marketplaceKeys.relationships(userId) })
+    },
+  })
+}
+export const useAcceptOffer = () => useOfferDecision('accept')
+export const useRejectOffer = () => useOfferDecision('reject')

@@ -5,12 +5,23 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { getGroupedFilters, INITIAL_OPPORTUNITY_FILTERS, OpportunityFilters, DAY_OPTIONS } from '@/features/opportunity-filter'
-import { getFeedPosts } from '@/entities/post'
+import { gradeId, opportunityDto, seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 import { DAYS_OF_WEEK } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
 import { pluralize } from '@/shared/utils'
 
 afterEach(() => vi.unstubAllGlobals())
+
+// Six OPEN Marketplace requests (newest first), one of them for Grade 7.
+const OPEN = Array.from({ length: 6 }, (_, index) => opportunityDto(index + 1, index === 2 ? { gradeId: gradeId('GRADE_7') } : {}))
+function renderFindRequests(search = '') {
+  vi.stubGlobal('React', React)
+  signIn(['TUTOR'])
+  const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests + search] })
+  const markup = renderToStaticMarkup(withClient(seededClient({ open: OPEN }), React.createElement(RouterProvider, { router })))
+  router.dispose()
+  return markup
+}
 
 const filters = {
   ...INITIAL_OPPORTUNITY_FILTERS,
@@ -25,14 +36,13 @@ const renderChips = () => renderToStaticMarkup(React.createElement(ActiveFilterC
 
 describe('Find Requests chips bar labels', () => {
   test('toolbar groups controls above a separate scrollable results region', () => {
-    vi.stubGlobal('React', React)
-    const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests] })
-    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+    const markup = renderFindRequests()
     const toolbarStart = markup.indexOf('data-testid="find-requests-toolbar"')
-    const firstResult = markup.indexOf('data-opportunity-body')
+    const firstResult = markup.indexOf('data-opportunity-id')
     expect(toolbarStart).toBeGreaterThanOrEqual(0)
-    expect(markup.slice(toolbarStart, firstResult)).toContain('Filter requests by subject, grade or area')
-    expect(markup.slice(toolbarStart, firstResult)).toContain('Sort requests')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('Filter requests by title, subject, grade or area')
+    // The Marketplace list is newest first and has no rate to sort by (BE-024).
+    expect(markup.slice(toolbarStart, firstResult)).toContain('Newest first')
     expect(markup.slice(toolbarStart, firstResult)).toContain('Request results')
     expect(markup.slice(toolbarStart, firstResult)).not.toContain('sticky top-')
     expect(markup.slice(toolbarStart, firstResult)).toContain('aria-label="Tutoring requests"')
@@ -94,26 +104,15 @@ describe('Find Requests result count', () => {
   test.each([
     ['?search=not-a-real-subject', 'No requests'],
     ['?grade=7', '1 request'],
-    ['', pluralize(getFeedPosts().filter(post => post.request).length, 'request', 'requests', 'No requests')],
+    ['', pluralize(OPEN.length, 'request', 'requests', 'No requests')],
   ])('renders the correct count for %s', (search, label) => {
-    vi.stubGlobal('React', React)
-    const router = createMemoryRouter([{
-      path: ROUTES.findRequests, element: React.createElement(FindRequestsPage),
-    }], { initialEntries: [ROUTES.findRequests + search] })
-    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
-    expect(markup).toContain('>' + label + '</p>')
-    router.dispose()
+    expect(renderFindRequests(search)).toContain('>' + label + '</p>')
   })
 
   test('empty state explains how to recover and offers clear filters when active', () => {
-    vi.stubGlobal('React', React)
-    const router = createMemoryRouter([{
-      path: ROUTES.findRequests, element: React.createElement(FindRequestsPage),
-    }], { initialEntries: [ROUTES.findRequests + '?grade=8&search=no-such-request'] })
-    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+    const markup = renderFindRequests('?grade=8&search=no-such-request')
     expect(markup).toContain('No matching requests')
     expect(markup).toContain('Try adjusting your search or filters')
     expect(markup).toContain('Clear all filters')
-    router.dispose()
   })
 })

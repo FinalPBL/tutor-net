@@ -101,3 +101,23 @@ export function normalizeOpportunity(dto) {
     updatedAt: dto.updatedAt ?? null,
   }
 }
+
+export const MARKETPLACE_OFFER_STATUS = Object.freeze({ PENDING: 'PENDING', ACCEPTED: 'ACCEPTED', REJECTED: 'REJECTED' })
+// Offer response: id, opportunityId, tutorUserId, message, status, createdAt, updatedAt.
+export function normalizeOffer(dto) {
+  if (!dto || typeof dto !== 'object') return null
+  return {
+    id: dto.id,
+    opportunityId: dto.opportunityId,
+    tutorUserId: dto.tutorUserId,
+    message: dto.message ?? null,
+    status: Object.values(MARKETPLACE_OFFER_STATUS).includes(dto.status) ? dto.status : null,
+    createdAt: dto.createdAt ?? null,
+    updatedAt: dto.updatedAt ?? null,
+  }
+}
+// Relationship response: id, learnerUserId, tutorUserId, acceptedOfferId, createdAt (no opportunityId, BE-024).
+export function normalizeRelationship(dto) {
+  if (!dto || typeof dto !== 'object') return null
+  return { id: dto.id, learnerUserId: dto.learnerUserId, tutorUserId: dto.tutorUserId, acceptedOfferId: dto.acceptedOfferId, createdAt: dto.createdAt ?? null }
+}

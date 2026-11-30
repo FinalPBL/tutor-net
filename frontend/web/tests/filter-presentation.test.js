@@ -13,6 +13,7 @@ import { GRADES } from '@/shared/constants'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { ROUTES } from '@/shared/config'
+import { opportunityDto, seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 
 afterEach(() => vi.unstubAllGlobals())
 const filtersWith = change => ({ ...INITIAL_OPPORTUNITY_FILTERS, ...change })
@@ -24,7 +25,8 @@ test('result count is in the toolbar and clear all is kept in the filter panel',
   vi.stubGlobal('React', React)
   for (const query of ['?subjects=math', '', '?scheduleDays=' + DAY_OPTIONS.map(day => day.id).join(',')]) {
     const router = createMemoryRouter([{ path: ROUTES.findRequests, element: React.createElement(FindRequestsPage) }], { initialEntries: [ROUTES.findRequests + query] })
-    const markup = renderToStaticMarkup(React.createElement(RouterProvider, { router }))
+    signIn(['TUTOR'])
+    const markup = renderToStaticMarkup(withClient(seededClient({ open: [opportunityDto(1), opportunityDto(2)] }), React.createElement(RouterProvider, { router })))
     const start = markup.indexOf('aria-label="Request results"')
     const row = markup.slice(start, markup.indexOf('</div>', start))
     expect(row).toContain('request')

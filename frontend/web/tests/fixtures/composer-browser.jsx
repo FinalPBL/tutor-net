@@ -50,7 +50,8 @@ api.defaults.adapter = async config => {
 
 // A signed-in Learner session: the create form is offered only when the Identity token has LEARNER.
 const b64url = value => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-localStorage.setItem('access_token', `${b64url({ alg: 'RS256' })}.${b64url({ sub: 'browser-learner', roles: ['LEARNER', 'TUTOR'] })}.signature`)
+localStorage.setItem('access_token', `${b64url({ alg: 'RS256' })}.${b64url({ sub: 'browser-learner', roles: ['LEARNER'] })}.signature`)
+// The token decides the account mode (Phase 2D): a Learner session gets the request entry point.
 const account = { id: 'browser-learner', name: 'Browser Learner', initials: 'BL', roles: ['learner', 'tutor'], location: 'Da Nang' }
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 createRoot(document.getElementById('root')).render(<QueryClientProvider client={queryClient}><MemoryRouter><Composer user={account} /></MemoryRouter></QueryClientProvider>)

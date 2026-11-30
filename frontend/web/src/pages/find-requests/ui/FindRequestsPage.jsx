@@ -1,38 +1,48 @@
-import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router-dom'
-import { filterOpportunities, getVisibleRequests, rankRequests, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestsListState, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_SORT, REQUESTS_PAGE_SIZE } from '@/features/opportunity-filter'
-import { searchOpportunities } from '@/features/opportunity-search'
-import { getApplications, getApplication, getRecommendedOpportunities, useOffers, withdrawOffer } from '@/entities/opportunity'
-import { useFeedPosts } from '@/features/feed'
-import { ROLES } from '@/shared/constants'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAccountMode } from '@/features/account-mode/model/accountMode'
+import { filterOpportunities, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_PAGE_SIZE, SUBJECT_OPTIONS } from '@/features/opportunity-filter'
+import { describeRequest, getMarketplaceLoadErrorMessage, matchesSearch, toFilterableRequest, useMyOffers, useOpenOpportunities } from '@/entities/opportunity'
+import { useSkillLookup } from '@/entities/skill'
+import { useSessionUserId } from '@/entities/profile'
+import { GRADES } from '@/shared/constants'
 import { usePageScrollRestoration } from '@/shared/model'
-import { SearchIcon, RequestSkeleton } from '@/shared/ui'
+import { Card, PillButton, RequestSkeleton, SearchIcon } from '@/shared/ui'
 import logoSrc from '@/shared/assets/logo.png'
+import { pluralize } from '@/shared/utils'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
-import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
-import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedOpportunities'
-import { Card, PillButton } from '@/shared/ui'
-import { OpportunityCard } from '@/widgets/opportunity-card'
-import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
-import { pluralize } from '@/shared/utils'
 import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
-
+import { MarketplaceRequestCard } from '@/widgets/opportunity-card'
+import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
+import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import './findRequests.css'
 
 const listPositions = new Map()
+const EMPTY = []
+// The Marketplace list has no price, so budget filters cannot apply (BE-024); it returns OPEN
+// requests only, so "Include closed" has nothing to show.
+const UNAVAILABLE_SECTIONS = Object.freeze({ budget: 'Budget filters aren’t available yet: requests don’t include a budget range.' })
+const HIDDEN_VISIBILITY = Object.freeze(['includeClosed'])
+const withoutBudget = filters => ({ ...filters, budgetMin: '', budgetMax: '', budgetPreset: '' })
 
-const SORT_OPTIONS = [
-  { id: REQUESTS_SORT.BEST, name: 'Best match' },
-  { id: REQUESTS_SORT.NEWEST, name: 'Newest' },
-  { id: REQUESTS_SORT.RATE, name: 'Highest rate' },
-]
+function StateCard({ title, text, action, role }) {
+  return (
+    <Card className="flex flex-col items-center px-6 py-12 text-center">
+      <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary"><SearchIcon className="h-6 w-6" /></span>
+      <h2 className="text-base font-semibold text-stone-900" role={role}>{title}</h2>
+      <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">{text}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </Card>
+  )
+}
 
+// Find Requests (TUTOR): OPEN Marketplace requests (GET /api/v1/opportunities, newest first) with
+// the tutor's own offers (GET /api/v1/offers/mine). The contract has no server-side filters, so
+// search and filters apply to the requests loaded so far; "Load more" fetches the next page.
 export function FindRequestsPage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const navigation = useNavigation()
   const listKey = getRequestsLocation(location.search)
   usePageScrollRestoration(listKey)
   const listRef = useRef(null)
@@ -46,12 +56,16 @@ export function FindRequestsPage() {
     navigate(getRequestDetailLocation(id, location.search), { state: { requestsReturnTo: listKey } })
   }
   const [searchParams, setSearchParams] = useSearchParams()
-  const applications = useOffers(getApplications())
   const account = useAccountMode()
   const user = account.user
+  const open = useOpenOpportunities()
+  const offers = useMyOffers()
+  const lookup = useSkillLookup()
+  const userId = useSessionUserId()
   const { filters, updateFilters, clearFilters } = useOpportunityFilters()
-  const { searchText, sortBy, visibleCount } = getRequestsListState(searchParams)
-  const isLoading = navigation.state === 'loading'
+  const searchText = searchParams.get(REQUESTS_QUERY.SEARCH) ?? ''
+  const shown = Number(searchParams.get(REQUESTS_QUERY.SHOWN))
+  const visibleCount = Number.isSafeInteger(shown) && shown >= REQUESTS_PAGE_SIZE ? shown : REQUESTS_PAGE_SIZE
   const [focusSection, setFocusSection] = useState('')
   const updateQuery = (key, value) => setSearchParams(current => {
     const next = new URLSearchParams(current)
@@ -60,66 +74,63 @@ export function FindRequestsPage() {
     if (key !== REQUESTS_QUERY.SHOWN) next.delete(REQUESTS_QUERY.SHOWN)
     return next
   }, { replace: true })
-  const posts = useFeedPosts()
-  const allRequests = useMemo(() => posts.filter(post => post.request), [posts])
-  const filteredRequests = useMemo(
-    () => searchOpportunities(filterOpportunities(getVisibleRequests(allRequests, applications, filters), filters), searchText),
-    [allRequests, applications, filters, searchText],
-  )
-  const sortedRequests = useMemo(() => {
-    const requests = [...filteredRequests]
-    if (sortBy === REQUESTS_SORT.RATE) return requests.sort((a, b) => b.request.rate.max - a.request.rate.max)
-    if (sortBy === REQUESTS_SORT.NEWEST) return requests.reverse()
-    return rankRequests(requests, applications, user)
-  }, [filteredRequests, sortBy, applications, user])
-  const visibleRequests = sortedRequests.slice(0, visibleCount)
-  const activeCount = getActiveFilterCount(filters)
-  const clearAll = clearFilters
-  const handleSearch = event => updateQuery(REQUESTS_QUERY.SEARCH, event.target.value)
-  const handleFiltersChange = updateFilters
-  const canApply = account.mode === ROLES.TUTOR
+
+  const myOffers = offers.data ?? EMPTY
+  const offerFor = useMemo(() => new Map(myOffers.map(offer => [offer.opportunityId, offer])), [myOffers])
+  // A tutor cannot offer on a request they posted themselves (the Backend answers 403), so a
+  // LEARNER+TUTOR account does not see its own requests here.
+  const loaded = useMemo(() => (open.data?.pages.flat() ?? EMPTY).filter(request => request.learnerUserId !== userId), [open.data, userId])
+  const rows = useMemo(() => {
+    const matched = new Set(filterOpportunities(loaded.map(request => toFilterableRequest(request, lookup, { subjects: SUBJECT_OPTIONS, grades: GRADES })), withoutBudget(filters)).map(item => item.id))
+    return loaded
+      .filter(request => matched.has(request.id))
+      .filter(request => filters.showMyApplications !== false || !offerFor.has(request.id))
+      .map(request => ({ request, view: describeRequest(request, lookup) }))
+      .filter(({ request, view }) => matchesSearch(request, view, searchText))
+  }, [loaded, lookup, filters, offerFor, searchText])
+  const visibleRows = rows.slice(0, visibleCount)
+  const activeCount = getActiveFilterCount(withoutBudget(filters))
+  const canShowMore = visibleCount < rows.length
+  const showMore = () => {
+    if (canShowMore) updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))
+    else if (open.hasNextPage && !open.isFetchingNextPage) open.fetchNextPage()
+  }
+
+  let content
+  if (open.isPending) content = <RequestSkeleton />
+  else if (open.isError) content = <StateCard role="alert" title="Couldn’t load requests" text={getMarketplaceLoadErrorMessage(open.error)} action={<PillButton variant="solid" onClick={() => open.refetch()} disabled={open.isFetching}>{open.isFetching ? 'Retrying…' : 'Try again'}</PillButton>} />
+  else if (!loaded.length) content = <StateCard title="No open requests yet" text="New tutoring requests from learners will appear here." />
+  else if (!rows.length) content = <StateCard title="No matching requests" text={`Try adjusting your search or filters.${open.hasNextPage ? ' More requests can be loaded.' : ''}`} action={activeCount > 0 ? <PillButton onClick={clearFilters}>Clear all filters</PillButton> : null} />
+  else content = <div className="space-y-3">{visibleRows.map(({ request, view }) => <MarketplaceRequestCard key={request.id} request={request} view={view} offer={offerFor.get(request.id)} onOpen={() => openDetail(request.id)} />)}</div>
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.REQUESTS} userInitials={user.initials} />
-  const right = <RecommendedOpportunities title="Matching your profile" opportunities={getRecommendedOpportunities(allRequests, applications)} applications={applications} onApply={opportunity => openDetail(opportunity.id)} />
-
+  const filterProps = { filters, onChange: updateFilters, onClear: clearFilters, resultCount: rows.length, focusSection, unavailableSections: UNAVAILABLE_SECTIONS, hiddenVisibility: HIDDEN_VISIBILITY }
   return (
     <div className="find-requests-layout"><HomeLayout
       header={header}
-      left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
-      mobileLeft={<OpportunityFilters mode="mobile" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} />}
+      left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={myOffers} /><OpportunityFilters mode="desktop" {...filterProps} /></div>}
+      mobileLeft={<OpportunityFilters mode="mobile" {...filterProps} />}
       center={
-        <section className="find-requests-workspace relative" aria-busy={isLoading}>
-          {isLoading && <div className="absolute inset-0 z-20 overflow-hidden bg-stone-100"><RequestSkeleton variant="detail" /></div>}
+        <section className="find-requests-workspace relative" aria-busy={open.isPending || open.isFetchingNextPage}>
           <div data-testid="find-requests-toolbar" className={`find-requests-toolbar shrink-0 ${HOME_LAYOUT_TOKENS.toolbar} py-2`}>
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 focus-within:border-primary">
-              <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
-              <input value={searchText} onChange={handleSearch} placeholder="Filter requests by subject, grade or area" aria-label="Filter requests by subject, grade or area" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-            </label>
-            <p className="shrink-0 text-xs text-stone-500" aria-label="Request results">{pluralize(filteredRequests.length, 'request', 'requests', 'No requests')}</p>
-            <select value={sortBy} onChange={event => updateQuery(REQUESTS_QUERY.SORT, event.target.value)} aria-label="Sort requests" className="h-10 shrink-0 rounded-lg border border-stone-200 bg-white px-3 text-xs text-stone-700 outline-none focus:border-primary">
-              {SORT_OPTIONS.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}
-            </select>
-          </div>
-          {activeCount > 0 && <ActiveFilterChips filters={filters} onChange={handleFiltersChange} onFocus={setFocusSection} />}
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 focus-within:border-primary">
+                <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
+                <input value={searchText} onChange={event => updateQuery(REQUESTS_QUERY.SEARCH, event.target.value)} placeholder="Filter requests by title, subject, grade or area" aria-label="Filter requests by title, subject, grade or area" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+              </label>
+              <p className="shrink-0 text-xs text-stone-500" aria-label="Request results">{open.isSuccess ? pluralize(rows.length, 'request', 'requests', 'No requests') : ''}</p>
+              <span className="shrink-0 text-xs text-stone-500">Newest first</span>
+            </div>
+            {activeCount > 0 && <ActiveFilterChips filters={withoutBudget(filters)} onChange={updateFilters} onFocus={setFocusSection} />}
+            {open.isSuccess && open.hasNextPage && (searchText || activeCount > 0) && <p className="mt-1 text-xs text-stone-500">Search and filters apply to the requests loaded so far.</p>}
           </div>
           <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
-          {!visibleRequests.length ? (
-            <Card className="flex flex-col items-center px-6 py-12 text-center">
-              <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <SearchIcon className="h-6 w-6" />
-              </span>
-              <h2 className="text-base font-semibold text-stone-900">No matching requests</h2>
-              <p className="mt-2 max-w-sm text-sm leading-relaxed text-stone-500">Try adjusting your search or filters to find more tutoring requests.</p>
-              {activeCount > 0 && <button type="button" onClick={clearAll} className="mt-4 rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Clear all filters</button>}
-            </Card>
-          ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply && post.request.createdBy !== user.id} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
-          {visibleCount < sortedRequests.length && <PillButton onClick={() => updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))} className="w-full">Load more</PillButton>}
-          <div className="hidden min-[768px]:block min-[1024px]:hidden">{right}</div>
+            {content}
+            {open.isSuccess && (canShowMore || open.hasNextPage) && <PillButton onClick={showMore} disabled={open.isFetchingNextPage} className="w-full">{open.isFetchingNextPage ? 'Loading…' : 'Load more'}</PillButton>}
           </div>
         </section>
       }
-      right={right}
+      right={null}
     /></div>
   )
 }

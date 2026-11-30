@@ -28,7 +28,7 @@ is intentionally dormant until real AWS values and secrets are supplied.
 | 03 | skill-service | Yes | Catalog reads: **INTEGRATED & VERIFIED** (2026-11-30); other screens: MOCK (FE constants) | Create Tutor Request and My Requests read subjects and grades (`GET /api/v1/subjects`, `/grades`); inactive subjects show "(no longer offered)" | Marketplace → Skill gRPC (mTLS) verified locally; catalog is empty until an ADMIN creates it (BE-025) |
 | 04 | social-graph-service | No | BLOCKED (screen: MOCK) | My Network uses mock data | Service not instantiated |
 | 05 | social-content-service | No | BLOCKED (screen: MOCK) | Posts and media upload are mock (`postApi`, `uploadMedia`) | Service not instantiated |
-| 06 | marketplace-service | Yes | Create + My Requests: **INTEGRATED & VERIFIED** (2026-11-30, MKT-001–010); Edit/Close: NOT IMPLEMENTED; Find Requests, Home, offers: MOCK | `POST /api/v1/opportunities`, `GET /api/v1/opportunities/mine`; UI roles read from the JWT `roles` claim | Edit/Close buttons shown disabled; budget range not posted (BE-024); Home/Search need opportunity events (BE-023). [Details](integration/marketplace-service.md) |
+| 06 | marketplace-service | Yes | **INTEGRATED & VERIFIED** (local, 2026-11-30): create, My Requests, edit, close, Find Requests, detail, offers, accept/reject, learning relationships; Home feed cards: MOCK | All public Marketplace endpoints except `/internal`; UI roles and account mode from the JWT `roles` claim | Budget/rate, withdraw, poster/applicant info: BLOCKED (BE-024); Home/Search need opportunity events (BE-023). [Details](integration/marketplace-service.md) |
 | 07 | scheduling-service | No | BLOCKED | No scheduling UI | Service not instantiated |
 | 08 | messaging-service | No | BLOCKED (screen: MOCK) | Messaging pages use mock data | Service not instantiated |
 | 09 | review-service | No | BLOCKED (screen: MOCK) | Ratings are sample data | Service not instantiated |
@@ -37,7 +37,7 @@ is intentionally dormant until real AWS values and secrets are supplied.
 | 12 | search-service | No | BLOCKED (screen: MOCK) | Find Tutors and Find Requests filter locally | Service not instantiated |
 | 13 | feed-service | No | BLOCKED (screen: MOCK) | Home feed uses mock data | Service not instantiated |
 
-Summary: 1 of 13 integrated, 3 partly integrated (Profile: Learner; Skill: catalog reads; Marketplace: create + My Requests), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
+Summary: 2 of 13 integrated (Identity, Marketplace), 2 partly integrated (Profile: Learner; Skill: catalog reads), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
 
 Multi-service local environment: `VITE_API_URL` points at the local edge
 (`scripts/local-edge.mjs`, 127.0.0.1:8090), which routes exact contract paths to Identity

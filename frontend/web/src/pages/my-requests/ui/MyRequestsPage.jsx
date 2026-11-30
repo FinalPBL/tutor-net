@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ROUTES } from '@/shared/config'
 import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { getCancelOpportunityErrorMessage, getMyOpportunitiesErrorMessage, isAbortedRequest, MARKETPLACE_STATUS, useCancelOpportunity, useMyOpportunities } from '@/entities/opportunity'
+import { getCancelOpportunityErrorMessage, getMyOpportunitiesErrorMessage, isAbortedRequest, LearningRelationshipsCard, MARKETPLACE_STATUS, useCancelOpportunity, useMyOpportunities } from '@/entities/opportunity'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
@@ -62,6 +63,7 @@ export function MyRequestsPage() {
   const learner = hasLearnerRole(roles)
   const mine = useMyOpportunities({ enabled: learner })
   const lookup = useSkillLookup()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [creating, setCreating] = useState(false)
   const [detail, setDetail] = useState(null)
@@ -110,6 +112,7 @@ export function MyRequestsPage() {
   } else {
     content = rows.map(({ request, view }) => (
       <MyRequestCard key={request.id} request={request} view={view} onOpen={() => setDetail({ request, view })}
+        onOffers={() => navigate(ROUTES.opportunityDetail(request.id), { state: { origin: 'my-requests' } })}
         onEdit={() => { setNotice(''); setActionError(''); setEditing(request) }}
         onClose={() => { setNotice(''); setActionError(''); setClosing(request) }}
         busy={cancel.isPending && cancel.variables === request.id} />
@@ -149,7 +152,7 @@ export function MyRequestsPage() {
             {content}
           </section>
         }
-        right={ready ? <RequestSummary requests={all} /> : null}
+        right={ready ? <div className="space-y-4"><RequestSummary requests={all} /><LearningRelationshipsCard role="learner" /></div> : null}
       />
       {creating && <CreateTutorRequestModal user={user} onClose={() => setCreating(false)} onSuccess={setNotice} />}
       {editing && <CreateTutorRequestModal user={user} request={editing} onClose={() => setEditing(null)} onSuccess={setNotice} />}

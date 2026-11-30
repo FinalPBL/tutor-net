@@ -43,7 +43,7 @@ function getInitialOpenSections(sectionCounts) {
   ]))
 }
 
-function FilterContent({ filters, onChange, onClear, resultCount, onClose, focusSection, isDrawer = false }) {
+function FilterContent({ filters, onChange, onClear, resultCount, onClose, focusSection, isDrawer = false, unavailableSections = {}, hiddenVisibility = [] }) {
   const instanceId = useId()
   const idPrefix = isDrawer ? `${instanceId}-` : ''
   const sectionCounts = getSectionFilterCounts(filters)
@@ -116,12 +116,14 @@ function FilterContent({ filters, onChange, onClear, resultCount, onClose, focus
             {group.label && <div className="flex items-center gap-2 px-1 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-stone-500"><span>{group.label}</span>{secondaryCount > 0 && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label={`${secondaryCount} active filters`} />}</div>}
             {sections.map((section, sectionIndex) => (
               <FilterSection key={section.id} showDivider={groupIndex > 0 || sectionIndex > 0} id={`${idPrefix}${section.id}`} title={section.title} count={sectionCounts[section.countKey]} open={openSections[section.id] || focusSection === section.id} onToggle={() => toggleSection(section.id)}>
-                {sectionContent[section.id]}
+                {unavailableSections[section.id]
+                  ? <><fieldset disabled aria-describedby={`${idPrefix}${section.id}-unavailable`} className="opacity-60">{sectionContent[section.id]}</fieldset><p id={`${idPrefix}${section.id}-unavailable`} className="mt-2 text-xs text-stone-500">{unavailableSections[section.id]}</p></>
+                  : sectionContent[section.id]}
               </FilterSection>
             ))}
           </div>
         })}
-        <RequestVisibilityControls filters={filters} onChange={onChange} />
+        <RequestVisibilityControls filters={filters} onChange={onChange} hidden={hiddenVisibility} />
       </ScrollFade>
       <div className="sticky bottom-0 mt-3 flex items-center gap-3 border-t border-stone-200 bg-white pt-3 lg:hidden">
         {activeCount > 0 && <button type="button" onClick={onClear} className="text-xs font-semibold text-primary">Clear all</button>}
@@ -165,7 +167,7 @@ function GradeGroups({ selectedGrades, onToggleGrade, onToggleGroup }) {
   )
 }
 
-export function OpportunityFilters({ filters, onChange, onClear, resultCount, mode = 'all', focusSection }) {
+export function OpportunityFilters({ filters, onChange, onClear, resultCount, mode = 'all', focusSection, unavailableSections, hiddenVisibility }) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const activeCount = getActiveFilterCount(filters)
 
@@ -178,11 +180,11 @@ export function OpportunityFilters({ filters, onChange, onClear, resultCount, mo
       </div>
       }
       {(mode === 'all' || mode === 'desktop') && <Card padding="compact" className="hidden min-[768px]:flex min-h-0 min-w-0 flex-col overflow-hidden [box-sizing:border-box]">
-        <FilterContent filters={filters} onChange={onChange} onClear={onClear} resultCount={resultCount} focusSection={focusSection} />
+        <FilterContent filters={filters} onChange={onChange} onClear={onClear} resultCount={resultCount} focusSection={focusSection} unavailableSections={unavailableSections} hiddenVisibility={hiddenVisibility} />
       </Card>
       }
       {isDrawerOpen && (mode === 'all' || mode === 'mobile') && <MobileFilterDrawer onClose={() => setIsDrawerOpen(false)}>
-        <FilterContent isDrawer filters={filters} onChange={onChange} onClear={onClear} resultCount={resultCount} focusSection={focusSection} onClose={() => setIsDrawerOpen(false)} />
+        <FilterContent isDrawer filters={filters} onChange={onChange} onClear={onClear} resultCount={resultCount} focusSection={focusSection} unavailableSections={unavailableSections} hiddenVisibility={hiddenVisibility} onClose={() => setIsDrawerOpen(false)} />
       </MobileFilterDrawer>}
     </>
   )
