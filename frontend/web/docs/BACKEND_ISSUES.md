@@ -482,6 +482,14 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 - **Re-check (2026-11-30, after fetch):** no `validateType` change in the four services on
   `origin/dev`, `origin/integration/four-social-services` or their `feat/*` branches. Still open;
   `notification-ui-wiring.patch` stays unapplied.
+- **Re-check (2026-12-01, after `git fetch`, `origin/dev` `5b65e75`):** no branch adds `validateType`
+  (or another `typ` handling) to Notification's `SecurityConfiguration`; the service was last changed
+  on 2026-11-25 (`c3ecc10`). Event wiring itself is in place: Marketplace publishes
+  `marketplace.offer.created|accepted|rejected` to `marketplace.events.v1` and Notification consumes
+  them (`OFFER_RECEIVED` → learner, `OFFER_ACCEPTED`/`OFFER_REJECTED` → tutor), and the API offers
+  `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`,
+  `POST /notifications/read-all`. Only the JWT decoder blocks the FE. The navbar badge, deep link to
+  the request's Tutor Applications and polling stay unbuilt; no sample notifications were added.
 
 <a id="be-028"></a>
 ## BE-028 — BACKEND_CONTRACT_GAP: the email-change link uses the verification URL

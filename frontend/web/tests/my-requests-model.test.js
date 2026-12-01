@@ -3,7 +3,7 @@ import { Buffer } from 'node:buffer'
 import { rolesFromToken, hasLearnerRole } from '@/entities/session'
 import { toCatalogLookup, describeCatalogRef } from '@/entities/skill'
 import { getMyOpportunitiesErrorMessage, normalizeOpportunity } from '@/entities/opportunity'
-import { describeRequest, formatFee, formatLocation, matchesSearch, statusLabel } from '@/pages/my-requests/model/requestView'
+import { describeRequest, formatFee, formatLocation, matchesSearch, statusLabel, summarizeOffers } from '@/pages/my-requests/model/requestView'
 import { ROLES } from '@/shared/constants'
 
 const jwt = payload => `e30.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.sig`
@@ -131,5 +131,19 @@ describe('Edit Request (PUT /opportunities/{id})', async () => {
     expect(values.days).toEqual([])
     const body = toUpdateOpportunityRequest(values, odd, { timeRanges: REQUEST_TIME_RANGES, timePreferences: odd.timePreferences })
     expect(body.timePreferences).toEqual([{ dayOfWeek: 'MONDAY', startTime: '07:30:00', endTime: '08:30:00' }])
+  })
+})
+
+describe('summarizeOffers (Tutor Applications on a request card)', () => {
+  const offer = (id, status) => ({ id, status, tutorUserId: `t-${id}`, createdAt: '2026-12-01T00:00:00Z' })
+  it('counts all and PENDING offers and finds the accepted one', () => {
+    const summary = summarizeOffers([offer('a', 'PENDING'), offer('b', 'REJECTED'), offer('c', 'ACCEPTED'), offer('d', 'PENDING')])
+    expect(summary.total).toBe(4)
+    expect(summary.pending).toBe(2)
+    expect(summary.accepted.id).toBe('c')
+  })
+  it('handles a request without offers or with offers not loaded yet', () => {
+    expect(summarizeOffers([])).toEqual({ total: 0, pending: 0, accepted: null })
+    expect(summarizeOffers(undefined)).toEqual({ total: 0, pending: 0, accepted: null })
   })
 })

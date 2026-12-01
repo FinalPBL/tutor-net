@@ -277,3 +277,19 @@ Unit and component tests: `npx vitest run` 904 pass, 12 skipped (no `CHROME_BIN`
 
 Vitest with Chrome: 917 pass, 2 pre-existing fail (`post-header-layout`,
 `sidebar-navigation-browser`). ESLint clean, `vite build` succeeds.
+
+## FIX-07 — Tutor Applications on My Requests (2026-12-01)
+
+- Each request card has a **Tutor Applications** section under the request details:
+  total offers and PENDING count (`GET /opportunities/{id}/offers`), up to three applicants with
+  the public Tutor Profile name and photo (`GET /tutors/{id}`; "Tutor (profile not public)" on 404)
+  and their offer status, **Review Offers (n)** (solid TutorNET red while the request is OPEN),
+  "No applications yet", and **Successfully matched** with the accepted tutor and View Profile.
+- **Awaiting Reply** filter: OPEN requests with at least one PENDING offer. The page reads every
+  request's offers through `useOffersForOpportunities`, which shares the cache entries of
+  `useOpportunityOffers` (30 s `staleTime`), so a card and the filter never load the same offers
+  twice; Accept/Reject invalidate them.
+- No "New" label: the Marketplace has no read state for offers.
+- Smoke (`e2e/selenium/smoke/manual-fixes-smoke.mjs`, live stack): PASS — no applications, one
+  awaiting reply with the tutor listed, Awaiting Reply (1), Review Offers (1), Successfully matched
+  with the tutor's name after Accept.

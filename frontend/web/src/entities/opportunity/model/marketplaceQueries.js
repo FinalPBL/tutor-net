@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/api'
 import { getSessionUserId, useSessionUserId } from '@/entities/profile'
 import * as marketplaceApi from '@/entities/opportunity/api/marketplaceApi'
@@ -163,6 +163,21 @@ export function useOpportunityOffers(opportunityId, { enabled = true, staleTime 
     staleTime,
     queryFn: async ({ signal }) => list(await marketplaceApi.listOpportunityOffers(opportunityId, { signal }), normalizeOffer, 'offers'),
     retry: noClientRetry,
+  })
+}
+
+// The offers of several requests at once (My Requests filter): the same cache entries as
+// useOpportunityOffers, so a card and the page never load one request's offers twice.
+export function useOffersForOpportunities(opportunityIds, { enabled = true, staleTime = 0 } = {}) {
+  const userId = useSessionUserId()
+  return useQueries({
+    queries: opportunityIds.map(opportunityId => ({
+      queryKey: marketplaceKeys.offers(userId, opportunityId),
+      enabled: Boolean(userId && opportunityId) && enabled,
+      staleTime,
+      queryFn: async ({ signal }) => list(await marketplaceApi.listOpportunityOffers(opportunityId, { signal }), normalizeOffer, 'offers'),
+      retry: noClientRetry,
+    })),
   })
 }
 
