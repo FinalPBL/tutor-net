@@ -22,6 +22,7 @@ import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
+import { LearningWorkspacePage } from '@/pages/learning-workspace'
 import { PublicTutorProfilePage } from '@/pages/public-tutor-profile'
 import { PublicLearnerProfilePage } from '@/pages/public-learner-profile'
 import { AdminGuard, AdminUsersPage, AdminUserDetailPage, AdminRolesPage, AdminTutorsPage, AdminTutorDetailPage, AdminCertificatesPage, AdminCatalogPage, AdminModerationPage } from '@/pages/admin'
@@ -56,6 +57,9 @@ export const routeConfig = [
   { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => (isMarketplaceId(params.opportunityId) ? null : getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null), hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailEntry />) },
   { path: ROUTES.myApplications, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><MyApplicationsPage /></RequestRoleGuard>) },
   { path: ROUTES.myRequests, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><MyRequestsPage /></RequestRoleGuard>) },
+  // Learning workspaces (GET /learning-relationships/mine) by active mode; ADMIN is sent to /admin.
+  { path: ROUTES.myLearning, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><LearningWorkspacePage key="learner" role="learner" /></RequestRoleGuard>) },
+  { path: ROUTES.myTeaching, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><LearningWorkspacePage key="tutor" role="tutor" /></RequestRoleGuard>) },
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },

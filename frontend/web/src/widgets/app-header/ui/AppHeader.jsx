@@ -12,7 +12,8 @@ import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
 
 const NAV_BUTTON_BASE =
   'relative flex h-11 min-w-11 flex-col items-center justify-center gap-0 rounded-lg px-2 py-1.5 text-xs motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-const PRIMARY_NAV_BUTTON = 'w-11 sm:w-32'
+// Narrower items below xl so five tutor items and the account icons fit without crowding.
+const PRIMARY_NAV_BUTTON = 'w-11 md:w-[5.75rem] lg:w-28 xl:w-32'
 const HEADER_REGION = 'shrink-0'
 
 function CountBadge({ count }) {
@@ -37,7 +38,7 @@ function NavButton({ item, isActive, badgeCount, onClick, primary = false }) {
         <CountBadge count={badgeCount} />
         {badgeCount > 0 && <span className="sr-only">{badgeCount} {item.id === NAV_IDS.MESSAGING ? 'unread messages' : 'unread notifications'}</span>}
       </span>
-      <span className="hidden sm:block">{label}</span>
+      <span className={`${primary ? 'hidden md:block' : 'hidden sm:block'} max-w-full shrink-0 truncate whitespace-nowrap`}>{label}</span>
     </button>
   )
 }
@@ -59,6 +60,8 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
     [ROUTES.findRequests]:   NAV_IDS.REQUESTS,
     [ROUTES.myApplications]: NAV_IDS.MY_APPLICATIONS,
     [ROUTES.myRequests]:     NAV_IDS.MY_REQUESTS,
+    [ROUTES.myLearning]:     NAV_IDS.MY_LEARNING,
+    [ROUTES.myTeaching]:     NAV_IDS.MY_TEACHING,
     [ROUTES.messaging]:      NAV_IDS.MESSAGING,
     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
     [ROUTES.me]:             NAV_IDS.ME,
@@ -107,6 +110,8 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
               [NAV_IDS.REQUESTS]:        ROUTES.findRequests,
               [NAV_IDS.MY_APPLICATIONS]: ROUTES.myApplications,
               [NAV_IDS.MY_REQUESTS]:     ROUTES.myRequests,
+              [NAV_IDS.MY_LEARNING]:     ROUTES.myLearning,
+              [NAV_IDS.MY_TEACHING]:     ROUTES.myTeaching,
             }[item.id])} />
           ))}
         </nav>

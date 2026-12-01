@@ -23,7 +23,7 @@ test('explicit icon sizing keeps existing larger and compact uses intact', () =>
 })
 test('navbar uses the same 24px icons and exposes active route on the button', () => {
   const markup = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/messaging'] }, React.createElement(AppHeader)))
-  expect(markup.match(/class="h-6 w-6"/g)).toHaveLength(5)
+  expect(markup.match(/class="h-6 w-6"/g)).toHaveLength(6) // Home, My Network, My Requests, My Learning, Messaging, Notifications
   expect(markup).toContain('aria-label="Messaging" aria-current="page"')
   expect(markup).toContain('bg-primary/10 text-primary')
   expect(markup).toContain('focus-visible:outline-primary')

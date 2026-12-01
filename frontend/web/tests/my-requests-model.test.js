@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { Buffer } from 'node:buffer'
 import { rolesFromToken, hasLearnerRole } from '@/entities/session'
 import { toCatalogLookup, describeCatalogRef } from '@/entities/skill'
-import { getMyOpportunitiesErrorMessage, normalizeOpportunity } from '@/entities/opportunity'
+import { getMyOpportunitiesErrorMessage, groupRelationshipsByPerson, normalizeOpportunity } from '@/entities/opportunity'
 import { describeRequest, formatFee, formatLocation, matchesSearch, statusLabel, summarizeOffers } from '@/pages/my-requests/model/requestView'
 import { ROLES } from '@/shared/constants'
 
@@ -145,5 +145,21 @@ describe('summarizeOffers (Tutor Applications on a request card)', () => {
   it('handles a request without offers or with offers not loaded yet', () => {
     expect(summarizeOffers([])).toEqual({ total: 0, pending: 0, accepted: null })
     expect(summarizeOffers(undefined)).toEqual({ total: 0, pending: 0, accepted: null })
+  })
+})
+
+describe('groupRelationshipsByPerson (My Learning / My Teaching)', () => {
+  const rel = (id, learnerUserId, tutorUserId, createdAt) => ({ id, learnerUserId, tutorUserId, acceptedOfferId: `o-${id}`, createdAt })
+  const items = [rel('r1', 'L1', 'T1', '2026-11-30T10:00:00Z'), rel('r2', 'L1', 'T2', '2026-12-01T09:00:00Z'), rel('r3', 'L2', 'T1', '2026-12-01T10:00:00Z')]
+  it('groups a learner’s matches by tutor, newest first, and keeps every relationship', () => {
+    const groups = groupRelationshipsByPerson(items, 'learner')
+    expect(groups.map(group => group.otherId)).toEqual(['T1', 'T2'])
+    expect(groups[0].relationships.map(item => item.id)).toEqual(['r3', 'r1'])
+    expect(groups[0]).toMatchObject({ count: 2, latest: '2026-12-01T10:00:00Z' })
+    expect(groups.flatMap(group => group.relationships)).toHaveLength(3)
+  })
+  it('groups a tutor’s matches by learner and handles no data', () => {
+    expect(groupRelationshipsByPerson(items, 'tutor').map(group => [group.otherId, group.count])).toEqual([['L2', 1], ['L1', 2]])
+    expect(groupRelationshipsByPerson(undefined, 'tutor')).toEqual([])
   })
 })

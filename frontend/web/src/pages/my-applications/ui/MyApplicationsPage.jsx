@@ -1,7 +1,7 @@
 import { handleTabKeyDown } from '@/shared/utils/tabKeyboard'
 import { useId, useLayoutEffect, useMemo, useRef } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { describeRequest, formatCreated, getApplicationSummary, getMarketplaceLoadErrorMessage, LearningRelationshipsCard, MARKETPLACE_OFFER_STATUS, useMyOffers, useOpportunity } from '@/entities/opportunity'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { describeRequest, formatCreated, getApplicationSummary, getMarketplaceLoadErrorMessage, LearningRelationshipsCard, MARKETPLACE_OFFER_STATUS, partnerAnchor, useMyOffers, useOpportunity } from '@/entities/opportunity'
 import { useSkillLookup } from '@/entities/skill'
 import { ROUTES } from '@/shared/config'
 import { Card, Chip, OfferStatusBadge, PillButton } from '@/shared/ui'
@@ -48,7 +48,13 @@ function ApplicationCard({ offer, lookup, onOpen }) {
         {offer.message && <p className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-stone-50 p-3 text-sm text-stone-700">{offer.message}</p>}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}</p>
-          <PillButton onClick={onOpen}>View request</PillButton>
+          <div className="flex flex-wrap gap-2">
+            {offer.status === MARKETPLACE_OFFER_STATUS.ACCEPTED && (
+              <Link to={{ pathname: ROUTES.myTeaching, hash: request.data?.learnerUserId ? partnerAnchor(request.data.learnerUserId) : '' }}
+                className="inline-flex items-center rounded-full bg-primary px-3 py-1 text-sm font-semibold text-white hover:bg-primary-dark">Go to My Teaching</Link>
+            )}
+            <PillButton onClick={onOpen}>View request</PillButton>
+          </div>
         </div>
       </div>
     </Card>

@@ -307,3 +307,37 @@ Vitest with Chrome: 917 pass, 2 pre-existing fail (`post-header-layout`,
   (Notification and Messaging are blocked by BE-027).
 - Smoke (`manual-fixes-smoke.mjs`, live stack): PASS, including the one-line card, the
   `#tutor-offers` deep link, one sidebar row per tutor and the navbar without counts.
+
+## FIX-09 — Learning Workspace (2026-12-01)
+
+- **My Learning** (`/my-learning`, Learner mode) and **My Teaching** (`/my-teaching`, Tutor mode) in
+  the navbar; `RequestRoleGuard` by active mode, ADMIN sent to `/admin` by `Protected`.
+- Data: `GET /learning-relationships/mine`, grouped by the other person
+  (`groupRelationshipsByPerson`, display only — every relationship stays listed under its person),
+  public Tutor/Learner Profile for name and photo (404 → "profile not public").
+- *View details* lists each relationship. Its request, subject, grade, fee and offer message are
+  shown only when an offer with the relationship's `acceptedOfferId` is known
+  (tutor: `GET /offers/mine`; learner: offers of their CLOSED requests, same cache as My Requests).
+  Otherwise "The request of this match is not available from the API" (no guess, BE-024).
+- Loading, empty (with a link to My Requests / Find Requests) and error (Try again) states.
+  No schedule, sessions, chat or review buttons (no API).
+- The Learning relationships sidebar (My Requests, Your Applications, tutor My Profile) is an
+  overview: number of tutors/learners and matches, the latest match, **View All**.
+- Your Applications: an ACCEPTED offer has **Go to My Teaching** (`/my-teaching#person-<learner>`).
+
+## FIX-10 — Request page redesign (2026-12-01)
+
+- Status pill (Open for offers / Matched / Cancelled), larger title, icon tiles for Subject, Grade,
+  Teaching mode, Location, Preferred times, Tuition fee (plus Sessions per week and Expected start
+  when present); optional facts without data are hidden. Right rail: *Request progress*
+  (posted → offers → matched / cancelled); left rail: profile sidebar.
+- OPEN (owner): *Tutor offers*, pending first, with View Profile, Accept and Decline.
+- Matched (owner): one **Successfully matched** card — tutor, avatar, match date (the relationship
+  whose `acceptedOfferId` is the accepted offer), the offer message, **Go to My Learning** and
+  **View Tutor Profile** — and the full, collapsible **Application History** (declined offers kept).
+- Tutor with an ACCEPTED offer: the same card with the learner (public Learner Profile when public)
+  and **Go to My Teaching**.
+- Smoke (`manual-fixes-smoke.mjs`, live stack): PASS — matched card with date and message, no
+  Accept buttons after the match, Application History (1), Go to My Learning focusing the tutor
+  with the linked request, View All, Go to My Teaching, tutor mode redirected from `/my-learning`,
+  ADMIN redirected from both pages.
