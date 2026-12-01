@@ -107,6 +107,53 @@ builds (`mvnw -o -DskipTests package`), each with its own `postgres:18-alpine` c
   once answered `503 DEPENDENCY_UNAVAILABLE` after 10.4 s; it was not reproduced after
   restarting either service alone (see marketplace-service.md).
 
+## 3d. Lightweight local mode for an 8 GB Mac (2026-12-01)
+
+Observed before: swap 11.7 GB, Kafka 1.1 GB RAM / 165 % CPU (image default `-Xms1G -Xmx1G`),
+five Spring Boot JVMs at 320–384 MB heap each, and three Java language servers in VS Code.
+Nothing below changes backend source, compose files or production configuration.
+
+**Launcher (local only, outside the repository):** `~/.tutornet-local/dev-stack.sh`, with the
+built jars in `~/.tutornet-local/jars` (survive a reboot; rebuild only when backend code changes,
+from a `git archive` copy as in §3c).
+
+| Command | Starts | Use for |
+|---|---|---|
+| `dev-stack.sh core` | Identity, Skill, Profile, Marketplace, their databases, S3, Mailpit, edge, Vite — **no Kafka** | My Requests, Find Requests, offers, My Learning / My Teaching, profiles, admin |
+| `dev-stack.sh social` | core + Social Content | Home feed, posts, comments |
+| `dev-stack.sh events` | core with Kafka (low heap) | registering **new** accounts (Identity → Profile provisioning) |
+| `dev-stack.sh status` / `stop` | — | memory per service; graceful stop (containers stopped, never removed) |
+
+Runtime status: only `core` has been started and checked (2026-12-02). **`social` and `events` have
+not been verified at runtime** (script syntax and the Kafka compose merge only).
+
+- Services start one at a time (each waits for `/actuator/health`), Skill before Marketplace.
+- Without Kafka every service runs with `KAFKA_ENABLED=false` (environment only). Identity, Profile
+  and Skill also run with `OUTBOX_ENABLED=false`; Marketplace and Social Content keep
+  `OUTBOX_ENABLED=true`, because `MarketplaceEventJournal` requires the `OutboxService` bean (startup
+  fails without it). Their events are written to the outbox table while Kafka is off; whether they
+  are kept and published once Kafka runs again has **not been verified**. Verified after a reboot: `core` up,
+  JVMs ≈ 210–250 MB RSS each (≈ 0.9 GB total), containers ≈ 0.38 GB. Existing accounts and all
+  Marketplace flows work; a newly registered account gets no
+  Profile until it is provisioned with `events`. Notification is blocked anyway (BE-027).
+- JVM per service: `-Xmx` 256 MB (Identity, Profile), 224 MB (Marketplace), 192 MB (Skill, Social)
+  with `-Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=64m -Xss512k
+  -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:+ExitOnOutOfMemoryError`; database pools 3.
+- Kafka (`events` only): `~/.tutornet-local/kafka-lowmem.override.yaml` is layered on
+  `services/profile-service/compose.yaml` (`KAFKA_HEAP_OPTS=-Xms128m -Xmx384m`, 1 CPU, 768 MB
+  limit). Compose recreates the Kafka container; its volumes are kept.
+
+**Footprint:** `core` ≈ 1.5 GB measured (4 JVMs ≈ 0.9 GB, containers ≈ 0.38 GB, Vite + edge
+≈ 0.25 GB) instead of ≈ 5 GB; `events` adds ≈ 0.5 GB.
+
+**Docker Desktop (Settings → Resources):** Memory 2.5 GB for `core`/`social` (3 GB with `events`),
+CPUs 4, Swap 512 MB; enable Resource Saver; keep Kubernetes off.
+
+**VS Code:** three Java language servers ran at once (Red Hat Java `-Xmx2G`, Oracle Java
+`-Xmx1G`, Gradle server). For frontend work disable *Language Support for Java (Oracle)* and
+*Gradle for Java* in this workspace (the services use Maven), and set
+`"java.server.launchMode": "LightWeight"` or `"java.jdt.ls.vmargs": "-Xmx768m"`.
+
 ## 4. Local edge and Vite
 
 ```bash
