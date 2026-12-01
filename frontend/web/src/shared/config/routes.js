@@ -11,6 +11,8 @@ export const ROUTES = Object.freeze({
   tutorProfile: '/tutor-profile',
   publicTutor: userId => `/tutors/${userId}`,
   publicTutorPattern: '/tutors/:userId',
+  publicLearner: userId => `/learners/${userId}`,
+  publicLearnerPattern: '/learners/:userId',
   learnerProfile: '/learner-profile',
   findRequests: '/find-requests',
   myRequests: '/my-requests',

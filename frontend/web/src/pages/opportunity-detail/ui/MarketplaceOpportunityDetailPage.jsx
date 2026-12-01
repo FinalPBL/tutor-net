@@ -6,13 +6,13 @@ import {
   describeRequest, getMarketplaceLoadErrorMessage, getOfferErrorMessage, isAbortedRequest, MARKETPLACE_OFFER_STATUS, MARKETPLACE_STATUS,
   formatCreated, useAcceptOffer, useMyOffers, useOpportunity, useOpportunityOffers, useRejectOffer, useSubmitOffer,
 } from '@/entities/opportunity'
-import { useSessionUserId } from '@/entities/profile'
+import { usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import { useSkillLookup } from '@/entities/skill'
 import { ROLES } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
 import logoSrc from '@/shared/assets/logo.png'
-import { ArrowLeftIcon, Card, ConfirmDialog, OfferStatusBadge, PillButton, TextAreaField } from '@/shared/ui'
+import { ArrowLeftIcon, Avatar, Card, ConfirmDialog, OfferStatusBadge, PillButton, TextAreaField } from '@/shared/ui'
 import { formatOpportunityTitle } from '@/shared/utils'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
@@ -77,6 +77,31 @@ function MyOffer({ offer }) {
   )
 }
 
+// One offer, with the tutor's name and photo from their public Profile when it is public.
+function OfferItem({ offer, canDecide, busy, onDecide }) {
+  const tutor = usePublicPerson(offer.tutorUserId, 'tutor')
+  const name = tutor.name ?? `Tutor ${shortId(offer.tutorUserId)}`
+  return (
+    <li data-offer-id={offer.id} className={`rounded-lg border p-4 ${canDecide ? 'border-primary/40 bg-primary/[0.03]' : 'border-stone-200'}`}>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Avatar name={tutor.name ?? ''} userId={offer.tutorUserId} src={tutor.avatar.src} onError={tutor.avatar.onError} onLoad={tutor.avatar.onLoad} size="sm" />
+          <p className="min-w-0 truncate text-sm font-semibold text-stone-900">{name}{offer.tutorUserId && !tutor.hidden && <Link to={ROUTES.publicTutor(offer.tutorUserId)} className="ml-2 text-xs font-semibold text-primary underline">View Profile</Link>}</p>
+        </div>
+        <OfferStatusBadge status={offer.status} />
+      </div>
+      {offer.message && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-stone-700">{offer.message}</p>}
+      <p className="mt-2 text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}</p>
+      {canDecide && (
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <PillButton disabled={busy} onClick={() => onDecide('reject', tutor.name)}>Decline</PillButton>
+          <PillButton variant="solid" disabled={busy} onClick={() => onDecide('accept', tutor.name)}>Accept</PillButton>
+        </div>
+      )}
+    </li>
+  )
+}
+
 // Owner LEARNER: every offer on the request, with accept / reject while the request is OPEN.
 function OwnerOffers({ opportunity }) {
   const offers = useOpportunityOffers(opportunity.id)
@@ -87,11 +112,11 @@ function OwnerOffers({ opportunity }) {
   const [failure, setFailure] = useState('')
   const open = opportunity.status === MARKETPLACE_STATUS.OPEN
   const busy = accept.isPending || reject.isPending
-  async function decide(kind, offer) {
+  async function decide(kind, offer, tutorName) {
     setConfirm(null); setFailure(''); setNotice('')
     try {
       await (kind === 'accept' ? accept : reject).mutateAsync({ offerId: offer.id, opportunityId: opportunity.id })
-      setNotice(kind === 'accept' ? 'Offer accepted. The request is now closed and the other pending offers were declined.' : 'Offer declined.')
+      setNotice(kind === 'accept' ? { matched: true, tutorUserId: offer.tutorUserId, tutorName } : { text: 'Offer declined.' })
     } catch (failed) {
       if (!isAbortedRequest(failed)) setFailure(getOfferErrorMessage(failed, kind))
     }
@@ -103,30 +128,25 @@ function OwnerOffers({ opportunity }) {
   else body = (
     <ul className="space-y-3">
       {offers.data.map(offer => (
-        <li key={offer.id} data-offer-id={offer.id} className="rounded-lg border border-stone-200 p-4">
-          <div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-stone-900">Tutor {shortId(offer.tutorUserId)}{offer.tutorUserId && <Link to={ROUTES.publicTutor(offer.tutorUserId)} className="ml-2 text-xs font-semibold text-primary underline">View profile</Link>}</p><OfferStatusBadge status={offer.status} /></div>
-          {offer.message && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-stone-700">{offer.message}</p>}
-          <p className="mt-2 text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}</p>
-          {open && offer.status === MARKETPLACE_OFFER_STATUS.PENDING && (
-            <div className="mt-3 flex flex-wrap justify-end gap-2">
-              <PillButton disabled={busy} onClick={() => setConfirm({ kind: 'reject', offer })}>Decline</PillButton>
-              <PillButton variant="solid" disabled={busy} onClick={() => setConfirm({ kind: 'accept', offer })}>Accept</PillButton>
-            </div>
-          )}
-        </li>
+        <OfferItem key={offer.id} offer={offer} canDecide={open && offer.status === MARKETPLACE_OFFER_STATUS.PENDING} busy={busy} onDecide={(kind, tutorName) => setConfirm({ kind, offer, tutorName })} />
       ))}
     </ul>
   )
   return (
     <section className="space-y-3 border-t border-stone-200 p-5" aria-label="Tutor offers">
       <h2 className="text-lg font-semibold">Tutor offers</h2>
-      {notice && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice}</p>}
+      {notice?.text && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice.text}</p>}
+      {notice?.matched && <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">
+        <p className="font-semibold">You are matched with {notice.tutorName || 'this tutor'}.</p>
+        <p className="mt-1">The request is now closed and the other pending offers were declined. The match is listed under Learning relationships on My Requests.</p>
+        <div className="mt-2 flex flex-wrap gap-3"><Link to={ROUTES.publicTutor(notice.tutorUserId)} className="font-semibold text-primary underline">View tutor profile</Link><Link to={ROUTES.myRequests} className="font-semibold text-primary underline">Go to My Requests</Link></div>
+      </div>}
       {failure && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{failure}</p>}
       {body}
       <ConfirmDialog open={Boolean(confirm)} cancelLabel="Go back"
-        title={confirm?.kind === 'accept' ? `Accept the offer from Tutor ${shortId(confirm.offer.tutorUserId)}? The request will close and other pending offers will be declined.` : 'Decline this offer?'}
+        title={confirm?.kind === 'accept' ? `Accept the offer from ${confirm.tutorName || `Tutor ${shortId(confirm.offer.tutorUserId)}`}? The request will close and other pending offers will be declined.` : 'Decline this offer?'}
         confirmLabel={confirm?.kind === 'accept' ? 'Accept offer' : 'Decline offer'}
-        onCancel={() => setConfirm(null)} onConfirm={() => decide(confirm.kind, confirm.offer)} />
+        onCancel={() => setConfirm(null)} onConfirm={() => decide(confirm.kind, confirm.offer, confirm.tutorName)} />
     </section>
   )
 }

@@ -5,12 +5,13 @@ import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { TUTOR_APPLICATION } from '@/entities/onboarding'
 import { EditProfileForm, UNSUPPORTED_FIELD_HINT } from '@/features/edit-profile/ui/EditProfileForm'
 import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
+import { ChangeAvatar } from '@/features/edit-profile/ui/ChangeAvatar'
 import { EducationSection } from '@/features/edit-education'
 import { LearnerCompletionDetails, ProfileStatus, formatLocation, getLearnerCompletion, initialsOf, toPersonalValues, useAvatarImage, useCurrentAccount, useMyProfile } from '@/entities/profile'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { Avatar, Badge, Card, Dialog, GraduationCapIcon, PencilIcon, PillButton } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
-import { isLoggedIn, useIsAdmin } from '@/entities/session'
+import { isLoggedIn } from '@/entities/session'
 import logo from '@/shared/assets/logo.png'
 import { TutorMyProfile } from './TutorMyProfile'
 
@@ -18,7 +19,6 @@ export function MyProfilePage() {
   const account = useAccountMode()
   const navigate = useNavigate()
   const authenticated = isLoggedIn()
-  const admin = useIsAdmin()
   // Personal and learner details come from the Profile Service (GET/PATCH /profiles/me).
   const query = useMyProfile()
   const profile = query.profile
@@ -49,7 +49,7 @@ export function MyProfilePage() {
       <ProfileStatus query={query} />
       <Card>
         <div className="flex flex-wrap items-center gap-5">
-          <Avatar initials={user.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />
+          {profile ? <ChangeAvatar initials={user.initials} name={profile.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} onMessage={setPhotoMessage} /> : <Avatar initials={user.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
           <div className="min-w-0 flex-1"><h2 className="break-words text-2xl font-semibold">{user.name}</h2><p className="mt-1 break-all text-sm text-neutral-600">{emailText}</p>
             <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}{account.localApplication ? ' (demo)' : ''}</Badge>}</div>
           </div>
@@ -80,7 +80,6 @@ export function MyProfilePage() {
         <h2 className="text-xl font-semibold">Account &amp; Security</h2>
         <p className="my-3 text-sm text-neutral-600">Change your password or review where your account is signed in.</p>
         <div className="flex flex-wrap gap-3"><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton className="min-h-11 px-5" onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>
-        {admin && <Link to={ROUTES.admin.root} className="mt-3 inline-block text-sm font-semibold text-primary underline">Open admin dashboard</Link>}
       </Card>
       {account.applicationLabel && <Card>
         <div className="flex items-start gap-3">

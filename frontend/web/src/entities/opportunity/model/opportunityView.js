@@ -3,8 +3,7 @@ import { MARKETPLACE_STATUS } from '@/entities/opportunity/model/marketplaceCont
 import { formatPreferredTimes, formatTeachingMode } from '@/shared/utils'
 
 // Display helpers for Marketplace opportunities (shared by My Requests, Find Requests, My Applications) (normalizeOpportunity output). Nothing here
-// invents data: absent values read "Not specified", and the fee shows only when the Backend
-// stored one (the create form cannot send a fee yet, BE-024).
+// invents data: absent values read "Not specified", and the fee shows only when one is stored.
 export const STATUS_LABELS = Object.freeze({
   [MARKETPLACE_STATUS.OPEN]: 'Open',
   [MARKETPLACE_STATUS.CLOSED]: 'Closed',
@@ -17,7 +16,7 @@ const amountFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }
 export function formatFee(fee) {
   if (!fee || !Number.isFinite(fee.amount)) return null
   const unit = FEE_UNITS[fee.unit]
-  return `${amountFormat.format(fee.amount)}${unit ? ` / ${unit}` : ''}${fee.negotiable ? ' (negotiable)' : ''}`
+  return `${amountFormat.format(fee.amount)} VND${unit ? ` / ${unit}` : ''}${fee.negotiable ? ' (negotiable)' : ''}`
 }
 
 export function formatLocation(request) {
@@ -37,7 +36,7 @@ export function describeRequest(request, lookup = {}) {
     mode: request.teachingMode ? formatTeachingMode(request.teachingMode) : null,
     location: formatLocation(request),
     schedule: request.timePreferences?.length ? formatPreferredTimes(request.timePreferences) : null,
-    fee: formatFee(request.fee),
+    fee: formatFee(request.fee) ?? (request.feeNegotiable ? 'Negotiable' : null),
     created: formatCreated(request.createdAt),
     status: statusLabel(request.status),
   }

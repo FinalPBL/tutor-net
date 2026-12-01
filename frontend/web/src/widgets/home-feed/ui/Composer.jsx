@@ -2,6 +2,7 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { ROLES } from '@/shared/constants'
 import { useRef, useState } from 'react'
 import { getCurrentUser } from '@/entities/user'
+import { initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
 import { useCreatePost, COMPOSER_ACTIONS, POST_MAX_LENGTH, POST_VISIBILITY, MEDIA_KINDS, MEDIA_RULES } from '@/features/create-post'
 import { canCreateTutorRequest, CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { hasLearnerRole, isLoggedIn, useSessionRoles } from '@/entities/session'
@@ -16,6 +17,8 @@ const VISIBILITY_OPTIONS = [
 ]
 
 export function Composer({ user = getCurrentUser(), userInitials = user.initials, onCreateRequest }) {
+  const { profile } = useMyProfile()
+  const avatar = useAvatarImage(profile)
   const account = useAccountMode()
   // A signed-in account may post requests only when its Identity token has the Learner role.
   const sessionRoles = useSessionRoles()
@@ -48,7 +51,7 @@ export function Composer({ user = getCurrentUser(), userInitials = user.initials
         if (event.key === 'Escape' && model.expanded) { event.preventDefault(); event.stopPropagation(); model.requestCancel() }
       }}>
         <div className="flex min-w-0 items-center gap-2">
-          <Avatar initials={userInitials} size="sm" />
+          <Avatar initials={initialsOf(profile?.fullName) || userInitials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="sm" />
           {!model.expanded
             ? <button type="button" onFocus={expand} onClick={expand} className="min-w-0 flex-1 rounded-full border border-stone-200 bg-stone-50 px-4 py-3 text-left text-sm text-stone-500 focus-visible:outline-2 focus-visible:outline-primary">Share what you're thinking…</button>
             : <label className="flex-1 text-right text-xs text-stone-500">Visibility <select aria-label="Post visibility" title="Posts are public; other visibility options aren’t available yet." value={model.visibility} disabled onChange={event => model.setVisibility(event.target.value)} className="rounded-lg border border-stone-200 bg-white p-2 text-sm text-stone-700">{VISIBILITY_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}

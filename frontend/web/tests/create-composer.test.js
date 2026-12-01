@@ -166,9 +166,14 @@ test('create modal offers optional, unrestricted location fields from the Market
   expect(platform).not.toContain('list=')
   expect(markup).toContain('id="request-title"')
   expect(markup).not.toContain('id="request-area"')
-  // Budget range: shown disabled with the reason (no contract field, BE-024), never required.
-  expect(markup).toMatch(/<fieldset disabled=""[^>]*aria-describedby="request-budget-note"/)
-  expect(markup).toContain('Budget can’t be added yet')
+  // Tuition fee: one optional amount (Marketplace feeAmount) with its unit and the negotiable flag;
+  // the former disabled min–max budget range is gone.
+  const fee = markup.match(/<input\b[^>]*id="request-fee"[^>]*>/)?.[0]
+  expect(fee).toBeTruthy()
+  expect(fee).not.toMatch(/\b(required|disabled)(?:=|\s|>)/)
+  expect(markup).toContain('id="request-fee-unit"')
+  expect(markup).toContain('The fee is negotiable')
+  expect(markup).not.toContain('Budget can’t be added yet')
   client.clear()
 })
 

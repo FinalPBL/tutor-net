@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
-import { useMyOffers } from '@/entities/opportunity'
+import { LearningRelationshipsCard, useMyOffers } from '@/entities/opportunity'
 import { ProfileStatus, formatLocation, initialsOf, toPersonalValues, useAvatarImage, useCurrentAccount, useMyProfile } from '@/entities/profile'
 import { EditProfileForm, UNSUPPORTED_FIELD_HINT } from '@/features/edit-profile/ui/EditProfileForm'
 import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
+import { ChangeAvatar } from '@/features/edit-profile/ui/ChangeAvatar'
 import { EducationSection } from '@/features/edit-education'
 import { CertificatesSection, ExperienceSection, RatesSection, TeachingCapabilitySection, TeachingDetailsSection, VerificationCard } from '@/features/edit-tutor-profile'
 import { ROUTES } from '@/shared/config'
-import { useIsAdmin } from '@/entities/session'
 import { Avatar, Badge, Card, Dialog, PillButton } from '@/shared/ui'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
@@ -39,7 +39,6 @@ export function TutorMyProfile({ account }) {
   const [editing, setEditing] = useState(false)
   const [message, setMessage] = useState(null)
   const [security, setSecurity] = useState('')
-  const admin = useIsAdmin()
   const name = profile?.fullName?.trim() || account.user.name
   const displayUser = { ...account.user, name, initials: initialsOf(profile?.fullName) || account.user.initials }
   const personal = profile ? toPersonalValues(profile) : null
@@ -50,7 +49,7 @@ export function TutorMyProfile({ account }) {
     center={<div className="space-y-4">
       <Card padding="compact">
         <div className="flex flex-wrap items-center gap-3">
-          <Avatar initials={displayUser.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />
+          {profile ? <ChangeAvatar initials={displayUser.initials} name={profile.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} onMessage={setMessage} /> : <Avatar initials={displayUser.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
           <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold text-stone-900">My Profile</h1><p className="break-words font-medium">{displayUser.name}</p><p className="mt-1 break-all text-sm text-stone-500">{email || (identity.isPending ? 'Loading email…' : '')}</p></div>
           <div className="flex flex-wrap gap-2">{account.user.roles.map(role => <Badge key={role}>{role.toUpperCase()}</Badge>)}<Badge>Active mode: Tutor</Badge></div>
           {profile && !editing && <div className="flex flex-wrap gap-2">
@@ -80,7 +79,8 @@ export function TutorMyProfile({ account }) {
     </div>}
     right={<div className="space-y-4">
       {profile && <VerificationCard tutor={tutor} />}
-      <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>{admin && <Link to={ROUTES.admin.root} className="mt-3 inline-block text-sm font-semibold text-primary underline">Open admin dashboard</Link>}</ProfileSection>
+      <LearningRelationshipsCard role="tutor" title="My learners" />
+      <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div></ProfileSection>
     </div>}
   />
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">

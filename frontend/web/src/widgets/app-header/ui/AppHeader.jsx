@@ -7,6 +7,7 @@ import { useNotifications, getUnreadNotificationCount } from '@/entities/notific
 import { logout } from '@/entities/session'
 import { resetMockOnboarding } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
+import { initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
 import { ROUTES } from '@/shared/config'
@@ -45,6 +46,10 @@ function NavButton({ item, isActive, badgeCount, onClick, primary = false }) {
 }
 
 export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
+  // Same Profile cache as My Profile and the sidebar: a new photo or name shows here at once.
+  const { profile } = useMyProfile()
+  const avatar = useAvatarImage(profile)
+  const headerInitials = initialsOf(profile?.fullName) || userInitials
   const account = useAccountMode()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -137,7 +142,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
               onClick={() => setAccountMenuOpen(open => !open)}
               className={`${NAV_BUTTON_BASE} text-stone-500 hover:bg-stone-50 hover:text-stone-900`}
             >
-              <Avatar initials={userInitials} size="sm" />
+              <Avatar initials={headerInitials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="sm" />
               <span className="hidden items-center gap-1 sm:flex">Me <ChevronDownIcon size="small" /></span>
             </button>
             {accountMenuOpen && (

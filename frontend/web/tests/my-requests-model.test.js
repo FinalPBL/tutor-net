@@ -49,9 +49,9 @@ describe('request view', () => {
   it.each([
     [null, null],
     [{ amount: Number.NaN, unit: 'HOUR' }, null],
-    [{ amount: 0, unit: 'HOUR', negotiable: false }, '0 / hour'],
-    [{ amount: 9999999999.99, unit: 'MONTH', negotiable: true }, '9,999,999,999.99 / month (negotiable)'],
-    [{ amount: 150000, unit: 'WEEK', negotiable: false }, '150,000'],
+    [{ amount: 0, unit: 'HOUR', negotiable: false }, '0 VND / hour'],
+    [{ amount: 9999999999.99, unit: 'MONTH', negotiable: true }, '9,999,999,999.99 VND / month (negotiable)'],
+    [{ amount: 150000, unit: 'WEEK', negotiable: false }, '150,000 VND'],
   ])('fee %j → %j (never a made-up fee)', (fee, expected) => {
     expect(formatFee(fee)).toBe(expected)
   })

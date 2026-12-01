@@ -51,5 +51,7 @@ export function isAdminToken(token) {
     return false
   }
 }
-const getIsAdmin = () => isAdminToken(tokenStore.access)
+// The signed-in session is an administrator: it uses the admin workspace only.
+export const isAdminSession = () => isAdminToken(tokenStore.access)
+const getIsAdmin = isAdminSession
 export const useIsAdmin = () => useSyncExternalStore(subscribe, getIsAdmin, getIsAdmin)

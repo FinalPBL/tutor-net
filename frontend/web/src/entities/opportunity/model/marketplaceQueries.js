@@ -153,11 +153,14 @@ export function useMyOffers({ enabled = true } = {}) {
 }
 
 // GET /api/v1/opportunities/{id}/offers (owner LEARNER).
-export function useOpportunityOffers(opportunityId, { enabled = true } = {}) {
+// Same cache entry for the request card counts and the request detail page, so opening a
+// request after the list does not load its offers again within `staleTime`.
+export function useOpportunityOffers(opportunityId, { enabled = true, staleTime = 0 } = {}) {
   const userId = useSessionUserId()
   return useQuery({
     queryKey: marketplaceKeys.offers(userId, opportunityId),
     enabled: Boolean(userId && opportunityId) && enabled,
+    staleTime,
     queryFn: async ({ signal }) => list(await marketplaceApi.listOpportunityOffers(opportunityId, { signal }), normalizeOffer, 'offers'),
     retry: noClientRetry,
   })

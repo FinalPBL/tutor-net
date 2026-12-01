@@ -28,8 +28,8 @@ const optionalText = value => {
 const withSeconds = time => (/^\d{2}:\d{2}$/.test(time) ? `${time}:00` : time)
 
 // Builds POST /api/v1/opportunities from form values. Only contract fields are sent; fields
-// hidden for the chosen teaching mode and blank optional text are omitted. Fee is not sent:
-// the form's budget range has no contract field yet (BE-024).
+// hidden for the chosen teaching mode and blank optional text are omitted. The fee is one amount
+// with its unit (blank amount: no fee) and the negotiable flag.
 export function toCreateOpportunityRequest(values, { timeRanges }) {
   const fields = teachingModeFields(values.teachingMode)
   const windows = []
@@ -50,11 +50,14 @@ export function toCreateOpportunityRequest(values, { timeRanges }) {
     onlinePlatform: fields.platform ? optionalText(values.onlinePlatform) : undefined,
     timePreferences: windows.length ? windows : undefined,
   }
+  const fee = String(values.feeAmount ?? '').trim().replace(/,/g, '')
+  if (fee) { body.feeAmount = Number(fee); body.feeUnit = values.feeUnit }
+  if (values.feeNegotiable === true) body.feeNegotiable = true
   return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined))
 }
 
 // Builds PUT /api/v1/opportunities/{id}. PUT replaces the whole opportunity, so contract fields the
-// form does not edit (sessions per week, tutor requirements, fee, expected start date) are sent back
+// form does not edit (sessions per week, tutor requirements, expected start date) are sent back
 // unchanged from the stored opportunity; leaving them out would erase them. `timePreferences`, when
 // given, replaces the windows built from the form (used to keep windows the form cannot show).
 export function toUpdateOpportunityRequest(values, opportunity, { timeRanges, timePreferences } = {}) {
@@ -66,9 +69,6 @@ export function toUpdateOpportunityRequest(values, opportunity, { timeRanges, ti
   const kept = {
     sessionsPerWeek: opportunity?.sessionsPerWeek ?? undefined,
     tutorRequirements: opportunity?.tutorRequirements ?? undefined,
-    feeAmount: opportunity?.fee ? opportunity.fee.amount : undefined,
-    feeUnit: opportunity?.fee ? opportunity.fee.unit ?? undefined : undefined,
-    feeNegotiable: opportunity?.feeNegotiable === true ? true : undefined,
     expectedStartDate: opportunity?.expectedStartDate ?? undefined,
   }
   for (const [key, value] of Object.entries(kept)) if (value !== undefined) body[key] = value

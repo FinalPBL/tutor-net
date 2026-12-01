@@ -1,11 +1,10 @@
-import { useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { TEACHING_MODE_OPTIONS } from '@/shared/constants'
 import { Dialog, PillButton, SelectField, TextField, TextAreaField } from '@/shared/ui'
 import { toggleSelection } from '@/shared/model'
 import { FILTER_CONTROL_TOKENS } from '@/shared/ui/filterControlTokens'
 import { DAY_OPTIONS, TIME_OPTIONS } from '@/features/opportunity-filter'
 import { ChipGroup } from '@/features/opportunity-filter/ui/ChipGroup'
-import { PriceRangeInput } from '@/features/opportunity-filter/ui/PriceRangeInput'
 import { useGrades, useSubjects } from '@/entities/skill'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import {
@@ -14,7 +13,7 @@ import {
 } from '@/entities/opportunity'
 import { formatPreferredTimes } from '@/shared/utils'
 import { REQUEST_TIME_RANGES } from '@/features/create-tutor-request/model/constants'
-import { OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, toOpportunityFormValues, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
+import { FEE_UNIT_OPTIONS, OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, toOpportunityFormValues, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
 
 const EMPTY = []
 
@@ -63,6 +62,7 @@ export function EditOpportunityModal({ opportunity, onClose, onSuccess }) {
 // Create or edit a Tutor Request against the real Marketplace API. Subject and grade come from the
 // Skill catalog; the request is sent only when every field passes the contract rules.
 function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
+  const formId = useId()
   const editing = Boolean(opportunity)
   const subjects = useSubjects()
   const grades = useGrades()
@@ -143,8 +143,15 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
   }
 
   return (
-    <Dialog open title={title} onClose={onClose} busy={busy}>
-      <form onSubmit={submit} noValidate className="space-y-4">
+    // Header and actions stay visible; only the fields scroll (short viewports, Safari).
+    <Dialog open title={title} onClose={onClose} busy={busy} footer={<>
+      <div aria-live="polite">{failure && <p role="alert" className="mb-2 text-sm text-red-700">{failure}</p>}</div>
+      <div className="flex justify-end gap-2">
+        <PillButton disabled={busy} onClick={onClose}>Cancel</PillButton>
+        <PillButton type="submit" form={formId} variant="solid" disabled={busy || !catalogReady} aria-disabled={busy || !catalogReady}>{busy ? (editing ? 'Saving…' : 'Posting…') : (editing ? 'Save changes' : 'Create request')}</PillButton>
+      </div>
+    </>}>
+      <form id={formId} onSubmit={submit} noValidate className="space-y-4 px-0.5 pb-1">
         <fieldset disabled={busy} className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div data-field="subjectId">
@@ -178,10 +185,11 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
           {fields.platform && (
             <div data-field="onlinePlatform"><TextField id="request-platform" label="Online platform (optional)" placeholder="e.g. Google Meet" size="filter" maxLength={OPPORTUNITY_FORM_LIMITS.onlinePlatform} value={values.onlinePlatform} onChange={event => update('onlinePlatform', event.target.value)} onBlur={() => touch('onlinePlatform')} error={shown('onlinePlatform')} /></div>
           )}
-          <fieldset disabled aria-describedby="request-budget-note" className="opacity-60">
-            <PriceRangeInput min="" max="" onChange={() => {}} />
-          </fieldset>
-          <p id="request-budget-note" className="-mt-2 text-xs text-stone-500">Budget can’t be added yet: TutorNET can’t save a budget range with a request at the moment.</p>
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)]">
+            <div data-field="feeAmount"><TextField id="request-fee" label="Tuition fee (VND, optional)" placeholder="e.g. 200000" size="filter" inputMode="decimal" value={values.feeAmount} onChange={event => update('feeAmount', event.target.value)} onBlur={() => touch('feeAmount')} error={shown('feeAmount')} /></div>
+            <div data-field="feeUnit"><SelectField id="request-fee-unit" label="Charged" placeholder="Choose" options={FEE_UNIT_OPTIONS} value={values.feeUnit} onChange={event => { update('feeUnit', event.target.value); touch('feeUnit') }} error={shown('feeUnit')} /></div>
+          </div>
+          <label className="-mt-1 flex items-center gap-2 text-sm text-stone-700"><input type="checkbox" className="size-4 accent-primary" checked={values.feeNegotiable} onChange={event => update('feeNegotiable', event.target.checked)} />The fee is negotiable</label>
           <div data-field="days">
             <p className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel}`}>Preferred days *</p>
             <ChipGroup label="Preferred days" options={DAY_OPTIONS} values={values.days} onToggle={value => toggle('days', value)} />
@@ -198,11 +206,6 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
             <Counter value={values.description} max={OPPORTUNITY_FORM_LIMITS.description} />
           </div>
         </fieldset>
-        <div aria-live="polite">{failure && <p role="alert" className="text-sm text-red-700">{failure}</p>}</div>
-        <div className="flex justify-end gap-2">
-          <PillButton disabled={busy} onClick={onClose}>Cancel</PillButton>
-          <PillButton type="submit" variant="solid" disabled={busy || !catalogReady} aria-disabled={busy || !catalogReady}>{busy ? (editing ? 'Saving…' : 'Posting…') : (editing ? 'Save changes' : 'Create request')}</PillButton>
-        </div>
       </form>
     </Dialog>
   )

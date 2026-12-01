@@ -7,7 +7,7 @@ import { OnboardingGuard, LearnerCompletionPage, BecomeTutorPage } from '@/pages
 import { LearnerActionPage } from '@/pages/onboarding/ui/LearnerActionPage'
 import { MyProfilePage } from '@/pages/my-profile/ui/MyProfilePage'
 import { HomeEntry } from '@/pages/home/ui/HomeEntry'
-import { Protected } from '@/app/router/Protected.jsx'
+import { Protected, UserWorkspace } from '@/app/router/Protected.jsx'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { VerifyPage } from '@/pages/verify'
@@ -23,6 +23,7 @@ import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
 import { PublicTutorProfilePage } from '@/pages/public-tutor-profile'
+import { PublicLearnerProfilePage } from '@/pages/public-learner-profile'
 import { AdminGuard, AdminUsersPage, AdminUserDetailPage, AdminRolesPage, AdminTutorsPage, AdminTutorDetailPage, AdminCertificatesPage, AdminCatalogPage, AdminModerationPage } from '@/pages/admin'
 import { AdminLayout } from '@/widgets/admin-layout'
 import { getPostsForFeed } from '@/features/feed'
@@ -41,15 +42,15 @@ export const routeConfig = [
   { path: ROUTES.verificationResult, element: <VerifyPage result /> },
   // Approved local config sends verification links to /verify-email (same result page).
   { path: '/verify-email', element: <VerifyPage result /> },
-  { path: '/onboarding/role', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
-  { path: '/onboarding/profile', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
+  { path: '/onboarding/role', element: <UserWorkspace><OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard></UserWorkspace> },
+  { path: '/onboarding/profile', element: <UserWorkspace><OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard></UserWorkspace> },
   { path: ROUTES.learnerCompletion, element: protectedPage(<LearnerCompletionPage />) },
   { path: ROUTES.findTutors, element: protectedPage(<LearnerActionPage action="find-tutors" />) },
   { path: ROUTES.createLearningRequest, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard>) },
-  { path: ROUTES.becomeTutor, element: <OnboardingGuard><BecomeTutorPage /></OnboardingGuard> },
-  { path: ROUTES.tutorProfile, element: <TutorProfilePage /> },
-  { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
-  { path: ROUTES.home, element: <HomeEntry />, errorElement: <RouterErrorPage /> },
+  { path: ROUTES.becomeTutor, element: <UserWorkspace><OnboardingGuard><BecomeTutorPage /></OnboardingGuard></UserWorkspace> },
+  { path: ROUTES.tutorProfile, element: <UserWorkspace><TutorProfilePage /></UserWorkspace> },
+  { path: ROUTES.learnerProfile, element: <UserWorkspace><LearnerProfilePage /></UserWorkspace> },
+  { path: ROUTES.home, element: <UserWorkspace><HomeEntry /></UserWorkspace>, errorElement: <RouterErrorPage /> },
   { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },
   // Marketplace requests have UUID ids (real API); the remaining mock feed items keep the legacy page.
   { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => (isMarketplaceId(params.opportunityId) ? null : getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null), hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailEntry />) },
@@ -73,6 +74,7 @@ export const routeConfig = [
     { path: 'skills', element: <AdminCatalogPage key="skills" kind="skills" /> },
     { path: 'moderation', element: <AdminModerationPage /> },
   ] },
+  { path: ROUTES.publicLearnerPattern, element: protectedPage(<PublicLearnerProfilePage />) },
   { path: ROUTES.publicTutorPattern, element: protectedPage(<PublicTutorProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },

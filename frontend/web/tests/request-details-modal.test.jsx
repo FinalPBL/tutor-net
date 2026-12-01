@@ -39,8 +39,10 @@ describe('request details modal (Marketplace data)', () => {
   })
 
   test('never shows a made-up fee and shows a stored one as stored', () => {
+    // No stored fee: no amount or currency is shown. A stored fee is shown as stored (TutorNET amounts are VND).
     expect(render()).not.toMatch(/₫|VND|\d+k/)
-    expect(render({ feeAmount: 200000, feeUnit: 'SESSION', feeNegotiable: true })).toContain('200,000 / session (negotiable)')
+    expect(render({ feeAmount: 200000, feeUnit: 'SESSION', feeNegotiable: true })).toContain('200,000 VND / session (negotiable)')
+    expect(render({ feeNegotiable: true })).toContain('Negotiable')
   })
 
   test.each(['OPEN', 'CLOSED', 'CANCELLED'])('offers no editing for a real %s request', status => {

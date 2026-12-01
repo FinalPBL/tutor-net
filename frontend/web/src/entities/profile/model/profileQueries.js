@@ -20,6 +20,7 @@ export const profileKeys = Object.freeze({
   account: userId => [PROFILE_ROOT, userId, 'account'],
   locations: () => [PROFILE_ROOT, 'locations'],
   publicTutor: (userId, tutorUserId) => [PROFILE_ROOT, userId, 'public-tutor', tutorUserId],
+  publicLearner: (userId, learnerUserId) => [PROFILE_ROOT, userId, 'public-learner', learnerUserId],
 })
 
 export function getTokenSubject(token) {
@@ -215,6 +216,35 @@ export const useCreateEducation = () => useProfileMutation('createEducation')
 export const useUpdateEducation = () => useProfileMutation('updateEducation')
 export const useDeleteEducation = () => useProfileMutation('deleteEducation')
 export const useTutorProfileMutation = name => useProfileMutation(name)
+
+// Public learner profile (GET /api/v1/learners/{id}); 404 means not public.
+export function usePublicLearner(learnerUserId) {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: profileKeys.publicLearner(userId, learnerUserId),
+    queryFn: ({ signal }) => profileApi.getPublicLearner(learnerUserId, { signal }),
+    enabled: Boolean(userId && learnerUserId),
+    retry: (count, error) => error?.response?.status !== 404 && profileRetry(count, error),
+    staleTime: 60_000,
+  }, appQueryClient)
+}
+
+// Name and photo of another user from their public Profile (tutor or learner). `hidden` is true
+// when the Profile Service answers 404 (profile not public): callers show a neutral label, never
+// an invented name.
+export function usePublicPerson(personUserId, kind) {
+  const tutor = usePublicTutor(kind === 'tutor' ? personUserId : null)
+  const learner = usePublicLearner(kind === 'learner' ? personUserId : null)
+  const query = kind === 'tutor' ? tutor : learner
+  const data = query.data ?? null
+  const avatar = useAvatarImage(data ? { avatarUrl: data.avatarUrl, updatedAt: null } : null)
+  return {
+    name: data?.fullName?.trim() || null,
+    avatar,
+    isPending: query.isPending && query.fetchStatus !== 'idle',
+    hidden: query.error?.response?.status === 404,
+  }
+}
 
 // Public tutor profile (GET /api/v1/tutors/{id}); 404 means not public (or no tutor profile).
 export function usePublicTutor(tutorUserId) {

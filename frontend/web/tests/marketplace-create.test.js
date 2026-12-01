@@ -216,3 +216,27 @@ describe('create mutation', () => {
     expect(marketplaceKeys.opportunity('u1', 'o1')).toEqual(['marketplace', 'u1', 'opportunities', 'o1'])
   })
 })
+
+describe('tuition fee (one Marketplace fee: feeAmount + feeUnit + feeNegotiable)', () => {
+  const body = changes => toCreateOpportunityRequest(valid(changes), { timeRanges: REQUEST_TIME_RANGES })
+  it('sends no fee when the amount is blank', () => {
+    const request = body({ feeAmount: '', feeUnit: 'SESSION' })
+    expect(request).not.toHaveProperty('feeAmount')
+    expect(request).not.toHaveProperty('feeUnit')
+    expect(request).not.toHaveProperty('feeNegotiable')
+  })
+  it('sends the amount as a number with its unit, and the negotiable flag when set', () => {
+    expect(body({ feeAmount: '200000', feeUnit: 'HOUR', feeNegotiable: true })).toMatchObject({ feeAmount: 200000, feeUnit: 'HOUR', feeNegotiable: true })
+    expect(body({ feeAmount: '1,500,000.50', feeUnit: 'MONTH' })).toMatchObject({ feeAmount: 1500000.5, feeUnit: 'MONTH' })
+    expect(body({ feeNegotiable: true })).toMatchObject({ feeNegotiable: true })
+  })
+  it.each([['-1'], ['abc'], ['12345678901'], ['1.234']])('rejects the amount %s (BE: ≥ 0, 10 digits, 2 decimals)', amount => {
+    expect(validateOpportunityForm(valid({ feeAmount: amount }), catalog).feeAmount).toBeTruthy()
+  })
+  it.each([['0'], ['200000'], ['9999999999.99']])('accepts the amount %s', amount => {
+    expect(validateOpportunityForm(valid({ feeAmount: amount, feeUnit: 'SESSION' }), catalog).feeAmount).toBeUndefined()
+  })
+  it('requires a known unit with an amount', () => {
+    expect(validateOpportunityForm(valid({ feeAmount: '100', feeUnit: 'WEEK' }), catalog).feeUnit).toBeTruthy()
+  })
+})

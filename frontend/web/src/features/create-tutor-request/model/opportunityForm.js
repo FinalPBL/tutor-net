@@ -19,9 +19,15 @@ export const OPPORTUNITY_FORM_INITIAL = Object.freeze({
   subjectId: '', gradeId: '', title: '', teachingMode: TEACHING_MODES.ONLINE,
   province: '', district: '', onlinePlatform: '',
   days: [], times: [], description: '',
+  feeAmount: '', feeUnit: 'SESSION', feeNegotiable: false,
 })
+// BE (OpportunityDetails): one optional fee — amount ≥ 0 with at most 10 integer digits and 2
+// decimals; a unit (HOUR | SESSION | MONTH) is required with an amount; negotiable flag optional.
+// Marketplace has no currency field; amounts are VND like the rest of TutorNET.
+export const FEE_UNIT_OPTIONS = Object.freeze([{ id: 'HOUR', name: 'Per hour' }, { id: 'SESSION', name: 'Per session' }, { id: 'MONTH', name: 'Per month' }])
+const FEE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/
 
-export const OPPORTUNITY_FORM_FIELDS = Object.freeze(['subjectId', 'gradeId', 'title', 'teachingMode', 'province', 'district', 'onlinePlatform', 'days', 'times', 'description'])
+export const OPPORTUNITY_FORM_FIELDS = Object.freeze(['subjectId', 'gradeId', 'title', 'teachingMode', 'province', 'district', 'onlinePlatform', 'days', 'times', 'description', 'feeAmount', 'feeUnit'])
 
 // The server trims and then counts UTF-16 units (String.length); so does the form.
 const trimmed = value => (typeof value === 'string' ? value.trim() : '')
@@ -52,8 +58,10 @@ export function validateOpportunityForm(values, { subjects = [], grades = [] } =
   }
   if (fields.platform) maxLength(errors, 'onlinePlatform', values.onlinePlatform, OPPORTUNITY_FORM_LIMITS.onlinePlatform, 'Online platform')
 
-  // Budget: not validated and not collected. The form's min–max range has no contract field
-  // (BE-024) and a single fee was not approved, so the field is disabled (Phase 2C.1 decision).
+  // BE: optional fee. Blank means no fee is stored.
+  const fee = String(values.feeAmount ?? '').trim().replace(/,/g, '')
+  if (fee && !FEE_PATTERN.test(fee)) errors.feeAmount = 'Enter an amount of 0 or more (up to 10 digits, at most 2 decimals).'
+  if (fee && !FEE_UNIT_OPTIONS.some(option => option.id === values.feeUnit)) errors.feeUnit = 'Choose how the fee is charged.'
 
   // FE (existing): at least one day and one time of day. BE: windows are optional, start < end.
   if (!values.days?.length || !values.days.every(day => DAY_OPTIONS.some(option => option.id === day))) errors.days = 'Choose at least one day.'
@@ -91,6 +99,9 @@ export function toOpportunityFormValues(opportunity, timeRanges) {
       days: windowsFit ? days : [],
       times: windowsFit ? times : [],
       description: opportunity?.description ?? '',
+      feeAmount: opportunity?.fee ? String(opportunity.fee.amount) : '',
+      feeUnit: opportunity?.fee?.unit ?? 'SESSION',
+      feeNegotiable: opportunity?.feeNegotiable === true,
     },
     windowsFit,
   }

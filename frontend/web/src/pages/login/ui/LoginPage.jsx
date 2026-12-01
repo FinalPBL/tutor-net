@@ -2,6 +2,7 @@ import logo from '@/shared/assets/logo.png'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
 import { LoginForm } from '@/features/auth-login'
+import { isAdminSession } from '@/entities/session'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -46,7 +47,7 @@ export function LoginPage() {
             Your password has been updated. Sign in with your new password.
           </p>
         )}
-        <LoginForm onSuccess={() => navigate(ROUTES.home)} />
+        <LoginForm onSuccess={() => navigate(isAdminSession() ? ROUTES.admin.root : ROUTES.home)} />
       </main>
     </div>
   )
