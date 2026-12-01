@@ -1,2 +1,22 @@
-# Placeholder by design.
-# Add only the local dependencies this service actually needs (PostgreSQL, Redis, Kafka, etc.).
+# Local dependencies for notification-service: its own PostgreSQL only.
+# Start:  docker compose up -d --wait      Stop:  docker compose down   (add -v to delete the data)
+# Matches DB_URL=jdbc:postgresql://localhost:55439/service_db with the defaults below.
+name: tutornet-notification-local
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: service_db
+      POSTGRES_USER: service_user
+      POSTGRES_PASSWORD: service_local
+    ports:
+      - "127.0.0.1:55439:5432"
+    volumes:
+      - notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U service_user -d service_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  notification-data:
