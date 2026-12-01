@@ -128,13 +128,14 @@ Runtime status: only `core` has been started and checked (2026-12-02). **`social
 not been verified at runtime** (script syntax and the Kafka compose merge only).
 
 - Services start one at a time (each waits for `/actuator/health`), Skill before Marketplace.
-- Without Kafka every service runs with `KAFKA_ENABLED=false` (environment only). Identity, Profile
-  and Skill also run with `OUTBOX_ENABLED=false`; Marketplace and Social Content keep
-  `OUTBOX_ENABLED=true`, because `MarketplaceEventJournal` requires the `OutboxService` bean (startup
-  fails without it). Their events are written to the outbox table while Kafka is off; whether they
-  are kept and published once Kafka runs again has **not been verified**. Verified after a reboot: `core` up,
-  JVMs ≈ 210–250 MB RSS each (≈ 0.9 GB total), containers ≈ 0.38 GB. Existing accounts and all
-  Marketplace flows work; a newly registered account gets no
+- Without Kafka every service runs with `KAFKA_ENABLED=false` (environment only). The outbox stays
+  **on** for Profile, Skill, Marketplace and Social Content: their writes require it — Marketplace
+  does not start without `OutboxService`, and with `OUTBOX_ENABLED=false` every Profile photo change
+  failed with 500 (`ConfigurationException: Profile event publication is required but disabled`).
+  Identity keeps its default (outbox off) unless `events`. Events are written to the outbox tables
+  while Kafka is off; whether they are kept and published once Kafka runs again has **not been
+  verified**. Verified after a reboot: `core` up, JVMs ≈ 210–250 MB RSS each (≈ 0.9 GB total),
+  containers ≈ 0.38 GB; photo upload works. Existing accounts and all Marketplace flows work; a newly registered account gets no
   Profile until it is provisioned with `events`. Notification is blocked anyway (BE-027).
 - JVM per service: `-Xmx` 256 MB (Identity, Profile), 224 MB (Marketplace), 192 MB (Skill, Social)
   with `-Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=64m -Xss512k

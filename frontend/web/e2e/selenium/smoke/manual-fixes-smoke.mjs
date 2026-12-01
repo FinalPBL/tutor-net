@@ -1,7 +1,8 @@
 // One-off browser smoke for FIX-01…FIX-06 (not part of the regression suite).
 //   node e2e/selenium/smoke/manual-fixes-smoke.mjs <admin email> <learner email> <tutor email>
 // Creates a request with a fee, sends an offer as the tutor and accepts it as the learner, and
-// uploads a profile photo for the learner. Needs Identity, Profile, Skill, Marketplace, edge, Vite.
+// uploads a test photo for the learner. The learner's own photo is backed up first and restored at
+// the end (or the test photo removed if there was none), so a run never replaces a real avatar. Needs Identity, Profile, Skill, Marketplace, edge, Vite.
 import { Builder, By } from 'selenium-webdriver'
 import chrome from 'selenium-webdriver/chrome.js'
 import { mkdtempSync, writeFileSync } from 'node:fs'
@@ -33,6 +34,33 @@ async function signIn(email) {
   await driver.findElement(By.css('button[type="submit"]')).click()
   await driver.wait(async () => (await path()) !== '/login', 30000, `signed in as ${email}`)
 }
+// Learner avatar backup/restore through the same Profile API as the app.
+async function apiSession(email) {
+  const response = await fetch(`${BASE}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: E2E_PASSWORD }) })
+  if (!response.ok) throw new Error(`login ${email}: ${response.status}`)
+  return { authorization: `Bearer ${(await response.json()).accessToken}` }
+}
+async function backupAvatar(email) {
+  const headers = await apiSession(email)
+  const me = await (await fetch(`${BASE}/api/v1/profiles/me`, { headers })).json()
+  if (!me.avatarUrl) return { email, image: null }
+  const { url } = await (await fetch(`${BASE}${me.avatarUrl}`, { headers })).json()
+  const image = await fetch(url)
+  if (!image.ok) throw new Error(`avatar backup: ${image.status}`)
+  return { email, image: new Blob([await image.arrayBuffer()], { type: image.headers.get('content-type') ?? 'image/png' }) }
+}
+async function restoreAvatar(backup) {
+  const headers = await apiSession(backup.email)
+  if (!backup.image) {
+    const removed = await fetch(`${BASE}/api/v1/profiles/me/avatar`, { method: 'DELETE', headers })
+    return `test photo removed (${removed.status})`
+  }
+  const form = new FormData()
+  form.append('file', backup.image, backup.image.type === 'image/jpeg' ? 'avatar.jpg' : 'avatar.png')
+  const restored = await fetch(`${BASE}/api/v1/profiles/me/avatar`, { method: 'PUT', headers, body: form })
+  return `original photo restored (${restored.status}, ${backup.image.size} bytes)`
+}
+const avatarBackup = await backupAvatar(LEARNER)
 try {
   // FIX-06 — admin workspace only.
   await signIn(ADMIN)
@@ -194,4 +222,5 @@ try {
   process.exitCode = 1
 } finally {
   await driver.quit()
+  console.log('learner avatar:', await restoreAvatar(avatarBackup).catch(error => `NOT restored: ${error.message}`))
 }

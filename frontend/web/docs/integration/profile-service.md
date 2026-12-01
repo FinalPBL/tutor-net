@@ -166,6 +166,32 @@ verification pending + public, public profile); `tutor-verification-smoke.mjs` P
 REJECTED via API → *Request verification again* → pending). API: another account reads the
 public profile and capability (200).
 
+## FIX-11 — avatar "disappears" after returning to the site (2026-12-02)
+
+Investigated on the live local stack; no Frontend or contract change was needed.
+
+| Check | Result |
+|---|---|
+| Fresh sign-in, reload | Navbar and sidebar photo load (`GET /profiles/{id}/avatar` 200 → signed S3 link 200) |
+| Tab left 11 min (access token 600 s and signed link 300 s both expired), then back | Link request 401 → `/auth/token/refresh` 200 → new link 200 → photo loaded; in-app navigation keeps it |
+| Website reopened after expiry (full load) | Photo loaded |
+| Profile DB vs S3 | 39 `avatar_object_key` values, all objects present (1 orphan object) |
+
+**Actual causes found:**
+1. **The browser smoke overwrote the learner's real photo.** `e2e/selenium/smoke/manual-fixes-smoke.mjs`
+   uploaded a 1×1 red PNG to the learner account that is also used for manual testing, on every run.
+   Profile keeps only the current object (the previous one is deleted), so the original photo cannot
+   be recovered from storage; the account showed a plain red circle. The smoke now backs the
+   learner's photo up through the Profile API and restores it at the end (or deletes the test photo
+   if there was none). Restore ran (`PUT /profiles/me/avatar` 200, same bytes afterwards), but the
+   account's photo was already the test image, so restoring a different real photo is not yet proven.
+2. **Lightweight local stack (2026-12-02):** Profile was started with `OUTBOX_ENABLED=false`, and every
+   photo change failed with 500 (`ConfigurationException: Profile event publication is required but
+   disabled`, `AvatarService.avatar` → `NoopEventJournal`). The launcher now keeps the outbox on for
+   Profile, Skill, Marketplace and Social Content.
+
+Not covered: Safari (no automated run). The expiry/refresh path above was exercised in Chrome only.
+
 ## Test results (2026-11-29, review fixes)
 
 Fixes: several open forms lost unsaved changes (one router blocker per form; only the last
