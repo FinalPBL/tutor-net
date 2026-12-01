@@ -54,6 +54,11 @@ public final class AuthenticationUseCase implements AuthOperations {
         } else {
             // Neither registrant has proved mailbox ownership. Disable the old credential and
             // all outstanding action tokens; only the mailbox owner can set a usable password.
+            // Throttled like request(): repeated registrations must not flood the mailbox or keep
+            // invalidating the reset link the owner was just sent.
+            if (store.actionRecentlySent(
+                    account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
+                return new Registration(account.userId(), account.accountId());
             store.resetPassword(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
             account = store.lockUser(account.userId()).orElseThrow();
             sendAction(account, "RESET_PASSWORD", resetTtl);

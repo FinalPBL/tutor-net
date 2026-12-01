@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Deletes self-registered accounts whose owner never proved the email before every verification link
+ * Deletes self-registered accounts whose owner never proved the email before every verification or reset link
  * expired, freeing the address. Accounts with audit history, a linked provider or a pending email change
  * are kept: they were touched by someone and are not just abandoned sign-ups.
  */
@@ -24,7 +24,7 @@ public class UnverifiedAccountCleanupJob {
               AND NOT EXISTS (SELECT 1 FROM accounts a JOIN account_identifiers i ON i.account_id=a.id
                               WHERE a.user_id=u.id AND i.verified_at IS NOT NULL)
               AND NOT EXISTS (SELECT 1 FROM identity_action_tokens t
-                              WHERE t.user_id=u.id AND t.purpose='VERIFY_EMAIL' AND NOT t.consumed AND t.expires_at > ?)
+                              WHERE t.user_id=u.id AND t.purpose IN ('VERIFY_EMAIL','RESET_PASSWORD') AND NOT t.consumed AND t.expires_at > ?)
               AND NOT EXISTS (SELECT 1 FROM identity_security_audit s WHERE u.id IN (s.actor_user_id, s.target_user_id))
               AND NOT EXISTS (SELECT 1 FROM identity_email_changes e WHERE e.user_id=u.id)
             ORDER BY u.created_at LIMIT ? FOR UPDATE OF u SKIP LOCKED

@@ -11,9 +11,14 @@ import java.util.HashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
-/** Per-instance, bounded fixed windows. Never trusts client-supplied forwarding headers. */
+/**
+ * Per-instance, bounded fixed windows keyed on the remote address. Forwarding headers are only honoured
+ * from trusted (internal) proxies via {@code server.forward-headers-strategy: native}.
+ */
 public final class AuthenticationRateLimitFilter extends OncePerRequestFilter {
+    private static final UrlPathHelper PATHS = new UrlPathHelper();
     private final Clock clock;
     private final RestSecurityErrorWriter errors;
     private final int attempts, mailAttempts, maxClients, totalAttempts;
@@ -71,7 +76,8 @@ public final class AuthenticationRateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        // Decoded like MVC/security matching so percent-encoded paths cannot skip the limit.
+        String path = PATHS.getPathWithinApplication(request);
         String scope = scope(path);
         long second = clock.instant().getEpochSecond();
         if ("POST".equals(request.getMethod())

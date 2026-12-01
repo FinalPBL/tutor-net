@@ -105,4 +105,29 @@ class AuthenticationProvisioningEventTest {
 
         verify(publisher).publish(eq(userId), isNull());
     }
+
+    @Test
+    void repeatedRegistrationOfUnverifiedEmailIsThrottled() {
+        UUID userId = UUID.randomUUID();
+        when(passwords.encode(any())).thenReturn("hash");
+        when(store.register("a@example.test", "hash", clock.instant()))
+                .thenReturn(new IdentityStore.RegistrationResult(
+                        new IdentityAccount(
+                                userId,
+                                UUID.randomUUID(),
+                                "a@example.test",
+                                "hash",
+                                false,
+                                "ACTIVE",
+                                1,
+                                List.of("LEARNER")),
+                        false));
+        when(store.actionRecentlySent(userId, "RESET_PASSWORD", clock.instant().minusSeconds(60)))
+                .thenReturn(true);
+
+        auth.register("a@example.test", "A strong passphrase 2026!");
+
+        verify(store, never()).resetPassword(any(), any(), any());
+        verifyNoInteractions(mail);
+    }
 }

@@ -152,4 +152,25 @@ class IdentityLifecycleUseCaseTest {
         verify(store).linkGoogle(caller.userId(), "subject", clock.instant());
         verify(store).unlinkGoogle(caller.userId());
     }
+
+    @Test
+    void emailChangeToDifferentAddressIsNotSwallowedByThrottle() {
+        caller();
+        when(passwords.matches("password", "hash")).thenReturn(true);
+        when(tokens.opaque()).thenReturn("secret");
+        when(tokens.hash("secret")).thenReturn("digest");
+        when(store.emailChange(caller.userId()))
+                .thenReturn(Optional.of(new IdentityLifecycleStore.EmailChange(
+                        "typo@example.test",
+                        "old",
+                        1,
+                        clock.instant().minusSeconds(5),
+                        clock.instant().plusSeconds(400),
+                        false)));
+        use.requestEmail(caller, "b@example.test", "password");
+        verify(mail).send("b@example.test", "CHANGE_EMAIL", "secret");
+        clearInvocations(mail);
+        use.resendEmail(caller);
+        verify(mail, never()).send(any(), any(), any());
+    }
 }

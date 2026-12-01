@@ -99,6 +99,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     private void sendEmail(IdentityAccount a, String email) {
         var previous = store.emailChange(a.userId());
         if (previous.isPresent()
+                && previous.get().email().equals(email)
                 && previous.get().createdAt().isAfter(clock.instant().minusSeconds(60))) return;
         String raw = tokens.opaque();
         store.saveEmailChange(
