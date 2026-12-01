@@ -59,13 +59,10 @@ test('mark all only affects current recipient and never changes Messaging unread
   expect(getConversations()).toBe(conversations)
   expect(getUnreadMessageCount(getConversations())).toBe(unread)
 })
-test('navbar derives notification count from store and ignores obsolete badge overrides', () => {
+test('navbar shows no notification count from sample data or badge overrides (BE-027)', () => {
   const header = () => render(<AppHeader badgeCounts={{ [NAV_IDS.NOTIFICATIONS]: 99 }} />)
-  expect(header()).toContain('3 unread notifications')
-  setNotificationRead(getNotifications()[0].id, user.id)
-  expect(header()).toContain('2 unread notifications')
-  expect(header()).not.toContain('99 unread notifications')
-  markAllNotificationsRead(user.id)
+  expect(getUnreadNotificationCount(getNotifications(), user.id)).toBe(3)
+  expect(header()).toContain('aria-label="Notifications"')
   expect(header()).not.toContain('unread notifications')
 })
 test('grouping uses Vietnam calendar boundaries, Monday week start, and omits empty groups', () => {

@@ -2,11 +2,8 @@ import '@/shared/ui/accountPresentation.css'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
-import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
 import { logout } from '@/entities/session'
 import { resetMockOnboarding } from '@/entities/onboarding'
-import { getCurrentUser } from '@/entities/user'
 import { initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
@@ -45,7 +42,7 @@ function NavButton({ item, isActive, badgeCount, onClick, primary = false }) {
   )
 }
 
-export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
+export function AppHeader({ logoSrc, activeId, userInitials }) {
   // Same Profile cache as My Profile and the sidebar: a new photo or name shows here at once.
   const { profile } = useMyProfile()
   const avatar = useAvatarImage(profile)
@@ -66,14 +63,9 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
     [ROUTES.me]:             NAV_IDS.ME,
   }[pathname] ?? activeId
-  const currentUser = getCurrentUser()
-  const conversations = useConversations()
-  const notifications = useNotifications()
-  const resolvedBadgeCounts = {
-    ...badgeCounts,
-    [NAV_IDS.NOTIFICATIONS]: getUnreadNotificationCount(notifications, currentUser.id),
-    [NAV_IDS.MESSAGING]: getUnreadMessageCount(conversations),
-  }
+  // No unread counts: Notification and Messaging are blocked (BE-027) and their local stores are
+  // sample data, so the navbar shows the icons without numbers until a real unread-count API works.
+  const resolvedBadgeCounts = {}
 
   useEffect(() => {
     if (!accountMenuOpen) return undefined

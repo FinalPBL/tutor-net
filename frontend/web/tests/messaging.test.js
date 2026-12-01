@@ -104,14 +104,13 @@ test('sidebar exposes compose icon, labelled local search and folder explanation
   const markup = render()
   for (const text of ['class="messaging-compose"', 'aria-label="New message" title="New message"', 'placeholder="Search conversations..."', 'class="sr-only" for="conversation-search"', 'Conversations assigned to Focused in this demo.', 'Select a conversation or start a new one.']) expect(markup).toContain(text)
 })
-test('navbar totals unread messages across hidden folders and reacts to read changes', async () => {
+test('unread totals span hidden folders; the navbar shows no sample count (BE-027)', async () => {
   const { getUnreadMessageCount, getUnreadConversationCount } = await import('@/entities/conversation')
   expect(getUnreadMessageCount(getConversations())).toBe(4)
   expect(getUnreadConversationCount(getConversations())).toBe(3)
   expect(render().match(/messaging-conversation is-unread/g)).toHaveLength(2)
-  expect(render()).toContain('4 unread messages')
+  expect(render().match(/<button[^>]*aria-label="Messaging"[\s\S]*?<\/button>/)[0]).not.toMatch(/unread|bg-red-600/)
   markConversationRead('conversation-mai')
-  expect(render()).toContain('2 unread messages')
   expect(render().match(/messaging-conversation is-unread/g)).toHaveLength(1)
   markConversationRead('conversation-lan')
   markConversationRead('conversation-vinh')
@@ -140,13 +139,11 @@ test('dates share Vietnam calendar and clock formats with chat', async () => {
   expect(formatConversationDate('2026-10-30T18:00:00Z', now)).toBe('01:00')
 })
 
-test('navbar outside Messaging shares unread state and ignores stale message badge props', async () => {
+test('navbar shows no message count from sample conversations or badge props (BE-027)', async () => {
   const { AppHeader, NAV_IDS } = await import('@/widgets/app-header')
   const header = () => renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(AppHeader, { badgeCounts: { [NAV_IDS.MESSAGING]: 99 } })))
-  expect(header()).toContain('4 unread messages')
-  markConversationRead('conversation-mai')
-  expect(header()).toContain('2 unread messages')
-  expect(header()).not.toContain('99 unread messages')
+  expect(header()).toContain('aria-label="Messaging"')
+  expect(header()).not.toContain('unread messages')
 })
 test('empty folder renders without creating a conversation', async () => {
   const { rememberMessagingView } = await import('@/pages/messaging/model/messagingViewState')

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { getRequestsLocation } from '@/features/opportunity-filter'
@@ -112,6 +112,13 @@ function OwnerOffers({ opportunity }) {
   const [failure, setFailure] = useState('')
   const open = opportunity.status === MARKETPLACE_STATUS.OPEN
   const busy = accept.isPending || reject.isPending
+  // Opened from Tutor Applications on My Requests (#tutor-offers): bring the offers into view.
+  const sectionRef = useRef(null)
+  const { hash } = useLocation()
+  const loaded = !offers.isPending
+  useEffect(() => {
+    if (hash === '#tutor-offers' && loaded) sectionRef.current?.scrollIntoView({ block: 'start' })
+  }, [hash, loaded])
   async function decide(kind, offer, tutorName) {
     setConfirm(null); setFailure(''); setNotice('')
     try {
@@ -133,7 +140,7 @@ function OwnerOffers({ opportunity }) {
     </ul>
   )
   return (
-    <section className="space-y-3 border-t border-stone-200 p-5" aria-label="Tutor offers">
+    <section ref={sectionRef} id="tutor-offers" className="scroll-mt-20 space-y-3 border-t border-stone-200 p-5" aria-label="Tutor offers">
       <h2 className="text-lg font-semibold">Tutor offers</h2>
       {notice?.text && <p role="status" className="rounded-lg bg-primary/5 px-4 py-3 text-sm text-primary">{notice.text}</p>}
       {notice?.matched && <div role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900">

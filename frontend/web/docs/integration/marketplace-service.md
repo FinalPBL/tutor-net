@@ -293,3 +293,17 @@ Vitest with Chrome: 917 pass, 2 pre-existing fail (`post-header-layout`,
 - Smoke (`e2e/selenium/smoke/manual-fixes-smoke.mjs`, live stack): PASS — no applications, one
   awaiting reply with the tutor listed, Awaiting Reply (1), Review Offers (1), Successfully matched
   with the tutor's name after Accept.
+
+### FIX-07 revision (2026-12-01)
+
+- The card shows **one line**: `Tutor Applications (n) ›` and the PENDING count ("k awaiting reply"),
+  or "No applications yet", or "Successfully matched · <tutor name>". No applicant list on the card,
+  so its height no longer depends on the number of offers.
+- `Tutor Applications (n)` opens the request page at `#tutor-offers`; the offers section scrolls
+  into view once loaded. Awaiting Reply, the shared offers cache and the APIs are unchanged.
+- Learning relationships (sidebar) show one row per tutor (learner, for tutors), with the number of
+  matches and the latest date. Display grouping only; every relationship stays as returned.
+- Navbar: the Messaging and Notifications icons no longer show counts from the local sample stores
+  (Notification and Messaging are blocked by BE-027).
+- Smoke (`manual-fixes-smoke.mjs`, live stack): PASS, including the one-line card, the
+  `#tutor-offers` deep link, one sidebar row per tutor and the navbar without counts.

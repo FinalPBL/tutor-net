@@ -25,6 +25,8 @@ const STATUS_FILTERS = [
   ...Object.values(MARKETPLACE_STATUS).map(status => ({ id: status, label: STATUS_LABELS[status] })),
 ]
 const OFFERS_STALE_TIME = 30_000
+// The offers section of the request page (MarketplaceOpportunityDetailPage).
+const TUTOR_OFFERS_ANCHOR = 'tutor-offers'
 
 function RequestSummary({ requests }) {
   const count = status => requests.filter(request => request.status === status).length
@@ -126,7 +128,7 @@ export function MyRequestsPage() {
   } else {
     content = rows.map(({ request, view }) => (
       <MyRequestCard key={request.id} request={request} view={view} offers={offersById.get(request.id)} onOpen={() => setDetail({ request, view })}
-        onOffers={() => navigate(ROUTES.opportunityDetail(request.id), { state: { origin: 'my-requests' } })}
+        onOffers={() => navigate({ pathname: ROUTES.opportunityDetail(request.id), hash: TUTOR_OFFERS_ANCHOR }, { state: { origin: 'my-requests' } })}
         onEdit={() => { setNotice(''); setActionError(''); setEditing(request) }}
         onClose={() => { setNotice(''); setActionError(''); setClosing(request) }}
         busy={cancel.isPending && cancel.variables === request.id} />
