@@ -52,11 +52,24 @@ public final class SkillValidationGrpcClient implements ActiveSubjectGradeValida
                 return;
             } catch (StatusRuntimeException ex) {
                 Status.Code code = ex.getStatus().getCode();
-                if (isTransient(code) && attempts++ < properties.maxRetries()) continue;
+                if (isTransient(code) && attempts++ < properties.maxRetries()) {
+                    pauseBeforeRetry(attempts);
+                    continue;
+                }
                 throw mapped(ex);
             } catch (RuntimeException ex) {
                 throw new InfrastructureException("Skill validation failed", ex);
             }
+        }
+    }
+
+    /** 100 ms, then 200 ms: gives a struggling Skill a moment instead of retrying instantly. */
+    private static void pauseBeforeRetry(int attempt) {
+        try {
+            Thread.sleep(100L << (attempt - 1));
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new InfrastructureException("Skill validation interrupted", ex);
         }
     }
 

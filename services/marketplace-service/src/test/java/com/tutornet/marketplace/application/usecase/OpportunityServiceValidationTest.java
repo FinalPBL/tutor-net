@@ -11,13 +11,18 @@ import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
+import com.tutornet.marketplace.domain.TutoringOpportunity;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
 class OpportunityServiceValidationTest {
     @Test
@@ -53,9 +58,8 @@ class OpportunityServiceValidationTest {
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         OpportunityDetails original = details();
-        var opportunity = com.tutornet.marketplace.domain.TutoringOpportunity.open(
-                id, owner, original, Instant.parse("2026-11-12T00:00:00Z"));
-        when(opportunities.findByIdForUpdate(id)).thenReturn(java.util.Optional.of(opportunity));
+        var opportunity = TutoringOpportunity.open(id, owner, original, NOW);
+        when(opportunities.findById(id)).thenReturn(Optional.of(opportunity));
         DomainException invalid = DomainException.invalid("skill", "Subject or grade is not active");
         doThrow(invalid).when(skill).validate(any(), any());
 
@@ -64,6 +68,7 @@ class OpportunityServiceValidationTest {
 
         assertThat(opportunity.details()).isSameAs(original);
         verify(opportunities, never()).save(any());
+        verify(opportunities, never()).findByIdForUpdate(any()); // the row is never locked for a failed check
         verify(skill).validate(any(), any());
     }
 
@@ -73,9 +78,8 @@ class OpportunityServiceValidationTest {
         ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
         UUID owner = UUID.randomUUID();
         UUID id = UUID.randomUUID();
-        var opportunity = com.tutornet.marketplace.domain.TutoringOpportunity.open(
-                id, owner, details(), Instant.parse("2026-11-12T00:00:00Z"));
-        when(opportunities.findByIdForUpdate(id)).thenReturn(java.util.Optional.of(opportunity));
+        var opportunity = TutoringOpportunity.open(id, owner, details(), NOW);
+        when(opportunities.findById(id)).thenReturn(Optional.of(opportunity));
 
         assertThatThrownBy(() -> service(opportunities, skill).update(UUID.randomUUID(), id, details()))
                 .extracting("code")
@@ -84,15 +88,87 @@ class OpportunityServiceValidationTest {
         verify(opportunities, never()).save(any());
     }
 
+    @Test
+    void skillIsCalledOutsideAnyTransactionOnCreateAndUpdate() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+        RecordingTx tx = new RecordingTx();
+        doAnswer(call -> {
+                    assertThat(tx.active)
+                            .as("transaction open during the Skill call")
+                            .isFalse();
+                    return null;
+                })
+                .when(skill)
+                .validate(any(), any());
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        var opportunity = TutoringOpportunity.open(id, owner, details(), NOW);
+        when(opportunities.findById(id)).thenReturn(Optional.of(opportunity));
+        when(opportunities.findByIdForUpdate(id)).thenReturn(Optional.of(opportunity));
+        OpportunityService service = service(opportunities, skill, tx);
+
+        service.create(owner, details());
+        service.update(owner, id, details());
+
+        verify(skill, times(2)).validate(any(), any());
+        var order = inOrder(opportunities, skill);
+        order.verify(opportunities).findById(id);
+        order.verify(skill).validate(any(), any());
+        order.verify(opportunities).findByIdForUpdate(id); // lock only after Skill answered
+        order.verify(opportunities).save(opportunity);
+    }
+
+    @Test
+    void updateRechecksStateUnderTheLockAfterSkillValidation() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        var whenChecked = TutoringOpportunity.open(id, owner, details(), NOW);
+        var whenLocked = TutoringOpportunity.open(id, owner, details(), NOW);
+        whenLocked.cancel(owner, NOW); // cancelled by another request while Skill was answering
+        when(opportunities.findById(id)).thenReturn(Optional.of(whenChecked));
+        when(opportunities.findByIdForUpdate(id)).thenReturn(Optional.of(whenLocked));
+
+        assertThatThrownBy(() -> service(opportunities, skill).update(owner, id, details()))
+                .extracting("code")
+                .isEqualTo("INVALID_STATE");
+        verify(opportunities, never()).save(any());
+    }
+
+    private static final Instant NOW = Instant.parse("2026-11-12T00:00:00Z");
+
+    /** Runs the callback directly and records whether a "transaction" is in progress. */
+    private static final class RecordingTx implements TransactionOperations {
+        boolean active;
+
+        @Override
+        public <T> T execute(TransactionCallback<T> action) {
+            active = true;
+            try {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            } finally {
+                active = false;
+            }
+        }
+    }
+
     private static OpportunityService service(
             OpportunityRepositoryPort opportunities, ActiveSubjectGradeValidationPort skill) {
+        return service(opportunities, skill, TransactionOperations.withoutTransaction());
+    }
+
+    private static OpportunityService service(
+            OpportunityRepositoryPort opportunities, ActiveSubjectGradeValidationPort skill, TransactionOperations tx) {
         return new OpportunityService(
                 opportunities,
                 mock(OfferRepositoryPort.class),
                 mock(MarketplaceEvents.class),
-                Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
+                Clock.fixed(NOW, ZoneOffset.UTC),
                 (Supplier<UUID>) UUID::randomUUID,
-                skill);
+                skill,
+                tx);
     }
 
     private static OpportunityDetails details() {

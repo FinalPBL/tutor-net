@@ -17,7 +17,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
+/**
+ * create() and update() call Skill (a network call) with no transaction open, so a slow or unavailable Skill never
+ * holds a database connection or the opportunity's row lock. The writes then run in short explicit transactions
+ * ({@code tx}); a self-call to a @Transactional method would bypass the Spring proxy.
+ */
 @Service
 public class OpportunityService implements OpportunityServicePort {
 
@@ -27,6 +33,7 @@ public class OpportunityService implements OpportunityServicePort {
     private final Clock clock;
     private final Supplier<UUID> ids;
     private final ActiveSubjectGradeValidationPort skillValidation;
+    private final TransactionOperations tx;
 
     public OpportunityService(
             OpportunityRepositoryPort opportunities,
@@ -34,20 +41,22 @@ public class OpportunityService implements OpportunityServicePort {
             MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids,
-            ActiveSubjectGradeValidationPort skillValidation) {
+            ActiveSubjectGradeValidationPort skillValidation,
+            TransactionOperations tx) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
         this.clock = clock;
         this.ids = ids;
         this.skillValidation = skillValidation;
+        this.tx = tx;
     }
 
     @Override
-    @Transactional
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
         skillValidation.validate(details.subjectId(), details.gradeId());
-        return opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now()));
+        return tx.execute(
+                status -> opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now())));
     }
 
     @Override
@@ -71,17 +80,27 @@ public class OpportunityService implements OpportunityServicePort {
     }
 
     @Override
-    @Transactional
     public TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details) {
-        TutoringOpportunity opportunity = opportunities
-                .findByIdForUpdate(id)
-                .orElseThrow(() -> DomainException.missing("Tutoring request not found"));
-        opportunity.requireOwner(learnerUserId);
-        opportunity.requireOpen();
+        // 1. Cheap checks first, unlocked, so errors keep their order: 404, 403, 409, then 422.
+        tx.executeWithoutResult(status -> {
+            TutoringOpportunity current =
+                    opportunities.findById(id).orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+            current.requireOwner(learnerUserId);
+            current.requireOpen();
+        });
         if (details == null) throw DomainException.invalid("opportunity", "details are required");
+        // 2. Remote check with no transaction, lock or connection held.
         skillValidation.validate(details.subjectId(), details.gradeId());
-        opportunity.update(learnerUserId, details, now());
-        return opportunities.save(opportunity);
+        // 3. Short locked write. Re-check: the request may have been cancelled or closed during step 2.
+        return tx.execute(status -> {
+            TutoringOpportunity opportunity = opportunities
+                    .findByIdForUpdate(id)
+                    .orElseThrow(() -> DomainException.missing("Tutoring request not found"));
+            opportunity.requireOwner(learnerUserId);
+            opportunity.requireOpen();
+            opportunity.update(learnerUserId, details, now());
+            return opportunities.save(opportunity);
+        });
     }
 
     @Override
