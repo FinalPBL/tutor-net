@@ -20,5 +20,8 @@ public interface OpportunityRepositoryPort {
     /** Open requests, newest first; a null subjectId or gradeId does not filter. */
     List<TutoringOpportunity> findOpen(int page, int size, UUID subjectId, UUID gradeId);
 
+    /** Number of open requests matching the same filter as {@link #findOpen}. */
+    long countOpen(UUID subjectId, UUID gradeId);
+
     List<TutoringOpportunity> findByLearner(UUID learnerUserId);
 }

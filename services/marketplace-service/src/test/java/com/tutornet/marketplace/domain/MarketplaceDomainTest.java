@@ -135,4 +135,81 @@ class MarketplaceDomainTest {
         assertThat(offer.status()).isEqualTo(TutorOffer.Status.ACCEPTED);
         assertThat(codeOf(() -> offer.reject(now))).isEqualTo("INVALID_STATE");
     }
+
+    // ---- length limits, OFFLINE location, relationship -> opportunity ----
+
+    private static OpportunityDetails with(
+            TeachingMode mode, String province, String description, String tutorRequirements) {
+        return new OpportunityDetails(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Grade 10 maths",
+                description,
+                mode,
+                province,
+                null,
+                null,
+                null,
+                tutorRequirements,
+                null,
+                null,
+                false,
+                null,
+                Set.of());
+    }
+
+    private static String fieldOf(Runnable action) {
+        try {
+            action.run();
+        } catch (DomainException e) {
+            return e.field();
+        }
+        throw new AssertionError("expected a DomainException");
+    }
+
+    @Test
+    void descriptionAndTutorRequirementsHaveUpperBounds() {
+        String maxDescription = "d".repeat(OpportunityDetails.DESCRIPTION_MAX);
+        String maxRequirements = "r".repeat(OpportunityDetails.TUTOR_REQUIREMENTS_MAX);
+        assertThat(with(TeachingMode.ONLINE, null, maxDescription, maxRequirements)
+                        .description())
+                .hasSize(OpportunityDetails.DESCRIPTION_MAX);
+
+        assertThat(fieldOf(() -> with(TeachingMode.ONLINE, null, maxDescription + "d", null)))
+                .isEqualTo("description");
+        assertThat(fieldOf(() -> with(TeachingMode.ONLINE, null, null, maxRequirements + "r")))
+                .isEqualTo("tutorRequirements");
+    }
+
+    @Test
+    void offlineNeedsAProvinceButOnlineAndBothDoNot() {
+        assertThat(fieldOf(() -> with(TeachingMode.OFFLINE, null, null, null))).isEqualTo("province");
+        assertThat(fieldOf(() -> with(TeachingMode.OFFLINE, "   ", null, null)))
+                .as("blank counts as missing")
+                .isEqualTo("province");
+        assertThat(with(TeachingMode.OFFLINE, "Đà Nẵng", null, null).province()).isEqualTo("Đà Nẵng");
+        assertThat(with(TeachingMode.ONLINE, null, null, null).province()).isNull();
+        assertThat(with(TeachingMode.BOTH, null, null, null).province()).isNull();
+    }
+
+    @Test
+    void offerMessageHasAnUpperBound() {
+        TutoringOpportunity opportunity = open();
+        String max = "m".repeat(TutorOffer.MESSAGE_MAX);
+        assertThat(TutorOffer.submit(UUID.randomUUID(), opportunity, tutor, max, now)
+                        .message())
+                .hasSize(TutorOffer.MESSAGE_MAX);
+        assertThat(fieldOf(() -> TutorOffer.submit(UUID.randomUUID(), opportunity, tutor, max + "m", now)))
+                .isEqualTo("message");
+    }
+
+    @Test
+    void relationshipCarriesItsOpportunity() {
+        TutoringOpportunity opportunity = open();
+        TutorOffer offer = TutorOffer.submit(UUID.randomUUID(), opportunity, tutor, null, now);
+        LearningRelationship relationship = LearningRelationship.from(UUID.randomUUID(), opportunity, offer, now);
+
+        assertThat(relationship.opportunityId()).isEqualTo(opportunity.id());
+        assertThat(relationship.acceptedOfferId()).isEqualTo(offer.id());
+    }
 }

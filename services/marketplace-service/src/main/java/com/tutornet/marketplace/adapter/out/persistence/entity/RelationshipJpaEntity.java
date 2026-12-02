@@ -14,6 +14,9 @@ public class RelationshipJpaEntity {
     @Id
     public UUID id;
 
+    @Column(name = "opportunity_id", nullable = false)
+    public UUID opportunityId;
+
     @Column(name = "learner_user_id", nullable = false)
     public UUID learnerUserId;
 
@@ -28,8 +31,10 @@ public class RelationshipJpaEntity {
 
     protected RelationshipJpaEntity() {}
 
-    public RelationshipJpaEntity(UUID id, UUID learnerUserId, UUID tutorUserId, UUID acceptedOfferId, Instant at) {
+    public RelationshipJpaEntity(
+            UUID id, UUID opportunityId, UUID learnerUserId, UUID tutorUserId, UUID acceptedOfferId, Instant at) {
         this.id = id;
+        this.opportunityId = opportunityId;
         this.learnerUserId = learnerUserId;
         this.tutorUserId = tutorUserId;
         this.acceptedOfferId = acceptedOfferId;

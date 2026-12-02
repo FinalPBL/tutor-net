@@ -216,7 +216,7 @@ class MarketplaceSkillSpringE2EIT {
         opportunity = UUID.fromString(response.getBody().replaceAll(".*\"id\":\"([^\"]+)\".*", "$1"));
         Counts after = counts();
         assertThat(after.opportunities).isEqualTo(before.opportunities + 1);
-        assertThat(after.outbox).isEqualTo(before.outbox + 1); // BE-023: one opportunity.created row
+        assertThat(after.outbox).isEqualTo(before.outbox + 1); // one opportunity.created row
         assertThat(outboxTypes()).contains("marketplace.opportunity.created");
         assertThat(marketplaceJdbc.queryForObject(
                         "SELECT count(*) FROM tutoring_opportunities WHERE id = ?", Integer.class, opportunity))

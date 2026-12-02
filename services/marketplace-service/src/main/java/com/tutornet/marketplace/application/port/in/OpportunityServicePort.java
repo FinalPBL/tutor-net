@@ -14,6 +14,9 @@ public interface OpportunityServicePort {
     /** Open requests, newest first; a null subjectId or gradeId does not filter. */
     List<TutoringOpportunity> listOpen(int page, int size, UUID subjectId, UUID gradeId);
 
+    /** Total open requests for the same filter, for page metadata. */
+    long countOpen(UUID subjectId, UUID gradeId);
+
     List<TutoringOpportunity> listMine(UUID learnerUserId);
 
     TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details);

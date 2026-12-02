@@ -12,7 +12,10 @@ import com.tutornet.marketplace.domain.TutorOffer;
 import com.tutornet.marketplace.domain.TutoringOpportunity;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,8 @@ import org.springframework.transaction.support.TransactionOperations;
  */
 @Service
 public class OpportunityService implements OpportunityServicePort {
+
+    private static final ZoneId LEARNER_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final OpportunityRepositoryPort opportunities;
     private final OfferRepositoryPort offers;
@@ -54,6 +59,7 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
+        requireNotPast(details.expectedStartDate());
         skillValidation.validate(details.subjectId(), details.gradeId());
         return tx.execute(status -> {
             TutoringOpportunity saved =
@@ -79,6 +85,12 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     @Transactional(readOnly = true)
+    public long countOpen(UUID subjectId, UUID gradeId) {
+        return opportunities.countOpen(subjectId, gradeId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<TutoringOpportunity> listMine(UUID learnerUserId) {
         return opportunities.findByLearner(learnerUserId);
     }
@@ -86,13 +98,18 @@ public class OpportunityService implements OpportunityServicePort {
     @Override
     public TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details) {
         // 1. Cheap checks first, unlocked, so errors keep their order: 404, 403, 409, then 422.
-        tx.executeWithoutResult(status -> {
-            TutoringOpportunity current =
+        TutoringOpportunity current = tx.execute(status -> {
+            TutoringOpportunity found =
                     opportunities.findById(id).orElseThrow(() -> DomainException.missing("Tutoring request not found"));
-            current.requireOwner(learnerUserId);
-            current.requireOpen();
+            found.requireOwner(learnerUserId);
+            found.requireOpen();
+            return found;
         });
         if (details == null) throw DomainException.invalid("opportunity", "details are required");
+        // PUT sends the stored date back unchanged; only a newly chosen date must not be in the past.
+        if (!Objects.equals(details.expectedStartDate(), current.details().expectedStartDate())) {
+            requireNotPast(details.expectedStartDate());
+        }
         // 2. Remote check with no transaction, lock or connection held.
         skillValidation.validate(details.subjectId(), details.gradeId());
         // 3. Short locked write. Re-check: the request may have been cancelled or closed during step 2.
@@ -130,5 +147,12 @@ public class OpportunityService implements OpportunityServicePort {
 
     private Instant now() {
         return Instant.now(clock);
+    }
+
+    /** "Today" is the learners' calendar day in Vietnam, not the UTC day. */
+    private void requireNotPast(LocalDate date) {
+        if (date != null && date.isBefore(LocalDate.ofInstant(clock.instant(), LEARNER_ZONE))) {
+            throw DomainException.invalid("expectedStartDate", "expectedStartDate must not be in the past");
+        }
     }
 }

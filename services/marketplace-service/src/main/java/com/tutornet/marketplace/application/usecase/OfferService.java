@@ -47,6 +47,7 @@ public class OfferService implements OfferServicePort {
     @Transactional
     public TutorOffer submit(UUID tutorUserId, UUID opportunityId, String message) {
         TutoringOpportunity opportunity = lockOpportunity(opportunityId);
+        opportunity.requireOpen();
         if (offers.existsByOpportunityAndTutor(opportunityId, tutorUserId)) {
             throw DomainException.duplicate("You have already applied to this tutoring request");
         }

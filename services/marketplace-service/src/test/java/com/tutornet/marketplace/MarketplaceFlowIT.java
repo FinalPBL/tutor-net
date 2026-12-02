@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -159,7 +160,8 @@ class MarketplaceFlowIT {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.learnerUserId").value(learner.toString()))
                 .andExpect(jsonPath("$.tutorUserId").value(tutorA.toString()))
-                .andExpect(jsonPath("$.acceptedOfferId").value(offerA));
+                .andExpect(jsonPath("$.acceptedOfferId").value(offerA))
+                .andExpect(jsonPath("$.opportunityId").value(opportunity));
 
         call(get("/api/v1/opportunities/" + opportunity), stranger)
                 .andExpect(jsonPath("$.status").value("CLOSED"));
@@ -168,8 +170,13 @@ class MarketplaceFlowIT {
         call(post("/api/v1/offers/" + offerB + "/accept"), learner).andExpect(status().isConflict());
         postJson("/api/v1/opportunities/" + opportunity + "/offers", stranger, "{}")
                 .andExpect(status().isConflict());
+        // tutorA already applied, but the request is closed: the state is reported, not the duplicate
+        postJson("/api/v1/opportunities/" + opportunity + "/offers", tutorA, "{}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_STATE"));
         call(get("/api/v1/learning-relationships/mine"), tutorA)
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].opportunityId").value(opportunity));
         call(get("/api/v1/learning-relationships/mine"), learner)
                 .andExpect(jsonPath("$.length()").value(1));
 
@@ -205,7 +212,13 @@ class MarketplaceFlowIT {
         call(get("/api/v1/opportunities?subjectId=" + subjectId), stranger)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].id").value(first));
+                .andExpect(jsonPath("$[0].id").value(first))
+                .andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(header().string("X-Has-Next", "false"));
+        // at least two open requests exist, so a one-item page has a next page
+        call(get("/api/v1/opportunities?size=1"), stranger)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(header().string("X-Has-Next", "true"));
         call(get(filtered.formatted(subjectId, gradeId)), stranger)
                 .andExpect(jsonPath("$.length()").value(1));
         call(get(filtered.formatted(subjectId, UUID.randomUUID())), stranger)

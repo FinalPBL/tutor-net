@@ -89,6 +89,11 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
     }
 
     @Override
+    public long countOpen(UUID subjectId, UUID gradeId) {
+        return repository.countOpen(TutoringOpportunity.Status.OPEN, subjectId, gradeId);
+    }
+
+    @Override
     public List<TutoringOpportunity> findByLearner(UUID learnerUserId) {
         return repository.findByLearnerUserIdOrderByCreatedAtDesc(learnerUserId).stream()
                 .map(OpportunityPersistenceAdapter::toDomain)

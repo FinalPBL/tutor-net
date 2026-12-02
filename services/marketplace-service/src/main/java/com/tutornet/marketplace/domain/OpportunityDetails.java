@@ -36,16 +36,25 @@ public record OpportunityDetails(
         MONTH
     }
 
+    /** Upper bounds; the frontend form uses a smaller limit (500) for description. */
+    public static final int DESCRIPTION_MAX = 2000;
+
+    public static final int TUTOR_REQUIREMENTS_MAX = 1000;
+
     public OpportunityDetails {
         if (subjectId == null) throw DomainException.invalid("subjectId", "subjectId is required");
         if (gradeId == null) throw DomainException.invalid("gradeId", "gradeId is required");
         if (teachingMode == null) throw DomainException.invalid("teachingMode", "teachingMode is required");
         title = required(title, "title", 255);
-        description = optional(description, "description", Integer.MAX_VALUE);
+        description = optional(description, "description", DESCRIPTION_MAX);
         province = optional(province, "province", 100);
         district = optional(district, "district", 100);
         onlinePlatform = optional(onlinePlatform, "onlinePlatform", 255);
-        tutorRequirements = optional(tutorRequirements, "tutorRequirements", Integer.MAX_VALUE);
+        tutorRequirements = optional(tutorRequirements, "tutorRequirements", TUTOR_REQUIREMENTS_MAX);
+        // An in-person request is useless to tutors without a place. BOTH stays lenient.
+        if (teachingMode == TeachingMode.OFFLINE && province == null) {
+            throw DomainException.invalid("province", "province is required for OFFLINE teaching");
+        }
         if (sessionsPerWeek != null && sessionsPerWeek <= 0) {
             throw DomainException.invalid("sessionsPerWeek", "sessionsPerWeek must be positive");
         }

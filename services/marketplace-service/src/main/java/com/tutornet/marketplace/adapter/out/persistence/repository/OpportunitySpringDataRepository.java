@@ -31,5 +31,13 @@ public interface OpportunitySpringDataRepository extends JpaRepository<Opportuni
             @Param("gradeId") UUID gradeId,
             Pageable page);
 
+    @Query("""
+      select count(o) from OpportunityJpaEntity o
+      where o.status = :status
+        and (:subjectId is null or o.subjectId = :subjectId)
+        and (:gradeId is null or o.gradeId = :gradeId)\
+      """)
+    long countOpen(@Param("status") Status status, @Param("subjectId") UUID subjectId, @Param("gradeId") UUID gradeId);
+
     List<OpportunityJpaEntity> findByLearnerUserIdOrderByCreatedAtDesc(UUID learnerUserId);
 }

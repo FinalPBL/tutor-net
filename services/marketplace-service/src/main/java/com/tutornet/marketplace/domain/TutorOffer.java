@@ -14,6 +14,9 @@ public class TutorOffer {
         REJECTED
     }
 
+    /** Upper bound for an offer's cover message. */
+    public static final int MESSAGE_MAX = 1000;
+
     private final UUID id;
     private final UUID opportunityId;
     private final UUID tutorUserId;
@@ -50,6 +53,9 @@ public class TutorOffer {
             throw DomainException.forbidden("You cannot apply to your own tutoring request");
         }
         String text = message == null || message.isBlank() ? null : message.trim();
+        if (text != null && text.length() > MESSAGE_MAX) {
+            throw DomainException.invalid("message", "message must be at most " + MESSAGE_MAX + " characters");
+        }
         return new TutorOffer(id, opportunity.id(), tutorUserId, text, Status.PENDING, now, now);
     }
 

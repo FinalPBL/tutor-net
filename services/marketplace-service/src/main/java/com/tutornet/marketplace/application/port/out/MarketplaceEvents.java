@@ -21,7 +21,7 @@ public interface MarketplaceEvents {
 
     void opportunityCancelled(TutoringOpportunity opportunity);
 
-    /** A new tutoring request (BE-023: Feed shows it on the Home feed). */
+    /** A new tutoring request; Feed uses it to show the request on the Home feed. */
     void opportunityCreated(TutoringOpportunity opportunity);
 
     /** The learner edited a tutoring request; carries the full new state. */
