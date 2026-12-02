@@ -15,27 +15,28 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Consumes marketplace.events.v1 (contracts/events/marketplace-service/). Malformed events go straight to
- * {topic}.DLT; database errors are retried with the platform backoff first. Redeliveries are harmless: the
- * notifications unique constraint drops duplicates.
+ * Consumes the events other services announce: marketplace.events.v1 (contracts/events/marketplace-service/) and
+ * messaging.events.v1 (contracts/events/messaging-service/). Both use the same envelope; NotificationRules decides
+ * what each event type means. Malformed events go straight to {topic}.DLT; database errors are retried with the
+ * platform backoff first. Redeliveries are harmless: the notifications unique constraint drops duplicates.
  */
 @Component
 @ConditionalOnProperty(prefix = "platform.messaging.kafka", name = "enabled", havingValue = "true")
-public class MarketplaceEventConsumer {
+public class IntegrationEventConsumer {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Envelope(UUID eventId, String eventType, String producer, Map<String, Object> payload) {}
 
     static final class InvalidEventException extends RuntimeException {
         InvalidEventException(Throwable cause) {
-            super("Invalid marketplace event", cause);
+            super("Invalid integration event", cause);
         }
     }
 
     private final ObjectMapper json;
     private final NotificationServicePort service;
 
-    public MarketplaceEventConsumer(
+    public IntegrationEventConsumer(
             ObjectMapper json, NotificationServicePort service, DefaultErrorHandler kafkaErrorHandler) {
         this.json = json;
         this.service = service;
@@ -43,7 +44,10 @@ public class MarketplaceEventConsumer {
     }
 
     @KafkaListener(
-            topics = "${notification.marketplace-topic:marketplace.events.v1}",
+            topics = {
+                "${notification.marketplace-topic:marketplace.events.v1}",
+                "${notification.messaging-topic:messaging.events.v1}"
+            },
             groupId = "${notification.consumer-group:notification-service}")
     public void consume(ConsumerRecord<String, String> record) {
         try {

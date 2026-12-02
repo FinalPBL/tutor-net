@@ -163,6 +163,70 @@ class NotificationFlowIT {
         mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
     }
 
+    /** Same JSON messaging-service's outbox writes (contracts/events/messaging-service/). Ids only, no text. */
+    private void publishMessage(UUID eventId, UUID conversation, UUID sender, UUID recipient) throws Exception {
+        String json = """
+                {"eventId":"%s","eventType":"messaging.message.sent","eventVersion":1,
+                 "occurredAt":"2026-11-02T08:00:00Z","producer":"messaging-service","traceId":null,
+                 "correlationId":null,"causationId":null,
+                 "payload":{"conversationId":"%s","messageId":"%s","senderUserId":"%s","recipientUserId":"%s",
+                            "sentAt":"2026-11-02T08:00:00Z"}}
+                """.formatted(eventId, conversation, UUID.randomUUID(), sender, recipient);
+        kafkaTemplate.send("messaging.events.v1", conversation.toString(), json).get();
+    }
+
+    private long chatRows(UUID user, UUID conversation) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM notifications WHERE recipient_user_id = ? AND notification_type = 'NEW_MESSAGE'"
+                        + " AND payload ->> 'conversationId' = ?",
+                Long.class,
+                user,
+                conversation.toString());
+    }
+
+    @Test
+    void chatMessagesKeepOneUnreadNotificationPerConversation() throws Exception {
+        UUID chat = UUID.randomUUID();
+        UUID otherChat = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+
+        publishMessage(first, chat, learner, tutor);
+        publishMessage(first, chat, learner, tutor); // redelivery
+        publishMessage(UUID.randomUUID(), chat, learner, tutor);
+        UUID last = UUID.randomUUID();
+        publishMessage(last, chat, learner, tutor);
+        publishMessage(UUID.randomUUID(), otherChat, learner, tutor);
+
+        await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions() // the row does not exist until the first event is consumed
+                .until(() -> chatRows(tutor, otherChat) == 1
+                        && last.equals(jdbc.queryForObject(
+                                "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                        + " AND payload ->> 'conversationId' = ?",
+                                UUID.class,
+                                tutor,
+                                chat.toString())));
+        assertThat(chatRows(tutor, chat))
+                .as("three messages, one unread notification")
+                .isEqualTo(1);
+        assertThat(stored(learner)).as("the sender is never notified").isZero();
+
+        String inbox = call(get("/api/v1/notifications"), tutor)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].type").value("NEW_MESSAGE"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(inbox).doesNotContain("\"text\"");
+
+        // Once read, the next message in that chat starts a new unread notification.
+        call(post("/api/v1/notifications/read-all"), tutor).andExpect(status().isNoContent());
+        publishMessage(UUID.randomUUID(), chat, learner, tutor);
+        await().atMost(Duration.ofSeconds(30)).until(() -> chatRows(tutor, chat) == 2);
+        call(get("/api/v1/notifications/unread-count"), tutor)
+                .andExpect(jsonPath("$.count").value(1));
+    }
+
     private List<String> deadLetters() {
         try (var consumer = new KafkaConsumer<String, String>(
                 Map.of(

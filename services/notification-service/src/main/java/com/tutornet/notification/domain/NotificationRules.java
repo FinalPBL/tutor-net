@@ -6,8 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Which event produces which notification, for whom, with what text. Contract of the incoming events:
- * contracts/events/marketplace-service/. Event types not listed here produce nothing.
+ * Which event produces which notification, for whom, with what text. Contracts of the incoming events:
+ * contracts/events/marketplace-service/ and contracts/events/messaging-service/. Event types not listed here
+ * produce nothing.
  */
 public final class NotificationRules {
 
@@ -42,6 +43,16 @@ public final class NotificationRules {
                         Type.OFFER_REJECTED,
                         "Đề nghị của bạn không được chọn",
                         rejectedBody(event.payload().get("reason")));
+            // The event carries ids only; the text is read in the chat, never stored here.
+            case "messaging.message.sent" ->
+                of(
+                        event,
+                        id,
+                        now,
+                        "recipientUserId",
+                        Type.NEW_MESSAGE,
+                        "Bạn có tin nhắn mới",
+                        "Mở cuộc trò chuyện để đọc tin nhắn.");
             // opportunity.cancelled: the tutors who applied already get offer.rejected (REQUEST_CANCELLED).
             default -> Optional.empty();
         };

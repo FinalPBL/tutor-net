@@ -33,6 +33,22 @@ public interface NotificationSpringDataRepository extends JpaRepository<Notifica
             @Param("sourceEventId") UUID sourceEventId,
             @Param("createdAt") Instant createdAt);
 
+    // GREATEST keeps the newest time if an older event is redelivered after a newer one.
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            UPDATE notifications
+            SET payload = CAST(:payload AS jsonb), source_event_id = :sourceEventId,
+                created_at = GREATEST(created_at, :createdAt)
+            WHERE recipient_user_id = :recipient AND notification_type = 'NEW_MESSAGE' AND read_at IS NULL
+              AND payload ->> 'conversationId' = :conversationId
+            """)
+    int refreshUnreadChat(
+            @Param("recipient") UUID recipient,
+            @Param("conversationId") String conversationId,
+            @Param("payload") String payload,
+            @Param("sourceEventId") UUID sourceEventId,
+            @Param("createdAt") Instant createdAt);
+
     List<NotificationJpaEntity> findByRecipientUserIdOrderByCreatedAtDescIdDesc(UUID recipient, Pageable page);
 
     long countByRecipientUserIdAndReadAtIsNull(UUID recipient);
