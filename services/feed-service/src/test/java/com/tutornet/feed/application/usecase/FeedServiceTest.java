@@ -17,7 +17,10 @@ class FeedServiceTest {
     @Test
     void taxonomyEventsUseOpportunityFeedItemType() {
         var projection = new CapturingProjectionPort();
-        var service = new FeedService((FeedQueryPort) (viewer, type, cursor, limit) -> java.util.List.of(), projection);
+        var service = new FeedService(
+                (FeedQueryPort) (viewer, type, cursor, limit) -> java.util.List.of(),
+                projection,
+                java.util.Optional.empty());
 
         service.consume(new FeedEvent(
                 UUID.randomUUID(),
@@ -48,6 +51,11 @@ class FeedServiceTest {
 
         @Override
         public void deleteFollowing(UUID followerUserId, UUID followedUserId) {}
+
+        @Override
+        public boolean hasAuthorSnapshot(UUID authorUserId) {
+            return false;
+        }
 
         @Override
         public void updateAuthorSnapshot(

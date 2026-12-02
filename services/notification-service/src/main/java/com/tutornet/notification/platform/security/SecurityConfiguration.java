@@ -19,6 +19,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTypeValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -73,6 +75,7 @@ public class SecurityConfiguration {
         require(properties.jwtAudience(), "platform.security.jwt-audience");
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwtJwkSetUri())
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .validateType(false)
                 .build();
         decoder.setJwtValidator(tokenValidator(properties.jwtIssuerUri(), properties.jwtAudience()));
         return decoder;
@@ -80,8 +83,10 @@ public class SecurityConfiguration {
 
     // Signature is checked by the decoder; this checks expiry, issuer, audience and that a subject is present.
     static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
+        JwtTypeValidator type = new JwtTypeValidator("JWT", "at+jwt");
+        type.setAllowEmpty(true);
         return new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(issuer),
+                JwtValidators.createDefaultWithValidators(new JwtIssuerValidator(issuer), type),
                 new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
                 new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
                 new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));

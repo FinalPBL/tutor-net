@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApplications, useOffers } from '@/entities/opportunity'
+import { avatarFileError, formatLocation, toPersonalValues, useAvatarImage, useMyProfile, useUploadAvatar } from '@/entities/profile'
+import { socialApiEnabled } from '@/features/feed/model/useSocialHomeFeed'
 import { EditProfileForm } from '@/features/edit-profile/ui/EditProfileForm'
 import { GRADES, SUBJECTS } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
@@ -26,9 +28,22 @@ function ProfileFields({ fields }) {
 export function TutorMyProfile({ account, preview }) {
   const user = account.user
   const draft = preview?.tutorDraft ?? {}
-  const personal = preview?.personalProfile ?? { fullName: user.name, phone: '', location: user.location, bio: user.bio ?? '' }
-  // Tutor profile editing needs Profile Service + an Identity TUTOR role (BE-012); never local.
-  const canEdit = false
+  const query = useMyProfile()
+  const profile = socialApiEnabled && account.source === 'authenticated' ? query.profile : null
+  const avatar = useAvatarImage(profile)
+  const uploadAvatar = useUploadAvatar()
+  const [photoError, setPhotoError] = useState('')
+  const personal = profile ? { ...toPersonalValues(profile), location: formatLocation(profile.location) }
+    : preview?.personalProfile ?? { fullName: user.name, phone: '', location: user.location, bio: user.bio ?? '' }
+  const canEdit = Boolean(profile)
+  async function changePhoto(event) {
+    const file = event.target.files[0]
+    event.target.value = ''
+    if (!file) return
+    const error = await avatarFileError(file)
+    setPhotoError(error || '')
+    if (!error) uploadAvatar.mutate(file, { onError: () => setPhotoError('Could not upload your profile photo.') })
+  }
   const applications = useOffers(getApplications())
   const [editing, setEditing] = useState(false)
   const [updated, setUpdated] = useState(false)
@@ -48,12 +63,14 @@ export function TutorMyProfile({ account, preview }) {
     center={<div className="space-y-4">
       <Card padding="compact">
         <div className="flex flex-wrap items-center gap-3">
-          <Avatar initials={displayUser.initials} size="profile" />
+          <Avatar initials={displayUser.initials} name={displayUser.name} size="profile" {...avatar} />
           <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold text-stone-900">My Profile</h1><p className="break-words font-medium">{displayUser.name}</p><p className="mt-1 break-words text-sm text-stone-500">{draft.headline || user.headline}</p></div>
           <div className="flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: Tutor</Badge></div>
+          {canEdit && <label>Change profile photo <input type="file" accept="image/jpeg,image/png" disabled={uploadAvatar.isPending} onChange={changePhoto} /></label>}
+          {photoError && <p role="alert">{photoError}</p>}
           {canEdit && !editing && <PillButton onClick={() => { setEditing(true); setUpdated(false) }}>Edit Profile</PillButton>}
         </div>
-        {updated && <p role="status" className="mt-3 text-sm text-primary">Profile updated in this browser session.</p>}
+        {updated && <p role="status" className="mt-3 text-sm text-primary">Profile updated.</p>}
       </Card>
       <ProfileSection title="Personal information">
         {editing ? <EditProfileForm initialValues={personal} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setUpdated(true) }} /> : <>

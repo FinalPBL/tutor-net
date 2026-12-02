@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { useMockOnboarding, TUTOR_APPLICATION } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
 import { isLoggedIn } from '@/entities/session'
+import { useCurrentAccount } from '@/entities/profile/model/profileQueries'
 import { ROLES } from '@/shared/constants'
 
 // Presentation preference only. Never write roles, credentials or application state.
@@ -36,7 +37,15 @@ export function useAccountMode() {
   const authenticated = typeof localStorage !== 'undefined' && isLoggedIn()
   // A signed-in session is always a real Identity session: roles come from the real user
   // only. The local tutor-application workspace never adds roles.
-  const user = getCurrentUser()
+  const identityAccount = useCurrentAccount().data
+  const fallbackUser = getCurrentUser()
+  const user = authenticated && identityAccount
+    ? {
+        ...fallbackUser,
+        id: identityAccount.userId,
+        roles: (identityAccount.roles ?? []).map(role => role.toLowerCase()),
+      }
+    : fallbackUser
   const source = authenticated ? 'authenticated' : 'sample'
   const identity = `${source}:${user.id}`
   const application = authenticated ? workspace?.tutorApplication ?? TUTOR_APPLICATION.NONE : TUTOR_APPLICATION.NONE

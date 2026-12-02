@@ -1,3 +1,6 @@
+import { useAvatarImage } from '@/entities/profile'
+import { useSessionUserId } from '@/entities/profile/model/profileQueries'
+import { useSocialFollow } from '@/features/feed/model/useSocialHomeFeed'
 import { useNetwork, toggleFollow } from '@/entities/user'
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { FEED_ITEM_TYPES } from '@/shared/constants'
@@ -10,8 +13,11 @@ import { TextBody } from '@/widgets/home-feed/ui/TextBody'
 export function PostCard({ post, onDismiss, offer, applications, onApply, onWithdraw, onSend, onOpen, canApply = true }) {
   const isTutorRequest = post.type === FEED_ITEM_TYPES.TUTORING_OPPORTUNITY
   const network = useNetwork()
-  const followed = network.followedIds.includes(post.author.id)
-  const toggleAuthorFollow = () => toggleFollow(post.author.id)
+  const ownId = useSessionUserId()
+  const avatar = useAvatarImage(post.remote ? post.author : null)
+  const follow = useSocialFollow(post.author.id)
+  const followed = post.remote ? post.followedAuthor : network.followedIds.includes(post.author.id)
+  const toggleAuthorFollow = () => post.remote ? follow.mutate(followed) : toggleFollow(post.author.id)
   const [saved, toggleSaved] = usePostSaved(post.id)
 
   if (isTutorRequest) return (
@@ -24,10 +30,14 @@ export function PostCard({ post, onDismiss, offer, applications, onApply, onWith
     <Card as="article" padding={POST_HEADER_TOKENS.cardPadding} className={HOME_STYLES.postCard}>
       <PostHeader
         author={post.author}
+        avatar={avatar}
+        showFollow={!post.remote || post.author.id !== ownId}
+        followPending={follow.isPending}
         followed={followed}
         onToggleFollow={toggleAuthorFollow}
         onDismiss={() => onDismiss(post.id)}
       />
+      {post.remote && follow.isError && <p role="alert">Could not update follow status.</p>}
       <div className={`${POST_HEADER_TOKENS.bodySpacing} rounded-lg border border-stone-200`}>
         <TextBody content={post.content} />
         {post.attachments?.length > 0 && <div className="px-5 pb-4"><PostAttachments attachments={post.attachments} /></div>}

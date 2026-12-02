@@ -45,12 +45,13 @@ public class JdbcFeedProjectionAdapter implements FeedProjectionPort, FeedQueryP
     public List<FeedItemView> findVisibleItems(UUID viewerUserId, FeedItemType itemType, FeedCursor cursor, int limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT item.id, item.item_type, item.source_id, item.author_user_id,
-                       item.published_at, item.payload,
+                       item.published_at, item.payload || COALESCE(author.payload, '{}'::jsonb) AS payload,
                        CASE WHEN following.followed_user_id IS NULL THEN 1 ELSE 0 END AS followed_bucket
                 FROM feed_items item
                 LEFT JOIN feed_following_projection following
                   ON following.follower_user_id = :viewerUserId
                  AND following.followed_user_id = item.author_user_id
+                LEFT JOIN feed_author_snapshots author ON author.author_user_id = item.author_user_id
                 WHERE item.visibility_status = 'VISIBLE'
                 """);
         MapSqlParameterSource parameters = new MapSqlParameterSource()
@@ -227,11 +228,33 @@ public class JdbcFeedProjectionAdapter implements FeedProjectionPort, FeedQueryP
     }
 
     @Override
+    public boolean hasAuthorSnapshot(UUID authorUserId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM feed_author_snapshots WHERE author_user_id = :userId)",
+                Map.of("userId", authorUserId),
+                Boolean.class));
+    }
+
+    @Override
     public void updateAuthorSnapshot(UUID authorUserId, String displayName, String avatarUrl, Instant sourceUpdatedAt) {
         Map<String, Object> authorFields = new LinkedHashMap<>();
         authorFields.put("authorName", displayName);
         authorFields.put("authorAvatarUrl", avatarUrl);
         authorFields.put("authorSnapshotUpdatedAt", sourceUpdatedAt == null ? null : sourceUpdatedAt.toString());
+        jdbc.update(
+                """
+                INSERT INTO feed_author_snapshots (author_user_id, payload, source_updated_at)
+                VALUES (:userId, CAST(:payload AS jsonb), :updatedAt)
+                ON CONFLICT (author_user_id) DO UPDATE
+                  SET payload = EXCLUDED.payload, source_updated_at = EXCLUDED.source_updated_at
+                WHERE feed_author_snapshots.source_updated_at <= EXCLUDED.source_updated_at
+                """,
+                new MapSqlParameterSource()
+                        .addValue("userId", authorUserId)
+                        .addValue("payload", json(authorFields))
+                        .addValue(
+                                "updatedAt",
+                                Timestamp.from(sourceUpdatedAt == null ? clock.instant() : sourceUpdatedAt)));
         String orderingPredicate = sourceUpdatedAt == null
                 ? ""
                 : " AND (payload ->> 'authorSnapshotUpdatedAt' IS NULL OR "

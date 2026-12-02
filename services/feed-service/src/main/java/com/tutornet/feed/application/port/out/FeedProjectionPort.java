@@ -20,6 +20,8 @@ public interface FeedProjectionPort {
 
     void deleteFollowing(UUID followerUserId, UUID followedUserId);
 
+    boolean hasAuthorSnapshot(UUID authorUserId);
+
     void updateAuthorSnapshot(UUID authorUserId, String displayName, String avatarUrl, Instant sourceUpdatedAt);
 
     void updateTaxonomyLabel(FeedItemType itemType, UUID taxonomyId, String labelField, String name);

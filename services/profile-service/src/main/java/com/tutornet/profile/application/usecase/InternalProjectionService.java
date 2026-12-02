@@ -17,6 +17,16 @@ public class InternalProjectionService implements InternalProjectionPort {
         this.profiles = profiles;
     }
 
+    @Override
+    public Author author(UUID userId) {
+        var access = identity.fetch(userId);
+        if (!access.permits("LEARNER") && !access.permits("TUTOR")) {
+            return new Author(null, null, null);
+        }
+        var profile = profiles.mine(userId, access);
+        return new Author(profile.fullName(), profile.avatarUrl(), profile.updatedAt());
+    }
+
     public Projection get(UUID userId) {
         var access = identity.fetch(userId);
         PublicTutor tutor = null;

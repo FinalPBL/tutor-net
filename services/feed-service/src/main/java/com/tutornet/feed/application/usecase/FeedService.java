@@ -8,6 +8,7 @@ import com.tutornet.feed.application.port.in.FeedQuery;
 import com.tutornet.feed.application.port.in.FeedQueryUseCasePort;
 import com.tutornet.feed.application.port.out.FeedProjectionPort;
 import com.tutornet.feed.application.port.out.FeedQueryPort;
+import com.tutornet.feed.application.port.out.ProfileAuthorPort;
 import com.tutornet.feed.domain.FeedCursor;
 import com.tutornet.feed.domain.FeedItemType;
 import com.tutornet.feed.domain.FeedProjection;
@@ -21,6 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -31,9 +33,12 @@ public class FeedService implements FeedQueryUseCasePort, FeedEventUseCasePort {
     private final FeedQueryPort queries;
     private final FeedProjectionPort projections;
 
-    public FeedService(FeedQueryPort queries, FeedProjectionPort projections) {
+    private final Optional<ProfileAuthorPort> profile;
+
+    public FeedService(FeedQueryPort queries, FeedProjectionPort projections, Optional<ProfileAuthorPort> profile) {
         this.queries = queries;
         this.projections = projections;
+        this.profile = profile;
     }
 
     @Override
@@ -120,6 +125,9 @@ public class FeedService implements FeedQueryUseCasePort, FeedEventUseCasePort {
     private void projectPost(Map<String, Object> event, Instant occurredAt) {
         UUID postId = requiredUuid(event, "postId");
         UUID authorId = requiredUuid(event, "authorUserId");
+        if (profile.isPresent() && !projections.hasAuthorSnapshot(authorId)) {
+            fetchAuthor(authorId, occurredAt);
+        }
         String status = requiredText(event, "status").toUpperCase(Locale.ROOT);
         FeedVisibility visibility =
                 switch (status) {
@@ -191,12 +199,26 @@ public class FeedService implements FeedQueryUseCasePort, FeedEventUseCasePort {
 
     private void updateAuthor(Map<String, Object> event, Instant occurredAt) {
         UUID userId = requiredUuid(event, "userId");
+        if (profile.isPresent()) {
+            fetchAuthor(userId, occurredAt);
+            return;
+        }
         if (!event.containsKey("displayName") && !event.containsKey("avatarUrl")) return;
         projections.updateAuthorSnapshot(
                 userId,
                 text(event.get("displayName")),
                 text(event.get("avatarUrl")),
                 instant(event.get("updatedAt"), occurredAt));
+    }
+
+    private void fetchAuthor(UUID userId, Instant occurredAt) {
+        profile.orElseThrow()
+                .find(userId)
+                .ifPresent(author -> projections.updateAuthorSnapshot(
+                        userId,
+                        author.displayName(),
+                        author.avatarUrl(),
+                        author.updatedAt() == null ? occurredAt : author.updatedAt()));
     }
 
     private void updateTaxonomy(Map<String, Object> event, String idField, String labelField) {

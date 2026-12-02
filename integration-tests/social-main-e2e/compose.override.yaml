@@ -1,0 +1,35 @@
+services:
+  silo:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/ready"]
+      timeout: 15s
+  kafka:
+    healthcheck:
+      timeout: 20s
+      retries: 25
+  core-postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: social_e2e
+      POSTGRES_PASSWORD: social_e2e_only
+      POSTGRES_DB: feed_e2e
+    ports: ["127.0.0.1:15434:5432"]
+    volumes:
+      - ./databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U social_e2e -d feed_e2e"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  redis:
+    image: redis:7.4.2-alpine
+    ports: ["127.0.0.1:16379:6379"]
+  neo4j:
+    image: neo4j:5.26
+    environment:
+      NEO4J_AUTH: neo4j/social_graph_e2e
+      NEO4J_server_memory_heap_initial__size: 128m
+      NEO4J_server_memory_heap_max__size: 256m
+      NEO4J_server_memory_pagecache_size: 128m
+    ports: ["127.0.0.1:17474:7474"]
