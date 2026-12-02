@@ -26,7 +26,8 @@ public record OpportunityDetails(
     public enum TeachingMode {
         ONLINE,
         OFFLINE,
-        HYBRID
+        /** Online and offline. The same name Profile, Search and the frontend contract use. */
+        BOTH
     }
 
     public enum FeeUnit {

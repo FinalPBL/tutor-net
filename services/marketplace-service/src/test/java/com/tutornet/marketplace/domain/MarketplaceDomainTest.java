@@ -57,7 +57,7 @@ class MarketplaceDomainTest {
                 UUID.randomUUID(),
                 "Maths",
                 "   ",
-                TeachingMode.HYBRID,
+                TeachingMode.BOTH,
                 null,
                 null,
                 null,
@@ -69,12 +69,13 @@ class MarketplaceDomainTest {
                 null,
                 null);
         assertThat(d.description()).isNull();
-        assertThat(d.teachingMode()).isEqualTo(TeachingMode.HYBRID);
+        assertThat(d.teachingMode()).isEqualTo(TeachingMode.BOTH);
     }
 
     @Test
-    void teachingModeHasNoBothValue() {
-        assertThat(TeachingMode.values()).extracting(Enum::name).containsExactly("ONLINE", "OFFLINE", "HYBRID");
+    void teachingModesMatchTheSharedContract() {
+        // Profile, Search (expands BOTH to ONLINE + OFFLINE) and the frontend all use these names.
+        assertThat(TeachingMode.values()).extracting(Enum::name).containsExactly("ONLINE", "OFFLINE", "BOTH");
     }
 
     @Test
