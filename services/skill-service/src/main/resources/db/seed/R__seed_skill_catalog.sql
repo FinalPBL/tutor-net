@@ -1,4 +1,4 @@
--- Fixed starter catalog for the Skill service (BE-025). Loaded when skill.catalog-seed.enabled=true: the
+-- Fixed starter catalog for the Skill service. Loaded when skill.catalog-seed.enabled=true: the
 -- default in application.yml (every environment), false in the test profile. Admins can still add, rename or
 -- deactivate entries through the API; this file never overwrites their changes.
 --
