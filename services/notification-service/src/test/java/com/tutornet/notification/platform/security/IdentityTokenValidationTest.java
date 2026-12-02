@@ -50,7 +50,7 @@ class IdentityTokenValidationTest {
         return sign(keys, "at+jwt", claims);
     }
 
-    /** Identity sends its access tokens with the header typ "at+jwt" (BE-027). */
+    /** Identity sends its access tokens with the header typ "at+jwt". */
     private static String sign(KeyPair keys, String type, Consumer<JwtClaimsSet.Builder> claims) {
         RSAKey key = new RSAKey.Builder((RSAPublicKey) keys.getPublic())
                 .privateKey((RSAPrivateKey) keys.getPrivate())
@@ -129,7 +129,7 @@ class IdentityTokenValidationTest {
                 .hasMessageContaining("at+jwt");
     }
 
-    /** BE-027: the real decoder bean, with keys fetched from a JWKS URL like Identity's, accepts at+jwt. */
+    /** The real decoder bean, with keys fetched from a JWKS URL like Identity's, accepts at+jwt tokens. */
     @Test
     void productionDecoderAcceptsIdentityAccessTokens() throws Exception {
         byte[] jwks = new JWKSet(new RSAKey.Builder((RSAPublicKey) identityKeys.getPublic())
