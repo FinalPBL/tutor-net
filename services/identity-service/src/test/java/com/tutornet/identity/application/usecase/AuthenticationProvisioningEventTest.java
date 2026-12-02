@@ -93,7 +93,7 @@ class AuthenticationProvisioningEventTest {
         auth.register("a@example.test", "A strong passphrase 2026!");
 
         var order = inOrder(store, mail);
-        order.verify(store).resetPassword(userId, "disabled-hash", clock.instant());
+        order.verify(store).disableUnverifiedCredential(userId, "disabled-hash", clock.instant());
         order.verify(store).lockUser(userId);
         order.verify(store)
                 .addAction(
@@ -122,11 +122,16 @@ class AuthenticationProvisioningEventTest {
                                 1,
                                 List.of("LEARNER")),
                         false));
+        when(store.lockUser(userId))
+                .thenReturn(java.util.Optional.of(new IdentityAccount(
+                        userId, UUID.randomUUID(), "a@example.test", "x", false, "ACTIVE", 1, List.of("LEARNER"))));
         when(store.actionRecentlySent(userId, "RESET_PASSWORD", clock.instant().minusSeconds(60)))
                 .thenReturn(true);
 
         auth.register("a@example.test", "A strong passphrase 2026!");
 
+        // Verify links are still killed, but no extra mail and no auth_version bump (live reset links survive).
+        verify(store).disableUnverifiedCredential(eq(userId), any(), eq(clock.instant()));
         verify(store, never()).resetPassword(any(), any(), any());
         verifyNoInteractions(mail);
     }

@@ -270,6 +270,17 @@ public final class JdbcIdentityStore implements IdentityStore {
     }
 
     @Override
+    public void disableUnverifiedCredential(UUID user, String hash, Instant now) {
+        jdbc.update(
+                "UPDATE password_credentials SET password_hash=?,password_changed_at=?,updated_at=?,row_version=row_version+1 WHERE account_id IN (SELECT id FROM accounts WHERE user_id=? AND provider='LOCAL')",
+                hash,
+                Timestamp.from(now),
+                Timestamp.from(now),
+                user);
+        jdbc.update("UPDATE identity_action_tokens SET consumed=TRUE WHERE user_id=? AND purpose='VERIFY_EMAIL'", user);
+    }
+
+    @Override
     public boolean sessionActive(UUID user, UUID family, long version, Instant now) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM identity_refresh_tokens t JOIN users u ON u.id=t.user_id

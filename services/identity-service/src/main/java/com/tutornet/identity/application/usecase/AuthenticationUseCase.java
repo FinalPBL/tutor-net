@@ -52,16 +52,15 @@ public final class AuthenticationUseCase implements AuthOperations {
             provisioningEvents.publish(account.userId(), null);
             sendAction(account, "VERIFY_EMAIL", verificationTtl);
         } else {
-            // Neither registrant has proved mailbox ownership. Disable the old credential and
-            // all outstanding action tokens; only the mailbox owner can set a usable password.
-            // Throttled like request(): repeated registrations must not flood the mailbox or keep
-            // invalidating the reset link the owner was just sent.
-            if (store.actionRecentlySent(
-                    account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
-                return new Registration(account.userId(), account.accountId());
-            store.resetPassword(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
+            // Neither registrant has proved mailbox ownership. Kill the old password and every
+            // VERIFY_EMAIL link (a verify link would otherwise attach the first registrant's password
+            // to the verified mailbox). RESET_PASSWORD links only reach the mailbox owner, so they
+            // stay valid: repeated registrations cannot invalidate the link the owner is using.
+            store.disableUnverifiedCredential(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
             account = store.lockUser(account.userId()).orElseThrow();
-            sendAction(account, "RESET_PASSWORD", resetTtl);
+            if (!store.actionRecentlySent(
+                    account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
+                sendAction(account, "RESET_PASSWORD", resetTtl);
         }
         return new Registration(account.userId(), account.accountId());
     }

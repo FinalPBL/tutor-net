@@ -47,7 +47,18 @@ public class AuthExceptionHandler {
                     case AUTHENTICATION_FAILED -> HttpStatus.UNAUTHORIZED;
                     case INVALID_TOKEN -> HttpStatus.BAD_REQUEST;
                     case MAIL_UNAVAILABLE, GOOGLE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+                    case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
                 };
+        if (e.code() == AuthFailure.Code.RATE_LIMITED)
+            return ResponseEntity.status(status)
+                    .header(HttpHeaders.RETRY_AFTER, Long.toString(e.retryAfterSeconds()))
+                    .body(problems.create(
+                            status,
+                            "authentication-rate-limited",
+                            "Too many authentication attempts",
+                            "Too many wrong current-password attempts.",
+                            "AUTH_RATE_LIMITED",
+                            request));
         // Refresh is an authentication operation; action-token failures are invalid requests.
         if (e.code() == AuthFailure.Code.INVALID_TOKEN
                 && request.getRequestURI().endsWith("/refresh")) status = HttpStatus.UNAUTHORIZED;

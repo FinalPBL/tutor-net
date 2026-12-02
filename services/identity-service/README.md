@@ -23,11 +23,12 @@ Tài liệu gồm ba phần chính:
 - Gửi link xác minh (hạn 24 giờ). DB chỉ lưu bản băm SHA-256 của token.
 - Gửi lại link có thời gian chờ 60 giây; link mới làm link cũ mất hiệu lực.
 - Email chưa xác minh thì không đăng nhập được.
-- **Đăng ký lại email chưa xác minh:** vô hiệu mật khẩu cũ và mọi action token, gửi link
-  reset (hạn 15 phút) để chủ hộp thư tự đặt mật khẩu. Reset thành công đồng thời xác minh
-  email. Hành động này giới hạn **60 giây/tài khoản**.
-- Job dọn tài khoản chưa xác minh chạy mỗi giờ, bỏ qua tài khoản còn link xác minh **hoặc
-  link reset** chưa dùng và chưa hết hạn.
+- **Đăng ký lại email chưa xác minh:** đổi mật khẩu thành chuỗi ngẫu nhiên và huỷ mọi link
+  **xác minh**, rồi gửi link reset (hạn 15 phút) để chủ hộp thư tự đặt mật khẩu. Link reset đã
+  gửi trước đó **vẫn dùng được** (chỉ chủ hộp thư nhận được nó). Mail reset mới giới hạn
+  60 giây/tài khoản. Reset thành công đồng thời xác minh email.
+- Job dọn tài khoản chưa xác minh chạy mỗi giờ, bỏ qua tài khoản còn link xác minh hoặc link
+  reset hợp lệ, nhưng **tối đa 7 ngày**: quá hạn này tài khoản bị xoá dù còn link.
 
 ### 1.2. Đăng nhập, refresh token, đăng xuất
 - Đăng nhập bằng email hoặc username. Sai thông tin vẫn chạy phép so mật khẩu giả để không
@@ -43,8 +44,9 @@ Tài liệu gồm ba phần chính:
   xuất mọi phiên.
 - Đặt/đổi username, kiểm tra username còn trống.
 - Đổi email: gửi link tới email mới (hạn 30 phút, `identity.auth.email-change-ttl`), dạng
-  `<verification-url>#token=<token>&purpose=CHANGE_EMAIL`. Chờ 60 giây chỉ áp dụng khi gửi
-  lại cho **cùng** địa chỉ; đổi sang địa chỉ khác thì gửi ngay.
+  `<verification-url>#token=<token>&purpose=CHANGE_EMAIL`. Mỗi user 1 mail/60 giây với mọi
+  địa chỉ: gửi lại cùng địa chỉ thì bỏ qua, đổi sang địa chỉ khác trong 60 giây trả 409.
+  Yêu cầu cũ đã dùng hoặc đã mất hiệu lực không tính.
 - Đăng nhập, liên kết và gỡ liên kết Google; không tự gộp tài khoản theo email.
 
 ### 1.4. Chống brute-force (rate limit)
@@ -53,6 +55,9 @@ Tài liệu gồm ba phần chính:
 - IP lấy từ địa chỉ thật của kết nối. Header `X-Forwarded-For`/`Forwarded` chỉ được tin khi
   đến từ proxy nội bộ (`server.forward-headers-strategy: native`).
 - Path được decode trước khi so khớp, nên URL percent-encode không vượt được giới hạn.
+- **Sai mật khẩu hiện tại** (đổi mật khẩu, username, email, tự vô hiệu hoá, liên kết/gỡ Google):
+  tối đa **5 lần sai/15 phút/tài khoản**, quá thì trả 429 `AUTH_RATE_LIMITED` + `Retry-After`
+  và không chạy bcrypt (FR-ID17). Bộ đếm theo instance.
 
 ### 1.5. Quản lý phiên, quản trị và phân quyền
 - Xem/thu hồi một phiên, các phiên khác hoặc tất cả phiên; admin xem/thu hồi phiên người khác.
@@ -91,17 +96,30 @@ Chi tiết: [api-identify.md](docs/identity/api-identify.md), [openapi.yaml](doc
 
 ## 2. Các lỗi đã sửa
 
-### 2.1. 
+### 2.1. Đợt 3 — 02/12/2026 (review lần 2 và 3, đối chiếu SRS)
 
 | # | Lỗi | Hậu quả trước khi sửa | Sau khi sửa |
 |---|---|---|---|
-| 1 | Đăng ký lại email chưa xác minh không giới hạn tần suất | Kẻ tấn công spam mail nạn nhân và liên tục huỷ link reset, nạn nhân không bao giờ đặt được mật khẩu | Giới hạn 60 giây/tài khoản, giống các API gửi mail khác |
-| 2 | Job dọn tài khoản chỉ giữ tài khoản còn link **xác minh** | Đăng ký lại gần hết 24 giờ → tài khoản bị xoá khi link reset vẫn đang chờ dùng | Giữ cả tài khoản còn link **reset** hợp lệ |
-| 3 | Rate limit tin header `X-Forwarded-For` của client (`forward-headers-strategy: framework`) | Đổi IP giả mỗi request → brute-force mật khẩu không bị chặn; làm đầy quota tổng chặn luôn người dùng thật | Chỉ tin header từ proxy nội bộ (`native`) |
-| 4 | Rate limit so khớp path chưa decode | `POST /api/v1/auth/l%6Fgin` không bị giới hạn nhưng vẫn vào controller login | So khớp trên path đã decode |
-| 5 | Đổi email sang địa chỉ khác trong 60 giây bị bỏ qua nhưng báo thành công | Gõ sai rồi sửa ngay → email đúng không nhận được mail; "gửi lại" vẫn gửi tới địa chỉ sai | Chỉ throttle khi gửi lại cùng địa chỉ |
+| 1 | Đăng ký lại huỷ mọi token, kể cả link reset vừa gửi | Kẻ tấn công đăng ký lại mỗi 61 giây → link reset của nạn nhân luôn chết | Chỉ huỷ link **xác minh**; link reset giữ nguyên |
+| 2 | (Do bản sửa đợt 2 gây ra) đăng ký lại bị bỏ qua khi link còn hạn | Chiếm tài khoản trước: nạn nhân bấm link xác minh cũ → tài khoản được xác minh với mật khẩu của kẻ tấn công | Bỏ cách đó; đăng ký lại luôn huỷ mật khẩu và link xác minh |
+| 3 | Đổi email: throttle chỉ áp dụng cho cùng địa chỉ (bản sửa đợt 2) | Người dùng đã đăng nhập gửi mail không giới hạn tới mọi địa chỉ | 1 mail/60 giây/user; địa chỉ khác trong 60 giây trả 409 thay vì báo thành công giả |
+| 4 | Job dọn tài khoản giữ tài khoản còn link hợp lệ mãi mãi | Ai cũng xin được link → chiếm giữ email vô thời hạn, chặn chủ email đăng nhập Google | Giới hạn cứng 7 ngày |
+| 5 | Không giới hạn số lần sai mật khẩu hiện tại (SRS FR-ID17) | Có access token bị lộ là dò được mật khẩu không giới hạn | 5 lần sai/15 phút/tài khoản, trả 429 |
+| 6 | Bcrypt chạy khi đang giữ khoá quản trị toàn cục (SRS kế hoạch mục 2) | Một người dùng gọi tự vô hiệu hoá/liên kết Google liên tục làm tắc mọi đăng nhập Google và thao tác admin | Kiểm tra mật khẩu trước khi lấy khoá, kiểm tra lại phiên sau khi lấy khoá |
+| 7 | Một dòng mail không giải mã được làm nghẽn hàng đợi (SRS kế hoạch mục 7) | Đổi khoá mã hoá hoặc dữ liệu hỏng → không email nào được gửi đến khi dòng đó hết hạn | Claim và giải mã tách riêng; dòng hỏng bị xoá và ghi log, hàng đợi chạy tiếp |
 
-### 2.2. 
+### 2.2. Đợt 2 — 01/12/2026 (review lần 1)
+
+| # | Lỗi | Sau khi sửa |
+|---|---|---|
+| 1 | Rate limit tin header `X-Forwarded-For` của client (`forward-headers-strategy: framework`) | Chỉ tin header từ proxy nội bộ (`native`) |
+| 2 | Rate limit so khớp path chưa decode (`/api/v1/auth/l%6Fgin` lọt) | So khớp trên path đã decode |
+| 3 | Job dọn xoá tài khoản đang có link reset hợp lệ | Giữ tài khoản còn link reset (có giới hạn 7 ngày ở đợt 3) |
+
+Hai bản sửa khác của đợt 2 (throttle đăng ký lại, throttle đổi email theo địa chỉ) đã được thay
+thế ở đợt 3 vì gây lỗ hổng mới.
+
+### 2.3. Đợt 1 — 01/12/2026
 
 | Lỗi | Sau khi sửa |
 |---|---|
@@ -109,86 +127,101 @@ Chi tiết: [api-identify.md](docs/identity/api-identify.md), [openapi.yaml](doc
 | Request đã bị giới hạn IP vẫn tiêu hao quota chung | Chỉ tăng bộ đếm tổng khi request qua được quota riêng |
 | Link đổi email đi vào API xác minh đăng ký | Fragment `purpose=CHANGE_EMAIL`; web gọi API đổi email có xác thực |
 
-### 2.3. Hardening 04/11/2026
+### 2.4. Hardening 04/11/2026
 
 Chi tiết ở [ADR 0004](../../docs/adr/0004-identity-security-and-delivery-hardening.md): rate limit
 login/register/quên mật khẩu; SMTP gửi bất đồng bộ qua hàng đợi mã hoá; API đọc không khoá; secret
 máy dùng `{sha256}` thay BCrypt; bỏ N+1 khi liệt kê user; xác minh Google ngoài transaction; job dọn
 token hết hạn; bổ sung unit test use case.
 
-### 2.4. Vấn đề còn mở (cần đổi contract API, chưa sửa)
+### 2.5. Vấn đề còn mở (chưa sửa)
 
-- **Dò được email đã đăng ký:** `POST /register` trả 409 `EMAIL_EXISTS` cho email đã xác minh và
-  201 kèm `userId`/`accountId` thật cho email chưa xác minh. Đề xuất: luôn trả 202, không kèm ID.
-- **Bấm đăng ký hai lần mất mật khẩu đã chọn:** người dùng nhận mail reset thay vì mail xác minh.
-  Cần contract phân biệt trường hợp này hoặc UI thông báo rõ.
-- Quota rate limit tính theo instance, chưa chống abuse phân tán; Google chưa thử với tài khoản
-  thật; chưa có HttpOnly cookie, quy trình xoay khoá, load test.
+| Vấn đề | Lý do chưa sửa |
+|---|---|
+| Sau gateway mọi người dùng chung một IP → chung quota (SRS kế hoạch mục 3, 14) | Gateway xoá header `X-Forwarded-*`; cần sửa gateway hoặc rate limit tập trung |
+| Quota tổng toàn instance có thể bị vài chục IP dùng hết, chặn người dùng thật | Đánh đổi có chủ ý trong ADR 0004 (fail closed); cần rate limit phân tán |
+| `POST /register` lộ email đã đăng ký và `userId` (SRS mục 16) | Cần đổi contract API (luôn trả 202, không kèm ID) |
+| API đổi email trả 409 khi email đã có tài khoản → dò được email | Cần đổi contract API |
+| Không phát event khi job dọn xoá user (FR-ID21) | Cần thêm event vào `contracts/events` |
+| Bấm đăng ký 2 lần nhận mail reset thay vì mail xác minh | Đánh đổi bảo mật có chủ ý; UI nên thông báo rõ |
+| Người đăng ký hơn 7 ngày mới xin link xác minh có thể bị xoá trước khi bấm | Cần chặn cấp link cho tài khoản quá 7 ngày |
+| SRS BR-ID06/07/08 mô tả khác code (mật khẩu mới, huỷ mọi token, không có giới hạn 7 ngày) | Đề xuất cập nhật SRS cho khớp code |
 
 ---
 
 ## 3. Cách thực hiện bản sửa
 
-### 3.1. Chi tiết thay đổi code (đợt 2)
+### 3.1. Chi tiết thay đổi code (đợt 3)
 
-**Lỗi 1 — giới hạn đăng ký lại** · [AuthenticationUseCase.java](src/main/java/com/tutornet/identity/application/usecase/AuthenticationUseCase.java)
+**Đăng ký lại email chưa xác minh** · [AuthenticationUseCase.java](src/main/java/com/tutornet/identity/application/usecase/AuthenticationUseCase.java),
+[JdbcIdentityStore.java](src/main/java/com/tutornet/identity/adapter/out/persistence/JdbcIdentityStore.java)
 
-Trong nhánh `else` của `register()` (email đã tồn tại, chưa xác minh), kiểm tra trước khi reset:
-
-```java
-if (store.actionRecentlySent(account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
-    return new Registration(account.userId(), account.accountId());
-```
-
-Trong 60 giây, request không đổi mật khẩu, không huỷ token, không gửi mail; phản hồi giữ nguyên dạng.
-
-**Lỗi 2 — job dọn tài khoản** · [UnverifiedAccountCleanupJob.java](src/main/java/com/tutornet/identity/adapter/in/scheduling/UnverifiedAccountCleanupJob.java)
-
-Điều kiện loại trừ trong câu SQL chọn ứng viên đổi từ
-`t.purpose='VERIFY_EMAIL'` thành `t.purpose IN ('VERIFY_EMAIL','RESET_PASSWORD')`.
-
-**Lỗi 3 — header forwarding** · [application.yml](src/main/resources/application.yml)
-
-```yaml
-server:
-  forward-headers-strategy: native   # trước đây: framework
-```
-
-`framework` cài `ForwardedHeaderFilter`, ghi đè `getRemoteAddr()` bằng header của bất kỳ client nào.
-`native` dùng `RemoteIpValve` của Tomcat, chỉ nhận header từ IP nội bộ (10/8, 172.16/12, 192.168/16,
-127/8, ::1). Nếu đặt sau proxy có IP công khai, cấu hình thêm `server.tomcat.remoteip.internal-proxies`.
-
-**Lỗi 4 — path percent-encode** · [AuthenticationRateLimitFilter.java](src/main/java/com/tutornet/identity/adapter/in/web/auth/AuthenticationRateLimitFilter.java)
+Port mới `IdentityStore.disableUnverifiedCredential(userId, hash, now)`: đổi mật khẩu và chỉ huỷ
+token `VERIFY_EMAIL`, **không tăng `auth_version`** nên link reset cũ (gắn với `auth_version`) vẫn hợp lệ.
 
 ```java
-private static final UrlPathHelper PATHS = new UrlPathHelper();
-...
-String path = PATHS.getPathWithinApplication(request);   // trước: getRequestURI() thô
+store.disableUnverifiedCredential(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
+account = store.lockUser(account.userId()).orElseThrow();
+if (!store.actionRecentlySent(account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
+    sendAction(account, "RESET_PASSWORD", resetTtl);
 ```
 
-`UrlPathHelper` decode và bỏ context path giống cách Spring MVC định tuyến.
+**Giới hạn sai mật khẩu hiện tại** · [PasswordProofThrottle.java](src/main/java/com/tutornet/identity/application/usecase/PasswordProofThrottle.java)
 
-**Lỗi 5 — đổi email** · [IdentityLifecycleUseCase.java](src/main/java/com/tutornet/identity/application/usecase/IdentityLifecycleUseCase.java)
+Lớp mới trong `application.usecase`, một bean dùng chung cho `AccountUseCase` và
+`IdentityLifecycleUseCase`. `verify(userId, hash, password, hasher)` kiểm tra quota trước (đã đủ 5 lần
+sai trong 15 phút thì ném `AuthFailure(RATE_LIMITED, retryAfter)`, không chạy bcrypt), sau đó so mật
+khẩu; đúng thì xoá bộ đếm, sai thì ghi nhận. Mọi chỗ kiểm tra mật khẩu hiện tại đều đi qua đây.
+`AuthFailure.Code.RATE_LIMITED` được [AuthExceptionHandler.java](src/main/java/com/tutornet/identity/adapter/in/web/auth/AuthExceptionHandler.java)
+trả về 429 `AUTH_RATE_LIMITED` kèm `Retry-After`, đúng mã lỗi trong SRS.
 
-Trong `sendEmail()`, điều kiện throttle thêm `previous.get().email().equals(email)`. Địa chỉ khác
-thì ghi đè yêu cầu đang chờ và gửi mail ngay.
+**Bcrypt ngoài khoá quản trị** · `AccountUseCase.disableSelf`, `IdentityLifecycleUseCase.completeGoogleLink`, `unlinkGoogle`
+
+Thứ tự mới: đọc user không khoá → kiểm tra mật khẩu → `lockAdministration()` → khoá user và kiểm tra
+lại phiên. Nếu mật khẩu bị đổi giữa chừng thì phiên bị thu hồi, bước kiểm tra lại sẽ từ chối.
+
+**Đổi email** · [IdentityLifecycleUseCase.java](src/main/java/com/tutornet/identity/application/usecase/IdentityLifecycleUseCase.java)
+
+Trong `sendEmail()`: yêu cầu trước còn hiệu lực (chưa dùng, đúng `auth_version`) và tạo trong 60 giây
+→ cùng địa chỉ thì bỏ qua, khác địa chỉ thì `AccountFailure(STATE_CONFLICT)`.
+
+**Job dọn tài khoản** · [UnverifiedAccountCleanupJob.java](src/main/java/com/tutornet/identity/adapter/in/scheduling/UnverifiedAccountCleanupJob.java)
+
+Điều kiện "còn link hợp lệ" chỉ áp dụng khi tài khoản chưa quá `MAX_UNVERIFIED_AGE` (7 ngày, hoặc
+bằng `verification-ttl` nếu TTL dài hơn).
+
+**Hàng đợi mail** · [JdbcIdentityMailQueue.java](src/main/java/com/tutornet/identity/adapter/out/persistence/JdbcIdentityMailQueue.java)
+
+`claim()` commit việc claim trước rồi mới giải mã. Giải mã lỗi thì xoá đúng dòng đó (theo `id` và
+`claim_id`), ghi log cảnh báo (không ghi nội dung) và claim dòng tiếp theo, tối đa 50 dòng mỗi lần.
+
+**Đợt 2 còn giữ:** `forward-headers-strategy: native` trong [application.yml](src/main/resources/application.yml);
+filter rate limit lấy path qua `UrlPathHelper.getPathWithinApplication` trong
+[AuthenticationRateLimitFilter.java](src/main/java/com/tutornet/identity/adapter/in/web/auth/AuthenticationRateLimitFilter.java).
 
 ### 3.2. Test hồi quy
 
 | Test | Kiểm tra |
 |---|---|
-| `AuthenticationProvisioningEventTest.repeatedRegistrationOfUnverifiedEmailIsThrottled` | Lỗi 1: trong 60 giây không reset, không gửi mail |
-| `AuthenticationRateLimitFilterTest.percentEncodedPathIsStillRateLimited` | Lỗi 4: `/api/v1/auth/l%6Fgin` trả 429 khi hết quota |
-| `IdentityLifecycleUseCaseTest.emailChangeToDifferentAddressIsNotSwallowedByThrottle` | Lỗi 5: địa chỉ mới nhận mail ngay; gửi lại cùng địa chỉ vẫn bị chờ |
+| `AuthenticationFlowIT.registeringUnverifiedEmailReclaimsItFromSquatter`, `reclaimingUnverifiedEmailRequiresMailboxProofBeforeSettingPassword` | Link xác minh của người đăng ký trước không dùng được sau khi đăng ký lại |
+| `AuthenticationFlowIT.repeatedRegistrationKeepsResetLinkUsable` | Đăng ký lại nhiều lần, link reset cũ vẫn đặt được mật khẩu |
+| `AuthenticationProvisioningEventTest.repeatedRegistrationOfUnverifiedEmailIsThrottled` | Trong 60 giây vẫn huỷ link xác minh nhưng không gửi thêm mail |
+| `IdentityLifecycleUseCaseTest.emailChangeIsThrottledPerUserWhateverTheTarget` | Địa chỉ khác trong 60 giây trả 409; cùng địa chỉ bị bỏ qua |
+| `AuthenticationFlowIT.cleanupIgnoresLiveLinksOnceAccountExceedsMaximumAge` | Tài khoản quá 7 ngày bị xoá dù còn link reset |
+| `PasswordProofThrottleTest` | 5 lần sai → 429, không chạy bcrypt; đúng mật khẩu xoá bộ đếm; hết 15 phút mở lại |
+| `AuthenticationFlowIT.wrongCurrentPasswordIsThrottledPerAccount` | Qua HTTP: 5 lần 401 rồi 429 kèm `Retry-After` và `AUTH_RATE_LIMITED` |
+| `AuthenticationFlowIT.undecodableMailDoesNotBlockTheQueue` | Dòng mail hỏng đứng đầu hàng đợi bị xoá, mail xác minh vẫn tới |
+| `AuthenticationRateLimitFilterTest.percentEncodedPathIsStillRateLimited` | `/api/v1/auth/l%6Fgin` vẫn bị giới hạn |
 
-Lỗi 2 và 3 là thay đổi SQL/cấu hình, chưa có test riêng; integration test hiện có vẫn đạt.
+Việc chuyển bcrypt ra ngoài khoá quản trị không có test riêng về thời gian giữ khoá; các test luồng
+tự vô hiệu hoá và liên kết Google hiện có vẫn đạt.
 
 ### 3.3. Kết quả kiểm chứng
 
-| Hạng mục | Kết quả |
+| Hạng mục | Kết quả (02/12/2026) |
 |---|---|
-| Unit và architecture tests (01/12, đợt 2) | **246 tests đạt**, 0 lỗi, 0 bỏ qua (tăng 3 so với đợt 1) |
-| Integration tests (Testcontainers PostgreSQL/Kafka) | **63 tests đạt** |
+| Unit và architecture tests | **248 tests đạt**, 0 lỗi, 0 bỏ qua |
+| Integration tests (Testcontainers PostgreSQL/Kafka) | **67 tests đạt** |
 | Spotless, JaCoCo coverage check | Đạt |
 | `SPRING_PROFILES_ACTIVE=test ./mvnw clean verify` | **BUILD SUCCESS** |
 

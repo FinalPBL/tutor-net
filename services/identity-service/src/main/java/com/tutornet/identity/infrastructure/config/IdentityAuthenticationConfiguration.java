@@ -64,11 +64,17 @@ public class IdentityAuthenticationConfiguration {
     }
 
     @Bean
+    PasswordProofThrottle passwordProofThrottle(Clock clock) {
+        return new PasswordProofThrottle(clock);
+    }
+
+    @Bean
     AccountOperations accountOperations(
             IdentityStore identity,
             AccountStore store,
             PasswordHasher passwords,
             Clock clock,
+            PasswordProofThrottle proofs,
             PlatformTransactionManager manager) {
         var source = new NameMatchTransactionAttributeSource();
         source.addTransactionalMethod("*", new RuleBasedTransactionAttribute());
@@ -89,7 +95,7 @@ public class IdentityAuthenticationConfiguration {
         var advice = new TransactionInterceptor();
         advice.setTransactionManager(manager);
         advice.setTransactionAttributeSource(source);
-        var proxy = new ProxyFactory(new AccountUseCase(identity, store, passwords, clock));
+        var proxy = new ProxyFactory(new AccountUseCase(identity, store, passwords, clock, proofs));
         proxy.addAdvice(advice);
         return (AccountOperations) proxy.getProxy();
     }

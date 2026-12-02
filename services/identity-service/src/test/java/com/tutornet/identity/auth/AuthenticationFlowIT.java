@@ -1264,6 +1264,64 @@ class AuthenticationFlowIT {
     }
 
     @Test
+    void repeatedRegistrationKeepsResetLinkUsable() {
+        String email = email();
+        auth.register(email, PASSWORD);
+        auth.register(email, "Claimant passphrase 2026!");
+        String reset = mail.token(email, "RESET_PASSWORD");
+        auth.register(email, "Another passphrase 2026!");
+
+        auth.reset(reset, NEW_PASSWORD);
+        assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void wrongCurrentPasswordIsThrottledPerAccount() throws Exception {
+        String email = verifiedUser();
+        String token = auth.login(email, PASSWORD).accessToken();
+        Map<String, String> wrong = Map.of("currentPassword", "wrong passphrase 2026!!", "newPassword", NEW_PASSWORD);
+        for (int i = 0; i < 5; i++)
+            assertThat(call("POST", "/api/v1/users/me/password", token, wrong).statusCode())
+                    .isEqualTo(401);
+        var blocked = call(
+                "POST",
+                "/api/v1/users/me/password",
+                token,
+                Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD));
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(blocked.headers().firstValue("Retry-After")).isPresent();
+        assertThat(blocked.body()).contains("AUTH_RATE_LIMITED");
+    }
+
+    @Test
+    void undecodableMailDoesNotBlockTheQueue() {
+        UUID poison = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO identity_mail_deliveries(id,payload,expires_at,available_at,created_at)"
+                        + " VALUES (?,?,now() + interval '1 hour',now() - interval '1 hour',now())",
+                poison,
+                new byte[40]);
+        String email = email();
+        auth.register(email, PASSWORD);
+
+        assertThat(mail.token(email, "VERIFY_EMAIL")).isNotBlank();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries WHERE id=?", Long.class, poison))
+                .isZero();
+    }
+
+    @Test
+    void cleanupIgnoresLiveLinksOnceAccountExceedsMaximumAge() {
+        String email = email();
+        var squatted = auth.register(email, PASSWORD);
+        jdbc.update("UPDATE users SET created_at=created_at - interval '8 days' WHERE id=?", squatted.userId());
+        auth.requestReset(email);
+
+        assertThat(cleanup.purge()).isGreaterThanOrEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE id=?", Long.class, squatted.userId()))
+                .isZero();
+    }
+
+    @Test
     void cleanupDeletesUnverifiedAccountsOnlyAfterVerificationExpires() {
         String abandoned = email(), pending = email(), verified = verifiedUser();
         var gone = auth.register(abandoned, PASSWORD);
