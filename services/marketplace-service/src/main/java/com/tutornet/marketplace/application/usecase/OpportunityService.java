@@ -55,8 +55,12 @@ public class OpportunityService implements OpportunityServicePort {
     @Override
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
         skillValidation.validate(details.subjectId(), details.gradeId());
-        return tx.execute(
-                status -> opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now())));
+        return tx.execute(status -> {
+            TutoringOpportunity saved =
+                    opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now()));
+            events.opportunityCreated(saved); // outbox row, same transaction as the insert
+            return saved;
+        });
     }
 
     @Override
@@ -99,7 +103,9 @@ public class OpportunityService implements OpportunityServicePort {
             opportunity.requireOwner(learnerUserId);
             opportunity.requireOpen();
             opportunity.update(learnerUserId, details, now());
-            return opportunities.save(opportunity);
+            TutoringOpportunity saved = opportunities.save(opportunity);
+            events.opportunityUpdated(saved);
+            return saved;
         });
     }
 

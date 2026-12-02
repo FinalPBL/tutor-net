@@ -4,8 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Established when a learner accepts an offer. Not a social connection. The originating opportunity is
- * reachable through {@code acceptedOfferId}.
+ * Established when a learner accepts an offer. Not a social connection. The originating opportunity
+ * is reachable through {@code acceptedOfferId}.
  */
 public record LearningRelationship(
         UUID id, UUID learnerUserId, UUID tutorUserId, UUID acceptedOfferId, Instant createdAt) {

@@ -27,7 +27,7 @@ class EventSchemaValidationTest {
     void validatesAllMarketplaceSchemasAgainstDraft202012AndTheirExamples() throws IOException {
         JsonSchema metaSchema = FACTORY.getSchema(getClass().getResourceAsStream("/draft/2020-12/schema"));
         List<Path> schemas = schemaFiles();
-        assertThat(schemas).hasSize(4);
+        assertThat(schemas).hasSize(6);
         for (Path path : schemas) {
             JsonNode schemaDocument = JSON.readTree(path.toFile());
             assertThat(metaSchema.validate(schemaDocument)).as(path.toString()).isEmpty();
@@ -81,8 +81,15 @@ class EventSchemaValidationTest {
         ObjectNode payload = event.putObject("payload");
         schema.path("properties").path("payload").path("properties").fields().forEachRemaining(entry -> {
             JsonNode property = entry.getValue();
+            String type = property.path("type").asText();
             if (property.has("enum")) {
                 payload.put(entry.getKey(), property.path("enum").path(0).asText());
+            } else if (type.equals("integer") || type.equals("number")) {
+                payload.put(entry.getKey(), 1);
+            } else if (type.equals("boolean")) {
+                payload.put(entry.getKey(), false);
+            } else if ("date-time".equals(property.path("format").asText())) {
+                payload.put(entry.getKey(), "2026-01-01T00:00:00Z");
             } else {
                 payload.put(entry.getKey(), UUID.randomUUID().toString());
             }

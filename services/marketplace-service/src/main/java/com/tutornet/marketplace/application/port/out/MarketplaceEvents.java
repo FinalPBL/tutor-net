@@ -20,4 +20,10 @@ public interface MarketplaceEvents {
     void offerRejected(TutoringOpportunity opportunity, TutorOffer offer, RejectReason reason);
 
     void opportunityCancelled(TutoringOpportunity opportunity);
+
+    /** A new tutoring request (BE-023: Feed shows it on the Home feed). */
+    void opportunityCreated(TutoringOpportunity opportunity);
+
+    /** The learner edited a tutoring request; carries the full new state. */
+    void opportunityUpdated(TutoringOpportunity opportunity);
 }

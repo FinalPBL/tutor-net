@@ -3,7 +3,9 @@ package com.tutornet.marketplace.domain;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A tutor's application to an opportunity. Lifecycle: PENDING -> ACCEPTED or PENDING -> REJECTED. */
+/**
+ * A tutor's application to an opportunity. Lifecycle: PENDING -> ACCEPTED or PENDING -> REJECTED.
+ */
 public class TutorOffer {
 
     public enum Status {

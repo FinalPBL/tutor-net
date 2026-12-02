@@ -254,12 +254,12 @@ class MarketplaceKafkaSecurityIT {
     void realMarketplaceOutboxPublishesThroughAuthenticatedPublisher() {
         UUID learner = UUID.randomUUID(), tutor = UUID.randomUUID();
         UUID opportunity = opportunities.create(learner, details()).id();
-        UUID offer = offers.submit(tutor, opportunity, "Hello").id();
+        offers.submit(tutor, opportunity, "Hello");
         var r = firstRecord(opportunity);
         assertThat(r.key()).isEqualTo(opportunity.toString());
-        assertThat((String) JsonPath.read(r.value(), "$.eventType")).isEqualTo("marketplace.offer.created");
+        assertThat((String) JsonPath.read(r.value(), "$.eventType")).isEqualTo("marketplace.opportunity.created");
         assertThat((String) JsonPath.read(r.value(), "$.producer")).isEqualTo("marketplace-service");
-        assertThat((String) JsonPath.read(r.value(), "$.payload.offerId")).isEqualTo(offer.toString());
+        assertThat((String) JsonPath.read(r.value(), "$.payload.learnerUserId")).isEqualTo(learner.toString());
     }
 
     private static void assertAdminFailure(Admin admin, Class<? extends Throwable> expectedCause) {

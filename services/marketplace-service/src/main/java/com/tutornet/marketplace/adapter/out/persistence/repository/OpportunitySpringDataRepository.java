@@ -19,11 +19,12 @@ public interface OpportunitySpringDataRepository extends JpaRepository<Opportuni
     Optional<OpportunityJpaEntity> findByIdForUpdate(@Param("id") UUID id);
 
     @Query("""
-            select o from OpportunityJpaEntity o
-            where o.status = :status
-              and (:subjectId is null or o.subjectId = :subjectId)
-              and (:gradeId is null or o.gradeId = :gradeId)
-            order by o.createdAt desc, o.id desc""")
+      select o from OpportunityJpaEntity o
+      where o.status = :status
+        and (:subjectId is null or o.subjectId = :subjectId)
+        and (:gradeId is null or o.gradeId = :gradeId)
+      order by o.createdAt desc, o.id desc\
+      """)
     List<OpportunityJpaEntity> findOpen(
             @Param("status") Status status,
             @Param("subjectId") UUID subjectId,

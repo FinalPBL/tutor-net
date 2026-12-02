@@ -182,6 +182,7 @@ class MarketplaceFlowIT {
         // Failed calls above (duplicate, forbidden, conflict) rolled back and left no events.
         assertThat(events(opportunity))
                 .containsExactlyInAnyOrder(
+                        "marketplace.opportunity.created",
                         "marketplace.offer.created",
                         "marketplace.offer.created",
                         "marketplace.offer.rejected:OTHER_OFFER_ACCEPTED",
@@ -230,6 +231,7 @@ class MarketplaceFlowIT {
         call(get(eligibility), learner).andExpect(jsonPath("$.eligible").value(false));
         assertThat(events(opportunity))
                 .containsExactlyInAnyOrder(
+                        "marketplace.opportunity.created",
                         "marketplace.offer.created",
                         "marketplace.offer.rejected:REQUEST_CANCELLED",
                         "marketplace.opportunity.cancelled");

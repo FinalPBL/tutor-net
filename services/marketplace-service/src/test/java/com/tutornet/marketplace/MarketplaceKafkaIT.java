@@ -2,12 +2,16 @@ package com.tutornet.marketplace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jayway.jsonpath.JsonPath;
+import com.networknt.schema.JsonSchemaFactory;
+import com.networknt.schema.SpecVersion;
 import com.tutornet.marketplace.application.port.in.OfferServicePort;
 import com.tutornet.marketplace.application.port.in.OpportunityServicePort;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -61,7 +65,7 @@ class MarketplaceKafkaIT {
     private OfferServicePort offers;
 
     @Test
-    void offerCreatedReachesKafka() {
+    void offerCreatedReachesKafka() throws Exception {
         UUID learner = UUID.randomUUID();
         UUID tutor = UUID.randomUUID();
         var details = new OpportunityDetails(
@@ -83,7 +87,18 @@ class MarketplaceKafkaIT {
         UUID opportunityId = opportunities.create(learner, details).id();
         UUID offerId = offers.submit(tutor, opportunityId, "Hello").id();
 
-        ConsumerRecord<String, String> record = firstRecord("marketplace.events.v1", opportunityId);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 2);
+        String created = records.get(0).value();
+        assertThat(records.get(0).key()).isEqualTo(opportunityId.toString());
+        assertThat((String) JsonPath.read(created, "$.eventType")).isEqualTo("marketplace.opportunity.created");
+        assertThat((String) JsonPath.read(created, "$.payload.status")).isEqualTo("OPEN");
+        assertThat((String) JsonPath.read(created, "$.payload.title")).isEqualTo("Grade 10 maths");
+        assertThat((String) JsonPath.read(created, "$.payload.teachingMode")).isEqualTo("ONLINE");
+        assertThat((String) JsonPath.read(created, "$.payload.feeUnit")).isEqualTo("SESSION");
+        assertThat(JsonPath.<Object>read(created, "$.payload")).asString().doesNotContain("province");
+        assertMatchesContract(created, "marketplace.opportunity.created.v1.json");
+
+        ConsumerRecord<String, String> record = records.get(1);
         assertThat(record.key()).isEqualTo(opportunityId.toString());
         String json = record.value();
         assertThat((String) JsonPath.read(json, "$.eventType")).isEqualTo("marketplace.offer.created");
@@ -103,17 +118,20 @@ class MarketplaceKafkaIT {
         UUID secondOffer = offers.submit(secondTutor, opportunityId, "second").id();
 
         UUID relationshipId = offers.accept(learner, firstOffer).id();
-        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 4);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 5);
         assertThat(records)
                 .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
                 .containsExactly(
-                        "marketplace.offer.created", "marketplace.offer.created",
-                        "marketplace.offer.rejected", "marketplace.offer.accepted");
-        assertThat((String) JsonPath.read(records.get(2).value(), "$.payload.offerId"))
+                        "marketplace.opportunity.created",
+                        "marketplace.offer.created",
+                        "marketplace.offer.created",
+                        "marketplace.offer.rejected",
+                        "marketplace.offer.accepted");
+        assertThat((String) JsonPath.read(records.get(3).value(), "$.payload.offerId"))
                 .isEqualTo(secondOffer.toString());
-        assertThat((String) JsonPath.read(records.get(2).value(), "$.payload.reason"))
+        assertThat((String) JsonPath.read(records.get(3).value(), "$.payload.reason"))
                 .isEqualTo("OTHER_OFFER_ACCEPTED");
-        assertThat((String) JsonPath.read(records.get(3).value(), "$.payload.relationshipId"))
+        assertThat((String) JsonPath.read(records.get(4).value(), "$.payload.relationshipId"))
                 .isEqualTo(relationshipId.toString());
         assertThat(records).allSatisfy(record -> assertThat(record.key()).isEqualTo(opportunityId.toString()));
     }
@@ -125,11 +143,12 @@ class MarketplaceKafkaIT {
         UUID offerId = offers.submit(UUID.randomUUID(), opportunityId, "no").id();
 
         offers.reject(learner, offerId);
-        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 2);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 3);
         assertThat(records)
                 .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
-                .containsExactly("marketplace.offer.created", "marketplace.offer.rejected");
-        assertThat((String) JsonPath.read(records.get(1).value(), "$.payload.reason"))
+                .containsExactly(
+                        "marketplace.opportunity.created", "marketplace.offer.created", "marketplace.offer.rejected");
+        assertThat((String) JsonPath.read(records.get(2).value(), "$.payload.reason"))
                 .isEqualTo("REJECTED_BY_LEARNER");
     }
 
@@ -141,22 +160,64 @@ class MarketplaceKafkaIT {
         offers.submit(UUID.randomUUID(), opportunityId, "two");
 
         opportunities.cancel(learner, opportunityId);
-        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 5);
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 6);
         assertThat(records)
                 .extracting(record -> (String) JsonPath.read(record.value(), "$.eventType"))
                 .containsExactly(
+                        "marketplace.opportunity.created",
                         "marketplace.offer.created",
                         "marketplace.offer.created",
                         "marketplace.offer.rejected",
                         "marketplace.offer.rejected",
                         "marketplace.opportunity.cancelled");
-        assertThat(records.subList(2, 4))
+        assertThat(records.subList(3, 5))
                 .allSatisfy(record -> assertThat((String) JsonPath.read(record.value(), "$.payload.reason"))
                         .isEqualTo("REQUEST_CANCELLED"));
     }
 
     private UUID createOpportunity(UUID learner) {
         return opportunities.create(learner, details()).id();
+    }
+
+    @Test
+    void editingOpportunityEmitsUpdatedSnapshot() throws Exception {
+        UUID learner = UUID.randomUUID();
+        UUID opportunityId = opportunities.create(learner, details()).id();
+        OpportunityDetails edited = new OpportunityDetails(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Grade 11 maths",
+                null,
+                OpportunityDetails.TeachingMode.BOTH,
+                "Da Nang",
+                "Hai Chau",
+                "Zoom",
+                2,
+                null,
+                null,
+                null,
+                true,
+                null,
+                Set.of());
+        opportunities.update(learner, opportunityId, edited);
+
+        List<ConsumerRecord<String, String>> records = recordsFor(opportunityId, 2);
+        String updated = records.get(1).value();
+        assertThat((String) JsonPath.read(updated, "$.eventType")).isEqualTo("marketplace.opportunity.updated");
+        assertThat((String) JsonPath.read(updated, "$.payload.title")).isEqualTo("Grade 11 maths");
+        assertThat((String) JsonPath.read(updated, "$.payload.teachingMode")).isEqualTo("BOTH");
+        assertThat((String) JsonPath.read(updated, "$.payload.district")).isEqualTo("Hai Chau");
+        assertThat((Boolean) JsonPath.read(updated, "$.payload.feeNegotiable")).isTrue();
+        assertMatchesContract(updated, "marketplace.opportunity.updated.v1.json");
+    }
+
+    /** The message actually published must satisfy the contract in contracts/events/marketplace-service/. */
+    private static void assertMatchesContract(String event, String schemaFile) throws Exception {
+        var json = new ObjectMapper();
+        var schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(json.readTree(Path.of("..", "..", "contracts", "events", "marketplace-service", schemaFile)
+                        .toFile()));
+        assertThat(schema.validate(json.readTree(event))).as(schemaFile).isEmpty();
     }
 
     private static OpportunityDetails details() {
