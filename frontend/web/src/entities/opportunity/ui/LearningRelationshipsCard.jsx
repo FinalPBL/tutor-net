@@ -1,19 +1,20 @@
 import { Link } from 'react-router-dom'
 import { Avatar, Card } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
-import { usePublicPerson } from '@/entities/profile'
+import { usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { getMarketplaceLoadErrorMessage } from '@/entities/opportunity/model/marketplaceErrors'
 import { useMyRelationships } from '@/entities/opportunity/model/marketplaceQueries'
 import { formatCreated } from '@/entities/opportunity/model/opportunityView'
-import { groupRelationshipsByPerson } from '@/entities/opportunity/model/relationshipView'
+import { groupRelationshipsByPerson, relationshipsAs } from '@/entities/opportunity/model/relationshipView'
 
 // Sidebar overview of GET /learning-relationships/mine: how many tutors (learners, for a tutor) and
 // matches, the most recent one, and View All to My Learning / My Teaching where the full list lives.
 // A tutoring match, not a social connection; no schedule or chat is attached (no API yet).
 export function LearningRelationshipsCard({ role, title = 'Learning relationships' }) {
   const relationships = useMyRelationships()
-  const groups = groupRelationshipsByPerson(relationships.data, role)
-  const total = relationships.data?.length ?? 0
+  const mine = relationshipsAs(relationships.data, role, useSessionUserId())
+  const groups = groupRelationshipsByPerson(mine, role)
+  const total = mine.length
   const people = role === 'tutor' ? ['learner', 'learners'] : ['tutor', 'tutors']
   const workspace = role === 'tutor' ? ROUTES.myTeaching : ROUTES.myLearning
   return (

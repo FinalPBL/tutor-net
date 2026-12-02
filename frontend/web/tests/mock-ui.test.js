@@ -12,7 +12,6 @@ import { addLocalOffer } from '@/features/apply-opportunity/model/offers'
 import { HomeLayout } from '@/widgets/home-layout'
 import { formatOpportunityTitle } from '@/shared/utils'
 import { Chip } from '@/shared/ui'
-import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
 import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
 import { SidebarStatCard } from '@/widgets/profile-sidebar/ui/SidebarStatCard'
 import { PageHeaderCard } from '@/shared/ui'
@@ -193,15 +192,6 @@ test('rate and preferred-time formatting preserve structured values', () => {
   expect(formatPriceRange({ ...rate, max: rate.min })).toBe('150k ₫ / session')
   expect(formatPreferredTimes([{ dayOfWeek: DAYS_OF_WEEK.MONDAY, startTime: '18:00', endTime: '19:30' }])).toBe('Mon · 18:00–19:30')
   expect(formatPreferredTimes([])).toBe('')
-})
-
-test('applications link to the opportunity and merge relative time with offer rate', () => {
-  const application = getApplications()[0]
-  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(YourApplications, { applications: [application] })))
-
-  expect(markup).toContain('href="/opportunity/opportunity-feed-1"')
-  expect(markup).toContain('Applied 2d ago · Your offer: 150k ₫ / session')
-  expect(markup).toContain('Accepted')
 })
 
 test('applications summary is active on the applications route', () => {

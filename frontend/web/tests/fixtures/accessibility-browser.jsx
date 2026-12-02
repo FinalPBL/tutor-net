@@ -5,10 +5,9 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { HomeFeed } from '@/widgets/home-feed/ui/HomeFeed'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { PlaceholderPage } from '@/pages/placeholder'
-import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
 import { OpportunityFilters, INITIAL_OPPORTUNITY_FILTERS } from '@/features/opportunity-filter'
 import { TextField, TextAreaField, PillButton, OpportunityActionButton } from '@/shared/ui'
-import { getPostsForFeed } from '@/features/feed'
+import { getFeedPosts } from '@/entities/post'
 import { FEED_ITEM_TYPES, OFFER_STATUS } from '@/shared/constants'
 import '@/app/index.css'
 
@@ -33,7 +32,7 @@ export function Filters() {
 }
 async function run() {
   const checks = []
-  const posts = getPostsForFeed()
+  const posts = getFeedPosts()
   const social = posts.find(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST)
   const request = posts.find(post => post.request)
   const demoPosts = [{ ...social, content: 'A long teaching note. '.repeat(30) }, request]
@@ -53,7 +52,6 @@ async function run() {
       { path: '/my-applications', element: <MyApplicationsPage /> },
       { path: '/filters', element: <Filters /> },
       { path: '/notifications', element: <PlaceholderPage title="Notifications" /> },
-      { path: '/yourapps', element: <YourApplications applications={[]} /> },
     ], { initialEntries: ['/fields'] })
     root.render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
     await pause()
@@ -179,7 +177,7 @@ async function run() {
     await pause()
     assert(!doc.querySelector('dialog') && doc.activeElement === trigger, 'Backdrop close restores focus')
 
-    for (const [path, label, href] of [['/notifications', 'Back to Home', '/'], ['/yourapps', 'View all applications', '/my-applications']]) {
+    for (const [path, label, href] of [['/notifications', 'Back to Home', '/']]) {
       await go(path)
       const link = [...doc.querySelectorAll('a')].find(node => node.textContent.trim() === label)
       assert(link && !link.querySelector('button') && link.getAttribute('href') === href, 'One valid navigation target')

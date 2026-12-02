@@ -9,9 +9,6 @@ import {
 import { Chip, TextField, OpportunityTitle } from '@/shared/ui'
 import { FILTER_CONTROL_TOKENS } from '@/shared/ui/filterControlTokens'
 import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
-import { MemoryRouter } from 'react-router-dom'
-import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
-import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedOpportunities'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
@@ -107,18 +104,4 @@ test('sidebar title reserves the complete grade in a non-truncating suffix', () 
   expect(markup).not.toContain('line-clamp')
   // Tooltip is added by ResizeObserver only if the prefix actually overflows.
   expect(markup).not.toContain(' title=')
-})
-
-test('both sidebars place titles on full-width rows above badges and actions', () => {
-  const item = request('test')
-  for (const element of [
-    React.createElement(YourApplications, { applications: [{ id: 'offer', title: item.title, rate, status: OFFER_STATUS.PENDING }] }),
-    React.createElement(RecommendedOpportunities, { opportunities: [item], applications: [{ opportunityId: item.id, status: OFFER_STATUS.PENDING }], onApply: vi.fn(), title: 'Matching your profile' }),
-  ]) {
-    const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null, element))
-    expect(markup.indexOf('data-opportunity-title')).toBeLessThan(markup.indexOf('role="status"'))
-    expect(markup).toContain('data-opportunity-grade')
-    const titleRow = markup.slice(markup.indexOf('data-opportunity-title'), markup.indexOf('</p>', markup.indexOf('data-opportunity-title')))
-    expect(titleRow).not.toContain('role="status"')
-  }
 })

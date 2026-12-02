@@ -4,7 +4,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { api } from '@/shared/api'
 import { Composer } from '@/widgets/home-feed/ui/Composer'
-import { getPostsForFeed } from '@/features/feed'
 import { getOpportunities } from '@/entities/opportunity'
 import '@/app/index.css'
 
@@ -175,12 +174,8 @@ async function run() {
   assert(account.roles.join(',') === 'learner,tutor', 'Creating a request preserves assigned roles')
   checks.push('request modal catalog retry, validation, server field errors, single submit and Marketplace create')
 
-  setValue(document.querySelector('#post-content'), 'Browser study note')
-  await waitFor(() => button('Post'))
-  button('Post').click()
-  await waitFor(() => getPostsForFeed()[0].content === 'Browser study note')
-  await waitFor(() => !document.querySelector('textarea'))
-  checks.push('social post at feed top and composer reset')
+  // Wave 0: the composer posts to Social Content (covered by unit tests); the former check read
+  // the removed local feed store, which real posts never reach.
   return checks
 }
 

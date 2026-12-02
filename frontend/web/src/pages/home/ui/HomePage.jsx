@@ -6,7 +6,7 @@ import { describeRequest, getMarketplaceLoadErrorMessage, useMyOffers, useOpenOp
 import { getSocialErrorMessage, useSocialPosts } from '@/entities/post'
 import { useSessionUserId } from '@/entities/profile'
 import { useSkillLookup } from '@/entities/skill'
-import { getCurrentUser, getSuggestedPeople } from '@/entities/user'
+import { getCurrentUser } from '@/entities/user'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeFeed } from '@/widgets/home-feed'
@@ -17,8 +17,8 @@ const EMPTY = []
 const time = value => (value ? Date.parse(value) || 0 : 0)
 
 // Home: Social Content posts for everyone; tutors also see OPEN Marketplace requests (newest
-// first, own requests excluded) and their own offer status. Suggested people stay sample data
-// (Social Graph is not part of this build).
+// first, own requests excluded) and their own offer status. People you may know says it is not
+// available yet (Social Graph is not part of this build); no sample people are suggested.
 export function HomePage() {
   const account = useAccountMode()
   const tutorMode = account.mode === ROLES.TUTOR
@@ -53,7 +53,7 @@ export function HomePage() {
         loading={loading} error={error} onRetry={() => { posts.refetch(); if (tutorMode) open.refetch() }}
         hasMore={Boolean(posts.hasNextPage || (tutorMode && open.hasNextPage))} loadingMore={posts.isFetchingNextPage || open.isFetchingNextPage}
         onLoadMore={() => { if (posts.hasNextPage) posts.fetchNextPage(); if (tutorMode && open.hasNextPage) open.fetchNextPage() }} />}
-      right={<PeopleYouMayKnow people={getSuggestedPeople()} />}
+      right={<PeopleYouMayKnow />}
     />
   )
 }

@@ -7,7 +7,6 @@ import { PillButton, TextField, TextAreaField, OpportunityActionButton } from '@
 import { FeedTabs } from '@/widgets/home-feed/ui/FeedTabs'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { PlaceholderPage } from '@/pages/placeholder'
-import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
 import { handleTabKeyDown } from '@/shared/utils/tabKeyboard'
 import { seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 
@@ -87,7 +86,6 @@ test('unrelated or modified keys do not activate a tab', () => {
 test('navigation CTAs are anchors with their existing styling and no nested buttons', () => {
   for (const [Component, props, label, href] of [
     [PlaceholderPage, { title: 'Notifications' }, 'Back to Home', '/'],
-    [YourApplications, { applications: [] }, 'View all applications', '/my-applications'],
   ]) {
     const markup = page(Component, props)
     const link = [...markup.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map(match => match[0]).find(item => item.includes(label))

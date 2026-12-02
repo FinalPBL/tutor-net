@@ -16,5 +16,3 @@ export function clearLegacyOnboardingState() {
     for (const key of LEGACY_KEYS) sessionStorage.removeItem(key)
   } catch { /* Storage unavailable: nothing was stored either. */ }
 }
-
-clearLegacyOnboardingState()

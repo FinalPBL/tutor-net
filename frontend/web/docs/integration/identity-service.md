@@ -269,6 +269,14 @@ unusable session lands on `/login?session=ended` with the notice; a TUTOR-only t
 Tutor mode with no Switch Mode). The cross-tab cases are covered
 by unit tests only. Full regression was not run.
 
+**Wave 0 correction (2026-12-03):** the stale-key cleanup above ran only when
+`entities/onboarding` was imported, and after FIX-12 nothing in the app imported it, so real
+browsers kept the old keys. `src/main.jsx` now calls `clearLegacyOnboardingState()` at start-up
+(test: `tests/onboarding.test.jsx`). Two-tab refresh was then verified in a real browser (Wave 0
+smoke: both tabs reloaded at the same moment with an unusable access token, both stayed signed in,
+the refresh token rotated and `/users/me` answered 200). This shows the lock path works; it does not
+prove that the race overlapped on every run.
+
 ## Proposal: Become a Tutor API (BE-012)
 
 Draft for the Backend team to discuss — **not a contract**; nothing here is implemented. Names

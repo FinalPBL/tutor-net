@@ -18,4 +18,4 @@ export { MARKETPLACE_ERROR_CODES, getMarketplaceFieldErrors, mapOpportunityField
 export { marketplaceKeys, bindMarketplaceSession, useCreateOpportunity, useMyOpportunities, useUpdateOpportunity, useCancelOpportunity, useOpenOpportunities, useOpportunity, useMyOffers, useOpportunityOffers, useOffersForOpportunities, useMyRelationships, useSubmitOffer, useAcceptOffer, useRejectOffer } from '@/entities/opportunity/model/marketplaceQueries'
 export { STATUS_LABELS, statusLabel, formatFee, formatLocation, formatCreated, describeRequest, matchesSearch, toFilterableRequest } from '@/entities/opportunity/model/opportunityView'
 export { LearningRelationshipsCard } from '@/entities/opportunity/ui/LearningRelationshipsCard'
-export { groupRelationshipsByPerson, relationshipPartnerId, partnerAnchor } from '@/entities/opportunity/model/relationshipView'
+export { groupRelationshipsByPerson, relationshipPartnerId, relationshipsAs, partnerAnchor } from '@/entities/opportunity/model/relationshipView'

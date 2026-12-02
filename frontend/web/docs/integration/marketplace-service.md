@@ -341,3 +341,21 @@ Vitest with Chrome: 917 pass, 2 pre-existing fail (`post-header-layout`,
   Accept buttons after the match, Application History (1), Go to My Learning focusing the tutor
   with the linked request, View All, Go to My Teaching, tutor mode redirected from `/my-learning`,
   ADMIN redirected from both pages.
+
+## FIX-13 — Learning relationships filtered by the user's side (2026-12-03)
+
+`GET /learning-relationships/mine` returns every match the user is part of, as learner **or** as
+tutor. My Learning and My Teaching grouped all of them by `tutorUserId` / `learnerUserId`, so an
+account that is tutor in a match saw **itself** as its own tutor on My Learning (reported with a
+screenshot: a TUTOR-only account, 17 matches as tutor, listed as "1 tutor · 17 matches" — itself).
+
+- `relationshipsAs(relationships, role, userId)` (`entities/opportunity/model/relationshipView.js`)
+  keeps only `learnerUserId === me` for My Learning and `tutorUserId === me` for My Teaching, drops a
+  self-match, and returns nothing without a known user (token `sub`).
+- Used by the page (cards, Overview counts, details) and the sidebar **Learning relationships**
+  card. The request page's match date (`acceptedOfferId`) was not affected.
+- Tests: `tests/learning-relationships-role.test.jsx` (both roles on one account, TUTOR-only,
+  self-match, no user, sidebar counts).
+- Runtime (Wave 0 smoke, LEARNER+TUTOR test account with 2 matches as tutor, 0 as learner): My
+  Learning shows the empty state without the user's name; My Teaching shows the 2 learners and
+  never the user.

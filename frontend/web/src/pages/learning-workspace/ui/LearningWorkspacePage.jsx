@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { describeRequest, formatCreated, getMarketplaceLoadErrorMessage, groupRelationshipsByPerson, partnerAnchor, useMyRelationships, useOpportunity } from '@/entities/opportunity'
-import { usePublicPerson } from '@/entities/profile'
+import { describeRequest, formatCreated, getMarketplaceLoadErrorMessage, groupRelationshipsByPerson, partnerAnchor, relationshipsAs, useMyRelationships, useOpportunity } from '@/entities/opportunity'
+import { usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
 import { ROUTES } from '@/shared/config'
@@ -128,8 +128,10 @@ export function LearningWorkspacePage({ role }) {
   const offers = useAcceptedOffers(role)
   const lookup = useSkillLookup()
   const { hash } = useLocation()
-  const groups = groupRelationshipsByPerson(relationships.data, role)
-  const total = relationships.data?.length ?? 0
+  // Only the matches where the signed-in user has this page's role (FIX-13).
+  const mine = relationshipsAs(relationships.data, role, useSessionUserId())
+  const groups = groupRelationshipsByPerson(mine, role)
+  const total = mine.length
   const focus = hash.startsWith('#person-') ? hash.slice(1) : null
   const ready = relationships.isSuccess
 

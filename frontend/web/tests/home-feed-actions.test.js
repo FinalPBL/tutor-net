@@ -3,8 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { getFeedPosts } from '@/entities/post'
-import { FEED_ITEM_TYPES, OPPORTUNITY_STATUS } from '@/shared/constants'
-import { PostCard } from '@/widgets/home-feed/ui/PostCard'
+import { FEED_ITEM_TYPES } from '@/shared/constants'
 import { HomeFeed } from '@/widgets/home-feed/ui/HomeFeed'
 import { describeRequest, normalizeOpportunity } from '@/entities/opportunity'
 import { normalizeSocialPost } from '@/entities/post'
@@ -15,42 +14,7 @@ beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
 
 const posts = getFeedPosts()
-const render = post => renderToStaticMarkup(React.createElement(MemoryRouter, null,
-  React.createElement(PostCard, {
-    post,
-    offer: undefined,
-    applications: [],
-    onDismiss: vi.fn(),
-    onApply: vi.fn(),
-    onWithdraw: vi.fn(),
-    onSend: vi.fn(),
-    onOpen: vi.fn(),
-  })))
 
-test('Social Post keeps Like, Comment, counts, Save, and Share actions', () => {
-  const socialPost = posts.find(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST)
-  const markup = render(socialPost)
-  expect(markup).toContain('aria-label="Like"')
-  expect(markup).toContain('aria-label="Comment"')
-  expect(markup).toContain(`${socialPost.engagement.likes} likes`)
-  expect(markup).toContain(`${socialPost.engagement.comments} comments`)
-  expect(markup).toContain('aria-label="Save"')
-  expect(markup).toContain('aria-label="Share"')
-})
-
-test('Tutoring Request keeps Save, Share, Follow, details, and Apply without social engagement actions', () => {
-  const requestPost = posts.find(post => post.type === FEED_ITEM_TYPES.TUTORING_OPPORTUNITY && post.request.status === OPPORTUNITY_STATUS.OPEN)
-  const markup = render(requestPost)
-  expect(markup).not.toContain('aria-label="Like"')
-  expect(markup).not.toContain('aria-label="Comment"')
-  expect(markup).not.toMatch(/\d+ likes/)
-  expect(markup).not.toMatch(/\d+ comments/)
-  expect(markup).toContain('aria-label="Save"')
-  expect(markup).toContain('aria-label="Share"')
-  expect(markup).toContain('+ Follow')
-  expect(markup).toContain('aria-label="Hide post"')
-  expect(markup).toContain('>Apply</button>')
-})
 
 test('feed tab filtering uses the post discriminator without changing source data', () => {
   const tutoringRequests = filterFeedPosts(posts, FEED_ITEM_TYPES.TUTORING_OPPORTUNITY)

@@ -9,8 +9,5 @@ export const MEDIA_RULES = Object.freeze({
   // Not supported by Social Content (no document attachments): the picker is shown disabled.
   [MEDIA_KINDS.DOCUMENT]: { types: ['application/pdf'], maxCount: 3, maxSize: 10 * MB, sizeLabel: '10 MB', accept: 'application/pdf' },
 })
-export const MOCK_UPLOAD_PROGRESS = [20, 60, 100]
-export const MOCK_UPLOAD_STEP_MS = 120
-export const MOCK_POST_DELAY_MS = 200
 export const COMPOSER_ACTIONS = Object.freeze({ EXPAND: 'expand', CHANGE: 'change', CANCEL: 'cancel', KEEP: 'keep', DISCARD: 'discard', POSTED: 'posted' })
 export const INITIAL_COMPOSER_STATE = Object.freeze({ expanded: false, content: '', confirmDiscard: false })

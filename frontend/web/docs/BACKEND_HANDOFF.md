@@ -1,17 +1,34 @@
 # Backend handoff — work the frontend is waiting for
 
-Prepared 2026-12-01 (token and Become a Tutor items updated 2026-12-03 after the Auth & Role audit) from [BACKEND_ISSUES.md](BACKEND_ISSUES.md) (details and evidence there) and
+Prepared 2026-12-01 (token and Become a Tutor items, and the feature-branch table, updated 2026-12-03) from [BACKEND_ISSUES.md](BACKEND_ISSUES.md) (details and evidence there) and
 the integration status. The FE has integrated every API the backend currently offers; each item
 below unblocks a screen that is still mock, disabled or limited. Ordered by product impact.
+
+## Fixes waiting on feature branches (checked 2026-12-03, after `git fetch`)
+
+Found by reading the remote branches; **none is merged into `dev` or run locally**, so the issues
+stay open and the FE has not integrated the new contracts (the local stack runs `6129ae1` builds).
+
+| Branch @ commit | Fixes | Status | FE follow-up once merged and rebuilt locally |
+|---|---|---|---|
+| `feat/marketplace-service` `f18fd46` | BE-023: opportunity created/updated events | Fixed on feature branch | Search/Feed projections (with BE-027/BE-031) |
+| `feat/marketplace-service` `f9a66db` | BE-024 (part): `subjectId`/`gradeId` filters, `X-Total-Count`/`X-Has-Next`, relationship `opportunityId`, limits (description ≤ 2000 and optional, requirements ≤ 1000, offer message ≤ 1000), OFFLINE needs province | Fixed on feature branch | Wave 1: server-side Find Requests filters and paging; request link on My Learning/My Teaching; align form limits |
+| `feat/marketplace-service` `2656c93` | BE-032: Skill call outside the transaction and row lock | Fixed on feature branch | none |
+| `feat/skill-service` `bccbebb` | BE-025 (part): starter catalog seed with stable ids | Fixed on feature branch | Local runbook: no manual catalog setup |
+| `feat/messaging-service` `335a39a` | BE-027 for Messaging | Fixed on feature branch | Wave 2, also needs Firebase (BE-033) |
+| `feat/notification-service` `c21f13d` | BE-027 for Notification | Fixed on feature branch | Wave 2: inbox, unread count, read / read-all |
+| `feat/social-graph-service` `5ce4978` | accepts `at+jwt` | Not merged | Wave 3: My Network, follow |
+| `feat/review-reputation-service` `5a52dcd` | — (still rejects `at+jwt`, no audience check: BE-027, BE-031) | Open | Wave 3 after the fix |
+| `fix/identity-v2` `2d18370` | throttling, rate limits, email change (no BE-012) | Not merged | Re-check the email-change flow (BE-028) |
 
 ## P0 — blocks whole features
 
 | # | Task | Owner | Unblocks | Ref |
 |---|---|---|---|---|
-| 1 | Accept Identity access tokens (`typ: at+jwt`): `validateType(false)` + explicit type check, as in Marketplace; Review and Search must also add the audience check (BE-031) | Notification, Review, Messaging, Search | Notification bell/inbox (FE patch ready), Messaging, Reviews/ratings, Search, Review moderation in Admin | BE-027 |
+| 1 | Accept Identity access tokens (`typ: at+jwt`): `validateType(false)` + explicit type check, as in Marketplace; Review and Search must also add the audience check (BE-031). Messaging and Notification: fixed on feature branches, **merge needed** | Notification, Review, Messaging, Search | Notification bell/inbox (FE patch ready), Messaging, Reviews/ratings, Search, Review moderation in Admin | BE-027 |
 | 2 | Make Profile start at `dev` HEAD (`ObjectStorage`: one constructor or `@Autowired`) | Profile | Running Profile from `dev` (local runs use `332b60d^`) | BE-021 |
 | 3 | Become a Tutor: tutor application API and a TUTOR activation rule the team chooses (self-activation after a complete profile, or Admin approval). TUTOR role ≠ Verified Tutor badge | Identity (+ Profile) | "Become a Tutor" (FE shows "not available yet" since FIX-12); today only an admin can grant TUTOR | BE-012 — [API proposal](integration/identity-service.md#proposal-become-a-tutor-api-be-012) |
-| 4 | Publish opportunity created/updated/closed events | Marketplace (+ Feed, Search) | Feed service on Home, request search | BE-023 |
+| 4 | Publish opportunity created/updated/closed events — fixed on `feat/marketplace-service`, **merge needed** | Marketplace (+ Feed, Search) | Feed service on Home, request search | BE-023 |
 | 5 | Merge Social Graph into `dev` (and apply item 1 if it has the same decoder) | Social Graph | My Network, Follow/Unfollow, People you may know, Feed ranking | INTEGRATION_STATUS #04 |
 | 6 | Instantiate Scheduling service and contract | Scheduling | Tutor availability, schedules, learning sessions | INTEGRATION_STATUS #07 |
 | 7 | Instantiate Subscription/Entitlement service and contract (quota rules: SRS BR-12) | Subscription | Plans, entitlements, quota on the Upgrade page | INTEGRATION_STATUS #11 |

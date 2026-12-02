@@ -1,9 +1,0 @@
-/* Accepted applications prioritize the outcome and conversation over list statistics. */
-.accepted-request-detail [data-layout-slot='right'] { display: none; }
-@media (min-width: 768px) {
-  .accepted-request-detail [data-testid='three-column-layout'] {
-    grid-template-columns: minmax(200px, 260px) minmax(0, 800px);
-    max-width: 1140px;
-    justify-content: center;
-  }
-}

@@ -30,13 +30,18 @@ test('the simulated tutor application API is gone', () => {
     expect(onboarding[name]).toBeUndefined()
   }
 })
-test('a stale simulated application from an earlier build is removed on load', async () => {
+test('a stale simulated application from an earlier build is removed', () => {
   const stale = JSON.stringify({ version: 3, email: '', status: 'EMAIL_VERIFIED', role: 'learner', tutorApplication: 'SUBMITTED' })
   for (const key of LEGACY_KEYS) storage.set(key, stale)
   storage.set('unrelated', 'kept')
-  vi.resetModules()
-  await import('@/entities/onboarding')
+  onboarding.clearLegacyOnboardingState()
   expect([...storage.keys()]).toEqual(['unrelated'])
+})
+test('the app runs the cleanup at start-up (Wave 0: nothing imported it before)', () => {
+  const sources = import.meta.glob('/src/main.jsx', { query: '?raw', import: 'default', eager: true })
+  const main = Object.values(sources)[0]
+  expect(main).toContain("import { clearLegacyOnboardingState } from '@/entities/onboarding'")
+  expect(main).toMatch(/^clearLegacyOnboardingState\(\)$/m)
 })
 test('cleanup tolerates unavailable storage', () => {
   vi.stubGlobal('sessionStorage', { removeItem() { throw new Error('Disabled') } })

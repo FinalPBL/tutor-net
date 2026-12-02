@@ -8,8 +8,12 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 
 - **Severity:** High blocks a flow; Medium is a security or integration risk; Low is
   hardening or config.
-- **Status:** Open (not fixed) · Proposed (fix suggested to the owner) · Fixed (verified
-  on dev) · Won't fix.
+- **Status:** Open (not fixed) · Proposed (fix suggested to the owner) · **Fixed on feature
+  branch** (a commit on a remote `feat/*`/`fix/*` branch fixes it; not merged into `dev`, not
+  run locally — the issue stays open) · **Merged** (in `dev`, not yet run locally) · **Fixed —
+  runtime verified** (in `dev` and verified on the local stack) · Won't fix. Status changes only
+  after the code is read; the local stack still runs the builds named in
+  [local-environment.md](integration/local-environment.md).
 - **Owner:** the owning team, not a named person.
 
 | ID | Severity | Summary | Owner | Status |
@@ -36,15 +40,17 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-020](#be-020) | Medium | BACKEND_CONTRACT_GAP: implausible names, education values and years are accepted; two completion states without a shared meaning | Profile Service | Open |
 | [BE-021](#be-021) | High | Profile Service at `dev` HEAD does not start: `ObjectStorage` has two constructors and no `@Autowired` | Profile Service | Open (re-checked 2026-11-30; local runs use `332b60d^`) |
 | [BE-022](#be-022) | Medium | Identity `run-local.sh` uses profile `local-docs`, which the Kafka SASL startup check now rejects | Identity Service | Open (env-only workaround, re-checked 2026-11-30) |
-| [BE-023](#be-023) | High | Marketplace publishes no opportunity created/updated event; Feed and Search never receive opportunities | Marketplace (+ Feed, Search) | Open |
-| [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Open |
-| [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open |
+| [BE-023](#be-023) | High | Marketplace publishes no opportunity created/updated event; Feed and Search never receive opportunities | Marketplace (+ Feed, Search) | Fixed on feature branch (`feat/marketplace-service` `f18fd46`, 2026-12-03) |
+| [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Partly fixed on feature branch (`f9a66db`): subject/grade filters, `X-Total-Count`/`X-Has-Next`, relationship `opportunityId`, length limits; rest open |
+| [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open; catalog seed fixed on feature branch (`feat/skill-service` `bccbebb`) |
 | [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
-| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open (re-checked 2026-12-03) |
+| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Messaging (`335a39a`) and Notification (`c21f13d`): fixed on feature branch, not merged. Review, Search: open (re-checked 2026-12-03) |
 | [BE-028](#be-028) | Low | BACKEND_CONTRACT_GAP: the email-change link uses the email verification URL | Identity Service | Open (FE handles it) |
 | [BE-029](#be-029) | Medium | Access tokens stay usable for up to 10 minutes after logout, role revocation or account lock in services that do not check the session | Identity + resource services | Open (decision needed) |
 | [BE-030](#be-030) | Medium | Granting a role revokes every session: the user is signed out instead of receiving the new role | Identity Service | Open (decision needed; FE explains the sign-out) |
-| [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open |
+| [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open (re-checked 2026-12-03 on `feat/review-reputation-service` and `dev`) |
+| [BE-032](#be-032) | Medium | Marketplace called Skill gRPC inside the transaction (and after the row lock on update) | Marketplace | Fixed on feature branch (`feat/marketplace-service` `2656c93`) |
+| [BE-033](#be-033) | Medium | Messaging needs Firebase (custom token + Firestore listener) that no environment provides yet | Messaging / Infra | Open (configuration) |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -570,3 +576,26 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   audience by the same issuer would be accepted.
 - **Proposal:** use the Marketplace decoder setup (JWKS URI, `validateType(false)`, explicit
   `at+jwt` check, issuer + audience validators) in both services.
+
+<a id="be-032"></a>
+## BE-032 — Marketplace called Skill inside the transaction
+
+- **Evidence (Backend audit 2026-12-02):** `OpportunityService.create()` called
+  `skillValidation.validate` inside `@Transactional`; `update()` called it after
+  `findByIdForUpdate` (row lock). With a slow Skill, a DB connection and the row lock were held for
+  up to ~6 s (2 s deadline × 3 attempts).
+- **Status (2026-12-03):** fixed on `origin/feat/marketplace-service` (`2656c93` "call Skill outside
+  the transaction and row lock"). Not merged into `dev`; the local build (`6129ae1`) still has the old
+  behaviour. Not runtime verified.
+
+<a id="be-033"></a>
+## BE-033 — Messaging depends on Firebase that no environment configures
+
+- **Evidence:** `origin/feat/messaging-service` README: `POST /api/v1/chat-token` returns a token for
+  Firebase `signInWithCustomToken`; clients read messages through a live Firestore listener on
+  `conversations/{id}/messages` and keep their read marker in Firestore. Sending goes through
+  `POST /conversations/{id}/messages`.
+- **Impact:** even after BE-027 is merged, the FE cannot show messages without a Firebase project
+  (web config for the client, service account for the service) in the local stack and deployment.
+- **Needed (Infra + Messaging):** a Firebase project or emulator for local, its configuration in the
+  local runbook, Gateway and local edge routes for the four endpoints.

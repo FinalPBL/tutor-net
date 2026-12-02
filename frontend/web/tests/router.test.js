@@ -36,6 +36,8 @@ describe('application routes', () => {
 })
 
 describe('Find Requests detail round trip', () => {
+  // A Marketplace request id (UUID). The former sample-feed ids and their route loader are gone (Wave 0).
+  const REQUEST_ID = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b'
   test.each(['browser', 'back-link'])('preserves filters, sort, search, loaded results and scroll via %s back', async backMethod => {
     const { getRequestsBackTarget, getRequestDetailLocation, getRequestsLocation, getRequestsListState, parseFilters } = await import('@/features/opportunity-filter')
     const { savePageScroll, restorePageScroll } = await import('@/shared/model/pageScroll')
@@ -45,9 +47,8 @@ describe('Find Requests detail round trip', () => {
     const initialFilters = parseFilters(new URLSearchParams(router.state.location.search))
     const initialState = getRequestsListState(new URLSearchParams(router.state.location.search))
     savePageScroll(list, 840)
-    await router.navigate(getRequestDetailLocation('opportunity-feed-1', router.state.location.search), { state: { requestsReturnTo: list } })
-    expect(router.state.location.pathname).toBe(ROUTES.opportunityDetail('opportunity-feed-1'))
-    expect(router.state.loaderData[router.state.matches.at(-1).route.id].request.id).toBe('opportunity-feed-1')
+    await router.navigate(getRequestDetailLocation(REQUEST_ID, router.state.location.search), { state: { requestsReturnTo: list } })
+    expect(router.state.location.pathname).toBe(ROUTES.opportunityDetail(REQUEST_ID))
     expect(router.state.location.search).toBe(query)
     if (backMethod === 'browser') await router.navigate(-1)
     else await router.navigate(getRequestsBackTarget(router.state.location))
@@ -63,7 +64,7 @@ describe('Find Requests detail round trip', () => {
 
   test('direct detail URLs keep a usable filtered list destination', async () => {
     const { getRequestsBackTarget } = await import('@/features/opportunity-filter')
-    const router = createMemoryRouter(routeConfig, { initialEntries: [ROUTES.opportunityDetail('opportunity-feed-1') + '?search=Math&sort=newest'] })
+    const router = createMemoryRouter(routeConfig, { initialEntries: [ROUTES.opportunityDetail(REQUEST_ID) + '?search=Math&sort=newest'] })
     await vi.waitFor(() => expect(router.state.initialized).toBe(true))
     await router.navigate(getRequestsBackTarget(router.state.location))
     expect(router.state.location.pathname).toBe(ROUTES.findRequests)

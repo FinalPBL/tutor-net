@@ -5,18 +5,13 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   composerReducer, COMPOSER_ACTIONS, INITIAL_COMPOSER_STATE, validateMedia,
-  MEDIA_KINDS, MEDIA_RULES, uploadMedia, POST_VISIBILITY, createPost,
+  MEDIA_KINDS, MEDIA_RULES,
 } from '@/features/create-post'
 import {
-  canCreateTutorRequest, validateTutorRequest, INITIAL_REQUEST, createTutorRequest,
-  updateTutorRequest, CreateTutorRequestModal,
+  canCreateTutorRequest, validateTutorRequest, INITIAL_REQUEST, CreateTutorRequestModal,
 } from '@/features/create-tutor-request'
-import { getCreatedPosts } from '@/entities/post'
-import { getOpportunities } from '@/entities/opportunity'
-import { getPostsForFeed } from '@/features/feed'
-import { getVisibleRequests, filterOpportunities, INITIAL_OPPORTUNITY_FILTERS } from '@/features/opportunity-filter'
 import { Composer } from '@/widgets/home-feed/ui/Composer'
-import { ROLES, OPPORTUNITY_STATUS, FEED_ITEM_TYPES } from '@/shared/constants'
+import { ROLES } from '@/shared/constants'
 
 beforeEach(() => { vi.stubGlobal('React', React); vi.useFakeTimers() })
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
@@ -43,7 +38,7 @@ describe('composer state', () => {
   })
 })
 
-describe('file validation and mock upload', () => {
+describe('file validation', () => {
   test.each(['image/jpeg', 'image/png', 'image/webp'])('accepts %s up to the image size boundary', type => {
     expect(validateMedia([image({ type, size: MEDIA_RULES.photo.maxSize })], MEDIA_KINDS.PHOTO)[0].error).toBe('')
   })
@@ -65,19 +60,6 @@ describe('file validation and mock upload', () => {
     expect(validateMedia([image()], MEDIA_KINDS.DOCUMENT)[0].error).toContain('PDF')
     expect(validateMedia([{ ...pdf, size: pdf.size + 1 }], MEDIA_KINDS.DOCUMENT)[0].error).toContain('10 MB')
     expect(validateMedia([pdf], MEDIA_KINDS.DOCUMENT, 3)[0].error).toContain('3 files')
-  })
-  test('mock upload reports progress and supports cancellation', async () => {
-    const progress = vi.fn()
-    const upload = uploadMedia(image(), { url: 'blob:photo', onProgress: progress })
-    await vi.runAllTimersAsync()
-    expect(await upload).toMatchObject({ url: 'blob:photo', name: 'photo.jpg' })
-    expect(progress.mock.calls.map(([value]) => value)).toEqual([20, 60, 100])
-    const controller = new AbortController()
-    const cancelled = uploadMedia(image(), { signal: controller.signal })
-    const assertion = expect(cancelled).rejects.toThrow()
-    controller.abort()
-    await vi.runAllTimersAsync()
-    await assertion
   })
 })
 
@@ -105,49 +87,6 @@ describe('request roles and validation', () => {
     expect(validateTutorRequest({ ...validRequest, budgetMax: 'NaN' }).budget).toBeTruthy()
     expect(validateTutorRequest({ ...validRequest, description: 'x'.repeat(501) }).description).toBeTruthy()
   })
-})
-
-test('failed saves do not publish a request or block a subsequent save', async () => {
-  const account = user()
-  const previous = getOpportunities().length
-  await expect(createTutorRequest(account, validRequest, {
-    save: async () => { throw new Error('Save failed') },
-  })).rejects.toThrow('Save failed')
-  expect(getOpportunities()).toHaveLength(previous)
-  const request = await createTutorRequest(account, validRequest, { save: async opportunity => opportunity })
-  expect(getOpportunities()).toContain(request)
-})
-
-test.each(['FREE', 'PLUS', 'PRO', undefined])('does not invent a monthly quota for plan %s', async plan => {
-  const account = { ...user(), ...(plan ? { subscription: { plan } } : {}) }
-  const requests = await Promise.all(Array.from({ length: 5 }, () => createTutorRequest(account, validRequest, { save: async opportunity => opportunity })))
-  expect(new Set(requests.map(request => request.id)).size).toBe(5)
-  expect(getOpportunities().filter(request => request.createdBy === account.id)).toHaveLength(5)
-})
-
-test('created requests remain OPEN and visible in Home and Find Requests', async () => {
-  const account = user()
-  const pending = createTutorRequest(account, validRequest)
-  await vi.runAllTimersAsync()
-  const request = await pending
-  expect(request.status).toBe(OPPORTUNITY_STATUS.OPEN)
-  expect(request).not.toHaveProperty('engagement')
-  expect(request).not.toHaveProperty('comments')
-  expect(getOpportunities()).toContain(request)
-  expect(getPostsForFeed().some(post => post.request?.id === request.id)).toBe(true)
-  const list = filterOpportunities(getVisibleRequests(getPostsForFeed().filter(post => post.request), [], INITIAL_OPPORTUNITY_FILTERS), INITIAL_OPPORTUNITY_FILTERS)
-  expect(list.some(post => post.request.id === request.id)).toBe(true)
-})
-
-test.each(['', '   ', 'Hà Nội, Cầu Giấy', 'Hồ Chí Minh, Quận 1'])('accepts optional unrestricted location %j on create and edit', async area => {
-  const account = user()
-  const values = { ...validRequest, area }
-  const save = async opportunity => opportunity
-  expect(validateTutorRequest(values)).toEqual({})
-  const request = await createTutorRequest(account, values, { save })
-  expect(request.location).toBe(area.trim())
-  const edited = await updateTutorRequest(account, request, { ...values, area: 'Huế' }, { save })
-  expect(edited.location).toBe('Huế')
 })
 
 // Create posts to Marketplace (Phase 2B): location is split into the contract's optional
@@ -187,40 +126,4 @@ test('create modal explains the role requirement instead of a form for non-Learn
     expect(markup).not.toContain('id="request-title"')
   }
   client.clear()
-})
-
-test('dual-role learners can create and edit without changing assigned roles', async () => {
-  const roles = Object.freeze([ROLES.TUTOR, ROLES.LEARNER])
-  const account = Object.freeze(user(roles))
-  const save = async opportunity => opportunity
-  const request = await createTutorRequest(account, validRequest, { save })
-  expect(request.createdBy).toBe(account.id)
-  expect(request.poster.subtitle).toMatch(/^learner ·/)
-  const edited = await updateTutorRequest(account, request, { ...validRequest, area: 'Hà Nội' }, { save })
-  expect(edited.createdBy).toBe(account.id)
-  expect(account.roles).toBe(roles)
-  expect(account.roles).toEqual([ROLES.TUTOR, ROLES.LEARNER])
-})
-
-test.each([[ROLES.PARENT], [ROLES.TUTOR], [ROLES.PARENT, ROLES.TUTOR], []])('denies create and edit without Learner role: %s', async (...roles) => {
-  const account = user(roles)
-  const save = vi.fn()
-  await expect(createTutorRequest(account, validRequest, { save })).rejects.toThrow('Only learners')
-  await expect(updateTutorRequest(account, { id: 'owned', createdBy: account.id, status: OPPORTUNITY_STATUS.OPEN }, validRequest, { save })).rejects.toThrow('Only learners')
-  expect(save).not.toHaveBeenCalled()
-})
-
-test('posts publish text/attachments/visibility at the top of the feed', async () => {
-  const account = user([ROLES.TUTOR])
-  vi.setSystemTime(Math.max(Date.now(), ...getOpportunities().map(item => item.createdAt ?? 0)) + 1000)
-  const pending = createPost(account, { content: 'Exam prep tips', visibility: POST_VISIBILITY.CONNECTIONS, attachments: [image({ url: 'blob:published' })] })
-  await vi.runAllTimersAsync()
-  const created = await pending
-  expect(created.type).toBe(FEED_ITEM_TYPES.SOCIAL_POST)
-  expect(created.visibility).toBe(POST_VISIBILITY.CONNECTIONS)
-  expect(created.attachments).toHaveLength(1)
-  expect(getCreatedPosts()[0]).toBe(created)
-  expect(getPostsForFeed()[0]).toBe(created)
-  await expect(createPost(account, { content: '' })).rejects.toThrow()
-  await expect(createPost(account, { content: 'x'.repeat(1001) })).rejects.toThrow()
 })

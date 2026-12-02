@@ -1,1 +1,0 @@
-export { TutorProfilePage } from '@/pages/tutor-profile/ui/TutorProfilePage.jsx'

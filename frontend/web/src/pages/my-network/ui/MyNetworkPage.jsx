@@ -1,119 +1,38 @@
-import { useCallback, useEffect, useState } from 'react'
-import { getCurrentUser, NETWORK_PEOPLE, useNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
+import { Link } from 'react-router-dom'
+import { getCurrentUser } from '@/entities/user'
 import { useMyOffers } from '@/entities/opportunity'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
-import { FollowButton } from '@/features/follow-user'
-import { Avatar, CloseIcon, Card, PageHeaderCard, PillButton, HOME_STYLES } from '@/shared/ui'
+import { Card, FeatureUnavailable, PageHeaderCard, HOME_STYLES, UsersIcon } from '@/shared/ui'
+import { ROUTES } from '@/shared/config'
 import { AppHeader } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
 import logoSrc from '@/shared/assets/logo.png'
 import './network.css'
 
-// Keep avatar styling local so shared Home/Profile avatars retain their appearance.
-function NetworkAvatar({ person }) {
-  const [failed, setFailed] = useState(false)
-  const tone = [...person.id].reduce((hash, char) => hash + char.charCodeAt(0), 0) % 4
-  const initials = person.initials || person.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('')
-  return person.avatarUrl && !failed
-    ? <img className="network-avatar-image" src={person.avatarUrl} alt={person.name} onError={() => setFailed(true)} />
-    : <Avatar initials={initials} userId={person.id} name={person.name} className={`network-avatar network-avatar-${tone}`} />
-}
-
-function Invitation({ person, onRespond }) {
-  const [response, setResponse] = useState(null)
-  useEffect(() => {
-    if (response === null) return
-    const timer = setTimeout(() => onRespond(person, response), 180)
-    return () => clearTimeout(timer)
-  }, [response, person, onRespond])
-  return <li className={`network-invitation py-3 first:pt-0 last:pb-0${response !== null ? ' network-invitation-leaving' : ''}`}>
-    <NetworkAvatar person={person} />
-    <div className="min-w-0 flex-1">
-      <h3 className="break-words font-semibold">{person.name}</h3>
-      <p className="text-sm text-stone-600">{[person.role, person.location, person.experience].filter(Boolean).join(' · ')}</p>
-      {person.mutualConnections != null && <p className="text-xs text-stone-600">{person.mutualConnections} mutual connections</p>}
-      {person.connectionReason && <p className="text-sm text-stone-600">{person.connectionReason}</p>}
-      {person.sentAt && <p className="text-xs text-stone-600">Sent <time dateTime={person.sentAt}>{new Date(person.sentAt).toLocaleDateString('en-GB')}</time></p>}
-      {person.invitationMessage && <p className="mt-1 break-words text-sm text-stone-600">{person.invitationMessage}</p>}
-    </div>
-    <div className="network-invitation-actions">
-      <PillButton disabled={response !== null} className="min-h-11" aria-label={`Ignore invitation from ${person.name}`} onClick={() => setResponse(false)}>Ignore</PillButton>
-      <PillButton disabled={response !== null} className="min-h-11" variant="solid" aria-label={`Accept invitation from ${person.name}`} onClick={() => setResponse(true)}>Accept</PillButton>
-    </div>
-  </li>
-}
-
-function RecommendationGroup({ title, people }) {
-  const [expanded, setExpanded] = useState(false)
-  const visible = expanded ? people : people.slice(0, 2)
-  return <Card className="network-card network-recommendations">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-base font-semibold text-stone-900">{title}</h3>
-      {people.length > 2 && <button type="button" className="network-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'See all'}</button>}
-    </div>
-    {people.length === 0 ? <p className="text-sm text-stone-600">You’re all caught up. Check back for new recommendations.</p> : <ul className="network-recommendation-grid">
-      {visible.map(person => <li key={person.id} className="network-recommendation relative min-w-0 rounded-lg border border-stone-200">
-        <button type="button" className="network-dismiss" aria-label={`Dismiss recommendation for ${person.name}`} onClick={() => dismissRecommendation(person.id)}><CloseIcon size="small" /></button>
-        <div className="network-recommendation-avatar"><NetworkAvatar person={person} /></div>
-        <div className="network-recommendation-details">
-        <h4 className={`${HOME_STYLES.itemTitle} break-words`}>{person.name}</h4>
-        <p className="text-sm text-stone-600">{person.role}{person.subject && ` · ${person.subject}`}</p>
-        {person.subtitle && !person.experience && person.subtitle !== [person.role, person.location].filter(Boolean).join(' · ') && <p className="text-xs text-stone-600">{person.subtitle}</p>}
-        {person.location && <p className="text-xs text-stone-600">{person.location}</p>}
-        {person.subjects?.length > 0 && <p className="text-xs text-stone-600">{person.subjects.join(', ')}</p>}
-        {person.grades?.length > 0 && <p className="text-xs text-stone-600">Grades {person.grades.join(', ')}</p>}
-        {person.experience && <p className="text-xs text-stone-600">Experience: {person.experience}</p>}
-        {person.rating != null && <p className="text-xs text-stone-600">Rating: {person.rating} ★</p>}
-        {person.mutualConnections != null && <p className="text-xs text-stone-600">{person.mutualConnections} mutual connections</p>}
-        {person.recommendationReason && <p className="text-xs text-stone-600">{person.recommendationReason}</p>}
-        </div>
-        <div className="network-recommendation-follow"><FollowButton person={person} /></div>
-      </li>)}
-    </ul>}
-  </Card>
-}
-
+// Connections, invitations, recommendations and following come from the Social Graph service,
+// which is not merged into `dev` yet. The page keeps its sections and says that they are not
+// available, instead of showing sample people. Tutoring matches (a different thing) are real and
+// live on My Learning / My Teaching.
 export function MyNetworkPage() {
-  const network = useNetwork()
-  // Offers sent by this tutor (Marketplace); the network itself stays local until Social Graph is available.
-  const tutorMode = useAccountMode().mode === 'tutor'
-  const applications = useMyOffers({ enabled: tutorMode }).data ?? []
   const user = getCurrentUser()
-  const [expanded, setExpanded] = useState(false)
-  const [contactsExpanded, setContactsExpanded] = useState(false)
-  const [feedback, setFeedback] = useState('')
-  const invitations = NETWORK_PEOPLE.filter(person => network.pendingIds.includes(person.id))
-  const contacts = NETWORK_PEOPLE.filter(person => network.connectionIds.includes(person.id))
-  const recommendations = selectRecommendations(NETWORK_PEOPLE, network)
-  const connectionCount = getConnectionsCount(network)
-  const respond = useCallback((person, accept) => {
-    if (resolveInvitation(person.id, accept)) setFeedback(accept ? `You and ${person.name} are now connected.` : `Invitation from ${person.name} ignored.`)
-  }, [])
+  const tutor = useAccountMode().mode === 'tutor'
+  // The tutor's own offers (Marketplace) feed the sidebar's Your Applications card.
+  const applications = useMyOffers({ enabled: tutor }).data ?? []
+  const matches = tutor ? ROUTES.myTeaching : ROUTES.myLearning
   return <HomeLayout
     header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
     left={<ProfileSidebar user={user} applications={applications} />}
     center={<div className="network-page space-y-4">
       <PageHeaderCard title="My Network" subtitle="Grow your learning community, one connection at a time." />
-      <p role="status" className="text-sm text-primary empty:hidden">{feedback}</p>
-      <Card className="network-card network-invitations">
-        <div className="mb-3 flex items-center justify-between gap-2"><h2 className={HOME_STYLES.cardTitle}>Connection invitations ({invitations.length})</h2>
-          {invitations.length > 2 && <button type="button" className="network-link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'See all'}</button>}
-        </div>
-        <p className="mb-3 text-xs text-stone-600">Connections are mutual. Following lets you see someone’s posts.</p>
-        {invitations.length === 0 ? <div className="rounded-lg bg-stone-50 p-4 text-sm text-stone-600"><p className="font-medium">No pending invitations</p><p className="mt-1">New connection invitations will appear here.</p></div> : <ul className="divide-y divide-stone-100">
-          {(expanded ? invitations : invitations.slice(0, 2)).map(person => <Invitation key={person.id} person={person} onRespond={respond} />)}
-        </ul>}
-      </Card>
-      <h2 className="text-lg font-semibold">People you may know</h2>
-      <RecommendationGroup title="Learners & parents near you" people={recommendations.filter(person => person.role !== 'Tutor')} />
-      <RecommendationGroup title="Follow tutors in Mathematics" people={recommendations.filter(person => person.role === 'Tutor' && person.subject === 'Mathematics')} />
+      <FeatureUnavailable title="Connections are not available yet" icon={<UsersIcon />}
+        action={<Link to={matches} className="network-link">{tutor ? 'See the learners you teach in My Teaching' : 'See your tutors in My Learning'}</Link>}>
+        Connection invitations, people you may know and following will appear here once TutorNET’s social graph service is connected. No sample people are shown.
+      </FeatureUnavailable>
     </div>}
     right={<div className="network-page space-y-4">
-      <Card><h2 className={HOME_STYLES.cardTitle}>Network overview</h2><dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt>Invitations</dt><dd className="font-semibold text-primary">{invitations.length}</dd></div><div className="flex justify-between gap-3"><dt>Connections</dt><dd className="font-semibold text-primary">{connectionCount}</dd></div></dl></Card>
-      <Card><h2 className={HOME_STYLES.cardTitle}>Your Connections</h2>
-        {contacts.length ? <ul className="mt-4 space-y-4">{(contactsExpanded ? contacts : contacts.slice(0, 4)).map(person => <li key={person.id} className="flex items-center gap-3"><NetworkAvatar person={person} /><div className="min-w-0"><p className="break-words text-sm font-semibold">{person.name}</p><p className="text-xs text-stone-600">{[person.role, person.location].filter(Boolean).join(' · ')}</p></div></li>)}</ul> : <p className="mt-3 text-sm text-stone-600">{connectionCount > 0 ? `You have ${connectionCount} ${connectionCount === 1 ? 'connection' : 'connections'}. Stay connected with your learning community.` : 'Connect with people to build your learning community.'}</p>}
-        {contacts.length > 4 && <button type="button" className="network-link mt-2" aria-expanded={contactsExpanded} onClick={() => setContactsExpanded(!contactsExpanded)}>{contactsExpanded ? 'Show less' : 'See all'}</button>}
+      <Card><h2 className={HOME_STYLES.cardTitle}>Network overview</h2>
+        <p className="mt-3 text-sm text-stone-600">Invitations, connections and follows will be counted here when connections are available.</p>
       </Card>
     </div>}
   />

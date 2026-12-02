@@ -45,7 +45,9 @@ as `node e2e/selenium/smoke/<name>.mjs <email>` against the local stack: `social
 `admin-smoke <admin email> <tutor email>` (creates a throwaway account, a fixture subject, and
 hides/restores one post), and `auth-role-ux-smoke <LEARNER+TUTOR email> [TUTOR-only email]` (FIX-12: creates a
 throwaway learner; checks Learner mode by default, the remembered mode, the honest Become a Tutor
-page and the session-ended notice; leaves the tutor account in Learner mode).
+page and the session-ended notice; leaves the tutor account in Learner mode). `wave0-smoke <LEARNER+TUTOR email> <email with an avatar>`
+(read-only: FIX-13 role filtering, no sample data on Messaging/Notifications/My Network/Home/Find
+Tutors, legacy routes, two-tab refresh, avatar after refresh and sign-in; tries Safari).
 
 ## Results / evidence
 

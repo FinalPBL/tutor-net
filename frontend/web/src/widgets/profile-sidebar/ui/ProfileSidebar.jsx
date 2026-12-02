@@ -1,4 +1,3 @@
-import { useNetwork, getConnectionsCount } from '@/entities/user'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { formatLocation, getLearnerCompletion, initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
 import { Link } from 'react-router-dom'
@@ -21,7 +20,6 @@ const formatRate = rate => `${Number(rate.amount).toLocaleString('en-US')} VND /
 const COPYRIGHT = '© 2026 TUTORNET FROM DUT'
 
 export function ProfileSidebar({ user, applications = [], applicationsActive = false, requestCount }) {
-  const network = useNetwork()
   const account = useAccountMode()
   const { profile } = useMyProfile()
   const avatar = useAvatarImage(profile)
@@ -63,7 +61,8 @@ export function ProfileSidebar({ user, applications = [], applicationsActive = f
       {isLearner && <SidebarStatCard title="My Requests" subtitle="Manage your requests" count={requestCount} active linkTarget={ROUTES.myRequests} density="compact" />}
       {!isLearner && <SidebarStatCard title="Find Requests" subtitle="Discover tutoring opportunities" linkTarget={ROUTES.findRequests} density="compact" />}
       {!isLearner && <SidebarStatCard title={listedRate ? formatRate(listedRate) : 'Rate not added yet'} subtitle="Your listed rate" />}
-      <SidebarStatCard title="Connections" subtitle="Grow your network" count={getConnectionsCount(network)} linkTarget={ROUTES.network} />
+      {/* Connections come from the Social Graph service, not available yet: no count is invented. */}
+      <SidebarStatCard title="Connections" subtitle="Not available yet" linkTarget={ROUTES.network} />
       {!isLearner && <ApplicationsSummaryCard applications={applications} active={applicationsActive} />}
 
       <footer className={HOME_STYLES.footer}>

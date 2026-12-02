@@ -13,10 +13,9 @@ import { RegisterPage } from '@/pages/register'
 import { VerifyPage } from '@/pages/verify'
 import { ForgotPasswordPage } from '@/pages/forgot-password'
 import { ResetPasswordPage } from '@/pages/reset-password'
-import { TutorProfilePage } from '@/pages/tutor-profile'
 import { LearnerProfilePage } from '@/pages/learner-profile'
 import { FindRequestsPage } from '@/pages/find-requests'
-import { OpportunityDetailEntry, OpportunityDetailSkeleton, isMarketplaceId } from '@/pages/opportunity-detail'
+import { OpportunityDetailEntry } from '@/pages/opportunity-detail'
 import { NotificationsPage } from '@/pages/notifications'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
@@ -27,7 +26,6 @@ import { PublicTutorProfilePage } from '@/pages/public-tutor-profile'
 import { PublicLearnerProfilePage } from '@/pages/public-learner-profile'
 import { AdminGuard, AdminUsersPage, AdminUserDetailPage, AdminRolesPage, AdminTutorsPage, AdminTutorDetailPage, AdminCertificatesPage, AdminCatalogPage, AdminModerationPage } from '@/pages/admin'
 import { AdminLayout } from '@/widgets/admin-layout'
-import { getPostsForFeed } from '@/features/feed'
 import { PlaceholderPage } from '@/pages/placeholder'
 import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
 import { ROUTES } from '@/shared/config'
@@ -49,12 +47,14 @@ export const routeConfig = [
   { path: ROUTES.findTutors, element: protectedPage(<LearnerActionPage action="find-tutors" />) },
   { path: ROUTES.createLearningRequest, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard>) },
   { path: ROUTES.becomeTutor, element: <UserWorkspace><OnboardingGuard><BecomeTutorPage /></OnboardingGuard></UserWorkspace> },
-  { path: ROUTES.tutorProfile, element: <UserWorkspace><TutorProfilePage /></UserWorkspace> },
+  // Former 3-step tutor setup whose form saved nothing. The real Tutor Profile (Profile + Skill) is
+  // managed on My Profile in Tutor mode; old links land there.
+  { path: ROUTES.tutorProfile, element: <Navigate to={ROUTES.me} replace /> },
   { path: ROUTES.learnerProfile, element: <UserWorkspace><LearnerProfilePage /></UserWorkspace> },
   { path: ROUTES.home, element: <UserWorkspace><HomeEntry /></UserWorkspace>, errorElement: <RouterErrorPage /> },
   { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },
-  // Marketplace requests have UUID ids (real API); the remaining mock feed items keep the legacy page.
-  { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => (isMarketplaceId(params.opportunityId) ? null : getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null), hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailEntry />) },
+  // Requests have Marketplace UUID ids (real API); other ids show Not Found.
+  { path: ROUTES.opportunityDetailPattern, element: protectedPage(<OpportunityDetailEntry />) },
   { path: ROUTES.myApplications, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><MyApplicationsPage /></RequestRoleGuard>) },
   { path: ROUTES.myRequests, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><MyRequestsPage /></RequestRoleGuard>) },
   // Learning workspaces (GET /learning-relationships/mine) by active mode; ADMIN is sent to /admin.

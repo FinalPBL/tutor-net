@@ -3,10 +3,13 @@
 Status (2026-11-30): **BLOCKED by BE-027** (every Identity access token is rejected with 401).
 FE API layer ready: `src/entities/notification/api/notificationApi.js`,
 `model/notificationQueries.js` (list, unread count, mark read, mark all read; per-user cache bound to
-the session), local edge routes `:8087`. The Notifications page and the header badge stay on the
-existing sample data until BE-027 is fixed; the UI wiring is kept as
-[patches/notification-ui-wiring.patch](patches/notification-ui-wiring.patch)
-(`git apply` from the repository root; it also updates `tests/notifications.test.jsx`).
+the session), local edge routes `:8087`. Since Wave 0 (2026-12-03) the
+Notifications page shows *Notifications are not available yet* (the sample inbox and its store are
+removed) and the header shows no badge. BE-027 is fixed on `feat/notification-service` (`c21f13d`),
+not merged. The earlier UI wiring
+[patches/notification-ui-wiring.patch](patches/notification-ui-wiring.patch) targets the removed
+sample-inbox page and `tests/notifications.test.jsx`; it no longer applies and is kept only as a
+reference for Wave 2.
 
 ## Contract (NotificationController, verified from source and the database)
 
