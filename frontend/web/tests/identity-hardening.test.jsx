@@ -16,7 +16,6 @@ import { ROUTES } from '@/shared/config'
 import { tokenStore } from '@/shared/api'
 import { logout } from '@/entities/session'
 import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/userApi'
-import { ensureMockWorkspace, getMockOnboarding, resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication } from '@/entities/onboarding'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 
 // Identity access tokens always carry the `roles` claim; this one is a plain Learner.
@@ -36,9 +35,8 @@ beforeEach(() => {
   for (const [name, values] of [['localStorage', local], ['sessionStorage', session]]) {
     vi.stubGlobal(name, { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) })
   }
-  resetMockOnboarding()
 })
-afterEach(() => { logout(); resetMockOnboarding(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+afterEach(() => { logout(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 const concrete = path => path.replace(/:[A-Za-z]+/g, 'x-1')
 const render = route => renderToStaticMarkup(
@@ -73,34 +71,28 @@ describe('signed-in real session', () => {
       expect(markup).not.toMatch(/data-redirect="\/(register|verify|login)"/)
     },
   )
-  test('the local workspace belongs to the session and never adds roles', () => {
-    vi.stubEnv('DEV', true)
+  test('a learner session stays Learner: no local state can add roles or Tutor mode', () => {
     tokenStore.set(REAL_JWT, 'r'.repeat(43))
-    ensureMockWorkspace(); startMockTutorApplication(); submitMockTutorApplication({ headline: 'Math' })
-    expect(reviewMockTutorApplication('APPROVED')).toBe(false)
+    // A remembered Tutor choice and a stale simulated application from an earlier build.
+    local.set('tutornet.account-mode.v1', JSON.stringify({ user: 'tutor' }))
+    session.set('tutornet.ui-preview.authenticated-tutor.v1', JSON.stringify({ version: 3, role: 'learner', status: 'EMAIL_VERIFIED', tutorApplication: 'SUBMITTED' }))
     let account
     const Probe = () => { account = useAccountMode(); return null }
     renderToStaticMarkup(<Probe />)
-    // Static rendering reads the store's server snapshot, so the workspace is asserted directly.
-    expect(account).toMatchObject({ source: 'authenticated', mode: 'learner', canSwitch: false, isAuthorizedTutor: false })
-    expect(getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'SUBMITTED' })
+    expect(account).toMatchObject({ source: 'authenticated', mode: 'learner', canSwitch: false, isAuthorizedTutor: false, applicationLabel: 'Become a Tutor' })
     expect(account.user.roles).toEqual(['learner'])
     expect(getCurrentUser()).toBe(INCOMPLETE_PROFILE_USER)
   })
-  test('logout ends the workspace; the next session starts empty', () => {
+  test('the Become a Tutor page submits nothing and shows no simulated status', () => {
     tokenStore.set(REAL_JWT, 'r'.repeat(43))
-    ensureMockWorkspace(); startMockTutorApplication()
-    logout(); resetMockOnboarding()
-    expect(getMockOnboarding()).toBeNull()
-    tokenStore.set(REAL_JWT, 'r'.repeat(43))
-    ensureMockWorkspace()
-    expect(getMockOnboarding().tutorApplication).toBe('NONE')
+    const markup = render(routeConfig.find(route => route.path === ROUTES.becomeTutor))
+    expect(markup).toContain('Tutor registration is not available yet')
+    expect(markup).not.toMatch(/Application submitted|Demo Mode|Opening Demo Mode/)
   })
 })
 
 describe('register → verify in the same tab creates no preview session', () => {
   test('no application code writes preview/demo storage during registration or verification', () => {
-    // LoginForm may only *clear* the local workspace (resetMockOnboarding) on a new sign-in.
     const sources = import.meta.glob(['/src/pages/register/**/*.{js,jsx}', '/src/pages/verify/**/*.{js,jsx}', '/src/features/auth-*/**/*.{js,jsx}', '/src/entities/session/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
     expect(Object.keys(sources).length).toBeGreaterThan(5)
     for (const [file, text] of Object.entries(sources)) {
@@ -114,6 +106,5 @@ describe('register → verify in the same tab creates no preview session', () =>
     for (const path of [ROUTES.home, ROUTES.findTutors, ROUTES.me]) {
       expect(render(routeConfig.find(route => route.path === path))).toContain(`data-redirect="${ROUTES.login}"`)
     }
-    expect(getMockOnboarding()).toBeNull()
   })
 })

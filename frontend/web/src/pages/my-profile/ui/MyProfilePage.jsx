@@ -2,7 +2,6 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { TUTOR_APPLICATION } from '@/entities/onboarding'
 import { EditProfileForm, UNSUPPORTED_FIELD_HINT } from '@/features/edit-profile/ui/EditProfileForm'
 import { RemovePhotoButton } from '@/features/edit-profile/ui/RemovePhotoButton'
 import { ChangeAvatar } from '@/features/edit-profile/ui/ChangeAvatar'
@@ -38,9 +37,8 @@ export function MyProfilePage() {
   if (account.mode === 'tutor') return <TutorMyProfile account={account} />
   const personal = { ...toPersonalValues(profile), location: formatLocation(profile?.location) }
   const completion = getLearnerCompletion(profile)
-  const application = account.application
   const applicationLabel = account.applicationLabel
-  // Tutor applications stay local and unsupported (BE-012); Become a Tutor starts nothing here.
+  // Tutor registration has no Backend yet (BE-012); the page explains that and submits nothing.
   const openTutorApplication = () => navigate(ROUTES.becomeTutor)
   return <>
     <AppHeader logoSrc={logo} activeId={NAV_IDS.ME} userInitials={user.initials} />
@@ -51,7 +49,7 @@ export function MyProfilePage() {
         <div className="flex flex-wrap items-center gap-5">
           {profile ? <ChangeAvatar initials={user.initials} name={profile.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} onMessage={setPhotoMessage} /> : <Avatar initials={user.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
           <div className="min-w-0 flex-1"><h2 className="break-words text-2xl font-semibold">{user.name}</h2><p className="mt-1 break-all text-sm text-neutral-600">{emailText}</p>
-            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}{account.localApplication ? ' (demo)' : ''}</Badge>}</div>
+            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge></div>
           </div>
           {editable && !editing && <div className="flex flex-wrap gap-3">
             <PillButton className="inline-flex min-h-11 items-center gap-2 px-5" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</PillButton>
@@ -87,7 +85,7 @@ export function MyProfilePage() {
           <div className="min-w-0 flex-1">
             <h2 className="text-xl font-semibold">{applicationLabel}</h2>
             <p className="my-3 text-sm leading-relaxed text-neutral-600">Share your knowledge, connect with learners, and start your teaching journey on TutorNET.</p>
-            <><p className="mb-4 text-sm text-primary">Application: {account.applicationStatus}{account.localApplication ? ' (demo)' : ''}</p><button type="button" onClick={openTutorApplication} className="inline-flex min-h-11 items-center rounded-full border border-primary px-5 py-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary">{applicationLabel}</button></>
+            <><p className="mb-4 text-sm text-neutral-600">Tutor registration is not available yet: it is waiting for Backend support. Nothing has been submitted for your account.</p><button type="button" onClick={openTutorApplication} className="inline-flex min-h-11 items-center rounded-full border border-primary px-5 py-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-primary">{applicationLabel}</button></>
           </div>
         </div>
       </Card>}

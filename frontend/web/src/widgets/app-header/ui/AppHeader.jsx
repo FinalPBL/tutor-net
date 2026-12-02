@@ -3,7 +3,6 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { logout } from '@/entities/session'
-import { resetMockOnboarding } from '@/entities/onboarding'
 import { initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
@@ -144,7 +143,6 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
             </button>
             {accountMenuOpen && (
               <div role="menu" aria-label="Account menu" className="account-dropdown absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
-                {account.localApplication && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — local application only</p>}
                 <button
                   type="button"
                   role="menuitem"
@@ -158,12 +156,8 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
                   className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-left text-sm font-semibold text-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-primary">
                   <GraduationCapIcon size="small" className="h-4 w-4 shrink-0" />
                   <span className="min-w-0">
-                    <span className="block leading-5">{account.application === 'NONE' ? account.applicationLabel : 'Tutor Registration'}</span>
-                    <span className="mt-0.5 block text-xs font-normal leading-4 text-stone-500">{{
-                      NONE: 'Start registration', DRAFT: 'Continue registration',
-                      SUBMITTED: 'Awaiting review', UNDER_REVIEW: 'Awaiting review',
-                      REJECTED: 'Review feedback', APPROVED: 'View registration details',
-                    }[account.application]}</span>
+                    <span className="block leading-5">{account.applicationLabel}</span>
+                    <span className="mt-0.5 block text-xs font-normal leading-4 text-stone-500">Not available yet</span>
                   </span>
                 </button>}
                 {account.canSwitch && <div role="group" aria-label="Switch mode" className="mt-2 border-t border-stone-100 pt-2">
@@ -175,7 +169,7 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
                     {account.mode === mode && <CheckIcon size="small" className="h-4 w-4 shrink-0 text-primary" />}
                   </button>)}
                 </div>}
-                <button type="button" role="menuitem"                 onClick={() => { logout(); resetMockOnboarding(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
+                <button type="button" role="menuitem"                 onClick={() => { logout(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
                   className="mt-1 min-h-11 w-full rounded-lg border-t border-stone-200 px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">Log out</button>
               </div>
             )}

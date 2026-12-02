@@ -9,7 +9,8 @@ vi.mock('react-router-dom', async () => {
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { api, tokenStore, shouldRefreshAfterUnauthorized, isAuthEndpoint, REFRESH_PATH } from '@/shared/api/client'
+import { api, tokenStore, shouldRefreshAfterUnauthorized, isAuthEndpoint, REFRESH_PATH, REFRESH_LOCK_NAME, SESSION_ENDED_LOGIN_URL } from '@/shared/api/client'
+import { LoginPage } from '@/pages/login/ui/LoginPage'
 import {
   getVerificationErrorStatus, getRetryAfterSeconds, getResendErrorMessage, getLoginErrorMessage, getRegisterErrorMessage,
 } from '@/shared/api/authErrors'
@@ -367,7 +368,7 @@ describe('session security (H-01, N-01, N-02)', () => {
     api.defaults.adapter = adapter
     await expect(api.get('/api/v1/profiles/me')).rejects.toBeDefined()
     expect(storage.has('access_token')).toBe(false)
-    expect(window.location.href).toBe(ROUTES.login)
+    expect(window.location.href).toBe(SESSION_ENDED_LOGIN_URL)
     expect(adapter).toHaveBeenCalledOnce()
   })
 
@@ -392,6 +393,69 @@ describe('session security (H-01, N-01, N-02)', () => {
     await expect(logout()).resolves.toEqual({ serverRevoked: false })
     expect(storage.has('access_token')).toBe(false)
     expect(storage.has('refresh_token')).toBe(false)
+  })
+
+  // FIX-12 — refresh across tabs (Web Locks). `lockRequest` plays the other tab: it runs before
+  // this tab gets the lock, the way a refresh in another tab would.
+  const stubLocks = beforeTask => {
+    const request = vi.fn(async (name, task) => { await beforeTask?.(); return task() })
+    vi.stubGlobal('navigator', { locks: { request } })
+    return request
+  }
+  test('FIX-12: refreshes take the shared cross-tab lock', async () => {
+    stubBrowserStorage([['access_token', 'old-access'], ['refresh_token', 'old-refresh']])
+    tokenStore.set('old-access', 'old-refresh')
+    const request = stubLocks()
+    axiosPost.mockResolvedValue({ data: { accessToken: 'new-access', refreshToken: 'new-refresh' } })
+    api.defaults.adapter = vi.fn(async config => {
+      if (config.headers.Authorization === 'Bearer new-access') return { config, status: 200, data: {}, headers: {} }
+      throw http(config, 401)
+    })
+    await expect(api.get('/api/v1/a')).resolves.toMatchObject({ status: 200 })
+    expect(request).toHaveBeenCalledOnce()
+    expect(request.mock.calls[0][0]).toBe(REFRESH_LOCK_NAME)
+    expect(JSON.parse(JSON.stringify(axiosPost.mock.calls[0][1]))).toEqual({ refreshToken: 'old-refresh' })
+    expect(storage.get('refresh_token')).toBe('new-refresh')
+  })
+  test('FIX-12: tokens rotated by another tab are adopted; the consumed refresh token is never resent', async () => {
+    stubBrowserStorage([['access_token', 'old-access'], ['refresh_token', 'old-refresh']])
+    tokenStore.set('old-access', 'old-refresh')
+    stubLocks(() => { storage.set('access_token', 'tab-b-access'); storage.set('refresh_token', 'tab-b-refresh') })
+    const adapter = vi.fn(async config => {
+      if (config.headers.Authorization === 'Bearer tab-b-access') return { config, status: 200, data: {}, headers: {} }
+      throw http(config, 401)
+    })
+    api.defaults.adapter = adapter
+    await expect(api.get('/api/v1/a')).resolves.toMatchObject({ status: 200 })
+    expect(axiosPost).not.toHaveBeenCalled()
+    expect(storage.get('refresh_token')).toBe('tab-b-refresh')
+    expect(window.location.href).toBe('/before')
+  })
+  test('FIX-12: a session ended in another tab is not refreshed and leads to the session-ended login', async () => {
+    stubBrowserStorage([['access_token', 'old-access'], ['refresh_token', 'old-refresh']])
+    tokenStore.set('old-access', 'old-refresh')
+    stubLocks(() => { storage.delete('access_token'); storage.delete('refresh_token') })
+    api.defaults.adapter = vi.fn(async config => { throw http(config, 401) })
+    await expect(api.get('/api/v1/a')).rejects.toBeDefined()
+    expect(axiosPost).not.toHaveBeenCalled()
+    expect(window.location.href).toBe(SESSION_ENDED_LOGIN_URL)
+  })
+  test('FIX-12: a local sign-in while waiting for the lock never refreshes the new account', async () => {
+    stubBrowserStorage([['access_token', 'a-access'], ['refresh_token', 'a-refresh']])
+    tokenStore.set('a-access', 'a-refresh')
+    stubLocks(() => { tokenStore.set('b-access', 'b-refresh') })
+    api.defaults.adapter = vi.fn(async config => { throw http(config, 401) })
+    await expect(api.get('/api/v1/a')).rejects.toMatchObject({ response: { status: 401 } })
+    expect(axiosPost).not.toHaveBeenCalled()
+    expect(storage.get('refresh_token')).toBe('b-refresh')
+    expect(window.location.href).toBe('/before')
+  })
+  test('FIX-12: the login page explains an ended session before asking to sign in', () => {
+    stubBrowserStorage()
+    const markup = render(<LoginPage />, SESSION_ENDED_LOGIN_URL)
+    expect(markup).toContain('Your session has ended')
+    expect(markup).toMatch(/role="alert"/)
+    expect(render(<LoginPage />, ROUTES.login)).not.toContain('Your session has ended')
   })
 
   test('logout without a refresh token makes no request', async () => {

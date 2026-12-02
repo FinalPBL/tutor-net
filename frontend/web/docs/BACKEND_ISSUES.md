@@ -17,7 +17,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-001](#be-001) | High | Gateway has no public routes for `verification/request` and `verification/confirm` | API Gateway | Fixed (verified in `dev`) |
 | [BE-002](#be-002) | Medium | Gateway has no route for `logout` | API Gateway | Fixed (verified in `dev`) |
 | [BE-003](#be-003) | Medium | `reclaimUnverified` replaces the password of an unverified account | Identity Service | Fixed (final integration branch) |
-| [BE-004](#be-004) | Low | Register reveals account state (201 vs 409) | Identity Service | Open |
+| [BE-004](#be-004) | Low | Register reveals account state (201 vs 409) | Identity Service | Open (re-checked 2026-12-03) |
 | [BE-005](#be-005) | Medium | Bearer tokens must live in `localStorage`; no HttpOnly cookie option | Identity Service (FE follows) | Open |
 | [BE-006](#be-006) | Low | Local Identity CORS is off, so a direct-mode FE build cannot call it | Identity Service | Open |
 | [BE-007](#be-007) | Medium | No local runtime for the API Gateway | API Gateway | Open |
@@ -25,7 +25,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-009](#be-009) | High | No local runbook that runs real Identity + Kafka + Profile together | Identity + Profile | Open (env-only workaround verified) |
 | [BE-010](#be-010) | Medium | No provisioning backfill: older accounts never get a profile | Identity + Profile | Open |
 | [BE-011](#be-011) | Medium | Path collisions between services behind one Base URL | API Gateway (route registry) | Open |
-| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity Service | Open |
+| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity Service | Open (re-checked 2026-12-03; API proposal in [identity-service.md](integration/identity-service.md#proposal-become-a-tutor-api-be-012)) |
 | [BE-013](#be-013) | Medium | Profile contract lacks fields the UI collects | Profile Service (+ Skill) | Open |
 | [BE-014](#be-014) | Low | Profile and A04 runbooks are PowerShell-only | Profile Service / QA | Open |
 | [BE-015](#be-015) | Medium | The Profile compose image `minio/minio` can no longer be pulled | Profile Service | Open (workaround) |
@@ -40,8 +40,11 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Open |
 | [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open |
 | [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
-| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open (re-checked 2026-11-30 on all branches) |
+| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Open (re-checked 2026-12-03) |
 | [BE-028](#be-028) | Low | BACKEND_CONTRACT_GAP: the email-change link uses the email verification URL | Identity Service | Open (FE handles it) |
+| [BE-029](#be-029) | Medium | Access tokens stay usable for up to 10 minutes after logout, role revocation or account lock in services that do not check the session | Identity + resource services | Open (decision needed) |
+| [BE-030](#be-030) | Medium | Granting a role revokes every session: the user is signed out instead of receiving the new role | Identity Service | Open (decision needed; FE explains the sign-out) |
+| [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -81,6 +84,9 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   same copy in both cases, but the status remains visible.
 - **Proposal:** return the same 201/202 response for every case and notify the address
   owner by email.
+- **Re-check (2026-12-03, Auth & Role audit, local HEAD build):** registering an unverified
+  email again → `201`; registering a verified email again → `409`. Login before verification and
+  login with a wrong password both answer `401 AUTHENTICATION_FAILED` (no difference there).
 
 <a id="be-005"></a>
 ## BE-005 — Token storage
@@ -193,6 +199,13 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   application (draft/submit/review) and any learner → tutor upgrade. Not blocked: every
   Profile tutor endpoint and Skill teaching pairs for an account that already has TUTOR —
   these are now integrated (see `integration/profile-service.md`).
+- **Re-check (2026-12-03, Auth & Role audit):** still open. Identity exposes no tutor application or
+  role request endpoint; TUTOR is granted only by `PUT /api/v1/admin/users/{id}/roles/TUTOR`
+  (ADMIN only — a learner calling it gets `403`). Granting a role also revokes every session of
+  that user (BE-030). The FE removed its simulated application in FIX-12: Become a Tutor now says
+  that registration is not available yet and submits nothing. API proposal with two activation
+  options for the team to choose from:
+  [identity-service.md — Proposal: Become a Tutor API](integration/identity-service.md#proposal-become-a-tutor-api-be-012).
 
 <a id="be-013"></a>
 ## BE-013 — Profile contract lacks fields used by the UI
@@ -490,6 +503,10 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/{id}/read`,
   `POST /notifications/read-all`. Only the JWT decoder blocks the FE. The navbar badge, deep link to
   the request's Tutor Applications and polling stay unbuilt; no sample notifications were added.
+- **Re-check (2026-12-03, Auth & Role audit):** unchanged. Messaging and Notification
+  (`NimbusJwtDecoder.withJwkSetUri`) check issuer and audience but still reject `typ: at+jwt`. Review
+  and Search build the decoder with `JwtDecoders.fromIssuerLocation(...)` and additionally skip the
+  audience check (BE-031). Fixing BE-027 in Review and Search should add the audience validator too.
 
 <a id="be-028"></a>
 ## BE-028 — BACKEND_CONTRACT_GAP: the email-change link uses the verification URL
@@ -506,3 +523,50 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 - **Status:** the FE fallback is a workaround, not a contract solution.
 - **Proposal:** a separate `IDENTITY_EMAIL_CHANGE_URL` (e.g. `/confirm-email-change#token=`), or a
   purpose marker in the link.
+
+<a id="be-029"></a>
+## BE-029 — Access tokens outlive logout and role revocation in most services
+
+- **Evidence (2026-12-03, Auth & Role audit, local stack):** access tokens are RS256 JWTs with a
+  10-minute lifetime (`access-ttl: 10m`) carrying `sid`, `auth_version` and `roles`. After
+  `POST /auth/logout`, the same access token answered `401` from Identity (`/users/me`, `/auth/me`:
+  Identity checks the session) but `200` from Marketplace (`GET /opportunities/mine`) and Skill
+  (`GET /subjects`) until it expired. These services validate signature, issuer, audience, type and
+  expiry only; they do not check `sid` or `auth_version`. Profile reads the current roles from
+  Identity over gRPC for its role checks, so a revoked role takes effect there at once.
+- **Impact:** after logout, a password change, an account lock or a role revocation, a copied
+  access token keeps working for up to 10 minutes in those services, with the roles it was issued
+  with. Refresh tokens are revoked correctly (refresh answers `401 INVALID_TOKEN`).
+- **Decision needed (owner):** accept the 10-minute window as the design and record it in an ADR,
+  shorten the access-token lifetime, or check `auth_version` / the session for sensitive operations
+  (for example through the existing Identity access-context gRPC call, as Profile does).
+- **FE:** no change: the FE already clears tokens on logout and on a failed refresh.
+
+<a id="be-030"></a>
+## BE-030 — Granting a role signs the user out instead of updating the session
+
+- **Evidence:** `AccountUseCase.assignRole` calls `store.invalidate(user)`
+  (`JdbcAccountStore.invalidate`): `auth_version` is incremented, every refresh token of the user is
+  revoked and pending action tokens are consumed — for a grant as well as a revocation. The current
+  access token keeps the old roles until it expires (BE-029); the next refresh then fails and the
+  user has to sign in again to receive TUTOR.
+- **Impact:** a learner who has just been made a tutor is signed out on every device without an
+  explanation from the Backend, and only sees Tutor mode after signing in again.
+- **FE handling (FIX-12):** a failed refresh now opens `/login?session=ended`, which explains that
+  the session ended (for example after a change to the account roles) before asking to sign in.
+- **Decision needed (owner, not changed by the FE):** keep revoking on *revocation*, but on a
+  *grant* let the next refresh issue a token with the new roles (no family revocation); or keep the
+  current policy and add a role-change notification so the FE can prompt a re-login.
+
+<a id="be-031"></a>
+## BE-031 — Review and Search do not check the token audience
+
+- **Evidence:** `review-service` and `search-service` `SecurityConfiguration.jwtDecoder` return
+  `JwtDecoders.fromIssuerLocation(properties.jwtIssuerUri())` with no extra validator. Spring's
+  default validators check the issuer and timestamps only, so any token from the same issuer is
+  accepted whatever its `aud` (Gateway, Marketplace, Profile, Skill, Messaging and Notification all
+  require `aud` = `tutornet-api`). Today these services reject every Identity token anyway (BE-027).
+- **Impact:** once BE-027 is fixed by changing only the type check, a token minted for another
+  audience by the same issuer would be accepted.
+- **Proposal:** use the Marketplace decoder setup (JWKS URI, `validateType(false)`, explicit
+  `at+jwt` check, issuer + audience validators) in both services.

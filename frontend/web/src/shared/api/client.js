@@ -108,26 +108,55 @@ class StaleSessionError extends Error {
 
 let refreshing = null
 
+// Cross-tab: Identity rotates the refresh token on every use and treats a second use of the same
+// token as theft (the whole session family is revoked). Tabs share the stored tokens, so only one
+// tab may refresh at a time: the Web Locks API serialises refreshes across this origin, and inside
+// the lock the stored token is read again. When another tab has already rotated it, this tab adopts
+// the rotated tokens instead of sending the consumed one. Rotation and reuse detection are not
+// weakened: a consumed token is never sent on purpose. Without Web Locks the per-tab single-flight
+// below still applies.
+export const REFRESH_LOCK_NAME = 'tutornet:auth-refresh'
+function withRefreshLock(task) {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+  return typeof locks?.request === 'function' ? locks.request(REFRESH_LOCK_NAME, task) : task()
+}
+
+function refreshFailure(cause, epoch) {
+  const failure = new Error('Refresh failed', { cause })
+  failure.refreshFailure = true
+  failure.staleSession = tokenStore.epoch !== epoch
+  return failure
+}
+
 // Single-flight: concurrent 401s share one refresh request.
 function refreshSession() {
   if (refreshing) return refreshing
   const epoch = tokenStore.epoch
   const usedRefreshToken = tokenStore.refresh
-  refreshing = axios
-    .post(joinApiUrl(API_BASE_URL, REFRESH_PATH), { refreshToken: usedRefreshToken })
-    .then(({ data }) => {
-      if (tokenStore.epoch !== epoch || tokenStore.refresh !== usedRefreshToken) throw new StaleSessionError()
-      tokenStore.rotate(data.accessToken, data.refreshToken)
-      return { accessToken: data.accessToken }
-    }, (cause) => {
-      const failure = new Error('Refresh failed', { cause })
-      failure.refreshFailure = true
-      failure.staleSession = tokenStore.epoch !== epoch
-      throw failure
-    })
-    .finally(() => { refreshing = null })
+  refreshing = withRefreshLock(async () => {
+    // This tab signed out or signed in as someone else while waiting: never refresh for them.
+    if (tokenStore.epoch !== epoch) throw new StaleSessionError()
+    const current = tokenStore.refresh
+    // Another tab ended the session (logout, or its own refresh failed).
+    if (!current) throw refreshFailure(new Error('Session ended in another tab'), epoch)
+    // Another tab rotated the tokens while this one waited: use them, do not resend the old one.
+    if (current !== usedRefreshToken && tokenStore.access) return { accessToken: tokenStore.access }
+    let data
+    try {
+      ({ data } = await axios.post(joinApiUrl(API_BASE_URL, REFRESH_PATH), { refreshToken: current }))
+    } catch (cause) {
+      throw refreshFailure(cause, epoch)
+    }
+    if (tokenStore.epoch !== epoch || tokenStore.refresh !== current) throw new StaleSessionError()
+    tokenStore.rotate(data.accessToken, data.refreshToken)
+    return { accessToken: data.accessToken }
+  }).finally(() => { refreshing = null })
   return refreshing
 }
+
+// Where an ended session sends the user: the login page explains why before asking to sign in.
+export const SESSION_ENDED_PARAM = 'session'
+export const SESSION_ENDED_LOGIN_URL = `${ROUTES.login}?${SESSION_ENDED_PARAM}=ended`
 
 api.interceptors.response.use(
   (res) => {
@@ -160,7 +189,7 @@ api.interceptors.response.use(
       // Only end the session this refresh belonged to; a newer session (re-login) survives.
       if (e?.refreshFailure && !e.staleSession) {
         tokenStore.clear()
-        window.location.href = ROUTES.login
+        window.location.href = SESSION_ENDED_LOGIN_URL
       }
       return Promise.reject(e instanceof StaleSessionError ? error : e)
     }

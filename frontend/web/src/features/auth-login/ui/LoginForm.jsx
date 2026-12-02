@@ -5,14 +5,9 @@ import { login } from '@/entities/session'
 import { GoogleIcon, EyeIcon } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
 import { getLoginErrorMessage } from '@/shared/api'
-import { resetMockOnboarding } from '@/entities/onboarding'
 
-// A new real session never inherits the previous session's local (not yet integrated)
-// profile/tutor-application workspace.
 async function signIn(credentials) {
-  const data = await login(credentials)
-  resetMockOnboarding()
-  return data
+  return login(credentials)
 }
 
 const inputBase =

@@ -5,7 +5,7 @@ import { HomeEntry } from '@/pages/home/ui/HomeEntry'
 import { HomePage } from '@/pages/home/ui/HomePage'
 import { logout } from '@/entities/session'
 import { tokenStore } from '@/shared/api'
-import { resetMockOnboarding } from '@/entities/onboarding'
+import { clearLegacyOnboardingState } from '@/entities/onboarding'
 import { ROUTES } from '@/shared/config'
 
 vi.mock('@/pages/home/ui/HomePage', () => ({ HomePage: () => null }))
@@ -22,12 +22,12 @@ beforeEach(() => {
       removeItem: key => values.delete(key),
     })
   }
-  resetMockOnboarding()
+  clearLegacyOnboardingState()
 })
 
 afterEach(() => {
   logout()
-  resetMockOnboarding()
+  clearLegacyOnboardingState()
   vi.unstubAllGlobals()
 })
 

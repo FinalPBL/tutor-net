@@ -43,7 +43,9 @@ as `node e2e/selenium/smoke/<name>.mjs <email>` against the local stack: `social
 (destructive: use a throwaway account), `tutor-profile-smoke` and `tutor-verification-smoke`
 (TUTOR account; the latter needs an admin to reject the profile first), and
 `admin-smoke <admin email> <tutor email>` (creates a throwaway account, a fixture subject, and
-hides/restores one post).
+hides/restores one post), and `auth-role-ux-smoke <LEARNER+TUTOR email> [TUTOR-only email]` (FIX-12: creates a
+throwaway learner; checks Learner mode by default, the remembered mode, the honest Become a Tutor
+page and the session-ended notice; leaves the tutor account in Learner mode).
 
 ## Results / evidence
 

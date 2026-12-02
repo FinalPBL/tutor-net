@@ -229,3 +229,106 @@ Smoke (2026-11-30): `e2e/selenium/smoke/account-settings-smoke.mjs` PASS on a th
 account (sign-in methods, username → sign in with it, email change via the Mailpit link →
 sign in with the new email, disable → login 401). `DELETE /sessions/others` checked by API (204,
 current session still 200).
+
+## FIX-12 — Authentication & Role UX (2026-12-03)
+
+Follow-up of the Auth & Role audit (BE-012, BE-027, BE-029–BE-031). FE only; Backend and token
+policy unchanged.
+
+- **Mode is a presentation preference.** `features/account-mode/model/accountMode.js`: Learner mode
+  is the default for every account, including accounts with LEARNER and TUTOR. Tutor mode is offered
+  only when the access token's `roles` claim contains TUTOR; a remembered or requested Tutor mode
+  never grants it. Switching needs both roles: a TUTOR-only account always uses Tutor mode (it has
+  no Learner role, so Learner mode would only produce refused calls). The choice is remembered per account (token `sub`) in `localStorage`
+  `tutornet.account-mode.v1` as `{ "<sub>": "learner" | "tutor" }` (no roles, no tokens; at most 20
+  accounts; memory fallback when storage is unavailable) and survives a reload.
+- **Admin** sessions are still sent to `/admin` after login and from every learner/tutor route
+  (`app/router/Protected.jsx`, `LoginPage`); unchanged.
+- **Refresh across tabs.** `shared/api/client.js` serialises refreshes across tabs with the Web
+  Locks API (`tutornet:auth-refresh`). Inside the lock the stored refresh token is read again: if
+  another tab already rotated it, the rotated tokens are used and the consumed token is never sent
+  (before, two tabs could send the same token and Identity revoked the whole session as reuse). If
+  another tab ended the session, no refresh is sent. Rotation and reuse detection are unchanged;
+  without Web Locks the per-tab single-flight still applies.
+- **Ended session.** A failed refresh clears the tokens and opens `/login?session=ended`, which shows
+  *Your session has ended* with the likely causes (expiry, sign-out elsewhere, password change, role
+  change) before the sign-in form.
+- **Become a Tutor is honest.** The simulated tutor application (sessionStorage draft, submit,
+  development review panel, "Application Pending" labels) is removed, and stale keys from earlier
+  builds are cleared. The page keeps its layout, says that tutor registration is not available yet
+  and that nothing was submitted, lists what will be needed, and its Apply button is disabled. The
+  Me menu and My Profile show *Become a Tutor — Not available yet*.
+
+**Checks (2026-12-03, lightweight local stack):** `npx eslint src tests` clean; `npx vite build`
+passed; targeted Vitest files (account-mode, onboarding, identity-hardening, home-entry,
+auth-remediation, request-role-guard, tutor-my-profile, profile-sidebar, admin-guard, my-network):
+202 passed. Browser smoke `e2e/selenium/smoke/auth-role-ux-smoke.mjs` against real Identity, Skill,
+Marketplace and Profile: PASS (new learner: no Switch Mode, honest Become a Tutor, Tutor route
+blocked; LEARNER+TUTOR test account opens in Learner mode and keeps Tutor mode after reload; an
+unusable session lands on `/login?session=ended` with the notice; a TUTOR-only test account uses
+Tutor mode with no Switch Mode). The cross-tab cases are covered
+by unit tests only. Full regression was not run.
+
+## Proposal: Become a Tutor API (BE-012)
+
+Draft for the Backend team to discuss — **not a contract**; nothing here is implemented. Names
+follow the existing Identity style (`/api/v1/users/me/...`, `/api/v1/admin/...`, Problem Details
+`code`).
+
+### TUTOR role and Verified Tutor are different things
+
+| | TUTOR role | Verified Tutor |
+|---|---|---|
+| Owner | Identity (`user_roles`) | Profile (`/admin/tutors/{id}/verification`, certificate reviews) |
+| Meaning | Permission to use tutor features: offers, teaching pairs, tutor profile, Tutor mode | Trust badge: TutorNET checked the tutor's identity/qualifications |
+| Where it shows | `roles` claim of the access token | Tutor profile (`verificationStatus`), public tutor page |
+| Order | First | Only for accounts that already have TUTOR (Profile returns `403` otherwise) |
+| Changes permissions | Yes | No |
+
+Becoming a tutor must never set the verified badge, and verification must never grant the role.
+
+### Application resource (Identity)
+
+States: `DRAFT → SUBMITTED → APPROVED | REJECTED`; `REJECTED → DRAFT` to edit and resubmit. One
+active application per user; an account that already has TUTOR gets `409 ALREADY_TUTOR`.
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/users/me/tutor-application` | Current application or `404 NOT_FOUND` |
+| `PUT` | `/api/v1/users/me/tutor-application` | Create/update the draft (`If-Match` version → `412` on conflict) |
+| `POST` | `/api/v1/users/me/tutor-application/submit` | Submit the draft (`409 INVALID_STATE` unless `DRAFT`; `422 VALIDATION_ERROR` with `fieldErrors`) |
+| `GET` | `/api/v1/admin/tutor-applications?status=SUBMITTED&page=&size=` | Review queue with page metadata (option B) |
+| `GET` | `/api/v1/admin/tutor-applications/{id}` | One application (option B) |
+| `POST` | `/api/v1/admin/tutor-applications/{id}/approve` | Approve: grant TUTOR, audit (option B) |
+| `POST` | `/api/v1/admin/tutor-applications/{id}/reject` | Reject with a required `reason` (≤ 500 chars), audit (option B) |
+
+Application body (draft and submit): `fullName`, `locationId` (Profile location), `headline`, `bio`,
+`subjectIds[]` and `gradeIds[]` (active Skill UUIDs, validated through the existing Skill gRPC
+check), `teachingMode` (`ONLINE | OFFLINE | BOTH`), `experienceYears`; optional `education`,
+`availability`, `expectedHourlyRate`. Response adds `id`, `status`, `version`, `submittedAt`,
+`decidedAt`, `rejectionReason`.
+
+Events through the Identity outbox: `identity.tutor-application.submitted|approved|rejected.v1`
+(Notification informs the applicant) and `identity.user.role-granted.v1` (Profile creates the tutor
+profile from the approved application, so the tutor does not retype it).
+
+### Activation — two options for the team
+
+| | A. Self-activation after a complete profile | B. Admin approval |
+|---|---|---|
+| Flow | `submit` validates completeness (required fields, active Skill ids) and grants TUTOR at once; status goes straight to `APPROVED` | `submit` → `SUBMITTED`; an ADMIN (or a delegated permission such as `TUTOR_APPLICATION_REVIEW`) approves or rejects with a reason |
+| Time to teach | Immediate | Depends on the review queue |
+| Quality / abuse control | After the fact: Verified Tutor badge, reviews, admin can revoke TUTOR | Before the fact: every tutor is reviewed |
+| Backend work | Validation + grant; no admin endpoints | Admin queue, approve/reject, audit, notifications |
+| FE work | Draft form + submit; Tutor mode right after the session update | Draft form, pending/rejected states, resubmit, Admin Dashboard queue |
+| Trust signal to learners | Comes only from Verified Tutor | Every tutor was reviewed once; Verified Tutor still adds a higher level |
+
+In both options the Verified Tutor review stays a separate, later step in Profile.
+
+### Session after the role is granted (depends on BE-030)
+
+Today a grant revokes every session (BE-030), so the new tutor is signed out. Proposed: on a grant,
+keep the session and let the next `POST /auth/token/refresh` return an access token with the new
+`roles` (revocation of a role keeps revoking). The `submit` (A) / `approve` (B) response, or the
+`GET` above, tells the FE that the role changed (`status: APPROVED`); the FE then refreshes once and
+offers Tutor mode, still in Learner mode until the user switches.

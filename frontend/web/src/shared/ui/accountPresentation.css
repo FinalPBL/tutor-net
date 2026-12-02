@@ -117,17 +117,6 @@
 }
 
 
-/* Confirmation cards provide their own surface; avoid a second full-height card. */
-.tutor-onboarding-presentation > main:has(.tutor-application-result) {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.tutor-onboarding-presentation > main:has(.tutor-application-result) > div {
-  max-width: none;
-}
-
 /* Desktop panels share the viewport-height grid row; content inside stays natural. */
 @media (min-width: 1024px) {
   .tutor-onboarding-presentation {
@@ -141,14 +130,5 @@
   }
   .tutor-onboarding-presentation > aside {
     justify-content: space-between;
-  }
-  .tutor-onboarding-presentation > main:has(.tutor-application-result) {
-    padding: 2rem;
-    border: 1px solid var(--color-stone-200);
-    border-radius: 1rem;
-    background: var(--color-white);
-  }
-  .tutor-onboarding-presentation > main:has(.tutor-application-result) > div {
-    max-width: 48rem;
   }
 }

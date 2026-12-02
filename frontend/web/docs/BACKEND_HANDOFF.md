@@ -1,6 +1,6 @@
 # Backend handoff — work the frontend is waiting for
 
-Prepared 2026-12-01 from [BACKEND_ISSUES.md](BACKEND_ISSUES.md) (details and evidence there) and
+Prepared 2026-12-01 (token and Become a Tutor items updated 2026-12-03 after the Auth & Role audit) from [BACKEND_ISSUES.md](BACKEND_ISSUES.md) (details and evidence there) and
 the integration status. The FE has integrated every API the backend currently offers; each item
 below unblocks a screen that is still mock, disabled or limited. Ordered by product impact.
 
@@ -8,9 +8,9 @@ below unblocks a screen that is still mock, disabled or limited. Ordered by prod
 
 | # | Task | Owner | Unblocks | Ref |
 |---|---|---|---|---|
-| 1 | Accept Identity access tokens (`typ: at+jwt`): `validateType(false)` + explicit type check, as in Marketplace | Notification, Review, Messaging, Search | Notification bell/inbox (FE patch ready), Messaging, Reviews/ratings, Search, Review moderation in Admin | BE-027 |
+| 1 | Accept Identity access tokens (`typ: at+jwt`): `validateType(false)` + explicit type check, as in Marketplace; Review and Search must also add the audience check (BE-031) | Notification, Review, Messaging, Search | Notification bell/inbox (FE patch ready), Messaging, Reviews/ratings, Search, Review moderation in Admin | BE-027 |
 | 2 | Make Profile start at `dev` HEAD (`ObjectStorage`: one constructor or `@Autowired`) | Profile | Running Profile from `dev` (local runs use `332b60d^`) | BE-021 |
-| 3 | Self-service tutor application (draft → submit → review, rejection reason; grant TUTOR on approval) | Identity (+ Profile) | "Become a Tutor"; today only an admin can grant TUTOR from the Admin Dashboard | BE-012 |
+| 3 | Become a Tutor: tutor application API and a TUTOR activation rule the team chooses (self-activation after a complete profile, or Admin approval). TUTOR role ≠ Verified Tutor badge | Identity (+ Profile) | "Become a Tutor" (FE shows "not available yet" since FIX-12); today only an admin can grant TUTOR | BE-012 — [API proposal](integration/identity-service.md#proposal-become-a-tutor-api-be-012) |
 | 4 | Publish opportunity created/updated/closed events | Marketplace (+ Feed, Search) | Feed service on Home, request search | BE-023 |
 | 5 | Merge Social Graph into `dev` (and apply item 1 if it has the same decoder) | Social Graph | My Network, Follow/Unfollow, People you may know, Feed ranking | INTEGRATION_STATUS #04 |
 | 6 | Instantiate Scheduling service and contract | Scheduling | Tutor availability, schedules, learning sessions | INTEGRATION_STATUS #07 |
@@ -28,6 +28,24 @@ below unblocks a screen that is still mock, disabled or limited. Ordered by prod
 | 13 | Plausibility rules for names, education values and years; one meaning for "profile complete" | Profile | Unrealistic values accepted | BE-020 |
 | 14 | Provisioning backfill for accounts created before Profile | Identity + Profile | Older accounts have no profile | BE-010 |
 | 15 | Google client ID for the web app (config decision) | Identity / Ops | "Continue with Google" does nothing; account linking not offered | identity-service.md |
+
+## P1 — tokens and sessions (Auth & Role audit, 2026-12-03)
+
+Verified on the local stack: registration always grants LEARNER (a `roles` field in the payload is
+ignored), login requires a verified email, tokens are RS256 `at+jwt` with `iss`, `aud`, `sub`,
+`roles`, `sid`, `auth_version` and a 10-minute lifetime, forged tokens get `401`, learners get `403`
+on Tutor and Admin APIs, refresh tokens rotate and a reused one revokes the whole session family.
+The items below are decisions or fixes for the Backend; the FE does not change token policy.
+
+| # | Task | Owner | Effect today | Ref |
+|---|---|---|---|---|
+| T1 | Decide how long a logged-out or revoked access token may still work (accept + ADR, shorter TTL, or session / `auth_version` check for sensitive calls) | Identity + resource services | Marketplace and Skill accept the old token for up to 10 min after logout or role revocation | BE-029 |
+| T2 | On a role **grant**, let the next refresh return the new roles instead of revoking every session | Identity | A new tutor is signed out everywhere; the FE now explains the ended session on `/login` | BE-030 |
+| T3 | Audience check in Review and Search (with item 1) | Review, Search | Tokens for any audience of the issuer would be accepted once BE-027 is fixed | BE-031 |
+
+FE side (FIX-12, done): Learner mode by default, mode remembered per account, Tutor mode only with
+TUTOR in the token, cross-tab refresh serialised with the Web Locks API (rotation and reuse
+detection unchanged), session-ended notice on `/login`, honest Become a Tutor page.
 
 ## P2 — environment, security hardening, ops
 

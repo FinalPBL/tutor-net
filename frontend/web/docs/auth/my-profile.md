@@ -28,6 +28,15 @@
 > unsaved form, and only the first unsaved form asks to discard. See
 > [profile-service.md](../integration/profile-service.md#fe-implementation).
 
+> **Status update (2026-12-03, FIX-12).** The local tutor application is **removed**: no draft,
+> submit, review panel, "Application Pending", "Continue Tutor Registration" or demo labels remain,
+> and the `tutornet.ui-preview.*` keys are cleared. Become a Tutor stays as an honest page (*not
+> available yet*, nothing submitted, Apply disabled) until the Backend offers an API (BE-012). Mode:
+> Learner mode by default, remembered per account across reloads, Tutor mode only with TUTOR in the
+> token. Sections below that describe the application workflow, approval presentation or in-memory
+> mode are superseded. See
+> [identity-service.md — FIX-12](../integration/identity-service.md#fix-12--authentication--role-ux-2026-12-03).
+
 My Profile is available from the existing Me/avatar navigation and Dashboard. It
 composes profile header (name/email/avatar initials/roles/verification), editable
 personal information, Learner Profile, Account & Security and Become a Tutor.
