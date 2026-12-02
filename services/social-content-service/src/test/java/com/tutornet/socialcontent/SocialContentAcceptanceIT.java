@@ -207,7 +207,13 @@ class SocialContentAcceptanceIT {
         assertThat(count("posts")).isZero();
         assertThat(count("comments")).isZero();
         assertThat(count("post_likes")).isZero();
-        assertThat(count("platform_outbox_event")).isEqualTo(5);
+        assertThat(count("platform_outbox_event")).isEqualTo(10);
+        assertThat(jdbc.queryForList("""
+                        SELECT concat(payload::jsonb -> 'payload' ->> 'likeCount', ':',
+                                      payload::jsonb -> 'payload' ->> 'commentCount')
+                        FROM platform_outbox_event
+                        WHERE event_type = 'social-content.post.engagement-updated.v1'
+                        """, String.class)).containsExactlyInAnyOrder("0:1", "1:1", "0:1", "0:0", "0:1");
         assertThat(count("moderation_audit")).isEqualTo(4);
         String payload = jdbc.queryForObject(
                 "SELECT payload FROM platform_outbox_event WHERE event_type = 'social-content.post.deleted.v1'",
@@ -350,7 +356,11 @@ class SocialContentAcceptanceIT {
         assertThat(count("posts")).isEqualTo(50);
         assertThat(count("comments")).isEqualTo(50);
         assertThat(count("post_likes")).isEqualTo(50);
-        assertThat(count("platform_outbox_event")).isEqualTo(50);
+        assertThat(count("platform_outbox_event")).isEqualTo(150);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE event_type = 'social-content.post.engagement-updated.v1'",
+                        Long.class))
+                .isEqualTo(100);
     }
 
     @Test
@@ -411,10 +421,16 @@ class SocialContentAcceptanceIT {
         assertThat(jdbc.queryForObject("SELECT content FROM comments", String.class))
                 .isEqualTo("owned");
         assertThat(count("moderation_audit")).isZero();
-        assertThat(count("platform_outbox_event")).isEqualTo(1);
+        assertThat(count("platform_outbox_event")).isEqualTo(2);
         expect("DELETE", "/comments/" + comment, owner, null, 204);
         expect("DELETE", "/comments/" + comment, owner, null, 404);
         assertThat(count("comments")).isZero();
+        assertThat(count("platform_outbox_event")).isEqualTo(3);
+        assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM platform_outbox_event
+                        WHERE event_type = 'social-content.post.engagement-updated.v1'
+                          AND payload::jsonb -> 'payload' ->> 'commentCount' = '0'
+                        """, Long.class)).isEqualTo(1);
     }
 
     String create(String token) throws Exception {
