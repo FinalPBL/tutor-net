@@ -1,17 +1,20 @@
 # Messaging Service
 
-1:1 chat between matched users. Messages live in Firestore; this service only decides who may chat and signs
-clients into Firebase ([ADR 0002](../../docs/adr/0002-messaging-firestore.md)).
+1:1 chat between matched users. Messages live in Firestore ([ADR 0002](../../docs/adr/0002-messaging-firestore.md));
+this service decides who may chat, writes every message, announces it to Notification and signs clients into
+Firebase so they can read messages live.
 
 | Endpoint | What it does |
 |---|---|
 | `POST /api/v1/conversations` `{peerUserId}` | Opens (201) or returns (200) the pair's conversation. 403 if Marketplace says they are not matched, 503 if Marketplace or Firebase is down. |
 | `GET /api/v1/conversations` | The caller's conversations: `id`, `peerUserId`, `createdAt`. |
+| `POST /api/v1/conversations/{id}/messages` `{messageId, text}` | Sends a message (201), or 200 if that `messageId` was already sent. 403 for non-members, 404 for an unknown conversation, 422 for blank or > 4000-character text. Emits `messaging.message.sent` (ids only, no text) for Notification. |
 | `POST /api/v1/chat-token` | `{token}` for Firebase `signInWithCustomToken`. |
 
-Client flow: get the token, sign in, then use `conversations/{id}/messages` (`senderId`, `text`, `sentAt` =
-`serverTimestamp()`, doc id = client message id) and `conversations/{id}/reads/{uid}` (`lastReadAt`). The
-[rules](firebase/firestore.rules) say exactly what is allowed.
+Client flow: send with `POST .../messages` (a new UUID per message as `messageId`, reused on retry). Read with a
+live Firestore listener on `conversations/{id}/messages` after signing in with the chat token; clients cannot
+write messages there. Clients keep their read marker in `conversations/{id}/reads/{uid}` (`lastReadAt`). The
+[rules](firebase/firestore.rules) say exactly what is allowed. Events: `contracts/events/messaging-service/`.
 
 Config: `FIREBASE_ENABLED=true`, `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_FILE` (service-account JSON, or
 Application Default Credentials), `MARKETPLACE_BASE_URL`. With Firebase off, the chat endpoints answer 503.
