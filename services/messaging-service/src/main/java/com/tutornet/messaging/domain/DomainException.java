@@ -26,6 +26,10 @@ public final class DomainException extends RuntimeException {
         return new DomainException("VALIDATION_FAILED", message, field);
     }
 
+    public static DomainException missing(String message) {
+        return new DomainException("RESOURCE_NOT_FOUND", message, null);
+    }
+
     public static DomainException forbidden(String message) {
         return new DomainException("FORBIDDEN", message, null);
     }

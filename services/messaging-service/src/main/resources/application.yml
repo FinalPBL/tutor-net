@@ -101,6 +101,7 @@ springdoc:
 
 messaging:
   marketplace-base-url: ${MARKETPLACE_BASE_URL:http://marketplace-service:8080}
+  events-topic: ${MESSAGING_EVENTS_TOPIC:messaging.events.v1}
   # Messages live in Firestore (ADR 0002). Off by default: chat endpoints then answer 503.
   firebase:
     enabled: ${FIREBASE_ENABLED:false}
@@ -140,7 +141,8 @@ platform:
     kafka:
       enabled: ${KAFKA_ENABLED:false}
     outbox:
-      enabled: ${OUTBOX_ENABLED:false}
+      # On: sending a message records messaging.message.sent for Notification (published when Kafka is on).
+      enabled: ${OUTBOX_ENABLED:true}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:false}

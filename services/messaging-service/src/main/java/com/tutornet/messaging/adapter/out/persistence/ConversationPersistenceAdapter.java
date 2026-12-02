@@ -37,6 +37,11 @@ public class ConversationPersistenceAdapter implements ConversationRepositoryPor
                 .toList();
     }
 
+    @Override
+    public Optional<Conversation> findById(UUID id) {
+        return repository.findById(id).map(ConversationPersistenceAdapter::toDomain);
+    }
+
     private static Conversation toDomain(ConversationJpaEntity e) {
         return new Conversation(e.getId(), e.getParticipantA(), e.getParticipantB(), e.getCreatedAt());
     }

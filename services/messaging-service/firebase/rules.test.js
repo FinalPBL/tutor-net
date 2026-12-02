@@ -42,25 +42,26 @@ test('nobody but the service creates or changes rooms', async () => {
   await assertFails(setDoc(doc(db(stranger), 'conversations/c2'), { members: [stranger, tutor] }));
 });
 
-test('members send messages as themselves only', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
-  await assertSucceeds(getDoc(doc(db(tutor), `${room}/messages/m1`)));
-  await assertFails(setDoc(doc(db(learner), `${room}/messages/m2`), message(tutor)));
-  await assertFails(setDoc(doc(db(stranger), `${room}/messages/m3`), message(stranger)));
+// Messages are written by messaging-service (Admin SDK bypasses rules); clients only read.
+const seedMessage = (id) => env.withSecurityRulesDisabled((ctx) =>
+  setDoc(doc(ctx.firestore(), `${room}/messages/${id}`), { senderId: learner, text: 'hello', sentAt: new Date() }));
+
+test('members read messages; strangers and anonymous users cannot', async () => {
+  await seedMessage('m1');
+  await assertSucceeds(getDoc(doc(db(learner), `${room}/messages/m1`)));
+  await assertSucceeds(getDocs(collection(db(tutor), `${room}/messages`)));
   await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
+  await assertFails(getDoc(doc(db(null), `${room}/messages/m1`)));
 });
 
-test('a message id is used once and messages are immutable', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
+test('clients cannot write messages, so every message goes through the service', async () => {
+  await assertFails(setDoc(doc(db(learner), `${room}/messages/m2`), message(learner)));
+  await assertFails(setDoc(doc(db(stranger), `${room}/messages/m3`), message(stranger)));
+});
+
+test('messages are immutable for clients', async () => {
+  await seedMessage('m1');
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner, 'edited')));
-});
-
-test('message shape is enforced', async () => {
-  const m = (data) => setDoc(doc(db(learner), `${room}/messages/${Math.random()}`), data);
-  await assertFails(m(message(learner, '')));
-  await assertFails(m(message(learner, 'x'.repeat(4001))));
-  await assertFails(m({ senderId: learner, text: 'hi', sentAt: new Date(0) }));
-  await assertFails(m({ ...message(learner), extra: true }));
 });
 
 test('members keep their own read marker only', async () => {

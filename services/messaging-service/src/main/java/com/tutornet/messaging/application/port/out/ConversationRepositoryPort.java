@@ -13,4 +13,6 @@ public interface ConversationRepositoryPort {
     void insertIfAbsent(Conversation conversation);
 
     List<Conversation> findByUser(UUID userId);
+
+    Optional<Conversation> findById(UUID id);
 }
