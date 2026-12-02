@@ -131,3 +131,29 @@ refetch public snapshot rồi thay toàn bộ fragment Profile dưới lock Sear
 Không trộn draft PROFILE events; Tutor full rebuild bị từ chối trong chế độ này vì
 Profile hiện chưa cung cấp revision/export. Bộ test xác minh shape public/hidden,
 không xác minh credential issuance hoặc producer delivery thật.
+
+## Skill notification mode (branch-backed, opt-in)
+
+See [audited owner contracts](integration-contracts.md#skill-opt-in-notification-compatibility-implemented).
+Enable `SEARCH_LEGACY_SKILL_ENABLED` only with `SEARCH_ENABLED`, `KAFKA_ENABLED`,
+`SEARCH_SKILL_URL` and `SEARCH_SKILL_TOKEN` deliberately configured. Credential
+issuance/renewal remains an owner integration prerequisite. The reader uses
+`skill.events` and its `.DLT`; provision the DLT with matching partitions and replay
+after repairing failures. Runtime defaults remain disabled.
+
+This mode serializes fetch-and-replace with Tutor writes, blocks versioned SKILLS
+snapshots and rejects Tutor rebuild. It does not bootstrap all preexisting Tutors.
+Catalog events without tutorUserId are ignored; no all-Tutor reindex on taxonomy
+changes is implied. Never switch draft/notification modes on an existing index
+without an agreed reinitialization/replay plan. The independently declared Skill IDs
+are not attributed to teaching pairs. Search query requests still read only ES.
+
+### Review and Marketplace owner events
+
+See [audited owner contracts](integration-contracts.md#branch-follow-up--2026-12-02).
+`SEARCH_LEGACY_REPUTATION_ENABLED` reads `review.events.v1`;
+`SEARCH_LEGACY_OPPORTUNITY_ENABLED` reads `marketplace.events.v1`. Both require
+`SEARCH_ENABLED` and `KAFKA_ENABLED`, need no owner credential, and default to
+false. Provision each `.DLT` with matching partitions. Events carry no revision, so
+replay a DLT record only after confirming no newer event for the same key was applied.
+Each mode blocks the matching versioned snapshots and full rebuild of its index.

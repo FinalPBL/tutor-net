@@ -6,11 +6,13 @@ import static org.awaitility.Awaitility.await;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tutornet.search.adapter.in.messaging.SkillNotificationConsumer;
 import com.tutornet.search.adapter.out.http.HttpProjectionSnapshots;
 import com.tutornet.search.adapter.projection.ProjectionCodec;
 import com.tutornet.search.application.SearchFailure;
 import com.tutornet.search.application.port.in.*;
 import com.tutornet.search.application.port.out.*;
+import com.tutornet.search.application.usecase.ProjectionUseCase;
 import com.tutornet.search.domain.*;
 import com.tutornet.search.support.*;
 import java.math.BigDecimal;
@@ -270,6 +272,24 @@ class SearchServiceIT {
         assertThat(api("POST", "/internal/v1/search/index-rebuilds", operator, Map.of())
                         .statusCode())
                 .isEqualTo(400);
+    }
+
+    @Test
+    void identityAccessTokenTypeIsAcceptedWithoutBypassingAudienceExpiryOrRoles() throws Exception {
+        seed();
+        var access = ISSUER.token(List.of("LEARNER"), null, null, "tutornet-api", false, "at+jwt");
+        assertThat(api("GET", "/api/v1/search/tutors", access, null).statusCode())
+                .isEqualTo(200);
+        for (String invalid : List.of(
+                ISSUER.token(List.of("LEARNER"), null, null, "wrong", false, "at+jwt"),
+                ISSUER.token(List.of("LEARNER"), null, null, "tutornet-api", true, "at+jwt"),
+                ISSUER.token(List.of("LEARNER"), null, null, "tutornet-api", false, "refresh+jwt"))) {
+            assertThat(api("GET", "/api/v1/search/tutors", invalid, null).statusCode())
+                    .isEqualTo(401);
+        }
+        var wrongRole = ISSUER.token(List.of("TUTOR"), null, null, "tutornet-api", false, "at+jwt");
+        assertThat(api("GET", "/api/v1/search/tutors", wrongRole, null).statusCode())
+                .isEqualTo(403);
     }
 
     @Test
@@ -556,7 +576,8 @@ class SearchServiceIT {
                 json,
                 new ProjectionCodec(json),
                 Map.of(),
-                new HttpProjectionSnapshots.Endpoint(sourceUrl(ProjectionSource.PROFILE), "test-only-token"));
+                new HttpProjectionSnapshots.Endpoint(sourceUrl(ProjectionSource.PROFILE), "test-only-token"),
+                null);
         resetSource(
                 ProjectionSource.PROFILE,
                 Map.of(
@@ -597,6 +618,146 @@ class SearchServiceIT {
         assertThat(adapter.profile(TUTOR).fullName()).isNull();
         resetSource(ProjectionSource.PROFILE, Map.of("profile", Map.of("userId", SECOND, "tutorPublic", false)));
         assertThatThrownBy(() -> adapter.profile(TUTOR)).isInstanceOf(SearchFailure.class);
+    }
+
+    private HttpProjectionSnapshots skillAdapter() {
+        return new HttpProjectionSnapshots(
+                platformRestClient,
+                json,
+                new ProjectionCodec(json),
+                Map.of(),
+                null,
+                new HttpProjectionSnapshots.Endpoint(sourceUrl(ProjectionSource.SKILLS), "test-skill-token"));
+    }
+
+    private Map<String, Object> capability(List<Map<String, UUID>> pairs) {
+        return Map.of(
+                "tutorUserId",
+                TUTOR,
+                "teachingPairs",
+                pairs,
+                "skillIds",
+                List.of(id(88)),
+                "updatedAt",
+                "2030-01-01T00:00:00Z");
+    }
+
+    @Test
+    void skillOwnerSnapshotPreservesPairsAndClearsRemovedCapabilities() throws Exception {
+        seed();
+        var adapter = skillAdapter();
+        var operations = new ProjectionUseCase(index, jobs, adapter, Set.of(ProjectionSource.SKILLS));
+        var pairs =
+                List.of(Map.of("subjectId", MATH, "gradeId", GRADE12), Map.of("subjectId", id(77), "gradeId", GRADE10));
+        resetSource(
+                ProjectionSource.SKILLS, Map.of("capability", capability(pairs), "expectedToken", "test-skill-token"));
+        operations.refreshSkills(TUTOR);
+        refresh();
+        assertCount("tutors?subjectId=" + MATH + "&gradeId=" + GRADE12, 1);
+        assertCount("tutors?subjectId=" + MATH + "&gradeId=" + GRADE10, 0);
+        assertThat(adapter.skills(TUTOR).capabilities())
+                .allSatisfy(c -> assertThat(c.skillIds()).isEmpty());
+        resetSource(ProjectionSource.SKILLS, Map.of("capability", capability(List.of())));
+        operations.refreshSkills(TUTOR);
+        refresh();
+        assertCount("tutors?subjectId=" + MATH, 0);
+        assertCount("tutors", 1);
+    }
+
+    @Test
+    void skillOwnerFailuresNeverReplaceExistingProjectionWithEmptyData() throws Exception {
+        seed();
+        var operations = new ProjectionUseCase(index, jobs, skillAdapter(), Set.of(ProjectionSource.SKILLS));
+        for (var scenario : List.of(
+                Map.<String, Object>of("errorStatus", 503),
+                Map.<String, Object>of("errorStatus", 404),
+                Map.<String, Object>of("errorStatus", 502, "html", true),
+                Map.<String, Object>of("delayMs", 2500),
+                Map.<String, Object>of("expectedToken", "different-token"),
+                Map.<String, Object>of(
+                        "capability", Map.of("tutorUserId", SECOND, "teachingPairs", List.of(), "skillIds", List.of())),
+                Map.<String, Object>of("capability", Map.of("tutorUserId", TUTOR)),
+                Map.<String, Object>of("capability", capability(List.of(Map.of("subjectId", MATH)))))) {
+            resetSource(ProjectionSource.SKILLS, scenario);
+            assertThatThrownBy(() -> operations.refreshSkills(TUTOR)).isInstanceOf(SearchFailure.class);
+            refresh();
+            assertCount("tutors?subjectId=" + MATH + "&gradeId=" + GRADE10, 1);
+        }
+    }
+
+    @Autowired
+    org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory<String, String> searchKafkaListenerFactory;
+
+    @Test
+    void skillKafkaInvalidationsReadCurrentOwnerStateAndCannotResurrectHiddenTutor() throws Exception {
+        seed();
+        var operations = new ProjectionUseCase(index, jobs, skillAdapter(), Set.of(ProjectionSource.SKILLS));
+        var listener = new SkillNotificationConsumer(json, operations);
+        var container = searchKafkaListenerFactory.createContainer("skill.events");
+        container.getContainerProperties().setGroupId("search-skill-contract-test-" + UUID.randomUUID());
+        container.getContainerProperties().setMessageListener((org.springframework.kafka.listener.MessageListener<
+                        String, String>)
+                listener::consume);
+        try {
+            container.start();
+            await().atMost(Duration.ofSeconds(20))
+                    .until(() -> container.getAssignedPartitions() != null
+                            && !container.getAssignedPartitions().isEmpty());
+            var event = Map.of(
+                    "eventId",
+                    UUID.randomUUID(),
+                    "eventVersion",
+                    1,
+                    "eventType",
+                    "skill.tutor.capability.updated",
+                    "producer",
+                    "skill-service",
+                    "occurredAt",
+                    "2020-01-01T00:00:00Z",
+                    "payload",
+                    Map.of("tutorUserId", TUTOR));
+            resetSource(
+                    ProjectionSource.SKILLS,
+                    Map.of("capability", capability(List.of(Map.of("subjectId", MATH, "gradeId", GRADE12)))));
+            kafka.send("skill.events", TUTOR.toString(), json.writeValueAsString(event))
+                    .get(10, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                refresh();
+                assertCount("tutors?subjectId=" + MATH + "&gradeId=" + GRADE12, 1);
+            });
+            // Replay the identical old notification: fetch current state, never replay stale data.
+            resetSource(ProjectionSource.SKILLS, Map.of("capability", capability(List.of())));
+            kafka.send("skill.events", TUTOR.toString(), json.writeValueAsString(event))
+                    .get(10, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                refresh();
+                assertCount("tutors?subjectId=" + MATH, 0);
+            });
+            projections.apply(new ProjectionChange(
+                    TUTOR,
+                    ProjectionSource.PROFILE,
+                    50,
+                    new ProjectionData.Profile(false, null, null, null, null, null)));
+            resetSource(
+                    ProjectionSource.SKILLS,
+                    Map.of("capability", capability(List.of(Map.of("subjectId", MATH, "gradeId", GRADE10)))));
+            kafka.send("skill.events", TUTOR.toString(), json.writeValueAsString(event))
+                    .get(10, TimeUnit.SECONDS);
+            await().atMost(Duration.ofSeconds(15)).until(() -> requestCount(ProjectionSource.SKILLS) > 0);
+            // Wait for the actual ES write, not just the HTTP fetch, before asserting visibility.
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                var document = body(request("GET", elasticUrl() + "/tutors-read/_doc/" + TUTOR, null, null));
+                assertThat(document.path("_source")
+                                .path("skills")
+                                .path("capabilities")
+                                .size())
+                        .isEqualTo(1);
+                refresh();
+                assertCount("tutors", 0);
+            });
+        } finally {
+            container.stop();
+        }
     }
 
     @Test

@@ -37,6 +37,11 @@ public final class SearchTestIssuer implements AutoCloseable {
     }
 
     public String token(List<String> roles, String client, String scope, String audience, boolean expired) {
+        return token(roles, client, scope, audience, expired, null);
+    }
+
+    public String token(
+            List<String> roles, String client, String scope, String audience, boolean expired, String type) {
         try {
             Instant now = Instant.now();
             var claims = new JWTClaimsSet.Builder()
@@ -46,12 +51,15 @@ public final class SearchTestIssuer implements AutoCloseable {
                     .issueTime(Date.from(now.minusSeconds(10)))
                     .expirationTime(Date.from(now.plusSeconds(expired ? -120 : 600)))
                     .claim("roles", roles)
+                    .claim("sid", UUID.randomUUID().toString())
+                    .claim("auth_version", 1)
                     .claim("client_id", client)
                     .claim("scope", scope)
                     .build();
             var jwt = new SignedJWT(
                     new JWSHeader.Builder(JWSAlgorithm.RS256)
                             .keyID(key.getKeyID())
+                            .type(type == null ? null : new JOSEObjectType(type))
                             .build(),
                     claims);
             jwt.sign(new RSASSASigner(key));

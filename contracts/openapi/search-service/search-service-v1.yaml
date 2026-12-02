@@ -1,0 +1,1102 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Search Service API
+  version: 1.0.0-draft.1
+  description: Dự thảo contract v1 để nhóm review, ngày 2026-11-25. Mô tả API Search
+    đã triển khai; không xác nhận producer hoặc export nguồn đã triển khai. Đối chiếu
+    năm tài liệu Messaging, Notification, Skill, Subscription & Entitlement, Tutoring
+    Marketplace ngày 02/11/2026 và source Search hiện tại. Xem README.md cùng thư
+    mục để biết traceability và quyết định còn mở. Search là read model eventual consistency;
+    Profile/Marketplace vẫn kiểm tra lại mọi hành động nghiệp vụ. Các fragment chưa
+    đồng bộ có thể vắng mặt; không được diễn giải là dữ liệu rỗng hoặc điểm 0 của
+    owner. Không có quota/ranking trả phí khi chính sách chưa được thống nhất.
+servers:
+- url: http://localhost:8080
+  description: Local Search instance
+paths:
+  /api/v1/search/tutors:
+    get:
+      operationId: searchTutors
+      summary: Search tutors
+      description: Requires validated JWT roles containing LEARNER. Unknown query
+        parameters, duplicate scalar values and blank values return 400. Query reads
+        only Elasticsearch. Only visible Tutor profiles are returned.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/subjectId'
+      - $ref: '#/components/parameters/gradeId'
+      - $ref: '#/components/parameters/areaId'
+      - $ref: '#/components/parameters/minPrice'
+      - $ref: '#/components/parameters/maxPrice'
+      - $ref: '#/components/parameters/mode'
+      - $ref: '#/components/parameters/currency'
+      - $ref: '#/components/parameters/billingUnit'
+      - $ref: '#/components/parameters/availableFrom'
+      - $ref: '#/components/parameters/availableTo'
+      - $ref: '#/components/parameters/minRating'
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/size'
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - id
+          - price_asc
+          - price_desc
+          - rating_desc
+          default: id
+        description: ID ascending is the tie breaker. Tutor price sort uses minimum
+          matching rate, same currency/unit/bounds as filtering. Unrated sorts last.
+          No business ranking.
+      responses:
+        '200':
+          description: Live public cards; empty items is a successful no-match result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorPage'
+              examples:
+                matched:
+                  summary: Tutor khớp bộ lọc
+                  value:
+                    items:
+                    - id: 00000000-0000-4000-8000-000000000001
+                      profile:
+                        fullName: Nguyễn Văn An
+                        bio: Gia sư Toán
+                        areaIds:
+                        - 00000000-0000-4000-8000-000000000020
+                        modes:
+                        - ONLINE
+                        rates:
+                        - amount: 150000
+                          currency: VND
+                          billingUnit: HOUR
+                      skills:
+                        capabilities:
+                        - subjectId: 00000000-0000-4000-8000-000000000010
+                          gradeIds:
+                          - 00000000-0000-4000-8000-000000000011
+                          skillIds: []
+                      availability:
+                        windows:
+                        - start: '2030-01-01T09:00:00Z'
+                          end: '2030-01-01T11:00:00Z'
+                      reputation:
+                        averageRating: 4.5
+                        reviewCount: 12
+                    page: 0
+                    size: 20
+                    hasNext: false
+                empty:
+                  value:
+                    items: []
+                    page: 0
+                    size: 20
+                    hasNext: false
+                partial:
+                  summary: Chỉ có Profile; chưa suy ra lịch hay rating
+                  value:
+                    items:
+                    - id: 00000000-0000-4000-8000-000000000001
+                      profile:
+                        fullName: Nguyễn Văn An
+                        bio: Gia sư Toán
+                        areaIds:
+                        - 00000000-0000-4000-8000-000000000020
+                        modes:
+                        - ONLINE
+                        rates:
+                        - amount: 150000
+                          currency: VND
+                          billingUnit: HOUR
+                    page: 0
+                    size: 20
+                    hasNext: false
+        '400':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Invalid search request
+                status: 400
+                detail: Check query parameters and ranges
+                instance: /api/v1/search/tutors
+                code: VALIDATION_ERROR
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Authentication required
+                status: 401
+                detail: Authentication required
+                instance: /api/v1/search/tutors
+                code: UNAUTHORIZED
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '403':
+          description: Role/client/scope not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Access denied
+                status: 403
+                detail: Access denied
+                instance: /api/v1/search/tutors
+                code: FORBIDDEN
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '503':
+          description: Dependency unavailable, incomplete search, or missing export
+            configuration
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Search request failed
+                status: 503
+                detail: Search request failed
+                instance: /api/v1/search/tutors
+                code: ELASTICSEARCH_UNAVAILABLE
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '500':
+          description: Unexpected server error; no stack trace or credentials.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      tags:
+      - Tutor search
+      x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+  /api/v1/search/opportunities:
+    get:
+      operationId: searchOpportunities
+      summary: Search opportunities
+      description: Requires validated JWT roles containing TUTOR. Unknown query parameters,
+        duplicate scalar values and blank values return 400. Query reads only Elasticsearch.
+        Only OPEN, unexpired listings are returned; status cannot be overridden by
+        the caller.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/subjectId'
+      - $ref: '#/components/parameters/gradeId'
+      - $ref: '#/components/parameters/areaId'
+      - $ref: '#/components/parameters/minPrice'
+      - $ref: '#/components/parameters/maxPrice'
+      - $ref: '#/components/parameters/mode'
+      - $ref: '#/components/parameters/currency'
+      - $ref: '#/components/parameters/billingUnit'
+      - $ref: '#/components/parameters/availableFrom'
+      - $ref: '#/components/parameters/availableTo'
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/size'
+      - name: sort
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - id
+          - newest
+          default: id
+        description: ID ascending is the tie breaker. Tutor price sort uses minimum
+          matching rate, same currency/unit/bounds as filtering. Unrated sorts last.
+          No business ranking.
+      responses:
+        '200':
+          description: Live public cards; empty items is a successful no-match result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpportunityPage'
+              examples:
+                matched:
+                  summary: Projection dự thảo đã chuẩn hóa; không phải DTO Marketplace
+                    trực tiếp
+                  value:
+                    items:
+                    - id: 00000000-0000-4000-8000-000000000030
+                      opportunity:
+                        title: Tìm gia sư Toán lớp 10
+                        subjectId: 00000000-0000-4000-8000-000000000010
+                        gradeId: 00000000-0000-4000-8000-000000000011
+                        areaIds: []
+                        modes:
+                        - ONLINE
+                        budget:
+                          amount: 150000
+                          currency: VND
+                          billingUnit: HOUR
+                        preferredWindows: []
+                        createdAt: '2026-11-25T00:00:00Z'
+                        expiresAt: null
+                    page: 0
+                    size: 20
+                    hasNext: false
+                empty:
+                  value:
+                    items: []
+                    page: 0
+                    size: 20
+                    hasNext: false
+        '400':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Invalid search request
+                status: 400
+                detail: Check query parameters and ranges
+                instance: /api/v1/search/opportunities
+                code: VALIDATION_ERROR
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Authentication required
+                status: 401
+                detail: Authentication required
+                instance: /api/v1/search/opportunities
+                code: UNAUTHORIZED
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '403':
+          description: Role/client/scope not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Access denied
+                status: 403
+                detail: Access denied
+                instance: /api/v1/search/opportunities
+                code: FORBIDDEN
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '503':
+          description: Dependency unavailable, incomplete search, or missing export
+            configuration
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                type: https://example.test/problems/search-error
+                title: Search request failed
+                status: 503
+                detail: Search request failed
+                instance: /api/v1/search/opportunities
+                code: ELASTICSEARCH_UNAVAILABLE
+                timestamp: '2026-11-25T00:00:00Z'
+                requestId: 00000000-0000-4000-8000-000000000099
+        '500':
+          description: Unexpected server error; no stack trace or credentials.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      tags:
+      - Opportunity search
+      x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+  /internal/v1/search/index-rebuilds:
+    post:
+      operationId: startSearchRebuild
+      summary: Queue a full rebuild
+      description: Requires JWT scope search.rebuild and client_id in Search operator
+        allowlist. User roles alone are insufficient. Job metadata is durable; old
+        indices are retained. Missing any required owner export returns 503. HTTP
+        retries after an uncertain response must list jobs before retrying; REST Idempotency
+        is off.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                indexType:
+                  type: string
+                  enum:
+                  - TUTORS
+                  - OPPORTUNITIES
+              required:
+              - indexType
+      responses:
+        '202':
+          description: Queued job.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RebuildJob'
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Relative status URL for this job.
+        '400':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Role/client/scope not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Active rebuild already exists
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable, incomplete search, or missing export
+            configuration
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected server error; no stack trace or credentials.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      tags:
+      - Index operations
+      x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+    get:
+      operationId: listSearchRebuilds
+      summary: List rebuild jobs
+      description: Requires JWT scope search.rebuild and client_id in Search operator
+        allowlist. User roles alone are insufficient. Job metadata is durable; old
+        indices are retained.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: indexType
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - TUTORS
+          - OPPORTUNITIES
+        description: Optional index type.
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - VERIFYING
+          - SWITCHING
+          - SUCCEEDED
+          - FAILED
+        description: Optional state.
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          default: 0
+        description: Zero based.
+      - $ref: '#/components/parameters/size'
+      responses:
+        '200':
+          description: Newest jobs first, id tie breaker.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RebuildJob'
+        '400':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Role/client/scope not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable, incomplete search, or missing export
+            configuration
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected server error; no stack trace or credentials.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      tags:
+      - Index operations
+      x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+  /internal/v1/search/index-rebuilds/{id}:
+    get:
+      operationId: getSearchRebuild
+      summary: Read rebuild progress
+      description: Requires JWT scope search.rebuild and client_id in Search operator
+        allowlist. User roles alone are insufficient. Job metadata is durable; old
+        indices are retained.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+      responses:
+        '200':
+          description: Current durable state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RebuildJob'
+        '400':
+          description: Invalid input
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Missing or invalid JWT
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Role/client/scope not allowed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Rebuild not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Dependency unavailable, incomplete search, or missing export
+            configuration
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '500':
+          description: Unexpected server error; no stack trace or credentials.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      tags:
+      - Index operations
+      x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: RS256, configured issuer/JWKS and audience tutornet-api. Roles
+        claim for query; client_id + scope for rebuild.
+  parameters:
+    subjectId:
+      name: subjectId
+      in: query
+      required: false
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+      description: 'UUID Subject do Skill sở hữu. Tham số lặp có nghĩa OR; AND với
+        các nhóm khác. Tutor: subjectId và gradeId phải khớp trong cùng capability.'
+      style: form
+      explode: true
+    gradeId:
+      name: gradeId
+      in: query
+      required: false
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+      description: UUID Grade do Skill sở hữu. OR trong nhóm, AND với Subject và nhóm
+        khác. Không tự tạo tổ hợp môn–lớp không tồn tại.
+      style: form
+      explode: true
+    areaId:
+      name: areaId
+      in: query
+      required: false
+      schema:
+        type: array
+        maxItems: 50
+        items:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+      description: UUID khu vực giảng dạy từ projection nguồn, OR trong nhóm. Không
+        phải địa chỉ nhà. Chưa có quy tắc ánh xạ province/district dạng chữ của Marketplace
+        sang UUID.
+      style: form
+      explode: true
+    minPrice:
+      name: minPrice
+      in: query
+      required: false
+      schema:
+        type: number
+        minimum: 0
+        maximum: 999999999999.99
+        multipleOf: 0.01
+      description: Inclusive bound; requires currency and billingUnit, matched within
+        one rate. Maximum 12 integer digits and 2 decimal places.
+    maxPrice:
+      name: maxPrice
+      in: query
+      required: false
+      schema:
+        type: number
+        minimum: 0
+        maximum: 999999999999.99
+        multipleOf: 0.01
+      description: Inclusive bound; requires currency and billingUnit, matched within
+        one rate. Maximum 12 integer digits and 2 decimal places.
+    mode:
+      name: mode
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+        - ONLINE
+        - OFFLINE
+      description: One teaching mode. BOTH is normalized by the source into two modes.
+    currency:
+      name: currency
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: ^[A-Z]{3}$
+      description: Mã ISO 4217 hợp lệ được Java Currency chấp nhận, đi cùng billingUnit.
+        Không ngầm định VND hoặc quy đổi tiền. Marketplace hiện thiếu trường này.
+    billingUnit:
+      name: billingUnit
+      in: query
+      required: false
+      schema:
+        type: string
+        enum:
+        - HOUR
+        - SESSION
+        - MONTH
+      description: Paired with currency. No conversion between units.
+    availableFrom:
+      name: availableFrom
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+      description: Requires availableTo > availableFrom. One concrete source window
+        must contain the entire requested interval. UTC offsets accepted.
+    availableTo:
+      name: availableTo
+      in: query
+      required: false
+      schema:
+        type: string
+        format: date-time
+      description: Đi cùng availableFrom, phải lớn hơn availableFrom. ISO-8601 có
+        UTC hoặc offset. Scheduling chịu trách nhiệm mở rộng lịch lặp/ngoại lệ; không
+        tự chuyển local weekday/time của Marketplace khi thiếu timezone.
+    minRating:
+      name: minRating
+      in: query
+      required: false
+      schema:
+        type: number
+        minimum: 1
+        maximum: 5
+      description: Tutor only. Unrated/missing summaries do not match.
+    page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+      description: Zero based live offset pagination. (page + 1) * size <= 10000.
+        No frozen cross-page snapshot.
+    size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+      description: Page length; hasNext uses one additional hit within the 10000 result
+        window.
+  schemas:
+    Rate:
+      type: object
+      additionalProperties: false
+      properties:
+        amount:
+          type: number
+          minimum: 0
+          maximum: 999999999999.99
+          multipleOf: 0.01
+        currency:
+          type: string
+          pattern: ^[A-Z]{3}$
+          description: Valid ISO 4217 code; no conversion.
+        billingUnit:
+          type: string
+          enum:
+          - HOUR
+          - SESSION
+          - MONTH
+      required:
+      - amount
+      - currency
+      - billingUnit
+    Window:
+      type: object
+      additionalProperties: false
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+      required:
+      - start
+      - end
+    Capability:
+      type: object
+      additionalProperties: false
+      properties:
+        subjectId:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+        gradeIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+            description: Opportunity ID thuộc Marketplace; client đọc detail hoặc
+              submit Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+          maxItems: 500
+        skillIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+            description: Opportunity ID thuộc Marketplace; client đọc detail hoặc
+              submit Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+          maxItems: 500
+          description: IDs theo fragment nguồn; Skill HTTP hiện khai báo skillIds
+            độc lập với teachingPairs, vì vậy notification adapter trả mảng rỗng ở
+            từng capability. Không suy ra Tutor không có Skill. API v1 chưa hỗ trợ
+            filter skillId.
+      required:
+      - subjectId
+      - gradeIds
+      - skillIds
+    TutorCard:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+        profile:
+          type: object
+          additionalProperties: false
+          properties:
+            fullName:
+              type: string
+              maxLength: 150
+            bio:
+              type:
+              - string
+              - 'null'
+              maxLength: 2000
+            areaIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+                description: Opportunity ID thuộc Marketplace; client đọc detail hoặc
+                  submit Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+              maxItems: 500
+            modes:
+              type: array
+              items:
+                type: string
+                enum:
+                - ONLINE
+                - OFFLINE
+              maxItems: 500
+            rates:
+              type: array
+              items:
+                $ref: '#/components/schemas/Rate'
+          required:
+          - fullName
+          - areaIds
+          - modes
+          - rates
+        skills:
+          type: object
+          additionalProperties: false
+          properties:
+            capabilities:
+              type: array
+              items:
+                $ref: '#/components/schemas/Capability'
+          required: []
+        availability:
+          type: object
+          additionalProperties: false
+          properties:
+            windows:
+              type: array
+              items:
+                $ref: '#/components/schemas/Window'
+          required: []
+        reputation:
+          type: object
+          additionalProperties: false
+          properties:
+            averageRating:
+              type:
+              - number
+              - 'null'
+              minimum: 1
+              maximum: 5
+            reviewCount:
+              type: integer
+              format: int64
+              minimum: 0
+          required:
+          - reviewCount
+      required:
+      - id
+      - profile
+    OpportunityCard:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+        opportunity:
+          type: object
+          additionalProperties: false
+          properties:
+            title:
+              type: string
+              maxLength: 250
+              description: Giới hạn Search hiện tại 250 ký tự; Marketplace DOCX cho
+                phép 255. Gap tương thích cần thống nhất trước producer thật, không
+                cắt chuỗi ngầm.
+            subjectId:
+              type: string
+              format: uuid
+              description: Opportunity ID thuộc Marketplace; client đọc detail hoặc
+                submit Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+            gradeId:
+              type:
+              - string
+              - 'null'
+              format: uuid
+            areaIds:
+              type: array
+              items:
+                type: string
+                format: uuid
+                description: Opportunity ID thuộc Marketplace; client đọc detail hoặc
+                  submit Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+              maxItems: 500
+            modes:
+              type: array
+              items:
+                type: string
+                enum:
+                - ONLINE
+                - OFFLINE
+              maxItems: 500
+            budget:
+              oneOf:
+              - $ref: '#/components/schemas/Rate'
+              - type: 'null'
+            preferredWindows:
+              type: array
+              items:
+                $ref: '#/components/schemas/Window'
+            createdAt:
+              type: string
+              format: date-time
+            expiresAt:
+              type:
+              - string
+              - 'null'
+              format: date-time
+          required:
+          - title
+          - subjectId
+          - createdAt
+          - areaIds
+          - modes
+          - preferredWindows
+      required:
+      - id
+      - opportunity
+    TutorPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TutorCard'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+      required:
+      - items
+      - page
+      - size
+      - hasNext
+    OpportunityPage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OpportunityCard'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        hasNext:
+          type: boolean
+      required:
+      - items
+      - page
+      - size
+      - hasNext
+    RebuildJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Opportunity ID thuộc Marketplace; client đọc detail hoặc submit
+            Offer tại owner, nơi trạng thái/quyền được kiểm tra lại.
+        indexType:
+          type: string
+          enum:
+          - TUTORS
+          - OPPORTUNITIES
+        sourceIndex:
+          type:
+          - string
+          - 'null'
+        targetIndex:
+          type: string
+        status:
+          type: string
+          enum:
+          - QUEUED
+          - RUNNING
+          - VERIFYING
+          - SWITCHING
+          - SUCCEEDED
+          - FAILED
+        processedDocuments:
+          type: integer
+          format: int64
+          minimum: 0
+        failedDocuments:
+          type: integer
+          format: int64
+          minimum: 0
+        startedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        completedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        errorMessage:
+          type:
+          - string
+          - 'null'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - indexType
+      - targetIndex
+      - status
+      - processedDocuments
+      - failedDocuments
+      - createdAt
+      - updatedAt
+    Problem:
+      type: object
+      required:
+      - type
+      - title
+      - status
+      - detail
+      - instance
+      - code
+      - timestamp
+      - requestId
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
+x-contract-status: DRAFT_FOR_TEAM_REVIEW
+x-source-of-truth: contracts/openapi/search-service/search-service-v1.yaml
+x-source-documents:
+- Messaging Service.docx §12.3–12.4
+- Notification Service.docx §14.3–14.4
+- Skill Service.docx FR-SK-13, §7.4.4
+- Subscription & Entitlement Service.docx BR-SB-01/02, §15.4
+- Tutoring Marketplace Service.docx FR-MP-15, §10.3–10.4
+tags:
+- name: Tutor search
+  description: Learner đọc public Tutor projections.
+- name: Opportunity search
+  description: Tutor đọc Opportunity OPEN theo projection hiện hành.
+- name: Index operations
+  description: Client vận hành có scope và allowlist; không dành cho frontend.

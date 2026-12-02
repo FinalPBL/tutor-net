@@ -142,3 +142,38 @@ draft Postman stand-ins, not deployed owner services.
 Trivy 0.70.0 scanning the exported runtime image with `--scanners vuln
 --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1` passed: zero findings
 at that gate threshold for both Debian packages and the application JAR.
+
+## Owner branch follow-up — 2026-11-25
+
+Audited fetched `origin/feat/profile-service`, `origin/feat/skill-service` and
+`origin/feat/marketplace-service`; exact commits and unresolved contracts are recorded
+in [integration-contracts](integration-contracts.md#branch-audit--2026-11-25).
+Classification EXTEND; only Search code/docs/tests changed, no commit/push/deploy.
+
+`bash ./mvnw -U -B -ntp clean verify`: **BUILD SUCCESS**, 01:16.
+154 unit/architecture + 34 integration = **188 tests**, zero failures/errors/skips.
+SearchServiceIT now contains 23 cases. JaCoCo instructions: 9758 covered / 1306 missed
+(88.20%); unchanged threshold passes. Spotless and SBOM pass. Existing Postman smoke
+still passes 8 requests / 17 assertions. No fresh vulnerability-scan claim is made.
+
+New evidence covers branch-shaped Skill GET capability with bearer header, exact
+subject/grade pairs, removal, invalid ID/missing lists, 401/404/502/503 and timeout
+preserving indexed data. Real Kafka invalidations trigger Search to fetch current
+HTTP snapshots; replay clears old data and cannot restore a hidden Tutor. Unit tests
+cover malformed envelopes, shared-topic catalog events, disabled defaults, rejecting
+mixed draft writes and rejecting Tutor rebuild without a versioned Skill export.
+Search accepts signed `at+jwt` with correct audience/role and rejects expired,
+wrong-audience, wrong-role and wrong-type variants. Existing Profile tests still pass.
+
+Simulation trace confirms 10 Skill capability responses with 200, and one each of
+401/404/502/503. A timed-out caller can coexist with the mock's eventual 200 response;
+the test asserts that Search did not overwrite prior data. Trace is regenerated at
+`target/test-logs/search-simulation.ndjson`; context is versioned alongside the sim.
+Gate stdout for this session: `/tmp/search-owner-integration-verify.log` (temporary).
+
+These are branch-source checks plus caller integration against locally maintained
+stand-ins. Reused the existing mocks, with no external Postman mock discovery,
+publishing or deployment. Real owner processes/credentials, lifecycle completeness,
+initial backfill, taxonomy invalidation and representative load remain unverified.
+Marketplace integration is blocked by the documented owner contract gap, not counted
+as passing because the old draft simulation passes.

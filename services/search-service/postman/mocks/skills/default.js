@@ -20,8 +20,12 @@ http.createServer(async (req, res) => {
     await pm.state.set(key, state);
     if (state.delayMs) await new Promise(resolve => setTimeout(resolve, state.delayMs));
     if (state.errorStatus) return send(res, state.errorStatus, state.html ? '<h1>upstream error</h1>' : { code: 'SIMULATED_FAILURE' }, state.html ? 'text/html' : 'application/json');
-    if (url.pathname.startsWith('/internal/v1/profiles/') && SOURCE === 'PROFILE') {
-      return send(res, 200, state.profile || { userId: url.pathname.split('/').pop(), tutorPublic: false, tutor: null });
+    if (/^\/api\/v1\/tutors\/[^/]+\/capability$/.test(url.pathname)) {
+      if (state.expectedToken && req.headers.authorization !== 'Bearer ' + state.expectedToken)
+        return send(res, 401, { code: 'INVALID_TEST_CREDENTIAL' });
+      return send(res, 200, state.capability || {
+        tutorUserId: url.pathname.split('/')[4], teachingPairs: [], skillIds: [], updatedAt: '2030-01-01T00:00:00Z'
+      });
     }
     if (url.pathname !== '/internal/v1/search-export') return send(res, 501, { code: 'UNMODELED_OPERATION' });
     if (url.searchParams.get('source') !== SOURCE) return send(res, 400, { code: 'WRONG_OWNER' });

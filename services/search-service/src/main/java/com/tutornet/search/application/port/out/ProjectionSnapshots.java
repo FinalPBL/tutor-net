@@ -11,5 +11,7 @@ public interface ProjectionSnapshots {
 
     ProjectionData.Profile profile(UUID userId);
 
+    ProjectionData.Skills skills(UUID userId);
+
     record Page(String snapshotId, List<ProjectionChange> items, String nextCursor) {}
 }

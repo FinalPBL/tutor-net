@@ -142,7 +142,19 @@ public class ElasticsearchIndex implements SearchIndex {
     @Override
     public void replaceLegacyProfile(String target, UUID id, ProjectionData.Profile profile) {
         checkName(target);
-        ObjectNode data = json.valueToTree(profile);
+        replaceLegacy(target, id, ProjectionSource.PROFILE, profile);
+    }
+
+    @Override
+    public void replaceLegacySkills(String target, UUID id, ProjectionData.Skills skills) {
+        replaceLegacy(target, id, ProjectionSource.SKILLS, skills);
+    }
+
+    @Override
+    public void replaceLegacy(String target, UUID id, ProjectionSource source, ProjectionData snapshot) {
+        checkName(target);
+        String field = source.field();
+        ObjectNode data = json.valueToTree(snapshot);
         data.put("revision", 1);
         call(
                 HttpMethod.POST,
@@ -157,9 +169,9 @@ public class ElasticsearchIndex implements SearchIndex {
                                 "lang",
                                 "painless",
                                 "source",
-                                "ctx._source.profile = params.data;",
+                                "ctx._source[params.field] = params.data;",
                                 "params",
-                                Map.of("data", data))));
+                                Map.of("field", field, "data", data))));
     }
 
     @Override

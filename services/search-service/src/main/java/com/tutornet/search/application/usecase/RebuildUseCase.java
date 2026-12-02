@@ -6,6 +6,7 @@ import com.tutornet.search.application.port.out.*;
 import com.tutornet.search.domain.*;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -14,26 +15,29 @@ public class RebuildUseCase implements RebuildOperations {
     private final SearchIndex index;
     private final ProjectionSnapshots snapshots;
     private final Supplier<UUID> ids;
-    private final boolean legacyProfile;
+    /** Owner-native sources have no versioned export, so a full rebuild cannot be trusted. */
+    private final Set<ProjectionSource> ownerSources;
 
     public RebuildUseCase(
             RebuildStore jobs,
             SearchIndex index,
             ProjectionSnapshots snapshots,
             Supplier<UUID> ids,
-            boolean legacyProfile) {
+            Set<ProjectionSource> ownerSources) {
         this.jobs = jobs;
         this.index = index;
         this.snapshots = snapshots;
         this.ids = ids;
-        this.legacyProfile = legacyProfile;
+        this.ownerSources = Set.copyOf(ownerSources);
     }
 
     @Override
     public RebuildJob start(IndexType type) {
         if (type == null) throw new IllegalArgumentException("indexType required");
-        if (type == IndexType.TUTORS && legacyProfile)
-            throw SearchFailure.unavailable("PROFILE_EXPORT_VERSION_REQUIRED");
+        for (var source : ProjectionSource.forIndex(type))
+            if (ownerSources.contains(source))
+                throw SearchFailure.unavailable(
+                        (source == ProjectionSource.SKILLS ? "SKILL" : source.name()) + "_EXPORT_VERSION_REQUIRED");
         snapshots.requireExport(type);
         return jobs.locked(type, () -> {
             index.initialize(type);

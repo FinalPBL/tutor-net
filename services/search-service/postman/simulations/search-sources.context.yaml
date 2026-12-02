@@ -1,0 +1,51 @@
+purpose:
+  stands_in_for: Profile, Skill, Scheduling, Review and Marketplace owner HTTP APIs.
+  unblocks: Search integration tests with real Kafka, PostgreSQL and Elasticsearch; does not certify deployed owners.
+assumptions:
+  - id: historical-draft-export
+    status: unknown
+    claim: Owners provide stable versioned exports at /internal/v1/search-export.
+    reason: These exports were explicitly drafted for the original simulation; the audited branches do not implement them.
+    verification: Original 2026-10-28 mock verification is retained in docs/search/verification.md. Branch audit on 2026-11-25 found no matching export for Profile, Skill or Marketplace. No live owner was called.
+    source: docs/search/integration-contracts.md; docs/search/verification.md; postman/mocks/*/default.js
+    updated_at: "2026-11-25"
+  - id: skill-notification-contract
+    status: supported
+    claim: At audited Skill revision, capability and skill mutations publish invalidations containing tutorUserId, and GET capability returns teachingPairs plus independent skillIds.
+    reason: Owner publisher, use case, controller and DTO source agree; updatedAt is not a source revision.
+    verification: Read origin/feat/skill-service at 8f6c280fe85e1f832179c4d2309467e4bd5d2dce. Search clean verify passed with 188 tests including real Kafka to Search to HTTP stand-in to ES. Replay refetched current state; empty pairs cleared old data; invalid snapshots and dependency failures preserved the prior projection. HTTP trace recorded 10 successful Skill reads and one each of 401, 404, 502, 503. This proves caller behavior against the source-shaped stand-in, not deployment behavior.
+    source: docs/search/integration-contracts.md; src/test/java/com/tutornet/search/feature/SearchServiceIT.java; postman/mocks/skills/default.js; target/test-logs/search-simulation.ndjson
+    updated_at: "2026-11-25"
+  - id: skill-live-credential
+    status: unknown
+    claim: Search can obtain and renew a dedicated credential accepted by the real Skill capability endpoint.
+    reason: Skill validates Identity user access-token claims, but no dedicated Search client grant is published in the audited source. The stand-in only checks a synthetic token match when requested by the test.
+    verification: Read Skill SecurityConfiguration at audited revision; no production token was obtained and no real owner endpoint was called.
+    source: docs/search/integration-contracts.md; postman/mocks/skills/default.js
+    updated_at: "2026-11-25"
+  - id: marketplace-draft-compatible
+    status: contradicted
+    claim: The audited Marketplace branch can directly supply the existing draft Opportunity projection contract.
+    reason: areaIds, currency, absolute time windows, stable export and source revisions are still absent. At f9a66dbc create/update/cancel do publish full opportunity events, consumed by the opt-in owner-event mode.
+    verification: Read MarketplaceEventJournal, OpportunityService and OfferService at f9a66dbc on 2026-12-02. Offer acceptance closes the opportunity but emits only marketplace.offer.accepted. Unit tests cover the mapping; no live owner was called.
+    source: docs/search/integration-contracts.md; src/test/java/com/tutornet/search/feature/SearchConsumersTest.java
+    updated_at: "2026-12-02"
+  - id: review-reputation-event
+    status: supported
+    claim: Review publishes reputation.updated on review.events.v1 keyed by tutorUserId with the full summary.
+    reason: OutboxReviewEvents and Reputation agree at 5a52dcd6. Review cannot yet create reviews because no owner serves its eligibility endpoint.
+    verification: Read source on 2026-12-02; unit tests only. No live Review or Kafka flow was exercised.
+    source: docs/search/integration-contracts.md; src/test/java/com/tutornet/search/feature/SearchConsumersTest.java
+    updated_at: "2026-12-02"
+  - id: profile-snapshot-shape
+    status: supported
+    claim: The audited Profile branch snapshot has the nested public Tutor shape used by the existing Search adapter.
+    reason: InternalProfileController contract, InternalProjectionService and Responses retain userId, tutorPublic and nested tutor fields.
+    verification: Read bafdfdd47d4566c2ec994f61fcaeea887df582b5 and reran existing public/hidden/mismatched-ID HTTP simulation tests as part of clean verify. Credential issuance, complete account invalidation delivery and export remain unknown.
+    source: docs/search/integration-contracts.md; src/test/java/com/tutornet/search/feature/SearchServiceIT.java
+    updated_at: "2026-11-25"
+fingerprints:
+  - id: owner-branch-followup
+    date: "2026-11-25"
+    commit: "0121d79df523cd7855ca4821a2e6ca654f03f64a plus uncommitted Search-only changes; owner commits recorded above"
+    cli: "1.76.0"

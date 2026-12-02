@@ -3,19 +3,25 @@
 Tìm Tutor cho Learner và Opportunity đang mở cho Tutor. API đọc Elasticsearch;
 PostgreSQL chỉ lưu tiến độ rebuild. Dữ liệu gốc do các service nguồn sở hữu.
 
-Bản này triển khai Search với **contract nguồn dự thảo và Postman simulation** theo
+Bản này triển khai Search với **snapshot nguồn dự thảo và Postman simulation** theo
 phạm vi đã được người dùng chấp thuận. Việc nối producer/export và credential thật
 được theo dõi riêng trong [PLAN.md](PLAN.md), chưa được coi là đã tích hợp hệ thống.
 
 | Tài liệu | Nội dung |
 |---|---|
 | [PLAN.md](PLAN.md) | Checklist từng mốc, tiến độ và các gap |
-| [OpenAPI](docs/search/openapi.yaml) | HTTP contract dự thảo, tham số, quyền và lỗi |
+| [Contract chia sẻ](../../contracts/openapi/search-service/README.md) / [OpenAPI](../../contracts/openapi/search-service/search-service-v1.yaml) | Contract v1 draft cho nhóm review, đối chiếu 5 DOCX; bản local được đồng bộ |
 | [Quyết định thiết kế](docs/search/design-decisions.md) | Semantics filter, stores, concurrency, capability |
 | [Contract nguồn](docs/search/integration-contracts.md) | Event, snapshot/export, chế độ Profile compatibility |
 | [Runbook](docs/search/runbook.md) | Rebuild, recovery, DLT, cấu hình và giới hạn |
 | [Verification](docs/search/verification.md) | Lệnh đã chạy, bằng chứng và mức kiểm chứng |
 | [Postman](postman/README.md) | Request, ví dụ và dependency simulation |
+
+Đã đối chiếu nhánh Profile/Skill/Marketplace ngày 25/11/2026: tái sử dụng Profile
+notification adapter, bổ sung Skill notification adapter (mặc định tắt). Marketplace
+còn thiếu contract lifecycle/export và semantics để nối đầy đủ; xem
+[branch audit và gap cụ thể](docs/search/integration-contracts.md#branch-audit--2026-11-25).
+Đây là tương thích với code nguồn đã đọc, chưa phải E2E với owner triển khai thật.
 
 ## API
 

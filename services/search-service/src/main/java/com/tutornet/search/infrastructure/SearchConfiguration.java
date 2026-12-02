@@ -80,7 +80,11 @@ public class SearchConfiguration {
         if (p.legacyProfileEnabled() && (profile == null || p.profileToken().isBlank()))
             throw new IllegalArgumentException(
                     "Legacy Profile mode requires profile-url and externally supplied profile-token");
-        return new HttpProjectionSnapshots(platformRestClient, json, codec, sources, profile);
+        var skill = p.skillUrl().isBlank() ? null : new HttpProjectionSnapshots.Endpoint(p.skillUrl(), p.skillToken());
+        if (p.legacySkillEnabled() && (skill == null || p.skillToken().isBlank()))
+            throw new IllegalArgumentException(
+                    "Legacy Skill mode requires skill-url and externally supplied skill-token");
+        return new HttpProjectionSnapshots(platformRestClient, json, codec, sources, profile, skill);
     }
 
     @Bean
@@ -91,13 +95,13 @@ public class SearchConfiguration {
     @Bean
     ProjectionOperations projectionOperations(
             SearchIndex index, RebuildStore jobs, ProjectionSnapshots snapshots, SearchProperties p) {
-        return new ProjectionUseCase(index, jobs, snapshots, p.legacyProfileEnabled());
+        return new ProjectionUseCase(index, jobs, snapshots, p.ownerSources());
     }
 
     @Bean
     RebuildOperations rebuildOperations(
             RebuildStore jobs, SearchIndex index, ProjectionSnapshots snapshots, IdGenerator ids, SearchProperties p) {
-        return new RebuildUseCase(jobs, index, snapshots, ids::nextId, p.legacyProfileEnabled());
+        return new RebuildUseCase(jobs, index, snapshots, ids::nextId, p.ownerSources());
     }
 
     @Bean

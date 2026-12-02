@@ -53,4 +53,23 @@ public class SearchKafkaConfiguration {
     ProfileNotificationConsumer profileNotificationConsumer(ObjectMapper json, ProjectionOperations operations) {
         return new ProfileNotificationConsumer(json, operations);
     }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "search", name = "legacy-skill-enabled", havingValue = "true")
+    SkillNotificationConsumer skillNotificationConsumer(ObjectMapper json, ProjectionOperations operations) {
+        return new SkillNotificationConsumer(json, operations);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "search", name = "legacy-reputation-enabled", havingValue = "true")
+    ReviewNotificationConsumer reviewNotificationConsumer(ObjectMapper json, ProjectionOperations operations) {
+        return new ReviewNotificationConsumer(json, operations);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "search", name = "legacy-opportunity-enabled", havingValue = "true")
+    MarketplaceNotificationConsumer marketplaceNotificationConsumer(
+            ObjectMapper json, ProjectionOperations operations) {
+        return new MarketplaceNotificationConsumer(json, operations);
+    }
 }
