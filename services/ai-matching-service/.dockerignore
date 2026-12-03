@@ -1,0 +1,10 @@
+target/
+.git/
+.idea/
+.vscode/
+*.iml
+.env
+logs/
+*.log
+*.log.gz
+Backend Microservice Template - Usage Guide.docx
