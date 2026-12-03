@@ -1,9 +1,12 @@
 import base64
+from getpass import getpass
 import hashlib
 import json
 import os
 import secrets
 import shutil
+import smtplib
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -25,7 +28,10 @@ PORTS = {"identity": 18080, "profile": 18083, "feed": 18084, "social-content": 1
 private_key = LOGS / "identity-private.pem"
 public_key = LOGS / "identity-public.pem"
 credentials_path = LOGS / "local-credentials.json"
-target = sys.argv[1:]
+gmail = '--gmail' in sys.argv[1:]
+target = [arg for arg in sys.argv[1:] if arg != '--gmail']
+if gmail and target != ['identity']:
+    raise SystemExit('Use: python integration-tests/social-main-e2e/start.py identity --gmail')
 if target:
     unknown = set(target).difference(PORTS)
     if unknown:
@@ -106,6 +112,8 @@ route("social-content", "posts", "/api/v1/posts", "POST")
 route("social-content", "post", "/api/v1/posts/{postId}", "GET PUT DELETE")
 route("social-content", "post-like", "/api/v1/posts/{postId}/like", "PUT DELETE")
 route("social-content", "post-comments", "/api/v1/posts/{postId}/comments", "GET POST")
+route("social-content", "comment", "/api/v1/comments/{commentId}", "DELETE")
+route("social-content", "comment-like", "/api/v1/comments/{commentId}/like", "PUT DELETE")
 route("social-content", "post-image", "/api/v1/posts/{postId}/image-url", "GET")
 route("social-content", "image-upload", "/api/v1/images/upload-url", "POST")
 route("social-graph", "following", "/api/v1/me/following/{userId}", "PUT DELETE")
@@ -135,6 +143,83 @@ def start(name):
                             stderr=subprocess.STDOUT, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     stdout.close()
     return proc
+
+def gmail_settings():
+    if not sys.stdin.isatty():
+        raise SystemExit("Run Gmail setup in an interactive PowerShell window.")
+    try:
+        sender = input("Gmail address used to send mail: ").strip()
+    except EOFError:
+        raise SystemExit("Open PowerShell directly to enter the Gmail credentials.")
+    if not sender.lower().endswith(("@gmail.com", "@googlemail.com")) or sender.startswith("@"):
+        raise SystemExit("Enter a personal Gmail sender address.")
+    password = "".join(getpass("Google App Password (hidden): ").split())
+    if len(password) != 16:
+        raise SystemExit("Enter the 16-character Google App Password.")
+
+    try:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as smtp:
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.login(sender, password)
+    except (smtplib.SMTPException, OSError):
+        raise SystemExit("Gmail SMTP authentication did not pass. Identity is still using its previous configuration.")
+
+    return {
+        "SMTP_HOST": "smtp.gmail.com",
+        "SMTP_PORT": "587",
+        "SMTP_AUTH": "true",
+        "SMTP_STARTTLS": "true",
+        "SMTP_USERNAME": sender,
+        "SMTP_PASSWORD": password,
+        "IDENTITY_AUTH_MAIL_FROM": sender,
+        "IDENTITY_VERIFICATION_URL": "http://127.0.0.1:15174/verify/result",
+        "SPRING_APPLICATION_JSON": json.dumps(
+            {"spring": {"mail": {"properties": {"mail.smtp.ssl.checkserveridentity": "true"}}}}
+        ),
+    }
+
+
+def stop_local_identity():
+    jar = ROOT / "services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar"
+    if not jar.is_file():
+        raise SystemExit("Build the local Identity JAR before switching mail providers.")
+    pending = subprocess.check_output(
+        ["docker", "exec", "tutornet-social-main-identity-postgres-1", "psql", "-U", "identity_e2e",
+         "-d", "identity_e2e", "-Atc", "select count(*) from identity_mail_deliveries where expires_at > now()"],
+        text=True,
+    ).strip()
+    if pending != "0":
+        raise SystemExit("Mail from the previous local session is still queued. Let Mailpit finish before switching.")
+
+    check = """
+$ErrorActionPreference = 'Stop'
+$listeners = @(Get-NetTCPConnection -State Listen -LocalPort 18080 -ErrorAction SilentlyContinue)
+foreach ($processId in ($listeners.OwningProcess | Sort-Object -Unique)) {
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId=$processId"
+    if ($process.Name -ne 'java.exe' -or [string]::IsNullOrWhiteSpace($process.CommandLine) -or
+        $process.CommandLine.IndexOf($env:TUTORNET_LOCAL_IDENTITY_JAR, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        throw 'Port 18080 is occupied by a process outside the TutorNet local Identity runner.'
+    }
+}
+foreach ($processId in ($listeners.OwningProcess | Sort-Object -Unique)) {
+    Stop-Process -Id $processId
+    Wait-Process -Id $processId -Timeout 15 -ErrorAction SilentlyContinue
+}
+"""
+    shell = shutil.which("pwsh") or shutil.which("powershell")
+    if not shell:
+        raise SystemExit("Use the local Windows PowerShell runner to switch Identity.")
+    subprocess.run(
+        [shell, "-NoProfile", "-Command", check],
+        check=True,
+        env={**os.environ, "TUTORNET_LOCAL_IDENTITY_JAR": str(jar)},
+    )
+
+
+if gmail:
+    overrides["identity"].update(gmail_settings())
+    stop_local_identity()
+    print("Gmail SMTP authentication passed. Starting local Identity.", flush=True)
 
 processes = {}
 try:

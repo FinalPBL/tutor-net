@@ -43,3 +43,13 @@ hồ sơ chưa đủ điều kiện hiển thị, và gợi ý theo hai bước 
 trường hợp người được gợi ý đã được follow và trường hợp mất trung gian duy nhất.
 Chế độ này kiểm tra lại luồng chính của bốn service và bỏ qua bước đọc API Messaging
 và Notification.
+
+## Gửi xác minh đến Gmail trên local
+
+Dùng một tài khoản Gmail gửi thư. Bật xác minh hai bước và tạo Google App Password cho tài khoản gửi. Trong PowerShell, chạy từ thư mục gốc checkout đã khởi động runtime:
+
+    & "$env:LOCALAPPDATA\TutorNet\social-main-gmail\Scripts\python.exe" integration-tests/social-main-e2e/start.py identity --gmail
+
+Nhập địa chỉ Gmail gửi thư và App Password ở ô nhập ẩn. Runner thử xác thực SMTP trước khi khởi động lại riêng Identity, giữ khóa ký và dữ liệu của phiên local. App Password chỉ được truyền cho tiến trình Identity. Email mới dùng trang xác minh của Web local. Mở thư và bấm xác minh trên cùng máy đang chạy Web.
+
+Bộ kiểm thử tự động dùng Mailpit. Quay lại Mailpit bằng cách dừng tiến trình Identity local rồi chạy start.py identity.
