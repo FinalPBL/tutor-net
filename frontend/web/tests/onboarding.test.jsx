@@ -8,7 +8,7 @@ const LEGACY_PREVIEW_KEYS = ['tutornet.ui-preview.onboarding.v2', 'tutornet.ui-p
 
 let storage
 let auth
-const signIn = () => auth.set('access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature')
+const signIn = () => auth.set('access_token', 'mock-session')
 const signOut = () => auth.delete('access_token')
 
 beforeEach(() => {

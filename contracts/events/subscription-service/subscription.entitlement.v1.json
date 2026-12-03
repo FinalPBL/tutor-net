@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tutornet.dev/contracts/events/subscription-service/subscription.entitlement.v1.json",
+  "type": "object",
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "enum": ["subscription.entitlement.changed.v1"] },
+    "eventVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "const": "subscription-service" },
+    "payload": {
+      "type": "object",
+      "required": ["userId", "plan", "status"],
+      "properties": {
+        "userId": { "type": "string", "format": "uuid" },
+        "plan": { "enum": ["FREE", "PLUS", "PRO"] },
+        "status": { "enum": ["ACTIVE", "EXPIRED", "CANCELLED"] },
+        "quotaLimit": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

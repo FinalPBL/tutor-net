@@ -62,6 +62,24 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void existingDatabaseWithOutboxAndInboxUpgradesToTutorApplications() throws Exception {
+        var builder = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .cleanDisabled(false);
+        Flyway previous = builder.target("300").load();
+        previous.clean();
+        previous.migrate();
+        assertThat(columnNames("tutor_profiles")).doesNotContain("explicit_application");
+
+        builder.target("301").load().migrate();
+        assertThat(columnNullable("tutor_profiles", "explicit_application")).isEqualTo("NO");
+    }
+
+    @Test
     void optionalCapabilityMigrationsApplyWhenEnabled() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

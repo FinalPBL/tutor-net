@@ -142,6 +142,11 @@ search:
   jwk-set-uri: ${SEARCH_JWK_SET_URI:}
   audience: ${SEARCH_AUDIENCE:tutornet-api}
   operator-client-ids: ${SEARCH_OPERATOR_CLIENT_IDS:}
+  legacy-skill-enabled: ${SEARCH_LEGACY_SKILL_ENABLED:false}
+  skill-url: ${SEARCH_SKILL_URL:}
+  skill-token: ${SEARCH_SKILL_TOKEN:}
+  legacy-reputation-enabled: ${SEARCH_LEGACY_REPUTATION_ENABLED:false}
+  legacy-opportunity-enabled: ${SEARCH_LEGACY_OPPORTUNITY_ENABLED:false}
   legacy-profile-enabled: ${SEARCH_LEGACY_PROFILE_ENABLED:false}
   profile-url: ${SEARCH_PROFILE_URL:}
   profile-token: ${SEARCH_PROFILE_TOKEN:}

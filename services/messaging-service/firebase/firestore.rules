@@ -16,17 +16,11 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid in resource.data.members;
       allow write: if false;
 
-      // The document id is the client message id: resending the same id is an update, which is refused, so a
-      // retry cannot duplicate a message (BR-MS-06). Messages are never edited or deleted.
+      // The service writes messages through the Admin SDK so it can repair the durable event path.
+      // Clients only read realtime messages; client writes would bypass eligibility and notification.
       match /messages/{messageId} {
         allow read: if isMember(conversationId);
-        allow create: if isMember(conversationId)
-          && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt'])
-          && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
-          && request.resource.data.text.size() <= 4000
-          && request.resource.data.sentAt == request.time;
+        allow write: if false;
       }
 
       // Read state per member (FR-MS-06): messages with sentAt <= lastReadAt are read. Server time only.

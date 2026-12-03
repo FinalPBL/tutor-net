@@ -48,8 +48,20 @@ public final class AuthenticationUseCase implements AuthOperations {
         String hash = passwords.encode(PasswordPolicy.validateNewPassword(password));
         IdentityStore.RegistrationResult result = store.register(normalized, hash, clock.instant());
         IdentityAccount account = result.account();
-        if (result.created()) provisioningEvents.publish(account.userId(), null);
-        sendAction(account, "VERIFY_EMAIL", verificationTtl);
+        if (result.created()) {
+            provisioningEvents.publish(account.userId(), null);
+            sendAction(account, "VERIFY_EMAIL", verificationTtl);
+        } else {
+            // Neither registrant has proved mailbox ownership. Kill the old password and every
+            // VERIFY_EMAIL link (a verify link would otherwise attach the first registrant's password
+            // to the verified mailbox). RESET_PASSWORD links only reach the mailbox owner, so they
+            // stay valid: repeated registrations cannot invalidate the link the owner is using.
+            store.disableUnverifiedCredential(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
+            account = store.lockUser(account.userId()).orElseThrow();
+            if (!store.actionRecentlySent(
+                    account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
+                sendAction(account, "RESET_PASSWORD", resetTtl);
+        }
         return new Registration(account.userId(), account.accountId());
     }
 

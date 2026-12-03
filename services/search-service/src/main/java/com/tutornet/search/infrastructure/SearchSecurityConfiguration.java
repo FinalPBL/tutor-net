@@ -1,5 +1,7 @@
 package com.tutornet.search.infrastructure;
 
+import com.nimbusds.jose.JOSEObjectType;
+import com.nimbusds.jose.proc.DefaultJOSEObjectTypeVerifier;
 import com.tutornet.search.platform.security.RestAccessDeniedHandler;
 import com.tutornet.search.platform.security.RestAuthenticationEntryPoint;
 import java.net.URI;
@@ -33,12 +35,19 @@ public class SearchSecurityConfiguration {
                 && !("http".equals(keys.getScheme())
                         && Set.of("localhost", "127.0.0.1", "[::1]").contains(keys.getHost())))
             throw new IllegalArgumentException("JWKS requires HTTPS outside loopback");
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(p.jwkSetUri()).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(p.jwkSetUri())
+                .validateType(false)
+                .jwtProcessorCustomizer(processor -> processor.setJWSTypeVerifier(new DefaultJOSEObjectTypeVerifier<>(
+                        new HashSet<>(Arrays.asList(null, JOSEObjectType.JWT, new JOSEObjectType("at+jwt"))))))
+                .build();
         OAuth2TokenValidator<Jwt> audience = jwt -> jwt.getAudience().contains(p.audience())
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Invalid Search audience", null));
-        decoder.setJwtValidator(
-                new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(p.issuer()), audience));
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                new JwtTimestampValidator(),
+                new JwtIssuerValidator(p.issuer()),
+                new JwtClaimValidator<java.time.Instant>(JwtClaimNames.EXP, Objects::nonNull),
+                audience));
         http.securityMatcher("/api/v1/search/**", "/internal/v1/search/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

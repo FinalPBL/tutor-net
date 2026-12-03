@@ -1,5 +1,6 @@
 package com.tutornet.profile.application.usecase;
 
+import com.tutornet.profile.application.error.ApiException;
 import com.tutornet.profile.application.port.in.command.Commands.*;
 import com.tutornet.profile.application.port.in.dto.Responses.*;
 import com.tutornet.profile.application.port.out.EventJournal;
@@ -58,10 +59,14 @@ public class ProfileService implements com.tutornet.profile.application.port.in.
 
     @Transactional
     public Mine patch(UUID user, ProfilePatch c, AccessContext access) {
-        for (String role : List.of("LEARNER", "TUTOR"))
-            if ((role.equals("LEARNER") ? c.learner().present() : c.tutor().present()) && !access.permits(role))
-                throw new com.tutornet.profile.application.error.ApiException(
-                        403, "FORBIDDEN", "Role required", role.toLowerCase(Locale.ROOT));
+        boolean learner = access.permits("LEARNER");
+        boolean tutor = access.permits("TUTOR");
+        if (c.learner().present() && !learner) {
+            throw new ApiException(403, "FORBIDDEN", "Role required", "learner");
+        }
+        if (c.tutor().present() && !learner && !tutor) {
+            throw new ApiException(403, "FORBIDDEN", "Role required", "tutor");
+        }
         var p = profiles.lock(user);
         var now = Instant.now(clock);
         if (c.fullName().present()) p.rename(c.fullName().value(), now);
@@ -81,6 +86,7 @@ public class ProfileService implements com.tutornet.profile.application.port.in.
                 p.tutor(
                         t.experienceYears().or(old == null ? null : old.experienceYears()),
                         t.teachingMode().or(old == null ? null : old.teachingMode()),
+                        !tutor,
                         now);
             } catch (DomainException e) {
                 throw new DomainException(e.code(), e.getMessage(), "tutor." + e.field());

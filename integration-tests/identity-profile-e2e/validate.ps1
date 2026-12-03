@@ -93,9 +93,40 @@ function Get-A04StartupComponentDiagnostic([string]$Name, [string[]]$LogPaths) {
         }
     }
 
+    $semanticLines = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $lines) {
+        $semanticLines.Add($line)
+        if ($line.TrimStart().StartsWith('{')) {
+            try {
+                $record = $line | ConvertFrom-Json
+                foreach ($property in @('message', 'stack_trace', 'stackTrace', 'exception', 'thrown')) {
+                    $value = $record.PSObject.Properties[$property]?.Value
+                    if ($value -is [string] -and -not [string]::IsNullOrWhiteSpace($value)) {
+                        foreach ($fragment in ($value -split '\r?\n')) {
+                            if (-not [string]::IsNullOrWhiteSpace($fragment)) { $semanticLines.Add($fragment) }
+                        }
+                    }
+                }
+                if ($record.error) {
+                    foreach ($property in @('type', 'message', 'stack_trace', 'stackTrace')) {
+                        $value = $record.error.PSObject.Properties[$property]?.Value
+                        if ($value -is [string] -and -not [string]::IsNullOrWhiteSpace($value)) {
+                            foreach ($fragment in ($value -split '\r?\n')) {
+                                if (-not [string]::IsNullOrWhiteSpace($fragment)) { $semanticLines.Add($fragment) }
+                            }
+                        }
+                    }
+                }
+            } catch {
+                # Preserve the raw line; malformed log records are handled by the
+                # existing conservative allowlists below.
+            }
+        }
+    }
+
     $exceptionClasses = [System.Collections.Generic.List[string]]::new()
     $stackContext = [System.Collections.Generic.List[string]]::new()
-    foreach ($line in $lines) {
+    foreach ($line in $semanticLines) {
         if ($line -match '(?:Caused by:\s*|Exception in thread "[^"]+"\s+|^\s*)([A-Za-z_][A-Za-z0-9_.$]*(?:Exception|Error))(?=:|\s|$)') {
             $className = $Matches[1]
             if ($className -match '^(?:[A-Za-z_][A-Za-z0-9_$]*\.)+[A-Za-z_][A-Za-z0-9_$]*(?:Exception|Error)$' -and $className -notin $exceptionClasses) {
@@ -116,8 +147,8 @@ function Get-A04StartupComponentDiagnostic([string]$Name, [string[]]$LogPaths) {
     [pscustomobject]@{
         name = $Name
         logAvailable = $available
-        startupFailed = [bool]($lines -match 'APPLICATION FAILED TO START')
-        startupComplete = [bool]($lines -match '^.*Started [A-Za-z0-9_.$]+ in [0-9.]+ seconds.*$')
+        startupFailed = [bool]($semanticLines -match 'APPLICATION FAILED TO START')
+        startupComplete = [bool]($semanticLines -match '^.*Started [A-Za-z0-9_.$]+ in [0-9.]+ seconds.*$')
         exceptionClasses = @($exceptionClasses | Select-Object -First 8)
         stackContext = @($stackContext | Select-Object -First 12)
     }

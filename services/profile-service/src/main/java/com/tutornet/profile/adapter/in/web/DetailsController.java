@@ -26,7 +26,8 @@ public class DetailsController {
 
     private UUID user(Jwt jwt, boolean education) {
         UUID id = policy.user(jwt);
-        policy.owner(id, education ? null : "TUTOR");
+        if (education) policy.owner(id, null);
+        else policy.reader(id);
         return id;
     }
 

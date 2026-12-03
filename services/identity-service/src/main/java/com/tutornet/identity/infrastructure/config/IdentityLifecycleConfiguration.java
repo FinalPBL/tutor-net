@@ -5,6 +5,7 @@ import com.tutornet.identity.adapter.out.security.GoogleIdTokenVerifier;
 import com.tutornet.identity.application.port.in.IdentityLifecycleOperations;
 import com.tutornet.identity.application.port.out.*;
 import com.tutornet.identity.application.usecase.IdentityLifecycleUseCase;
+import com.tutornet.identity.application.usecase.PasswordProofThrottle;
 import com.tutornet.identity.platform.id.IdGenerator;
 import java.time.Clock;
 import java.util.*;
@@ -57,6 +58,7 @@ public class IdentityLifecycleConfiguration {
             IdentityProvisioningEventPublisher provisioningEvents,
             Clock clock,
             IdentityAuthProperties p,
+            PasswordProofThrottle proofs,
             PlatformTransactionManager manager) {
         var source = new NameMatchTransactionAttributeSource();
         source.addTransactionalMethod("*", new RuleBasedTransactionAttribute());
@@ -78,7 +80,8 @@ public class IdentityLifecycleConfiguration {
                 clock,
                 p.accessTtl(),
                 p.refreshTtl(),
-                p.emailChangeTtl()));
+                p.emailChangeTtl(),
+                proofs));
         proxy.addAdvice(advice);
         return (IdentityLifecycleOperations) proxy.getProxy();
     }

@@ -26,4 +26,10 @@ public record Conversation(UUID id, UUID participantA, UUID participantB, Instan
     public UUID peerOf(UUID user) {
         return user.equals(participantA) ? participantB : participantA;
     }
+
+    public void requireMember(UUID user) {
+        if (user == null || (!user.equals(participantA) && !user.equals(participantB))) {
+            throw DomainException.forbidden("You are not a member of this conversation");
+        }
+    }
 }

@@ -19,18 +19,22 @@ public class HttpProjectionSnapshots implements ProjectionSnapshots {
     private final ProjectionCodec codec;
     private final Map<ProjectionSource, Endpoint> sources;
     private final Endpoint profile;
+    private final Endpoint skill;
 
     public HttpProjectionSnapshots(
             RestClient http,
             ObjectMapper json,
             ProjectionCodec codec,
             Map<ProjectionSource, Endpoint> sources,
-            Endpoint profile) {
+            Endpoint profile,
+            Endpoint skill) {
         this.http = http;
         this.json = json;
         this.codec = codec;
         this.sources = Map.copyOf(sources);
         this.profile = profile;
+        this.skill = skill;
+        if (skill != null) validateEndpoint(skill);
         sources.values().forEach(HttpProjectionSnapshots::validateEndpoint);
         if (profile != null) validateEndpoint(profile);
     }
@@ -127,6 +131,32 @@ public class HttpProjectionSnapshots implements ProjectionSnapshots {
                     rates);
         } catch (RuntimeException e) {
             throw SearchFailure.unavailable("PROFILE_SNAPSHOT_INVALID");
+        }
+    }
+
+    @Override
+    public ProjectionData.Skills skills(UUID userId) {
+        if (skill == null || skill.token() == null || skill.token().isBlank())
+            throw SearchFailure.unavailable("SKILL_CREDENTIAL_REQUIRED");
+        var response =
+                get(skill, URI.create(skill.url().replaceAll("/+$", "") + "/api/v1/tutors/" + userId + "/capability"));
+        try {
+            if (!response.path("tutorUserId").asText().equals(userId.toString())
+                    || !response.path("teachingPairs").isArray()
+                    || !response.path("skillIds").isArray())
+                throw new IllegalArgumentException("Invalid Skill capability response");
+            var capabilities = new ArrayList<ProjectionData.Capability>();
+            for (var pair : response.path("teachingPairs")) {
+                capabilities.add(new ProjectionData.Capability(
+                        UUID.fromString(pair.path("subjectId").asText()),
+                        List.of(UUID.fromString(pair.path("gradeId").asText())),
+                        List.of()));
+            }
+            // Owner skillIds are independent of teachingPairs, not per-subject skills.
+            // Do not invent a relationship or use updatedAt as a monotonic revision.
+            return new ProjectionData.Skills(capabilities);
+        } catch (RuntimeException e) {
+            throw SearchFailure.unavailable("SKILL_SNAPSHOT_INVALID");
         }
     }
 

@@ -78,3 +78,21 @@ Report `.local` có thể chứa token/request đầy đủ và không được 
 ## Giới hạn
 
 Identity là WireMock; Search là phía đọc projection giả lập, chưa tích hợp dịch vụ thật. Không có bước chuyển dữ liệu database v2, triển khai production hoặc chính sách vận hành tự động cho outbox DEAD. Dữ liệu và source v2 giữ riêng. Chưa commit/push thay đổi.
+
+## Become a Tutor
+
+- A registered and verified Learner can create a private Tutor draft with the tutor
+  section of PATCH /api/v1/profiles/me. The current request requires experience
+  years and teaching mode to create the extension. A valid name is required to
+  submit. Experiences, certificates, rates and teaching areas use the existing
+  owner endpoints. Subject and grade declarations remain owned by Skill.
+- POST /api/v1/profiles/me/tutor/verification-requests moves DRAFT or REJECTED to
+  PENDING. The owner reads progress at tutor.verificationStatus in GET
+  /api/v1/profiles/me. A submitted application cannot be edited through the
+  Tutor draft endpoints during review.
+- ADMIN lists pending requests using GET /api/v1/admin/profiles?status=PENDING.
+  POST /api/v1/admin/tutors/{userId}/verification decides a PENDING application.
+  Profile writes the final status and the decision event in one transaction.
+- An application is eligible for public Tutor views when VERIFIED, the target
+  has the TUTOR role in Identity, and the public profile fields are complete.
+  Existing Tutor profiles retain their legacy visibility and verification behavior.

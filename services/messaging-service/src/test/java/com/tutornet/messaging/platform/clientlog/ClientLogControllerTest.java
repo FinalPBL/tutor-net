@@ -86,7 +86,7 @@ class ClientLogControllerTest {
         mockMvc.perform(post("/api/v1/client-logs/batch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(batch)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
     }
 
     @Test
@@ -99,7 +99,7 @@ class ClientLogControllerTest {
         mockMvc.perform(post("/api/v1/client-logs/batch")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(batch)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
     }
 
     @Test

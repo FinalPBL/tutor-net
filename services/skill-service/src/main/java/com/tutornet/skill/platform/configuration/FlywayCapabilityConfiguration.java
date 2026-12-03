@@ -14,7 +14,8 @@ public class FlywayCapabilityConfiguration {
     public FlywayConfigurationCustomizer flywayCapabilityCustomizer(
             @Value("${platform.idempotency.enabled:false}") boolean idempotencyEnabled,
             @Value("${platform.messaging.outbox.enabled:false}") boolean outboxEnabled,
-            @Value("${platform.messaging.inbox.enabled:false}") boolean inboxEnabled) {
+            @Value("${platform.messaging.inbox.enabled:false}") boolean inboxEnabled,
+            @Value("${skill.catalog-seed.enabled:false}") boolean catalogSeedEnabled) {
         return configuration -> {
             List<String> locations = new ArrayList<>();
             locations.add("classpath:db/migration/core");
@@ -26,6 +27,10 @@ public class FlywayCapabilityConfiguration {
             }
             if (inboxEnabled) {
                 locations.add("classpath:db/migration/optional/inbox");
+            }
+            // Fixed starter catalog: on by default (application.yml), off in the test profile.
+            if (catalogSeedEnabled) {
+                locations.add("classpath:db/seed");
             }
             configuration.locations(locations.toArray(new String[0]));
         };

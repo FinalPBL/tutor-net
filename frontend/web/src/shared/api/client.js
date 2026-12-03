@@ -8,7 +8,7 @@ import { CLIENT_TELEMETRY_ENABLED, createClientTelemetry } from '@/shared/observ
 export const REFRESH_PATH = '/api/v1/auth/token/refresh'
 
 // Unauthenticated Identity endpoints. A 401 from these is a real answer (wrong password,
-// invalid token…), never a reason to refresh, and they are sent without a bearer token.
+// invalid tokenâ€¦), never a reason to refresh, and they are sent without a bearer token.
 const AUTH_ENDPOINT_PATTERN = /^\/api\/v1\/auth\/(login|register|google|refresh|token\/refresh|logout|verification\/|email-verifications\/|password\/reset\/|password-reset)/
 
 // Session epoch: bumped when a session starts (login) or ends (logout/clear); refresh
@@ -26,7 +26,7 @@ function writeTokens(access, refresh) {
 // Session-change listeners (login, logout, forced clear, and another tab changing the stored
 // access token). User-scoped caches subscribe so one account never sees another's data.
 const sessionListeners = new Set()
-// Listeners receive the cause: 'set' (sign-in), 'clear' (sign-out) or 'storage' (another tab;
+// Listeners receive 'set' (sign-in), 'clear' (sign-out), 'rotate' or 'storage' (another tab;
 // a refresh rotation there also lands here, so listeners compare the token subject).
 const notifySessionChange = cause => sessionListeners.forEach(listener => listener(cause))
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -51,6 +51,7 @@ export const tokenStore = {
   // Same session, rotated tokens (refresh). Does not change the epoch.
   rotate(access, refresh) {
     writeTokens(access, refresh)
+    notifySessionChange('rotate')
   },
   clear() {
     sessionEpoch += 1
@@ -109,10 +110,11 @@ class StaleSessionError extends Error {
 let refreshing = null
 
 // Single-flight: concurrent 401s share one refresh request.
-function refreshSession() {
+export function refreshSession() {
   if (refreshing) return refreshing
   const epoch = tokenStore.epoch
   const usedRefreshToken = tokenStore.refresh
+  if (!usedRefreshToken) return Promise.reject(new StaleSessionError())
   refreshing = axios
     .post(joinApiUrl(API_BASE_URL, REFRESH_PATH), { refreshToken: usedRefreshToken })
     .then(({ data }) => {

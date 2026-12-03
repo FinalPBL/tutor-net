@@ -237,6 +237,77 @@ def test_startup_diagnostics_keep_exception_class_and_stack_but_drop_log_message
         assert all("message" not in item for item in payload["components"])
 
 
+def test_startup_diagnostics_parse_logstash_json_and_drop_fields():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        profile_stdout = root / "profile.stdout.log"
+        profile_stderr = root / "profile.stderr.log"
+        identity_stdout = root / "identity.stdout.log"
+        identity_stderr = root / "identity.stderr.log"
+        output = root / "startup-diagnostics.json"
+        profile_stdout.write_text(
+            json.dumps(
+                {
+                    "@timestamp": "2026-12-04T00:00:00Z",
+                    "level": "ERROR",
+                    "message": "APPLICATION FAILED TO START: clientSecret=do-not-export-this-value",
+                    "stack_trace": "org.springframework.beans.factory.BeanCreationException: access_token=do-not-export-this-value\n\tat com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)",
+                }
+            )
+            + "\n"
+            + json.dumps(
+                {
+                    "level": "ERROR",
+                    "message": "Caused by: java.lang.IllegalStateException: -----BEGIN PRIVATE KEY-----sensitive-content",
+                    "error": {
+                        "type": "java.lang.IllegalStateException",
+                        "stack_trace": "\tat org.springframework.boot.SpringApplication.run(SpringApplication.java:333)",
+                    },
+                }
+            )
+            + "\n"
+        )
+        profile_stderr.write_text("")
+        identity_stdout.write_text(json.dumps({"message": "Started IdentityApplication in 2.1 seconds"}) + "\n")
+        identity_stderr.write_text("")
+        result = subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-File",
+                str(ROOT / "validate.ps1"),
+                "-CaptureStartupDiagnostics",
+                "-FailedComponent",
+                "Profile",
+                "-OutputPath",
+                str(output),
+                "-IdentityStdoutPath",
+                str(identity_stdout),
+                "-IdentityStderrPath",
+                str(identity_stderr),
+                "-ProfileStdoutPath",
+                str(profile_stdout),
+                "-ProfileStderrPath",
+                str(profile_stderr),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        diagnostic = output.read_text()
+        assert "do-not-export-this-value" not in diagnostic
+        assert "sensitive-content" not in diagnostic
+        payload = json.loads(diagnostic)
+        profile = next(item for item in payload["components"] if item["name"] == "Profile")
+        assert profile["startupFailed"] is True
+        assert profile["startupComplete"] is False
+        assert "org.springframework.beans.factory.BeanCreationException" in profile["exceptionClasses"]
+        assert "java.lang.IllegalStateException" in profile["exceptionClasses"]
+        assert "com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)" in profile["stackContext"]
+
+
 def test_startup_failure_workflow_exports_only_sanitized_diagnostics_without_junit():
     runner = (ROOT / "run.ps1").read_text()
     workflow = (ROOT.parents[1] / ".github" / "workflows" / "identity-profile-e2e.yml").read_text()

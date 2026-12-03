@@ -4,13 +4,13 @@ image_pin: ministackorg/ministack:v1.5.36
 digest_capture_required_before_runtime: true
 tests:
   - id: s3-put-get-head
-    api: s3-compatible
+    service: s3-compatible
     operation: PutObject/GetObject/HeadObject
     data: synthetic-only
     endpoint_override: required
     assertion: object bytes and metadata round-trip without public exposure
   - id: s3-presigned-url
-    api: s3-compatible
+    service: s3-compatible
     operation: presigned PUT and GET
     data: synthetic-only
     endpoint_override: required

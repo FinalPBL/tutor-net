@@ -75,13 +75,14 @@ public final class Values {
     }
 
     public enum VerificationStatus {
+        DRAFT,
         PENDING,
         VERIFIED,
         REJECTED;
 
         public VerificationStatus decide(VerificationStatus decision) {
             if (this != PENDING) throw DomainException.state("Only PENDING records can be decided");
-            if (decision == null || decision == PENDING)
+            if (decision != VERIFIED && decision != REJECTED)
                 throw DomainException.invalid("status", "Use VERIFIED, REJECTED");
             return decision;
         }

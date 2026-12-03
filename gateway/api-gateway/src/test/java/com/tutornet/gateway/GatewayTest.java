@@ -154,6 +154,12 @@ class GatewayTest {
                             GatewayTest::relayAndCapture)
                         .get("/api/role", (q, s) -> s.sendString(Mono.just("role-ok")))
                         .post(
+                            "/api/v1/profiles/me/tutor/verification-requests",
+                            GatewayTest::relayAndCapture)
+                        .post(
+                            "/api/v1/admin/tutors/{userId}/verification",
+                            GatewayTest::relayAndCapture)
+                        .post(
                             "/api/v1/auth/register",
                             (q, s) -> s.sendString(Mono.just("registered")))
                         .post("/api/v1/auth/login", (q, s) -> s.sendString(Mono.just("logged-in")))
@@ -263,6 +269,24 @@ class GatewayTest {
                     Map.entry("gateway.routes[6].role", "TUTOR"),
                     Map.entry("gateway.routes[6].limit", "10"),
                     Map.entry("gateway.routes[6].window-ms", "1000"),
+                    Map.entry("gateway.routes[12].id", "profile-verification-request"),
+                    Map.entry(
+                        "gateway.routes[12].path",
+                        "/api/v1/profiles/me/tutor/verification-requests"),
+                    Map.entry("gateway.routes[12].methods[0]", "POST"),
+                    Map.entry("gateway.routes[12].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[12].relay-token", "true"),
+                    Map.entry("gateway.routes[12].limit", "20"),
+                    Map.entry("gateway.routes[12].window-ms", "60000"),
+                    Map.entry("gateway.routes[13].id", "profile-admin-tutor-verification"),
+                    Map.entry(
+                        "gateway.routes[13].path", "/api/v1/admin/tutors/{userId}/verification"),
+                    Map.entry("gateway.routes[13].methods[0]", "POST"),
+                    Map.entry("gateway.routes[13].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[13].relay-token", "true"),
+                    Map.entry("gateway.routes[13].role", "ADMIN"),
+                    Map.entry("gateway.routes[13].limit", "30"),
+                    Map.entry("gateway.routes[13].window-ms", "60000"),
                     Map.entry("management.tracing.export.enabled", "false"),
                     Map.entry("logging.level.root", "INFO")))
             .run();
@@ -543,6 +567,20 @@ class GatewayTest {
     var forbidden = get("/api/role", tokenWithRole("learner", "gateway-test", "LEARNER"));
     assertEquals(403, forbidden.statusCode());
     assertTrue(forbidden.headers().firstValue("WWW-Authenticate").isEmpty());
+  }
+
+  @Test
+  void relaysTutorApplicationForLearnerAndRestrictsDecisionsToAdmins() throws Exception {
+    String submit = "/api/v1/profiles/me/tutor/verification-requests";
+    String decision = "/api/v1/admin/tutors/7adbe344-bb2d-42a2-9e82-8ed64639b030/verification";
+    var learner = tokenWithRole("applicant", "gateway-test", "LEARNER");
+    var admin = tokenWithRole("reviewer", "gateway-test", "ADMIN");
+    assertEquals(401, post(submit, "{}").statusCode());
+    assertEquals("relayed", post(submit, "{}", learner).body());
+    assertEquals("Bearer " + learner, relayedAuthorization.get());
+    assertEquals(403, post(decision, "{\"status\":\"VERIFIED\"}", learner).statusCode());
+    assertEquals("relayed", post(decision, "{\"status\":\"REJECTED\"}", admin).body());
+    assertEquals("Bearer " + admin, relayedAuthorization.get());
   }
 
   @Test

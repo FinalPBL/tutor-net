@@ -16,8 +16,11 @@ quyền, credential và vận hành với owner trước khi nối hệ thống 
 - `SEARCH_ENABLED=true`, issuer/JWKS/audience đúng môi trường. JWKS/source HTTP chỉ
   được phép loopback; môi trường khác dùng HTTPS. Không tự tạo credential ở Identity.
 - `KAFKA_ENABLED=true` bật consumer draft. Cấp ACL consume cho 5 topic trong source
-  contracts, publish `.DLT`, và provision DLT có số partition tối thiểu bằng topic
-  nguồn. Auto-create topic trong broker test không phải chính sách production.
+  contracts, cùng quyền create/publish cho DLT của Search. Topic `search.*` dùng
+  `<topic>.DLT`; topic của owner dùng `search.<topic>.DLT` để không trộn lỗi với
+  service khác. Khi khởi động, Search tự khai báo các DLT này qua KafkaAdmin (số
+  partition/replica theo mặc định broker), nên không cần `auto.create.topics.enable`.
+  Record DLT được chia partition theo key, không cần số partition khớp topic nguồn.
 - `SEARCH_OPERATOR_CLIENT_IDS` là allowlist client vận hành, tách với role người dùng.
   Mỗi token phải có scope `search.rebuild`. Không coi `/internal` là vùng tin cậy.
 - URL/token export được cấu hình bằng `search.sources.<source>.base-url/token`.
@@ -131,3 +134,35 @@ refetch public snapshot rồi thay toàn bộ fragment Profile dưới lock Sear
 Không trộn draft PROFILE events; Tutor full rebuild bị từ chối trong chế độ này vì
 Profile hiện chưa cung cấp revision/export. Bộ test xác minh shape public/hidden,
 không xác minh credential issuance hoặc producer delivery thật.
+
+## Skill notification mode (branch-backed, opt-in)
+
+See [audited owner contracts](integration-contracts.md#skill-opt-in-notification-compatibility-implemented).
+Enable `SEARCH_LEGACY_SKILL_ENABLED` only with `SEARCH_ENABLED`, `KAFKA_ENABLED`,
+`SEARCH_SKILL_URL` and `SEARCH_SKILL_TOKEN` deliberately configured. Credential
+issuance/renewal remains an owner integration prerequisite. The reader uses
+`skill.events`; failures go to `search.skill.events.DLT`, which Search declares at
+startup. Replay after repairing failures. Runtime defaults remain disabled.
+
+This mode serializes fetch-and-replace with Tutor writes, blocks versioned SKILLS
+snapshots and rejects Tutor rebuild. It does not bootstrap all preexisting Tutors.
+Catalog events without tutorUserId are ignored; no all-Tutor reindex on taxonomy
+changes is implied. Never switch draft/notification modes on an existing index
+without an agreed reinitialization/replay plan. The independently declared Skill IDs
+are not attributed to teaching pairs. Search query requests still read only ES.
+
+### Review and Marketplace owner events
+
+See [audited owner contracts](integration-contracts.md#branch-follow-up--2026-12-02).
+`SEARCH_LEGACY_REPUTATION_ENABLED` reads `review.events.v1`;
+`SEARCH_LEGACY_OPPORTUNITY_ENABLED` reads `marketplace.events.v1`. Both require
+`SEARCH_ENABLED` and `KAFKA_ENABLED`, need no owner credential, and default to
+false. Failures go to `search.review.events.v1.DLT` and
+`search.marketplace.events.v1.DLT`, declared by Search at startup. Events carry no
+source revision, so Search stores the envelope `occurredAt` (microseconds) as the
+fragment revision and ignores an event older than the stored one: replaying the DLT
+cannot restore an older summary or reopen a closed Opportunity.
+Each mode blocks the matching versioned snapshots and full rebuild of its index. A
+rebuild queued or running before a mode was enabled is failed
+(`<SOURCE>_EXPORT_VERSION_REQUIRED` or `OWNER_NATIVE_SOURCE_ENABLED`) instead of
+swapping in an index that lacks owner-event writes.

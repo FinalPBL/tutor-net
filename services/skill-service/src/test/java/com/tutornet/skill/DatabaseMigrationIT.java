@@ -41,6 +41,51 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void localCatalogSeedLoadsFixedIdsAndIsIdempotent() throws Exception {
+        Flyway flyway = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core", "classpath:db/seed")
+                .cleanDisabled(false)
+                .load();
+        flyway.clean();
+        flyway.migrate();
+
+        assertThat(count("SELECT count(*) FROM subjects WHERE status = 'ACTIVE'"))
+                .isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM grades WHERE status = 'ACTIVE'")).isEqualTo(14);
+        assertThat(count("SELECT count(*) FROM skills")).isEqualTo(6);
+        assertThat(count("SELECT count(*) FROM subject_skills")).isEqualTo(15);
+        assertThat(count("SELECT count(*) FROM subjects WHERE code = 'MATH'"
+                        + " AND id = '00000000-0000-4000-a000-000000000101'"))
+                .as("fixed id other services and tests rely on")
+                .isEqualTo(1);
+        assertThat(count("SELECT sort_order FROM grades WHERE code = 'GRADE_10'"))
+                .isEqualTo(10);
+
+        // Running the seed again (Flyway re-runs a changed repeatable migration) adds nothing.
+        String seed = new String(
+                getClass()
+                        .getResourceAsStream("/db/seed/R__seed_skill_catalog.sql")
+                        .readAllBytes(),
+                java.nio.charset.StandardCharsets.UTF_8);
+        try (Connection connection =
+                DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            connection.createStatement().execute(seed);
+        }
+        assertThat(count("SELECT count(*) FROM subjects")).isEqualTo(10);
+        assertThat(count("SELECT count(*) FROM subject_skills")).isEqualTo(15);
+    }
+
+    private int count(String sql) throws Exception {
+        try (Connection connection = DriverManager.getConnection(
+                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                ResultSet rs = connection.createStatement().executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    @Test
     void optionalCapabilityMigrationsApplyWhenEnabled() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

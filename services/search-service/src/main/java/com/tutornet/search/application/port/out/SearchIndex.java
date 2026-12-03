@@ -17,6 +17,13 @@ public interface SearchIndex {
 
     void replaceLegacyProfile(String target, UUID id, ProjectionData.Profile profile);
 
+    void replaceLegacySkills(String target, UUID id, ProjectionData.Skills skills);
+
+    void replaceLegacy(String target, UUID id, ProjectionSource source, ProjectionData snapshot);
+
+    /** Replaces the fragment unless the stored one carries a higher {@code revision}. */
+    void replaceOrdered(String target, UUID id, ProjectionSource source, long revision, ProjectionData snapshot);
+
     long refreshAndCount(String index);
 
     void initialize(IndexType type);

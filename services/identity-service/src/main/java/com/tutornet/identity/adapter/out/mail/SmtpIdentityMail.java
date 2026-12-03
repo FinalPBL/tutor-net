@@ -27,6 +27,7 @@ public final class SmtpIdentityMail implements IdentityMailTransport {
         if (purpose.equals("CHANGE_EMAIL")) message.setSubject("TutorNET: confirm email change");
         // Fragment avoids putting the secret in HTTP server query/access logs. The UI must POST it.
         message.setText((verify ? verifyUrl : resetUrl) + "#token=" + token
+                + (purpose.equals("CHANGE_EMAIL") ? "&purpose=CHANGE_EMAIL" : "")
                 + "\nIf you did not request this, ignore this email.");
         try {
             sender.send(message);

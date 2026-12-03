@@ -50,6 +50,8 @@ public class AdminProfileController {
 
     @PostMapping("/api/v1/profiles/me/tutor/verification-requests")
     public Object request(@AuthenticationPrincipal Jwt jwt) {
-        return service.requestAgain(actor(jwt, "TUTOR"));
+        UUID user = policy.user(jwt);
+        policy.reader(user);
+        return service.requestAgain(user);
     }
 }

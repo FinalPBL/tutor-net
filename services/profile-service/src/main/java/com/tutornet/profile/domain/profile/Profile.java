@@ -19,6 +19,7 @@ public final class Profile {
             Integer experienceYears,
             TeachingMode teachingMode,
             VerificationStatus verificationStatus,
+            boolean application,
             Instant createdAt,
             Instant updatedAt) {}
 
@@ -166,7 +167,8 @@ public final class Profile {
     }
 
     public void changed(ProfileChanged.Kind kind) {
-        var e = new ProfileChanged(original.userId(), kind);
+        String avatarUrl = avatar == null ? null : "/api/v1/profiles/" + original.userId() + "/avatar";
+        var e = new ProfileChanged(original.userId(), kind, name, avatarUrl, updated);
         if (!events.contains(e)) events.add(e);
     }
 
@@ -200,47 +202,66 @@ public final class Profile {
     }
 
     public void tutor(Integer years, TeachingMode mode, Instant now) {
+        tutor(years, mode, false, now);
+    }
+
+    public void tutor(Integer years, TeachingMode mode, boolean application, Instant now) {
         new ExperienceYears(years);
         if (mode == null) throw DomainException.invalid("teachingMode", "Required");
-        var status = tutor == null || !Objects.equals(tutor.experienceYears(), years)
-                ? VerificationStatus.PENDING
-                : tutor.verificationStatus();
+        if (tutor != null) requireEditableTutor();
+        boolean explicitSubmission = tutor == null ? application : tutor.application();
+        if (tutor != null && !Objects.equals(tutor.experienceYears(), years)) resetTutor(now);
+        var status = tutor != null
+                ? tutor.verificationStatus()
+                : explicitSubmission ? VerificationStatus.DRAFT : VerificationStatus.PENDING;
         tutor = new Tutor(
                 tutor == null ? ids.get() : tutor.id(),
                 years,
                 mode,
                 status,
+                explicitSubmission,
                 tutor == null ? now : tutor.createdAt(),
                 now);
     }
 
     public void resetTutor(Instant now) {
-        if (tutor != null)
-            tutor = new Tutor(
-                    tutor.id(),
-                    tutor.experienceYears(),
-                    tutor.teachingMode(),
-                    VerificationStatus.PENDING,
-                    tutor.createdAt(),
-                    now);
+        if (tutor != null && !tutor.application()) {
+            setTutorStatus(VerificationStatus.PENDING, now);
+        }
+    }
+
+    public Tutor requireEditableTutor() {
+        var current = requireTutor();
+        if (current.application() && current.verificationStatus() == VerificationStatus.PENDING) {
+            throw DomainException.state("Submitted Tutor applications cannot be edited during review");
+        }
+        return current;
     }
 
     public void decide(VerificationStatus status, Instant now) {
-        var t = requireTutor();
-        tutor = new Tutor(
-                t.id(),
-                t.experienceYears(),
-                t.teachingMode(),
-                t.verificationStatus().decide(status),
-                t.createdAt(),
-                now);
+        setTutorStatus(requireTutor().verificationStatus().decide(status), now);
         changed(ProfileChanged.Kind.PROFILE);
     }
 
     public void resubmit(Instant now) {
-        requireTutor().verificationStatus().resubmit();
-        resetTutor(now);
+        var current = requireTutor();
+        if (!current.application() || current.verificationStatus() != VerificationStatus.DRAFT) {
+            current.verificationStatus().resubmit();
+        }
+        if (current.application()) Values.text(name, "fullName", 150, true);
+        setTutorStatus(VerificationStatus.PENDING, now);
         changed(ProfileChanged.Kind.PROFILE);
+    }
+
+    private void setTutorStatus(VerificationStatus status, Instant now) {
+        tutor = new Tutor(
+                tutor.id(),
+                tutor.experienceYears(),
+                tutor.teachingMode(),
+                status,
+                tutor.application(),
+                tutor.createdAt(),
+                now);
     }
 
     public Education education(UUID id) {
@@ -260,7 +281,7 @@ public final class Profile {
     }
 
     public void experience(Experience e, Instant now) {
-        requireTutor();
+        requireEditableTutor();
         experiences.removeIf(x -> x.id().equals(e.id()));
         experiences.add(e);
         resetTutor(now);
@@ -275,6 +296,7 @@ public final class Profile {
     }
 
     public void removeExperience(UUID id, Instant now) {
+        requireEditableTutor();
         experience(id);
         experiences.removeIf(e -> e.id().equals(id));
         resetTutor(now);
@@ -282,7 +304,7 @@ public final class Profile {
     }
 
     public void rate(BillingUnit unit, VndAmount amount, Instant now) {
-        requireTutor();
+        requireEditableTutor();
         var old =
                 rates.stream().filter(r -> r.billingUnit() == unit).findFirst().orElse(null);
         rates.removeIf(r -> r.billingUnit() == unit);
@@ -291,13 +313,13 @@ public final class Profile {
     }
 
     public void removeRate(String unit) {
-        requireTutor();
+        requireEditableTutor();
         if (!rates.removeIf(r -> r.billingUnit().name().equals(unit))) throw DomainException.missing();
         changed(ProfileChanged.Kind.RATE);
     }
 
     public void areas(List<UUID> ids, Instant now) {
-        requireTutor();
+        requireEditableTutor();
         if (new HashSet<>(ids).size() != ids.size()) throw DomainException.invalid("locationIds", "Duplicate location");
         var prior = List.copyOf(areas);
         areas.clear();

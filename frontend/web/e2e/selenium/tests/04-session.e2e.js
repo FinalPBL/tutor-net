@@ -135,7 +135,7 @@ e2eTest('SES-007', 'Route riêng tư khi chưa login và danh tính thật sau l
   assert.doesNotMatch(menuText, /Demo Mode|sample learner profile|Tutor Mode/)
   assert.match(menuText, /Become a Tutor/)
   await b.go('/become-a-tutor')
-  await b.waitText('Apply to Become a Tutor')
+  await b.waitText('Submit for review')
   assert.equal(await b.path(), '/become-a-tutor')
   assert.doesNotMatch(await b.text(), DEMO_IDENTITY)
   return { guest, menu: menuText.split('\n'), becomeTutor: await b.path() }

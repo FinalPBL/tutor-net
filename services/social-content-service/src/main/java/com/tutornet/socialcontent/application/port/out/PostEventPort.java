@@ -10,4 +10,6 @@ public interface PostEventPort {
     void postModerated(Post post);
 
     void postDeleted(Post post);
+
+    void postEngagementUpdated(Post post);
 }

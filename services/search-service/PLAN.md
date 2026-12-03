@@ -6,6 +6,21 @@
 > Người dùng đã chấp thuận semantics filter và triển khai Search với contract nguồn dự thảo, kiểm thử giả lập. **Chỉ sửa trong Search, tuyệt đối không sửa Identity**. Các GAP tích hợp owner thật vẫn mở.
 > Quyết định hiện hành: [design-decisions](docs/search/design-decisions.md), [OpenAPI](docs/search/openapi.yaml), [integration-contracts](docs/search/integration-contracts.md). Bằng chứng: [verification](docs/search/verification.md). Phần khảo sát bên dưới được giữ làm mốc lịch sử; đề xuất cũ được thay bằng quyết định tại các tài liệu này.
 
+## Follow-up 25/11/2026 — đối chiếu nhánh nguồn
+
+Đã fetch và đọc ba nhánh Profile/Skill/Marketplace; commit và kết quả ở
+[branch audit](docs/search/integration-contracts.md#branch-audit--2026-11-25).
+Các ghi chú khảo sát 27/10 bên dưới là lịch sử, không mô tả phiên bản owner mới nhất.
+
+- Profile: reuse adapter hiện có; contract event/snapshot vẫn khớp. Credential,
+  export/version và account invalidation chưa được đóng bằng E2E thật.
+- Skill: bổ sung adapter notification + HTTP theo teachingPairs thực tế. Không
+  tự bật Kafka/mode; không coi updatedAt là revision. Full rebuild bị chặn trong mode này.
+- Marketplace: đã có source, nhưng thiếu event tạo/sửa, stable export/revision và
+  mapping khu vực/tiền tệ/lịch. Ghi BACKEND_CONTRACT_GAP, không sửa owner.
+- Search: hỗ trợ header access token Identity `at+jwt`, giữ kiểm tra JWT và role.
+- Không đóng GAP-01…08 chỉ bằng đọc branch hoặc simulation.
+
 ## 1. Mục tiêu và cách theo dõi
 
 Search Service cung cấp tìm kiếm Tutor cho Learner và tìm Opportunity đang `OPEN` cho Tutor. Service sở hữu Search API, Elasticsearch read model và vòng đời rebuild; dữ liệu nghiệp vụ gốc vẫn thuộc các service nguồn.

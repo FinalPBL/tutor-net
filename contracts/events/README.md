@@ -51,3 +51,8 @@ capability events on `skill.events`.
 Profile's local proposal documents are not canonical cross-service contracts; new shared
 events belong under this directory and must name their producer, topic, key, version, and
 consumer responsibilities explicitly.
+
+## Profile events (proposed)
+
+[profile-service/](profile-service/README.md) proposes `profile.tutor.verification.decided`, which Identity
+consumes to grant or revoke the TUTOR role. Profile has not implemented it yet.
