@@ -2,7 +2,7 @@
 
 This directory is the **repository source of truth for the historical Git ADR files**. Every status below is scoped to the exact decision and implementation phase described by its file; a decision to implement source code does **not** authorize deployment, AWS spending, service activation, or release.
 
-> **Review baseline:** `dev@586bdae8ee4a6238f3310c613c9625a105c13a58` (2026-11-21). The file and its status statements must be rechecked against later ADR edits or merged implementation changes before a new release assessment.
+> **Review baseline:** `dev@c47be113277902c001b1d8d9df90258d1100ae7a` (2026-12-04). The file and its status statements must be rechecked against later ADR edits or merged implementation changes before a new release assessment.
 
 ## Canonical index (full paths disambiguate reused numbers)
 
