@@ -23,27 +23,10 @@
 /* The results button belongs to the mobile drawer, not the desktop filter rail. */
 .find-requests-filter-rail [data-testid="filter-panel-content"] > :last-child { display: none; }
 
+/* Shell, rails and heights come from the HomeLayout workspace variant; only the list scrolls here. */
 @media (min-width: 768px) {
-  .find-requests-layout [data-testid="three-column-layout"] {
-    height: calc(100dvh - var(--home-header-height));
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-    padding-block: var(--home-column-gap);
-    overflow: hidden;
-  }
-  .find-requests-layout [data-layout-slot],
-  .find-requests-layout main {
-    position: static;
-    min-height: 0;
-    height: 100%;
-  }
-  .find-requests-layout [data-layout-slot="left"] > div,
+  .find-requests-layout [data-rail-scroll] > div,
   .find-requests-filter-rail { height: 100%; }
   .find-requests-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .find-requests-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-  .find-requests-layout [data-layout-slot="right"] { overflow-y: auto; overscroll-behavior: contain; }
-}
-
-@media (min-width: 768px) and (max-width: 1023px) {
-  .find-requests-layout [data-layout-slot="right"] { display: none; }
 }

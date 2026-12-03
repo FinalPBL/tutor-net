@@ -1,5 +1,8 @@
-.messaging-shell { color: #292524; background: var(--color-surface); min-height: 100dvh; }
-.messaging-workspace { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); max-width: 1400px; height: calc(100dvh - 6rem); margin: 1rem auto; border: 1px solid #e7e5e4; border-radius: 12px; overflow: hidden; background: white; }
+/* The shell is exactly the viewport (FIX-15): the workspace takes what the navbar leaves, so only the
+   conversation list and the message history scroll, and the composer stays in view. */
+.messaging-shell { color: #292524; background: var(--color-surface); display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+.messaging-shell > header { flex-shrink: 0; }
+.messaging-workspace { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); max-width: 1400px; width: 100%; flex: 1 1 0; min-height: 0; margin: 1rem auto; border: 1px solid #e7e5e4; border-radius: 12px; overflow: hidden; background: white; }
 .messaging-workspace :is(button, a, input, textarea, select):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
 .messaging-list { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid #e7e5e4; }
 .messaging-list-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: 1.25rem 1rem .5rem; }
@@ -50,9 +53,9 @@
   .messaging-workspace :is(button, a) { transition: background-color 180ms, color 180ms, border-color 180ms; }
   .messaging-message { animation: feed-content-enter 180ms ease-out; }
 }
-@media (max-width: 1432px) { .messaging-workspace { margin-inline: 1rem; } }
+@media (max-width: 1432px) { .messaging-workspace { margin-inline: 1rem; width: auto; } }
 @media (max-width: 767px) {
-  .messaging-workspace { display: flex; flex-direction: column; margin: 0; height: calc(100dvh - 4rem); border: 0; border-radius: 0; }
+  .messaging-workspace { display: flex; flex-direction: column; margin: 0; border: 0; border-radius: 0; }
   .messaging-list { height: 100%; border: 0; }
   .messaging-chat { height: 100%; }
   .messaging-idle, .messaging-workspace.has-active .messaging-list { display: none; }

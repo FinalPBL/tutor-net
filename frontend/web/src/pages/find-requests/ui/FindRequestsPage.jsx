@@ -107,6 +107,7 @@ export function FindRequestsPage() {
   const filterProps = { filters, onChange: updateFilters, onClear: clearFilters, resultCount: rows.length, focusSection, unavailableSections: UNAVAILABLE_SECTIONS, hiddenVisibility: HIDDEN_VISIBILITY }
   return (
     <div className="find-requests-layout"><HomeLayout
+      variant="workspace"
       header={header}
       left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={myOffers} /><OpportunityFilters mode="desktop" {...filterProps} /></div>}
       mobileLeft={<OpportunityFilters mode="mobile" {...filterProps} />}
@@ -124,7 +125,7 @@ export function FindRequestsPage() {
             {activeCount > 0 && <ActiveFilterChips filters={withoutBudget(filters)} onChange={updateFilters} onFocus={setFocusSection} />}
             {open.isSuccess && open.hasNextPage && (searchText || activeCount > 0) && <p className="mt-1 text-xs text-stone-500">Search and filters apply to the requests loaded so far.</p>}
           </div>
-          <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
+          <div ref={listRef} data-scroll-region="center" className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
             {content}
             {open.isSuccess && (canShowMore || open.hasNextPage) && <PillButton onClick={showMore} disabled={open.isFetchingNextPage} className="w-full">{open.isFetchingNextPage ? 'Loading…' : 'Load more'}</PillButton>}
           </div>

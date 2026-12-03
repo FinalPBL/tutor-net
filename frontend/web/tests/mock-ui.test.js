@@ -39,18 +39,17 @@ describe('home layout slots', () => {
     expect(markup).toContain('min-[1024px]:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)_minmax(220px,1fr)]')
     expect(markup).toContain('data-layout-slot="left"')
     expect(markup).toContain('data-layout-slot="right"')
-    expect(markup.match(/overflow-y-auto/g)).toBeNull()
-    expect(markup).toContain('top-[var(--home-header-height)]')
+    expect(markup).toContain('top-[var(--home-rail-top)]')
     expect(markup).toContain('min-[1024px]:col-start-3')
     expect(markup).toContain('[--home-header-height:4rem]')
     expect(markup).toContain('[--home-column-gap:1rem]')
     expect(markup).toContain('w-full min-w-0')
-    expect(markup).toContain('applications-filter-rail')
-    expect(markup).toContain('@media (max-height: 36rem)')
     expect(markup).toContain('gap-4')
   })
 
-  test('shared layout gives both side slots sticky behavior without slot scrollbars', () => {
+  // FIX-15: rails are only as tall as their content so sticky really pins them below the navbar;
+  // a rail taller than the viewport scrolls on its own (left from 768px, right from 1024px).
+  test('shared layout pins both side slots and lets a tall rail scroll on its own', () => {
     vi.stubGlobal('React', React)
     const markup = renderToStaticMarkup(React.createElement(HomeLayout, {
       header: React.createElement('header', null, 'header'), left: React.createElement('div', null, 'LEFT'),
@@ -58,8 +57,13 @@ describe('home layout slots', () => {
     }))
     expect(markup).toContain('min-[768px]:sticky')
     expect(markup).toContain('min-[1024px]:sticky')
-    expect(markup).not.toContain('overflow-y-auto')
-    expect(markup).toContain('position: static')
+    expect(markup).toContain('min-[768px]:self-start')
+    expect(markup).not.toContain('self-stretch')
+    expect(markup).toContain('min-[768px]:max-h-[var(--home-rail-max-height)] min-[768px]:overflow-y-auto')
+    expect(markup).toContain('min-[1024px]:max-h-[var(--home-rail-max-height)] min-[1024px]:overflow-y-auto')
+    expect(markup).toContain('[--home-rail-max-height:calc(100dvh-var(--home-rail-top)-1.5rem)]')
+    expect(markup).toContain('data-layout-variant="page"')
+    expect(markup).not.toContain('position: static')
   })
 
   test.each([1024, 1280])('filter panel uses a bounded vertical scroll contract at %spx desktop width', viewportWidth => {

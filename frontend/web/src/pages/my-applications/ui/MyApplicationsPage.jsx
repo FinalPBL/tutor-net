@@ -114,10 +114,11 @@ export function MyApplicationsPage() {
   else panel = items.map(offer => <ApplicationCard key={offer.id} offer={offer} lookup={lookup} onOpen={() => openDetail(offer.opportunityId)} />)
 
   return <div className="my-applications-layout"><HomeLayout
+    variant="workspace"
     header={<AppHeader logoSrc={logoSrc} activeId={undefined} userInitials={user.initials} />}
     left={<ProfileSidebar user={user} applications={applications} applicationsActive />}
     center={<section className="my-applications-workspace">
-      <div ref={listRef} className="my-applications-list">
+      <div ref={listRef} data-scroll-region="center" className="my-applications-list">
       <Card padding="compact" className="my-applications-heading">
         <h1 className="text-lg font-semibold leading-snug text-stone-900">My Applications</h1>
         <p className="mt-1 text-xs leading-relaxed text-stone-500">Track your offers to learners and parents.</p>

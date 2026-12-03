@@ -70,7 +70,7 @@ function AdminShell() {
       </div>
     </header>
     <div className="mx-auto grid max-w-7xl gap-4 px-4 py-6 md:grid-cols-[220px_minmax(0,1fr)]">
-      <nav aria-label="Admin" className="h-fit rounded-xl border border-stone-200 bg-white p-3 md:sticky md:top-20">
+      <nav aria-label="Admin" className="h-fit rounded-xl border border-stone-200 bg-white p-3 md:sticky md:top-20 md:max-h-[calc(100dvh-6rem)] md:overflow-y-auto md:overscroll-contain [scrollbar-width:thin]">
         {ADMIN_NAV.map(group => <div key={group.section} className="mb-3 last:mb-0">
           <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-stone-400">{group.section}</p>
           <ul>{group.items.map(item => <li key={item.to}><NavLink to={item.to} className={linkClass}>{item.label}</NavLink></li>)}</ul>

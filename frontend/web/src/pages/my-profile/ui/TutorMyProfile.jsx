@@ -14,7 +14,6 @@ import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
 import logo from '@/shared/assets/logo.png'
-import './tutorMyProfile.css'
 
 function ProfileSection({ title, action, children }) {
   return <Card padding="compact"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold text-stone-900">{title}</h2>{action}</div><div className="mt-3">{children}</div></Card>
