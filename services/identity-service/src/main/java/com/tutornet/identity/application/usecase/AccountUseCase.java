@@ -258,6 +258,27 @@ public final class AccountUseCase implements AccountOperations {
         store.audit(c.userId(), id, (assigned ? "ROLE_GRANTED:" : "ROLE_REVOKED:") + role, why, clock.instant());
     }
 
+    public TutorRoleChange applyTutorVerification(UUID id, boolean verified, UUID decidedBy) {
+        // Same user lock as login, refresh and admin role changes, so a concurrent change cannot interleave.
+        if (identity.lockUser(id).isEmpty()) return TutorRoleChange.UNKNOWN_USER;
+        UserDetails u = store.user(id).orElse(null);
+        if (u == null) return TutorRoleChange.UNKNOWN_USER;
+        if (u.roles().contains("TUTOR") == verified) return TutorRoleChange.UNCHANGED;
+        var now = clock.instant();
+        store.setRole(id, "TUTOR", verified, now);
+        // A grant waits for the next refresh; a revoked tutor must not keep a token that still says TUTOR.
+        if (!verified) store.invalidate(id, now);
+        // The audit actor must be an Identity user: the deciding admin, else the target itself.
+        UUID actor = decidedBy != null && store.user(decidedBy).isPresent() ? decidedBy : id;
+        store.audit(
+                actor,
+                id,
+                (verified ? "ROLE_GRANTED:" : "ROLE_REVOKED:") + "TUTOR",
+                "PROFILE_TUTOR_VERIFICATION decidedBy=" + decidedBy,
+                now);
+        return verified ? TutorRoleChange.GRANTED : TutorRoleChange.REVOKED;
+    }
+
     public AccessContext accessContext(UUID id) {
         UserDetails u = readTarget(id);
         return new AccessContext(id, u.roles(), u.status().equals("ACTIVE") && u.emailVerified(), u.version());

@@ -80,10 +80,22 @@ cô lập của source hiện tại; chưa chạy lại smoke trên stack local.
   đã xác minh. Không có mật khẩu admin mặc định.
 
 ### 2.6. Tích hợp với service khác
-- `GET /.well-known/jwks.json`: khoá công khai để service khác tự kiểm tra JWT.
-- `GET /internal/v1/users/{id}/access-context`: trả role và trạng thái mới nhất,
-  chỉ client `profile-service` gọi được (Basic auth riêng; JWT người dùng bị từ chối).
-- Chưa kiểm chứng luồng end-to-end Identity–Profile; chưa phát sự kiện tạo Profile.
+- `GET /.well-known/jwks.json`: khoá công khai để service khác kiểm tra JWT.
+- `GET /internal/v1/users/{id}/access-context`: role và trạng thái mới nhất, chỉ client
+  `profile-service` gọi được.
+- Sự kiện `identity.user.created` qua transactional outbox (topic `identity.user-events.v1`),
+  cần bật `identity.provisioning.enabled`, `platform.messaging.outbox.enabled`,
+  `platform.messaging.kafka.enabled`.
+- **Become a Tutor**: nhận event
+  `profile.tutor.verification.decided` từ Profile trên topic `profile.events.v1`
+  ([contract đề xuất](../../contracts/events/profile-service/README.md)).
+  - `VERIFIED` → cấp role `TUTOR`, **giữ phiên**; lần refresh token kế tiếp sẽ có `TUTOR`.
+  - `REJECTED` → gỡ `TUTOR` và **thu hồi mọi phiên**.
+  - Mỗi `eventId` chỉ áp dụng một lần (inbox); event sai định dạng vào `profile.events.v1.DLT`.
+    Audit ghi `ROLE_GRANTED:TUTOR`/`ROLE_REVOKED:TUTOR` với người duyệt (`decidedBy`).
+  - Bật bằng `IDENTITY_TUTOR_VERIFICATION_ENABLED=true`, cần thêm `KAFKA_ENABLED=true` và
+    `INBOX_ENABLED=true` (thiếu thì app dừng khi khởi động).
+  - Phía Profile phát event này (cho phép LEARNER nộp hồ sơ tutor) nằm ở PR #105, chưa gộp vào `dev`.
 
 ## 3. Danh sách 45 API
 
