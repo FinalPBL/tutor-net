@@ -31,8 +31,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                     return null;
                 });
         Optional<IdentityAccount> existing = lockByEmail(email);
-        if (existing.isPresent())
-            return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
+        if (existing.isPresent()) return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);

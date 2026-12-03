@@ -1315,8 +1315,7 @@ class AuthenticationFlowIT {
         auth.verify(mail.token(email, "VERIFY_EMAIL"));
 
         assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
-        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!"))
-                .isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!")).isInstanceOf(AuthFailure.class);
     }
 
     @Test
