@@ -1,9 +1,10 @@
-# Temurin 21.0.12.1+1 on Alpine 3.24.2; pin the scanned multi-platform manifest (same base as skill-service).
-FROM eclipse-temurin:21-jre-alpine@sha256:51ab5e3302e7141ce665ca3ea85e8b5cd648eafbc3c0c90dd79d6537684e4555
+# Temurin 21.0.12.1+1 on Alpine 3.24; pin the official multi-platform manifest.
+FROM eclipse-temurin:21-jre-alpine-3.24@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 
-# Trivy: CVE-2026-111497 (brotli), CVE-2026-77214 (expat) are fixed in Alpine but not yet in the pinned image.
-RUN apk upgrade --no-cache brotli-libs libexpat \
-    && addgroup -S -g 65532 appgroup && adduser -S -D -H -u 65532 -G appgroup appuser
+# Apply current Alpine 3.24 package fixes before adding the non-root application user.
+RUN apk upgrade --no-cache \
+    && addgroup -S -g 65532 appgroup && adduser -S -D -H -u 65532 -G appgroup appuser \
+    && mkdir -p /app/logs && chown 65532:65532 /app/logs && chmod 0750 /app/logs
 WORKDIR /app
 COPY --chown=65532:65532 target/messaging-service-0.1.0-SNAPSHOT.jar app.jar
 USER 65532:65532
