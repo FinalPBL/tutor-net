@@ -254,7 +254,7 @@ class MessagingFlowIT {
                     + Base64.getEncoder()
                             .encodeToString(
                                     generator.generateKeyPair().getPrivate().getEncoded())
-                            + "\\n-----END " + "PRIVATE KEY-----\\n";
+                    + "\\n-----END " + "PRIVATE KEY-----\\n";
             Path file = Files.createTempFile("firebase-sa", ".json");
             Files.writeString(file, """
                     {"type":"service_account","project_id":"demo-tutornet","private_key_id":"test",
