@@ -139,7 +139,6 @@ platform:
 subscription-client:
   enabled: ${SUBSCRIPTION_ENABLED:false}
   base-url: ${SUBSCRIPTION_BASE_URL:}
-  service-token: ${SUBSCRIPTION_SERVICE_TOKEN:}
 
 tutornet:
   grpc:
