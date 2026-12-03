@@ -82,13 +82,13 @@ describe('View Profile and card layout', () => {
     const markup = render('learner', ROUTES.myLearning)
     expect(card(markup, 'T1')).toContain(`href="${ROUTES.publicTutor('T1')}"`)
     expect(card(markup, 'T2')).toContain(`href="${ROUTES.publicTutor('T2')}"`)
-    expect(card(markup, 'T2')).toContain('Tutor · profile not published yet')
+    expect(card(markup, 'T2')).toContain('Tutor · profile unavailable')
   })
   test('a load error is not shown as a non-public profile and can be retried', () => {
     const markup = card(render('tutor', ROUTES.myTeaching), 'L1')
     expect(markup).toContain('Couldn’t load learner profile')
     expect(markup).toContain('Try again')
-    expect(markup).not.toContain('not published')
+    expect(markup).not.toContain('unavailable')
     expect(markup).toContain(`href="${ROUTES.publicLearner('L1')}"`)
   })
   test('actions sit on their own row below the person details', () => {

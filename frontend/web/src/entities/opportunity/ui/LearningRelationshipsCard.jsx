@@ -27,7 +27,7 @@ export function LearningRelationshipsCard({ role, title = 'Learning relationship
         : relationships.isError ? <p role="alert" className="mt-3 text-sm text-red-700">{getMarketplaceLoadErrorMessage(relationships.error, 'relationships')}</p>
           : !groups.length ? <p className="mt-2 text-sm text-stone-500">{role === 'tutor' ? 'When a learner accepts your offer, the match appears here.' : 'When you accept a tutor’s offer, the match appears here.'}</p>
             : <>
-              <p className="mt-1 text-sm text-stone-600">{groups.length} {groups.length === 1 ? people[0] : people[1]} · {total} {total === 1 ? 'match' : 'matches'}</p>
+              <p className="mt-1 text-sm text-stone-600">{groups.length} {groups.length === 1 ? people[0] : people[1]} · {total} matched {total === 1 ? 'request' : 'requests'}</p>
               <LatestMatch group={groups[0]} kind={people[0]} />
             </>}
       {relationships.isSuccess && groups.length > 0 && (

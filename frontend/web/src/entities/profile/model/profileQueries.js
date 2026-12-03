@@ -217,7 +217,7 @@ export const useUpdateEducation = () => useProfileMutation('updateEducation')
 export const useDeleteEducation = () => useProfileMutation('deleteEducation')
 export const useTutorProfileMutation = name => useProfileMutation(name)
 
-// Public learner profile (GET /api/v1/learners/{id}); 404 means not public.
+// Public learner profile (GET /api/v1/learners/{id}); 404 does not say why (see usePublicPerson).
 export function usePublicLearner(learnerUserId) {
   const userId = useSessionUserId()
   return useQuery({
@@ -230,7 +230,7 @@ export function usePublicLearner(learnerUserId) {
 }
 
 // Name and photo of another user from their public Profile (tutor or learner). `hidden` is true
-// when the Profile Service answers 404 (profile not public): callers show a neutral label, never
+// when the Profile Service answers 404 (reason not given): callers show a neutral label, never
 // an invented name.
 export function usePublicPerson(personUserId, kind) {
   const tutor = usePublicTutor(kind === 'tutor' ? personUserId : null)
@@ -242,8 +242,9 @@ export function usePublicPerson(personUserId, kind) {
     name: data?.fullName?.trim() || null,
     avatar,
     isPending: query.isPending && query.fetchStatus !== 'idle',
-    // 404: Profile Service does not publish this profile (incomplete, or not public). Any other
-    // failure is a load error and is never shown as "not public".
+    // 404: the Profile Service did not return this profile. The API does not say why (not
+    // published, no profile for that role, no such user), so callers stay neutral. Any other
+    // failure is a load error and is never shown as an unavailable profile.
     hidden: query.error?.response?.status === 404,
     failed: query.isError && query.error?.response?.status !== 404,
     retry: () => query.refetch(),
@@ -255,10 +256,10 @@ export function personDisplayName(person, label) {
   if (person.name) return person.name
   if (person.isPending) return 'Loading…'
   if (person.failed) return `Couldn’t load ${label.toLowerCase()} profile`
-  return `${label} · profile not published yet`
+  return `${label} · profile unavailable`
 }
 
-// Public tutor profile (GET /api/v1/tutors/{id}); 404 means not public (or no tutor profile).
+// Public tutor profile (GET /api/v1/tutors/{id}); 404 does not say why (see usePublicPerson).
 export function usePublicTutor(tutorUserId) {
   const userId = useSessionUserId()
   return useQuery({

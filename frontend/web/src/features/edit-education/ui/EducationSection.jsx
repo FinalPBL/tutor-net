@@ -23,9 +23,9 @@ export function EducationSection() {
     setPendingDelete(null); setNotice(''); setError('')
     remove.mutate(target.id, { onSuccess: () => setNotice('Education removed.'), onError: failure => setError(getProfileErrorMessage(failure)) })
   }
-  return <Card>
+  return <Card padding="compact" className="sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-semibold">Education</h2>
+      <h2 className="text-lg font-semibold text-stone-900">Education</h2>
       {!editing && educations.isSuccess && <PillButton className="min-h-11 px-5" disabled={busy} onClick={() => open('new')}>Add education</PillButton>}
     </div>
     {educations.isPending && <p role="status" className="mt-4 text-sm text-neutral-600">Loading education…</p>}

@@ -1,13 +1,14 @@
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { formatLocation, getProfileErrorMessage, initialsOf, useAvatarImage, usePublicLearner } from '@/entities/profile'
-import { ROUTES } from '@/shared/config'
-import { Avatar, Badge, Card, PillButton } from '@/shared/ui'
+import { Avatar, Badge, PillButton } from '@/shared/ui'
+import { ProfileBackLink, ProfileHero, ProfilePageShell, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
 import { AppHeader } from '@/widgets/app-header'
 import logo from '@/shared/assets/logo.png'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// Public learner profile (Profile GET /api/v1/learners/{id}): 404 until the learner profile is complete.
+// Public learner profile (Profile GET /api/v1/learners/{id}). A 404 does not say why, so the page
+// stays neutral.
 export function PublicLearnerProfilePage() {
   const { userId } = useParams()
   const navigate = useNavigate()
@@ -16,27 +17,22 @@ export function PublicLearnerProfilePage() {
   const data = query.data
   const avatar = useAvatarImage(data ? { avatarUrl: data.avatarUrl, updatedAt: null } : null)
   const notFound = !valid || query.error?.response?.status === 404
-  return <>
-    <AppHeader logoSrc={logo} />
-    <main className="profile-presentation mx-auto grid max-w-4xl gap-4 px-4 py-6 sm:gap-5 sm:px-6 sm:py-10">
-      <div><PillButton onClick={() => navigate(-1)}>Back</PillButton></div>
-      {notFound ? <Card><h1 className="text-2xl font-semibold">Learner profile not available</h1><p className="mt-2 text-sm text-neutral-600">This learner has not published a complete profile yet.</p><Link to={ROUTES.home} className="mt-3 inline-block text-sm font-semibold text-primary underline">Back to Home</Link></Card>
-        : query.isPending ? <p role="status" className="text-sm text-neutral-600">Loading learner profile…</p>
+  return (
+    <ProfilePageShell header={<AppHeader logoSrc={logo} />} back={<ProfileBackLink onClick={() => navigate(-1)}>Back</ProfileBackLink>}>
+      {notFound ? <ProfileUnavailable title="Learner profile not available" />
+        : query.isPending ? <p role="status" className="text-sm text-stone-500">Loading learner profile…</p>
           : query.isError ? <div role="alert" className="text-sm text-red-600"><p>{getProfileErrorMessage(query.error)}</p><PillButton className="mt-3" onClick={() => query.refetch()}>Try again</PillButton></div>
             : <>
-              <Card>
-                <div className="flex flex-wrap items-center gap-5">
-                  <Avatar initials={initialsOf(data.fullName)} name={data.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />
-                  <div className="min-w-0 flex-1">
-                    <h1 className="break-words text-2xl font-semibold">{data.fullName}</h1>
-                    {data.location && <p className="mt-1 text-sm text-neutral-600">{formatLocation(data.location)}</p>}
-                    <div className="mt-3 flex flex-wrap gap-2"><Badge>Learner</Badge>{data.learner?.currentGrade && <Badge>{data.learner.currentGrade}</Badge>}</div>
-                  </div>
-                </div>
+              <ProfileHero
+                avatar={<Avatar initials={initialsOf(data.fullName)} name={data.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
+                name={data.fullName}
+                meta={data.location ? formatLocation(data.location) : null}
+                badges={<><Badge>Learner</Badge>{data.learner?.currentGrade && <Badge>{data.learner.currentGrade}</Badge>}</>}
+              >
                 {data.bio && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-stone-800">{data.bio}</p>}
-              </Card>
-              {data.educations?.length > 0 && <Card><h2 className="text-xl font-semibold">Education</h2><ul className="mt-4 divide-y divide-stone-200">{data.educations.map(item => <li key={item.id} className="py-3 text-sm"><p className="font-medium text-stone-900">{item.institutionName}</p>{(item.degree || item.fieldOfStudy) && <p className="text-stone-600">{[item.degree, item.fieldOfStudy].filter(Boolean).join(' · ')}</p>}</li>)}</ul></Card>}
+              </ProfileHero>
+              {data.educations?.length > 0 && <ProfileSection title="Education"><ul className="divide-y divide-stone-200">{data.educations.map(item => <li key={item.id} className="py-3 text-sm first:pt-0 last:pb-0"><p className="font-medium text-stone-900">{item.institutionName}</p>{(item.degree || item.fieldOfStudy) && <p className="text-stone-600">{[item.degree, item.fieldOfStudy].filter(Boolean).join(' · ')}</p>}</li>)}</ul></ProfileSection>}
             </>}
-    </main>
-  </>
+    </ProfilePageShell>
+  )
 }

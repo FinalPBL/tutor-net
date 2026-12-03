@@ -45,7 +45,7 @@ const PROFILE = {
 
 test('Tutor profile shows the Profile Service tutor section and editing actions', () => {
   const markup = render(PROFILE)
-  for (const value of ['three-column-layout', 'Personal information', 'Tutor One', 'tutor@example.test', 'Patient teaching.', 'Teaching information', '4 years', 'Hybrid', 'Hai Chau, Da Nang',
+  for (const value of ['aria-label="Profile side panel"', 'Personal information', 'Tutor One', 'tutor@example.test', 'Patient teaching.', 'Teaching information', '4 years', 'Hybrid', 'Hai Chau, Da Nang',
     'Teaching capabilities', 'Rates', '200,000 VND / hour', 'Experience', 'Math tutor', 'Center A', 'Jan 2022 – Present', 'Certificates', 'IELTS 8.0', 'British Council', 'Verified',
     'Verification pending', 'Visible to learners', 'Edit Profile', 'Add experience', 'Add certificate', 'View public profile', 'Change Password', 'Account settings']) expect(markup).toContain(value)
   // Only a REJECTED profile can be sent for review again; BE-013 fields are not offered.

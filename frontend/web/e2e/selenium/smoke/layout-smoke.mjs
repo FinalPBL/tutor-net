@@ -21,7 +21,7 @@ if (!LEARNER || !TUTOR || !ADMIN) throw new Error('usage: layout-smoke.mjs <LEAR
 
 const VIEWPORTS = [[1440, 900], [1024, 700], [800, 600], [390, 844]]
 const ROUTES = {
-  learner: ['/', '/network', '/my-requests', '/my-learning', '/learn/find-tutors', '/messaging', '/notifications', '/me', '/learn/complete-profile'],
+  learner: ['/', '/network', '/my-requests', '/my-learning', '/learn/find-tutors', '/messaging', '/notifications', '/me', '/become-a-tutor', '/learn/complete-profile'],
   tutor: ['/', '/find-requests', '/my-applications', '/my-teaching', '/messaging', '/me'],
   admin: ['/admin', '/admin/users', '/admin/tutors', '/admin/subjects', '/admin/moderation'],
 }
@@ -86,7 +86,7 @@ async function audit(role, route) {
       if (rail.top < m.headerBottom - 1) issues.push(`${rail.slot} rail hidden under navbar (top ${rail.top})`)
       if (rail.bottom > m.vh + 1 && !rail.scrolls) issues.push(`${rail.slot} rail cut off (bottom ${rail.bottom} > ${m.vh}) and cannot scroll`)
     }
-    const extra = m.scrollers.filter(name => !/^(left|right|center|rail)$|Conversations|Messages|admin/i.test(name))
+    const extra = m.scrollers.filter(name => !/^(left|right|center|rail)$|Conversations|Messages|admin|Profile side panel/i.test(name))
     if (extra.length) issues.push(`extra scroll areas: ${extra.join(', ')}`)
     const line = `${role.padEnd(7)} ${route.padEnd(24)} ${`${width}x${height}`.padEnd(9)} rails=${m.rails.map(r => `${r.slot}:${r.position}${r.scrolls ? '+scroll' : ''}[${r.top},${r.bottom}]`).join(' ') || '-'}`
     console.log(`${issues.length ? '✗' : '✓'} ${line}${issues.length ? `  — ${issues.join('; ')}` : ''}`)

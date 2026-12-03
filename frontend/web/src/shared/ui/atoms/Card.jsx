@@ -8,6 +8,7 @@ const CARD_PADDING = {
   flush: 'p-0',
 }
 
-export function Card({ as: Tag = 'section', className = '', padding = 'default', children }) {
-  return <Tag className={`rounded-xl border border-stone-200 bg-white ${CARD_PADDING[padding]} ${className}`}>{children}</Tag>
+// Extra attributes (aria-*, id, data-*) are passed to the element.
+export function Card({ as: Tag = 'section', className = '', padding = 'default', children, ...rest }) {
+  return <Tag {...rest} className={`rounded-xl border border-stone-200 bg-white ${CARD_PADDING[padding]} ${className}`}>{children}</Tag>
 }

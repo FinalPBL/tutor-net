@@ -60,15 +60,15 @@ describe('relationshipsAs', () => {
 
 describe('Learning relationships sidebar card counts its own side only', () => {
   const render = role => renderToStaticMarkup(<MemoryRouter><LearningRelationshipsCard role={role} /></MemoryRouter>)
-  test('learner: 2 tutors · 3 matches, never the user', () => {
+  test('learner: 2 tutors · 3 matched requests, never the user', () => {
     const markup = render('learner')
-    expect(markup).toContain('2 tutors · 3 matches')
+    expect(markup).toContain('2 tutors · 3 matched requests')
     expect(markup).toContain('Person T2')
     expect(markup).not.toContain('Person me')
   })
-  test('tutor: 2 learners · 3 matches, never the user', () => {
+  test('tutor: 2 learners · 3 matched requests, never the user', () => {
     const markup = render('tutor')
-    expect(markup).toContain('2 learners · 3 matches')
+    expect(markup).toContain('2 learners · 3 matched requests')
     expect(markup).not.toContain('Person me')
   })
   test('no matches on that side shows the empty text', () => {

@@ -49,7 +49,7 @@ try {
   log('menu: Become a Tutor — Not available yet, no Switch Mode')
   await click('//button[@role="menuitem"][contains(., "Become a Tutor")]')
   await waitPath('/become-a-tutor')
-  await waitText('Tutor registration is not available yet')
+  await waitText('Applications open soon')
   const apply = await find('//button[starts-with(normalize-space(.), "Apply to Become a Tutor")]')
   assert(!(await apply.isEnabled()), 'apply must be disabled')
   assert(!/Application submitted|Under review|Demo Mode/.test(await body()), 'no simulated status')

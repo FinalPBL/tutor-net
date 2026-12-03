@@ -8,7 +8,8 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 
 - **Severity:** High blocks a flow; Medium is a security or integration risk; Low is
   hardening or config.
-- **Status:** Open (not fixed) · Proposed (fix suggested to the owner) · **Fixed on feature
+- **Status:** Open (not fixed) · **Blocked** (an FE flow cannot be built until the owner adds
+  the missing API; the FE shows no workaround) · Proposed (fix suggested to the owner) · **Fixed on feature
   branch** (a commit on a remote `feat/*`/`fix/*` branch fixes it; not merged into `dev`, not
   run locally — the issue stays open) · **Merged** (in `dev`, not yet run locally) · **Fixed —
   runtime verified** (in `dev` and verified on the local stack) · Won't fix. Status changes only
@@ -29,7 +30,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-009](#be-009) | High | No local runbook that runs real Identity + Kafka + Profile together | Identity + Profile | Open (env-only workaround verified) |
 | [BE-010](#be-010) | Medium | No provisioning backfill: older accounts never get a profile | Identity + Profile | Open |
 | [BE-011](#be-011) | Medium | Path collisions between services behind one Base URL | API Gateway (route registry) | Open |
-| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity Service | Open (re-checked 2026-12-03; API proposal in [identity-service.md](integration/identity-service.md#proposal-become-a-tutor-api-be-012)) |
+| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity Service | **Blocked** (re-checked 2026-12-03; Become a Tutor shows Coming soon and submits nothing; API proposal in [identity-service.md](integration/identity-service.md#proposal-become-a-tutor-api-be-012)) |
 | [BE-013](#be-013) | Medium | Profile contract lacks fields the UI collects | Profile Service (+ Skill) | Open |
 | [BE-014](#be-014) | Low | Profile and A04 runbooks are PowerShell-only | Profile Service / QA | Open |
 | [BE-015](#be-015) | Medium | The Profile compose image `minio/minio` can no longer be pulled | Profile Service | Open (workaround) |
@@ -51,7 +52,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open (re-checked 2026-12-03 on `feat/review-reputation-service` and `dev`) |
 | [BE-032](#be-032) | Medium | Marketplace called Skill gRPC inside the transaction (and after the row lock on update) | Marketplace | Fixed on feature branch (`feat/marketplace-service` `2656c93`) |
 | [BE-033](#be-033) | Medium | Messaging needs Firebase (custom token + Firestore listener) that no environment provides yet | Messaging / Infra | Open (configuration) |
-| [BE-034](#be-034) | High | BACKEND_CONTRACT_GAP: matched learner and tutor cannot see each other's profile until it is published | Profile Service | Open |
+| [BE-034](#be-034) | High | BACKEND_CONTRACT_GAP: matched learner and tutor cannot see each other's profile until it is published | Profile Service | **Blocked** (all Profile APIs re-checked 2026-12-03) |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -630,5 +631,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   facts from Marketplace (event or gRPC); the FE must not combine data to get around the check.
 - **FE handling (FIX-14):** View Profile (shared `ProfileLink`) is shown for every partner on My
   Learning, My Teaching, My Requests, Opportunity Detail and, for the poster, Find Requests; the
-  profile page shows "profile not available" on 404. The card says "profile not published yet" only on 404 and "Couldn't load …
-  profile" with Try again on any other error. No access check is bypassed.
+  profile page shows a neutral "profile not available" on 404 (the API does not say why). The card
+  says "profile unavailable" only on 404 and "Couldn't load … profile" with Try again on any other
+  error. No access check is bypassed.
+- **Status:** Blocked until the Profile Service owner adds relationship-scoped access.

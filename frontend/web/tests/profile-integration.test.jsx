@@ -287,12 +287,14 @@ describe('pages render the real profile, never a local fallback', () => {
     expect(failed).toContain('Try again')
     expect(renderToStaticMarkup(<ProfileStatus query={{ profile: profileOf(USER_A) }} />)).toBe('')
   })
-  test('My Profile shows the cached Profile of the signed-in account; unsupported fields are marked', () => {
+  test('My Profile shows the cached Profile of the signed-in account; unsupported fields are not listed', () => {
     tokenStore.set(jwtFor(USER_A), 'r')
     appQueryClient.setQueryData(profileKeys.me(USER_A), profileOf(USER_A, { fullName: 'Learner A', bio: 'Algebra fan', location: LOCATION, onboardingStatus: 'COMPLETED', learner: { currentGrade: 'Grade 9', visibility: 'PUBLIC', missingFields: [] } }))
     const markup = renderPage(<MyProfilePage />)
-    for (const text of ['Learner A', 'Algebra fan', 'Hai Chau, Da Nang', 'Grade 9', '2 of 2 required details', 'Complete — visible to tutors', 'Edit Profile', 'Edit Learner Profile', 'Not supported yet']) expect(markup).toContain(text)
+    for (const text of ['Learner A', 'Algebra fan', 'Hai Chau, Da Nang', 'Grade 9', '2 of 2 required details', 'Complete — visible to tutors', 'Edit Profile', 'Edit Learner Profile']) expect(markup).toContain(text)
     expect(markup).not.toMatch(/Profile completed|Profile pending|% complete/)
+    // FIX-16: fields without a contract (phone, subjects, learning goal) are not listed in the view.
+    expect(markup).not.toMatch(/Not supported yet|Phone number|Learning goal/)
     expect(markup).not.toMatch(/\(mock\)|Demo Mode — your saved details|sample profile|Quang Huy/)
   })
   test('another account sees nothing of the previous account', () => {

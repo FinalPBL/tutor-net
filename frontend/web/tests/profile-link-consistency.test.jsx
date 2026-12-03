@@ -27,17 +27,17 @@ test('Find Requests: each card links to the poster’s learner profile', () => {
   expect(markup).toContain('View Learner Profile')
 })
 
-test('My Requests: the matched tutor keeps View Profile when the profile is not published', () => {
+test('My Requests: the matched tutor keeps View Profile when Profile answers 404', () => {
   const offers = { isPending: false, isError: false, isSuccess: true, data: [{ id: 'o1', status: 'ACCEPTED', tutorUserId: 'T-hidden' }] }
   const markup = render(<MyRequestCard request={{ id: 'r1', title: 'Math tutor', status: 'CLOSED' }} view={VIEW} offers={offers} onOpen={() => {}} />)
-  expect(markup).toContain('Tutor · profile not published yet')
+  expect(markup).toContain('Tutor · profile unavailable')
   expect(markup).toContain(`href="${ROUTES.publicTutor('T-hidden')}"`)
 })
 
-test('My Requests: a load error is not reported as an unpublished profile', () => {
+test('My Requests: a load error is not reported as an unavailable profile', () => {
   const offers = { isPending: false, isError: false, isSuccess: true, data: [{ id: 'o1', status: 'ACCEPTED', tutorUserId: 'T-failed' }] }
   const markup = render(<MyRequestCard request={{ id: 'r1', title: 'Math tutor', status: 'CLOSED' }} view={VIEW} offers={offers} onOpen={() => {}} />)
   expect(markup).toContain('Couldn’t load tutor profile')
-  expect(markup).not.toContain('not published')
+  expect(markup).not.toContain('unavailable')
   expect(markup).toContain(`href="${ROUTES.publicTutor('T-failed')}"`)
 })

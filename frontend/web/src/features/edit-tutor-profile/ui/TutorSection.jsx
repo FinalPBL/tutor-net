@@ -2,8 +2,8 @@ import { Card } from '@/shared/ui'
 
 // Same card and field styles as the tutor My Profile page sections.
 export function TutorSection({ title, action, children, label }) {
-  return <Card padding="compact"><section aria-label={label ?? title}>
-    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold text-stone-900">{title}</h2>{action}</div>
+  return <Card padding="compact" className="sm:p-5"><section aria-label={label ?? title}>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold text-stone-900">{title}</h2>{action}</div>
     <div className="mt-3">{children}</div>
   </section></Card>
 }
