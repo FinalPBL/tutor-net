@@ -23,6 +23,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -132,6 +134,53 @@ class MarketplaceFlowIT {
         return id(postJson("/api/v1/opportunities/" + opportunityId + "/offers", tutor, "{\"message\":\"Hello\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING")));
+    }
+
+    @Test
+    void concurrentDuplicateSubmissionsCreateOneOfferAndOneOutboxEvent() throws Exception {
+        String opportunity = createOpportunity();
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+
+        try {
+            Callable<MvcResult> submit = () -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Timed out waiting for concurrent submission start");
+                }
+                return postJson("/api/v1/opportunities/" + opportunity + "/offers", tutorA, "{\"message\":\"Hello\"}")
+                        .andReturn();
+            };
+            Future<MvcResult> first = pool.submit(submit);
+            Future<MvcResult> second = pool.submit(submit);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            List<MvcResult> responses = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+            assertThat(responses)
+                    .extracting(result -> result.getResponse().getStatus())
+                    .containsExactlyInAnyOrder(201, 409);
+            MvcResult duplicate = responses.stream()
+                    .filter(result -> result.getResponse().getStatus() == 409)
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(JsonPath.read(duplicate.getResponse().getContentAsString(), "$.code"))
+                    .isEqualTo("DUPLICATE");
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM tutor_offers WHERE opportunity_id = ? AND tutor_user_id = ?",
+                            Integer.class,
+                            UUID.fromString(opportunity),
+                            tutorA))
+                    .isEqualTo(1);
+            assertThat(events(opportunity))
+                    .filteredOn(event -> event.equals("marketplace.offer.created"))
+                    .containsExactly("marketplace.offer.created");
+        } finally {
+            start.countDown();
+            pool.shutdownNow();
+            assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
     }
 
     @Test
