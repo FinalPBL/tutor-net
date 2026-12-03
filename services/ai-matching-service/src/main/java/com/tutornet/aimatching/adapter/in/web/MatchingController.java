@@ -1,14 +1,16 @@
 package com.tutornet.aimatching.adapter.in.web;
 
 import com.tutornet.aimatching.application.MatchingService;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @Validated
@@ -22,8 +24,14 @@ public class MatchingController {
     }
 
     @PostMapping("/recommendations")
-    public Map<String, Object> recommendations(
-            @RequestParam UUID opportunityId, @RequestParam(defaultValue = "20") @Min(1) @Max(50) int limit) {
-        return service.recommend(opportunityId, limit);
+    public Map<String, Object> recommendations(@Valid @RequestBody RecommendationRequest request) {
+        return service.recommend(request.opportunityId(), request.limit());
+    }
+
+    public record RecommendationRequest(
+            @NotNull UUID opportunityId, @Min(1) @Max(50) Integer limit) {
+        public RecommendationRequest {
+            if (limit == null) limit = 20;
+        }
     }
 }
