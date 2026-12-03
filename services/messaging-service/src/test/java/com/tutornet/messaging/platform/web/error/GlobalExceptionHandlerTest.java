@@ -109,10 +109,10 @@ class GlobalExceptionHandlerTest {
         mockMvc.perform(post("/test/validation")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isBadRequest())
+                .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.type").value("urn:company:problem:validation-error"))
                 .andExpect(jsonPath("$.title").value("Request validation failed"))
-                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.status").value(422))
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.errors[0].field").value("name"))
                 .andExpect(jsonPath("$.timestamp").exists())
@@ -157,10 +157,10 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<Object> response = handler.handleHandlerMethodValidationException(
                 ex,
                 new HttpHeaders(),
-                HttpStatus.BAD_REQUEST,
+                HttpStatus.UNPROCESSABLE_CONTENT,
                 new org.springframework.web.context.request.ServletWebRequest(request));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         ProblemDetail pd = (ProblemDetail) response.getBody();
         assertThat(pd).isNotNull();
         assertThat(pd.getProperties().get("code")).isEqualTo("VALIDATION_ERROR");

@@ -44,6 +44,7 @@ metadata: {name: kafka, namespace: tutornet-infra, annotations: {argocd.argoproj
 spec:
   serviceName: kafka
   replicas: 0
+  persistentVolumeClaimRetentionPolicy: {whenDeleted: Retain, whenScaled: Retain}
   selector: {matchLabels: {app.kubernetes.io/name: kafka}}
   template:
     metadata: {labels: {app.kubernetes.io/name: kafka}}
@@ -51,9 +52,16 @@ spec:
       terminationGracePeriodSeconds: 90
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, fsGroup: 1001, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: kafka-config-init
+          image: bitnamilegacy/kafka@sha256:3214f5fbbbec6ed46f97ec2cca848853768ba649282c87bda5c6386cce632dbc
+          command: [bash, -c]
+          args: ["cp -R /opt/bitnami/kafka/config/. /work/config/"]
+          securityContext: {runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: kafka-config, mountPath: /work/config}]
       containers:
         - name: kafka
-          image: bitnami/kafka:3.9.0
+          image: bitnamilegacy/kafka@sha256:3214f5fbbbec6ed46f97ec2cca848853768ba649282c87bda5c6386cce632dbc
           env:
             - {name: KAFKA_CFG_NODE_ID, value: "1"}
             - {name: KAFKA_CFG_PROCESS_ROLES, value: "broker,controller"}
@@ -92,8 +100,8 @@ spec:
           livenessProbe: {tcpSocket: {port: client}, periodSeconds: 20, failureThreshold: 6}
           resources: {requests: {cpu: 250m, memory: 768Mi}, limits: {cpu: "1", memory: 1536Mi}}
           securityContext: {runAsUser: 1001, runAsGroup: 1001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}, {name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: data, mountPath: /bitnami/kafka}, {name: logs, mountPath: /opt/bitnami/kafka/logs}, {name: kafka-config, mountPath: /opt/bitnami/kafka/config}, {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: kafka-config, emptyDir: {sizeLimit: 16Mi}}, {name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}, {name: logs, emptyDir: {sizeLimit: 256Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
   volumeClaimTemplates:
     - metadata: {name: data, annotations: {argocd.argoproj.io/sync-options: Prune=false}}
       spec: {accessModes: [ReadWriteOnce], storageClassName: gp3, resources: {requests: {storage: 20Gi}}}

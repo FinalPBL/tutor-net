@@ -1,4 +1,4 @@
-FROM eclipse-temurin:21-jre-alpine@sha256:ac05c3c42b7c2f1a52c9bd52f01041fa1958231b15ebeae7420429cbc5baf474
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 WORKDIR /app
 COPY --chown=10001:10001 target/api-gateway-0.1.0-SNAPSHOT.jar app.jar
 USER 10001:10001

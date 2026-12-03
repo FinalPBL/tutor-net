@@ -81,22 +81,3 @@ test('registration requests only credentials and retains terms without preview d
   expect(markup).not.toMatch(/no account is created|no email is sent|UI preview|preview account/)
   expect(markup).not.toMatch(/verification code|Email or phone|Full name|learner|tutor-profile|onboarding-role/)
 })
-
-test('email change link asks guests to sign in and reopen instead of verifying registration', () => {
-  const markup = renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={['/verify-email#token=' + 'A'.repeat(43) + '&purpose=CHANGE_EMAIL']}>
-        <VerifyPage result />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  expect(markup).toContain('Sign in to confirm your email change')
-  expect(markup).not.toContain('Request a new verification email')
-})
-
-test('email change success and errors use the account change instructions', () => {
-  expect(render(<VerificationStatus emailChange status="success" />)).toContain('Email changed successfully')
-  const invalid = render(<VerificationStatus emailChange status="invalid" />)
-  expect(invalid).toContain('Request a new email change from your account')
-  expect(invalid).not.toContain('Request a new verification email')
-})

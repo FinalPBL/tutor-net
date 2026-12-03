@@ -4,6 +4,8 @@ import com.tutornet.messaging.application.port.in.ConversationServicePort;
 import com.tutornet.messaging.application.port.out.ChatEligibilityPort;
 import com.tutornet.messaging.application.port.out.ChatStorePort;
 import com.tutornet.messaging.application.port.out.ConversationRepositoryPort;
+import com.tutornet.messaging.application.port.out.MessagingEvents;
+import com.tutornet.messaging.domain.ChatMessage;
 import com.tutornet.messaging.domain.Conversation;
 import com.tutornet.messaging.domain.DomainException;
 import java.time.Clock;
@@ -19,6 +21,7 @@ public class ConversationService implements ConversationServicePort {
     private final ConversationRepositoryPort conversations;
     private final ChatEligibilityPort eligibility;
     private final ChatStorePort chatStore;
+    private final MessagingEvents events;
     private final Supplier<UUID> ids;
     private final Clock clock;
 
@@ -26,11 +29,13 @@ public class ConversationService implements ConversationServicePort {
             ConversationRepositoryPort conversations,
             ChatEligibilityPort eligibility,
             ChatStorePort chatStore,
+            MessagingEvents events,
             Supplier<UUID> ids,
             Clock clock) {
         this.conversations = conversations;
         this.eligibility = eligibility;
         this.chatStore = chatStore;
+        this.events = events;
         this.ids = ids;
         this.clock = clock;
     }
@@ -67,5 +72,21 @@ public class ConversationService implements ConversationServicePort {
     @Override
     public String chatToken(UUID callerUserId) {
         return chatStore.signInToken(callerUserId);
+    }
+
+    @Override
+    @Transactional
+    public Sent send(UUID senderUserId, UUID conversationId, UUID messageId, String text) {
+        Conversation conversation = conversations
+                .findById(conversationId)
+                .orElseThrow(() -> DomainException.notFound("Conversation not found"));
+        conversation.requireMember(senderUserId);
+        ChatMessage requested = new ChatMessage(messageId, conversationId, senderUserId, text, clock.instant());
+        ChatStorePort.MessageWrite write = chatStore.addMessage(conversation, requested);
+
+        // Always ensure the deterministic outbox event, including when Firestore reports an existing message.
+        // This repairs a retry after a PostgreSQL transaction failed after the Firestore commit.
+        events.messageSent(conversation, write.message());
+        return new Sent(write.message(), write.created());
     }
 }

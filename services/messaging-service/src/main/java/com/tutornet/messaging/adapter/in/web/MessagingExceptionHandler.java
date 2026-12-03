@@ -27,21 +27,24 @@ public class MessagingExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     ResponseEntity<ProblemDetail> domain(DomainException e, HttpServletRequest request) {
+        String publicCode = "NOT_FOUND".equals(e.code()) ? "RESOURCE_NOT_FOUND" : e.code();
         HttpStatus status =
                 switch (e.code()) {
+                    case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+                    case "CONFLICT" -> HttpStatus.CONFLICT;
                     case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
                     case "DEPENDENCY_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
                     default -> HttpStatus.UNPROCESSABLE_CONTENT;
                 };
         ProblemDetail p = problems.create(
                 status,
-                e.code().toLowerCase(Locale.ROOT).replace('_', '-'),
+                publicCode.toLowerCase(Locale.ROOT).replace('_', '-'),
                 status.getReasonPhrase(),
                 e.getMessage(),
-                e.code(),
+                publicCode,
                 request);
         if (e.field() != null) {
-            p.setProperty("fieldErrors", List.of(new FieldViolation(e.field(), e.code(), e.getMessage())));
+            p.setProperty("fieldErrors", List.of(new FieldViolation(e.field(), publicCode, e.getMessage())));
         }
         return ResponseEntity.status(status)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)

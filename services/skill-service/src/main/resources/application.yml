@@ -135,6 +135,12 @@ platform:
     inbox:
       enabled: ${INBOX_ENABLED:false}
 
+# Fixed starter catalog (db/seed/R__seed_skill_catalog.sql): on in every environment for now; the test
+# profile turns it off so tests control their own data. Set SKILL_CATALOG_SEED_ENABLED=false to skip it.
+skill:
+  catalog-seed:
+    enabled: ${SKILL_CATALOG_SEED_ENABLED:true}
+
 tutornet:
   grpc:
     server:

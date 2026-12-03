@@ -43,6 +43,20 @@ public class NotificationPersistenceAdapter implements NotificationRepositoryPor
     }
 
     @Override
+    public boolean refreshUnreadChat(Notification n) {
+        String conversationId = n.data().get("conversationId");
+        if (conversationId == null) return false;
+        return repository.refreshUnreadChat(
+                        n.recipientUserId(),
+                        conversationId,
+                        json.writeValueAsString(n.data()),
+                        n.sourceEventId(),
+                        n.data().get("sentAt"),
+                        n.createdAt())
+                > 0;
+    }
+
+    @Override
     public List<Notification> findByRecipient(UUID recipientUserId, int page, int size) {
         return repository
                 .findByRecipientUserIdOrderByCreatedAtDescIdDesc(recipientUserId, PageRequest.of(page, size))
