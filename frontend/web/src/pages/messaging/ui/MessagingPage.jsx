@@ -5,7 +5,8 @@ import { getAcceptedOffer, getApplications, useOffers } from '@/entities/opportu
 import { useFeedPosts } from '@/features/feed'
 import { RequestSidePanel } from './RequestSidePanel'
 import { getMessagingView, rememberMessagingView } from '../model/messagingViewState'
-import { useConversations, markConversationRead, sendMessage, startConversation, selectConversations } from '@/entities/conversation'
+import { startConversation, selectConversations } from '@/entities/conversation'
+import { useMessaging } from '@/features/messaging/model/useMessaging'
 import { Avatar, ArrowLeftIcon, MessageIcon, ComposeIcon, SearchIcon, PillButton, TextField, TextAreaField, SelectField, Dialog, OpportunityStatusLabel } from '@/shared/ui'
 import { formatPriceRange } from '@/shared/utils'
 import { SUBJECTS, GRADES } from '@/shared/constants'
@@ -15,7 +16,15 @@ import './messaging.css'
 
 import { formatMessageDate as day, formatMessageTime as time, formatConversationDate } from '@/shared/utils/messageDate'
 
-const personFor = id => NETWORK_PEOPLE.find(person => person.id === id)
+const personFor = id => NETWORK_PEOPLE.find(person => person.id === id) ?? {
+  id,
+  name: 'TutorNET member',
+  initials: 'TN',
+  role: 'Member',
+  location: '',
+}
+
+const newMessageId = () => globalThis.crypto?.randomUUID?.() ?? null
 
 function ConversationEmpty({ title, children, onCreate }) {
   return <div className="messaging-empty"><span aria-hidden="true" className="messaging-empty-icon"><MessageIcon className="h-7 w-7" /></span><h2 className="text-lg font-semibold">{title}</h2><p className="mt-2 text-sm text-stone-600">{children}</p>{onCreate && <PillButton variant="solid" className="mt-4 min-h-11" onClick={onCreate}>New message</PillButton>}</div>
@@ -56,7 +65,7 @@ function NewMessageDialog({ onClose, onOpen }) {
   </Dialog>
 }
 
-function ActiveConversation({ conversation, user, onBack, draft, setDraft }) {
+function ActiveConversation({ conversation, user, onBack, draft, setDraft, onSend }) {
   const [requestOpen, setRequestOpen] = useState(false)
   const posts = useFeedPosts()
   const applications = useOffers(getApplications())
@@ -74,11 +83,16 @@ function ActiveConversation({ conversation, user, onBack, draft, setDraft }) {
     input.style.height = `${Math.min(input.scrollHeight + border, parseFloat(styles.maxHeight))}px`
     if (scrollOnUpdate.current && viewport.current) viewport.current.scrollTop = viewport.current.scrollHeight
   }, [draft, conversation.messages.length])
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
-    if (sendMessage(conversation.id, draft, user.id)) {
+    const messageId = newMessageId()
+    if (!messageId) return
+    try {
+      await onSend({ conversationId: conversation.id, messageId, text: draft })
       scrollOnUpdate.current = true
       setDraft('')
+    } catch {
+      // The hook exposes the transport error state; keep the draft for retry.
     }
   }
   return <section className="messaging-chat" aria-label={`Conversation with ${person.name}`}>
@@ -116,7 +130,8 @@ function ActiveConversation({ conversation, user, onBack, draft, setDraft }) {
 
 export function MessagingPage() {
   const user = getCurrentUser()
-  const conversations = useConversations()
+  const messaging = useMessaging()
+  const { conversations, demoMode, status, error, markRead, send } = messaging
   const location = useLocation()
   const returningConversation = conversations.find(item => item.id === location.state?.conversationId)
   const [activeId, setActiveId] = useState(() => returningConversation?.id ?? getMessagingView().activeId)
@@ -125,10 +140,12 @@ export function MessagingPage() {
   const [creating, setCreating] = useState(false)
   const [drafts, setDrafts] = useState(() => getMessagingView().drafts)
   useEffect(() => { rememberMessagingView({ activeId, folder, search, drafts }) }, [activeId, folder, search, drafts])
-  const visible = selectConversations(conversations, NETWORK_PEOPLE, folder, search)
+  const visible = demoMode
+    ? selectConversations(conversations, NETWORK_PEOPLE, folder, search)
+    : conversations.filter(item => !search.trim() || item.id.toLowerCase().includes(search.trim().toLowerCase()))
   const active = conversations.find(item => item.id === activeId)
-  useEffect(() => { if (activeId) markConversationRead(activeId) }, [activeId])
-  function select(id) { setActiveId(id); markConversationRead(id) }
+  useEffect(() => { if (activeId) markRead(activeId) }, [activeId, markRead])
+  function select(id) { setActiveId(id); markRead(id) }
   function create(recipientId) {
     const id = startConversation(recipientId, NETWORK_PEOPLE)
     if (id) { select(id); setCreating(false); setSearch(''); setFolder(conversations.find(item => item.id === id)?.folder ?? 'focused') }
@@ -137,8 +154,9 @@ export function MessagingPage() {
     <AppHeader logoSrc={logoSrc} userInitials={user.initials} />
     <main className={`messaging-workspace${active ? ' has-active' : ''}`}>
       <section className="messaging-list" aria-label="Conversations">
-        <div className="messaging-list-heading"><h1 className="text-xl font-semibold">Messaging</h1><button type="button" className="messaging-compose" onClick={() => setCreating(true)} aria-label="New message" title="New message" aria-haspopup="dialog"><ComposeIcon className="h-5 w-5" /></button></div>
-        <p className="messaging-demo" title="Simulated conversations">Demo Mode</p>
+        <div className="messaging-list-heading"><h1 className="text-xl font-semibold">Messaging</h1><button type="button" className="messaging-compose" onClick={() => setCreating(true)} disabled={!demoMode} aria-label="New message" title={demoMode ? 'New message' : 'New conversations require the server peer lookup contract'} aria-haspopup="dialog"><ComposeIcon className="h-5 w-5" /></button></div>
+        {demoMode && <p className="messaging-demo" title="Simulated conversations">Demo Mode</p>}
+        {!demoMode && status !== 'ready' && <p className="messaging-status" role="status">{error}</p>}
         <div className="messaging-search"><label className="sr-only" htmlFor="conversation-search">Search conversations</label><SearchIcon className="h-4 w-4" /><input id="conversation-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search conversations..." /></div>
         <div className="messaging-tabs" role="group" aria-label="Conversation folders">{['focused', 'other'].map(value => <button type="button" key={value} title={value === 'focused' ? 'Conversations assigned to Focused in this demo.' : 'Conversations assigned to Other in this demo.'} aria-pressed={folder === value} onClick={() => setFolder(value)}>{value === 'focused' ? 'Focused' : 'Other'}<span className="sr-only"> conversations</span></button>)}</div>
         <div className="messaging-list-scroll">
@@ -152,7 +170,7 @@ export function MessagingPage() {
           })}</ul> : <ConversationEmpty title={search.trim() ? 'No matching conversations' : 'No conversations here'}>{search.trim() ? 'Try another name or check the other folder.' : 'Start a new message to begin a conversation.'}</ConversationEmpty>}
         </div>
       </section>
-      {active ? <ActiveConversation key={active.id} conversation={active} user={user} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages" onCreate={() => setCreating(true)}>Select a conversation or start a new one.</ConversationEmpty></section>}
+      {active ? <ActiveConversation key={active.id} conversation={active} user={user} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onSend={send} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages" onCreate={demoMode ? () => setCreating(true) : undefined}>Select a conversation or start a new one.</ConversationEmpty></section>}
     </main>
     {creating && <NewMessageDialog onClose={() => setCreating(false)} onOpen={create} />}
   </div>
