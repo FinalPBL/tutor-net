@@ -149,6 +149,9 @@ class GatewayTest {
                                   .header("Content-Type", "application/problem+json")
                                   .sendString(Mono.just("{\"code\":\"UPSTREAM_503\"}"));
                             })
+                        .post(
+                            "/api/v1/conversations/{conversationId}/messages",
+                            GatewayTest::relayAndCapture)
                         .get("/api/role", (q, s) -> s.sendString(Mono.just("role-ok")))
                         .post(
                             "/api/v1/auth/register",
@@ -216,6 +219,15 @@ class GatewayTest {
                     Map.entry("gateway.routes[11].target", "http://127.0.0.1:1"),
                     Map.entry("gateway.routes[11].limit", "10"),
                     Map.entry("gateway.routes[11].window-ms", "1000"),
+                    Map.entry("gateway.routes[12].id", "messaging-send-message"),
+                    Map.entry(
+                        "gateway.routes[12].path",
+                        "/api/v1/conversations/{conversationId}/messages"),
+                    Map.entry("gateway.routes[12].methods[0]", "POST"),
+                    Map.entry("gateway.routes[12].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[12].relay-token", "true"),
+                    Map.entry("gateway.routes[12].limit", "10"),
+                    Map.entry("gateway.routes[12].window-ms", "1000"),
                     Map.entry("gateway.routes[2].id", "relay"),
                     Map.entry("gateway.routes[2].path", "/api/relay"),
                     Map.entry("gateway.routes[2].methods[0]", "GET"),
@@ -501,6 +513,18 @@ class GatewayTest {
     var bearer = token("relay", "gateway-test");
     var r = get("/api/relay", bearer);
     assertEquals(200, r.statusCode());
+    assertEquals("Bearer " + bearer, relayedAuthorization.get());
+  }
+
+  @Test
+  void routesConversationMessageWithValidatedBearerToken() throws Exception {
+    assertEquals(
+        401, post("/api/v1/conversations/" + UUID.randomUUID() + "/messages", "{}").statusCode());
+
+    var bearer = token("messaging-sender", "gateway-test");
+    var response = post("/api/v1/conversations/" + UUID.randomUUID() + "/messages", "{}", bearer);
+
+    assertEquals(200, response.statusCode());
     assertEquals("Bearer " + bearer, relayedAuthorization.get());
   }
 
