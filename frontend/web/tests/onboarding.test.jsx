@@ -3,7 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import * as onboarding from '@/entities/onboarding'
-import { BecomeTutorPage } from '@/pages/onboarding/ui/OnboardingPages'
+import { BecomeTutorPage } from '@/pages/become-tutor'
 
 // FIX-12: tutor registration has no Backend yet (BE-012). The simulated application (draft,
 // submit, review) is gone; only the cleanup of state left by earlier builds remains.
@@ -49,9 +49,12 @@ test('cleanup tolerates unavailable storage', () => {
 })
 test('Become a Tutor says honestly that registration is not available and offers no submit', () => {
   const markup = renderToStaticMarkup(<MemoryRouter><BecomeTutorPage /></MemoryRouter>)
-  expect(markup).toContain('Tutor registration is not available yet')
-  expect(markup).toContain('nothing has been submitted')
-  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Apply to Become a Tutor — not available yet<\/button>/)
+  // FIX-16 copy: Coming soon, and the page states that nothing is sent (BE-012).
+  expect(markup).toContain('Coming soon')
+  expect(markup).toContain('Applications open soon. Nothing is sent from this page and your account stays as it is.')
+  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Apply to Become a Tutor<\/button>/)
+  // No application form in the page itself (the navbar search is outside <main>).
+  expect(markup.slice(markup.indexOf('<main'), markup.indexOf('</main>'))).not.toMatch(/<form|<input|<textarea|<select/)
   expect(markup).not.toMatch(/Application submitted|Under review|Awaiting review|Demo Mode|Simulate|Save draft|Submit Application/i)
   expect(storage.size).toBe(0)
 })

@@ -1,6 +1,6 @@
 # FE–BE integration status (13 microservices)
 
-As of 2026-11-30, Wave 0 updates 2026-12-03 · branch `integration/fe-be-v2`. The service inventory comes from
+As of 2026-11-30, Wave 0 and FIX-14 to FIX-16 updates 2026-12-03 · branch `integration/fe-be-v2`. The service inventory comes from
 `services/README.md`; Backend problems are listed in [BACKEND_ISSUES.md](BACKEND_ISSUES.md).
 
 **Status legend**
@@ -86,3 +86,38 @@ FAIL (also failing on clean HEAD). Details: [marketplace-service.md](integration
   `37f1f92` (FIX-12) and `d380ca3` (before FIX-12)**: composer `Cannot read properties of null
   (reading 'focus')`, accessibility `Cannot read properties of undefined (reading 'click')`, account
   menu `never calls the backend` request count. Pre-existing, not caused by Wave 0; not fixed here.
+
+## FIX-14 to FIX-16 — workspaces, layout and profile pages (2026-12-03)
+
+Frontend only; no Backend, Gateway or infrastructure change.
+
+- **FIX-14 My Learning / My Teaching:** one card per tutor/learner, counted as *matched requests*
+  (never lessons); the three newest shown with *View All*; *View Request* per match; full names;
+  Learning / Teaching Overview with two stat tiles and the latest match; the Connections card is
+  hidden there; the learner sidebar no longer marks My Requests active on every page.
+- **View Profile everywhere a person appears** (shared `entities/profile` `ProfileLink`): My Learning,
+  My Teaching, My Requests, Opportunity Detail and, for the poster, Find Requests. It is never hidden
+  on a 404; the Profile Service decides on the profile page. A 404 is shown neutrally ("profile
+  unavailable" / "Profile not available"), a load error as "Couldn't load … profile" with Try again.
+  Matched partners usually get 404: [BE-034](BACKEND_ISSUES.md#be-034) (**Blocked**, all Profile APIs
+  re-checked; the new `/profiles/{id}/summary` of PR #93 is published-only as well).
+- **FIX-15 layout and scroll:** shared `HomeLayout` rails stay pinned below the sticky navbar and scroll
+  on their own only when taller than the window; `variant="workspace"` (Find Requests, My
+  Applications) fills the viewport and scrolls only the list; Messaging fills the viewport (history
+  scrolls, composer stays); the admin nav scrolls when needed.
+- **FIX-16 profile pages:** `widgets/profile-page` gives My Profile (learner and tutor), the public
+  tutor and learner profiles and Become a Tutor the same App Shell, identity card, sections and side
+  column. Become a Tutor leaves the sign-in layout, shows *Coming soon* and submits nothing
+  ([BE-012](BACKEND_ISSUES.md#be-012), **Blocked**); `TutorApplicationSlot` is where the real form goes.
+  User-facing technical notes ("waiting for Backend support", "Not supported yet" rows) are gone.
+- **Secret scanning:** the three test-only token strings that Gitleaks reported in FE files are now
+  built at run time (`e2e/selenium/config.js` `unusableJwt`, the account-menu fixture); they decode to
+  `{"sub":"x"}` / `{"sub":"user"}` with the literal signatures `invalid` / `signature`. Gitleaks
+  v8.28.0 (`dir`, tracked `frontend/web` files): 3 findings before, none after.
+- **Checks on the final version:** `npx eslint .` clean; `npx vite build` passed; full Vitest
+  **916 passed, 9 skipped, 0 failed** (the skipped files are browser tests that need `CHROME_BIN`).
+  Browser smokes in Chrome on the lightweight stack: `layout-smoke.mjs` PASS (21 routes × 4 sizes for
+  learner, tutor and admin, account menu over a scrolled page), `fix14-smoke.mjs` PASS,
+  `wave0-smoke.mjs` PASS (12 checks). `account-menu-browser` (with `CHROME_BIN`) still fails at the
+  pre-existing "never calls the backend" request count noted above. **Not verified:** Safari (remote
+  automation disabled); `auth-role-ux-smoke.mjs` (creates a new account, needs Kafka).

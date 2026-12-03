@@ -17,6 +17,11 @@ export const RUN_ID = process.env.E2E_RUN_ID || `manual-${Date.now()}`
 // Valid under Identity PasswordPolicy: 30 code points, ASCII.
 export const E2E_PASSWORD = 'TutorNET e2e passphrase 2026!!'
 
+// A token shaped like a JWT that can never verify (its signature is the word "invalid"), built at
+// run time so no token-like literal sits in the source. Used to simulate an ended session.
+export const unusableJwt = (payload = { sub: 'x' }, header = { alg: 'RS256' }) =>
+  `${[header, payload].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.')}.invalid`
+
 export const emailFor = tag => `e2e-${RUN_ID}-${tag}@example.test`.toLowerCase()
 
 for (const url of [BASE_URL, MAILPIT_URL]) {

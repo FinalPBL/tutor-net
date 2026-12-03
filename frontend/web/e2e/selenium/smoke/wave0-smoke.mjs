@@ -7,7 +7,7 @@ import chrome from 'selenium-webdriver/chrome.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { E2E_PASSWORD } from '../config.js'
+import { E2E_PASSWORD, unusableJwt } from '../config.js'
 
 const BASE = 'http://localhost:5173'
 const [DUAL, AVATAR] = process.argv.slice(2)
@@ -117,7 +117,7 @@ try {
   await driver.get(`${BASE}/my-requests`)
   await h.waitPath('/my-requests')
   // Same unusable access token in both tabs (shared storage) → both get 401 and refresh together.
-  await driver.executeScript(`localStorage.setItem('access_token', 'eyJhbGciOiJSUzI1NiIsInR5cCI6ImF0K2p3dCJ9.eyJzdWIiOiJ4In0.invalid')`)
+  await driver.executeScript(`localStorage.setItem('access_token', '${unusableJwt({ sub: 'x' }, { alg: 'RS256', typ: 'at+jwt' })}')`)
   const at = Date.now() + 1500
   for (const tab of [tabA, tabB]) {
     await driver.switchTo().window(tab)

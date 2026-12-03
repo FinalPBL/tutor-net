@@ -18,8 +18,10 @@ XMLHttpRequest.prototype.send = function () { record(...(this.__request ?? ['GET
 async function run() {
   const checks = []
   let workspaceRequests = 0
-  // Real-session shape only (no demo login exists). The app never decodes the token.
-  const REAL_LIKE_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature'
+  // Real-session shape only (no demo login exists). The app never decodes the token. Built at run
+  // time with a placeholder signature so the source holds no token-like literal.
+  const b64url = value => btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+  const REAL_LIKE_TOKEN = `${b64url({ alg: 'RS256' })}.${b64url({ sub: 'user' })}.signature`
   for (const width of [390, 768, 1440]) {
     localStorage.clear(); sessionStorage.clear(); requests = 0
     localStorage.setItem('access_token', REAL_LIKE_TOKEN); localStorage.setItem('refresh_token', 'r'.repeat(43))
@@ -45,7 +47,7 @@ async function run() {
     assert(button('Become a Tutor')?.textContent.includes('Not available yet'), 'FIX-12: the menu says registration is not available yet')
     button('Become a Tutor').click(); await pause(); await pause()
     assert(router.state.location.pathname === '/become-a-tutor', 'signed-in session opens Become a Tutor without Register/Verify')
-    assert(doc.body.textContent.includes('Tutor registration is not available yet'), 'FIX-12: honest notice')
+    assert(doc.body.textContent.includes('Applications open soon. Nothing is sent from this page'), 'FIX-12 / FIX-16: honest notice')
     const apply = [...doc.querySelectorAll('button')].find(el => el.textContent.startsWith('Apply to Become a Tutor'))
     assert(apply?.disabled, 'FIX-12: no application can be submitted')
     assert(!/Application submitted|Under review|Demo Mode|Save Draft|Submit Application/.test(doc.body.textContent), 'FIX-12: no simulated application state')

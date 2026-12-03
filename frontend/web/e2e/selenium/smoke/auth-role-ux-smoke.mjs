@@ -8,7 +8,7 @@ import chrome from 'selenium-webdriver/chrome.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { E2E_PASSWORD, emailFor } from '../config.js'
+import { E2E_PASSWORD, emailFor, unusableJwt } from '../config.js'
 import { createVerifiedAccount } from '../helpers/backend.js'
 
 const BASE = 'http://localhost:5173'
@@ -75,7 +75,7 @@ try {
   log('Tutor mode remembered after reload', saved)
 
   // 3. Session ended: an unusable access + refresh token → refresh fails → notice on /login.
-  await driver.executeScript(`localStorage.setItem('access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.invalid'); localStorage.setItem('refresh_token', '${'x'.repeat(43)}')`)
+  await driver.executeScript(`localStorage.setItem('access_token', '${unusableJwt()}'); localStorage.setItem('refresh_token', '${'x'.repeat(43)}')`)
   await driver.get(`${BASE}/my-requests`)
   await waitPath('/login', 30000)
   assert(new URL(await driver.getCurrentUrl()).search === '?session=ended', 'login opened with the session-ended reason')
