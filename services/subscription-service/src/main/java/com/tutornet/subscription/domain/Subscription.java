@@ -33,6 +33,11 @@ public final class Subscription {
                 policy.limit(plan), 0, now, now);
     }
 
+    public static Subscription restore(UUID id, UUID userId, Plan plan, SubscriptionStatus status,
+                                       int quotaLimit, int consumed, Instant startedAt, Instant updatedAt) {
+        return new Subscription(id, userId, plan, status, quotaLimit, consumed, startedAt, updatedAt);
+    }
+
     public Subscription changePlan(Plan next, QuotaPolicy policy, Instant now) {
         requireActive();
         return copy(next, SubscriptionStatus.ACTIVE, policy.limit(next), 0, now);

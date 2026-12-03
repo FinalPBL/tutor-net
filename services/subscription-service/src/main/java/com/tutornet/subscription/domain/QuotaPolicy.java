@@ -9,7 +9,7 @@ public final class QuotaPolicy {
     public QuotaPolicy(Map<Plan, Integer> limits) {
         var copy = new EnumMap<Plan, Integer>(Plan.class);
         copy.putAll(limits);
-        if (copy.isEmpty() || copy.values().stream().anyMatch(limit -> limit == null || limit < 0)) {
+        if (copy.values().stream().anyMatch(limit -> limit == null || limit < 0)) {
             throw new IllegalArgumentException("Configured quotas must be non-negative");
         }
         this.limits = Map.copyOf(copy);
