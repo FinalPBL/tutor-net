@@ -3,6 +3,7 @@ package com.tutornet.notification.application.usecase;
 import com.tutornet.notification.application.port.in.NotificationServicePort;
 import com.tutornet.notification.application.port.out.NotificationEventDeduplicator;
 import com.tutornet.notification.application.port.out.NotificationRepositoryPort;
+import com.tutornet.notification.application.port.out.PushDeliveryPort;
 import com.tutornet.notification.domain.DomainException;
 import com.tutornet.notification.domain.IncomingEvent;
 import com.tutornet.notification.domain.Notification;
@@ -21,18 +22,26 @@ public class NotificationService implements NotificationServicePort {
 
     private final NotificationRepositoryPort notifications;
     private final Optional<NotificationEventDeduplicator> eventDeduplicator;
+    private final Optional<PushDeliveryPort> pushDelivery;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
     public NotificationService(
             NotificationRepositoryPort notifications,
             Optional<NotificationEventDeduplicator> eventDeduplicator,
+            Optional<PushDeliveryPort> pushDelivery,
             Clock clock,
             Supplier<UUID> ids) {
         this.notifications = notifications;
         this.eventDeduplicator = eventDeduplicator;
+        this.pushDelivery = pushDelivery;
         this.clock = clock;
         this.ids = ids;
+    }
+
+    public NotificationService(NotificationRepositoryPort notifications,
+            Optional<NotificationEventDeduplicator> eventDeduplicator, Clock clock, Supplier<UUID> ids) {
+        this(notifications, eventDeduplicator, Optional.empty(), clock, ids);
     }
 
     @Override
@@ -48,7 +57,11 @@ public class NotificationService implements NotificationServicePort {
     /** A busy chat keeps one unread notification: newer messages refresh it instead of adding rows. */
     private boolean store(Notification n) {
         if (n.type() == Notification.Type.NEW_MESSAGE && notifications.refreshUnreadChat(n)) return true;
-        return notifications.insertIfAbsent(n);
+        boolean inserted = notifications.insertIfAbsent(n);
+        if (inserted) pushDelivery.ifPresent(delivery -> {
+            try { delivery.deliver(n); } catch (RuntimeException ignored) { /* inbox persistence remains authoritative */ }
+        });
+        return inserted;
     }
 
     @Override

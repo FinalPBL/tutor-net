@@ -138,3 +138,8 @@ platform:
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
       enabled: ${INBOX_ENABLED:true}
+
+firebase:
+  enabled: ${FIREBASE_ENABLED:false}
+  project-id: ${FIREBASE_PROJECT_ID:}
+  credentials-file: ${FIREBASE_CREDENTIALS_FILE:}

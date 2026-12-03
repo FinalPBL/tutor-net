@@ -5,9 +5,12 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 
 /** Same wiring as profile-service's ProfileTechnicalConfiguration. */
 @Configuration
+@EnableConfigurationProperties(FirebaseProperties.class)
 public class NotificationTechnicalConfiguration {
 
     // Platform classes (RestClient, Kafka publisher) still take a Jackson 2 ObjectMapper; Boot 4 only

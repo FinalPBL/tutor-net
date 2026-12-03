@@ -10,12 +10,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /** Opt-in proposed integration. No default endpoint is assumed to exist in Scheduling. */
-@Component
 public class HttpReviewEligibility implements ReviewEligibility {
     private final RestClient client;
     private final String endpoint;
