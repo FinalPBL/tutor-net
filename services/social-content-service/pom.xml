@@ -26,6 +26,7 @@
         <spotless.version>3.9.0</spotless.version>
         <jacoco.version>0.8.15</jacoco.version>
         <cyclonedx.version>2.9.3</cyclonedx.version>
+        <aws-sdk.version>2.59.7</aws-sdk.version>
         <!-- Patched lines required by the image vulnerability gate; see docs/testing/acceptance-report.md. -->
         <tomcat.version>11.0.25</tomcat.version>
         <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
@@ -77,6 +78,7 @@
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-cache</artifactId></dependency>
         <dependency><groupId>com.github.ben-manes.caffeine</groupId><artifactId>caffeine</artifactId></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-kafka</artifactId></dependency>
+        <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${aws-sdk.version}</version></dependency>
         <dependency><groupId>io.minio</groupId><artifactId>minio</artifactId><version>8.6.0</version></dependency>
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-websocket</artifactId></dependency>
         <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-circuitbreaker-resilience4j</artifactId></dependency>
