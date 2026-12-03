@@ -43,6 +43,10 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 10
+      properties:
+        enable.idempotence: true
     consumer:
       enable-auto-commit: false
       auto-offset-reset: earliest
@@ -133,4 +137,4 @@ platform:
       enabled: ${OUTBOX_ENABLED:false}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
-      enabled: ${INBOX_ENABLED:false}
+      enabled: ${INBOX_ENABLED:true}

@@ -136,6 +136,7 @@ data:
         - {id: social-moderation-comment-restore, path: /api/v1/comments/{commentId}/moderation/restore, methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: feed-list, path: /api/v1/feed, methods: [GET], target: http://feed-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: messaging-conversations, path: /api/v1/conversations, methods: [GET, POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: messaging-send-message, path: /api/v1/conversations/{conversationId}/messages, methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: messaging-token, path: /api/v1/chat-token, methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 20, window-ms: 60000}
         - {id: notification-list, path: /api/v1/notifications, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: notification-unread, path: /api/v1/notifications/unread-count, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
