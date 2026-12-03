@@ -54,14 +54,14 @@ spec:
       securityContext: {runAsNonRoot: true, fsGroup: 1001, seccompProfile: {type: RuntimeDefault}}
       initContainers:
         - name: kafka-config-init
-          image: bitnami/kafka:3.9.0
+          image: bitnamilegacy/kafka@sha256:3214f5fbbbec6ed46f97ec2cca848853768ba649282c87bda5c6386cce632dbc
           command: [bash, -c]
           args: ["cp -R /opt/bitnami/kafka/config/. /work/config/"]
           securityContext: {runAsUser: 1001, runAsGroup: 1001, runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
           volumeMounts: [{name: kafka-config, mountPath: /work/config}]
       containers:
         - name: kafka
-          image: bitnami/kafka:3.9.0
+          image: bitnamilegacy/kafka@sha256:3214f5fbbbec6ed46f97ec2cca848853768ba649282c87bda5c6386cce632dbc
           env:
             - {name: KAFKA_CFG_NODE_ID, value: "1"}
             - {name: KAFKA_CFG_PROCESS_ROLES, value: "broker,controller"}
