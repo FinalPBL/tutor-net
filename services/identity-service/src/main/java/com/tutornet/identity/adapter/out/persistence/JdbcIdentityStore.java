@@ -21,17 +21,77 @@ public final class JdbcIdentityStore implements IdentityStore {
         this.ids = ids;
     }
 
+    private void lockRegistrationEmail(String email) {
+        jdbc.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (PreparedStatementCallback<Void>) s -> {
+            s.setString(1, email);
+            s.execute();
+            return null;
+        });
+    }
+
+    @Override
+    public boolean addRegistration(String email, String hash, Instant now, Instant expiresAt) {
+        lockRegistrationEmail(email);
+        if (Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM identity_pending_registrations WHERE email=? AND created_at>?)",
+                Boolean.class,
+                email,
+                Timestamp.from(now.minusSeconds(60))))) return false;
+        // Keep earlier links usable: an unauthenticated resend cannot cancel the owner's link.
+        jdbc.update(
+                "INSERT INTO identity_pending_registrations(token_hash,email,created_at,expires_at) VALUES (?,?,?,?)",
+                hash,
+                email,
+                Timestamp.from(now),
+                Timestamp.from(expiresAt));
+        return true;
+    }
+
+    @Override
+    public boolean registrationEligible(String email) {
+        return !Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM account_identifiers i JOIN accounts a ON a.id=i.account_id
+                  JOIN users u ON u.id=a.user_id
+                  WHERE i.identifier_type='EMAIL' AND i.identifier_normalized=? AND (
+                    i.verified_at IS NOT NULL OR u.status<>'ACTIVE' OR a.provider<>'LOCAL'
+                    OR EXISTS(SELECT 1 FROM accounts other WHERE other.user_id=u.id AND other.provider<>'LOCAL')
+                    OR EXISTS(SELECT 1 FROM user_roles ur JOIN roles r ON r.id=ur.role_id
+                              WHERE ur.user_id=u.id AND r.code<>'LEARNER')
+                    OR EXISTS(SELECT 1 FROM identity_security_audit audit
+                              WHERE u.id IN (audit.actor_user_id,audit.target_user_id))
+                    OR EXISTS(SELECT 1 FROM identity_email_changes change WHERE change.user_id=u.id)))
+                """, Boolean.class, email));
+    }
+
+    @Override
+    public Optional<PendingRegistration> lockRegistration(String hash) {
+        var emails = jdbc.queryForList(
+                "SELECT email FROM identity_pending_registrations WHERE token_hash=?", String.class, hash);
+        if (emails.isEmpty()) return Optional.empty();
+        // Email before row/user locks, including when different valid tokens race for the same email.
+        lockRegistrationEmail(emails.getFirst());
+        return jdbc
+                .query(
+                        "SELECT email,expires_at,consumed FROM identity_pending_registrations WHERE token_hash=? FOR UPDATE",
+                        (rs, n) -> new PendingRegistration(
+                                rs.getString(1), rs.getTimestamp(2).toInstant(), rs.getBoolean(3)),
+                        hash)
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public void consumeRegistrations(String email) {
+        jdbc.update("UPDATE identity_pending_registrations SET consumed=TRUE WHERE email=?", email);
+    }
+
     @Override
     public RegistrationResult register(String email, String hash, Instant now) {
         // Serialize registrations for this normalized identifier inside the database transaction.
-        jdbc.execute(
-                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (PreparedStatementCallback<Void>) statement -> {
-                    statement.setString(1, email);
-                    statement.execute();
-                    return null;
-                });
+        lockRegistrationEmail(email);
         Optional<IdentityAccount> existing = lockByEmail(email);
-        if (existing.isPresent()) return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
+        if (existing.isPresent())
+            return new RegistrationResult(reclaimUnverified(existing.get(), email, hash, now), false);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -68,12 +128,20 @@ public final class JdbcIdentityStore implements IdentityStore {
                 new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER")), true);
     }
 
-    /** Returns an unverified account for the use case's mailbox-proven password recovery. */
-    private IdentityAccount reclaimUnverified(IdentityAccount existing, String email) {
-        if (existing.verified()
+    /**
+     * Called only by token-proven completion, never by a public registration request.
+     * Preserve legacy userId while replacing the untrusted credential with the owner's choice.
+     */
+    private IdentityAccount reclaimUnverified(IdentityAccount existing, String email, String hash, Instant now) {
+        if (!registrationEligible(email)
+                || existing.verified()
                 || !existing.active()
                 || existing.passwordHash() == null
                 || !existing.email().equals(email)) throw new AuthFailure(AuthFailure.Code.EMAIL_EXISTS);
+        resetPassword(existing.userId(), hash, now);
+        jdbc.update(
+                "DELETE FROM account_identifiers WHERE account_id=? AND identifier_type='USERNAME'",
+                existing.accountId());
         return lockUser(existing.userId()).orElseThrow();
     }
 
@@ -134,7 +202,11 @@ public final class JdbcIdentityStore implements IdentityStore {
     public int deleteExpiredTokens(Instant now, int batchSize) {
         int deleted = 0;
         // Keep consumed refresh tokens until absolute expiry: replay must still revoke the family.
-        for (String table : List.of("identity_refresh_tokens", "identity_action_tokens", "identity_email_changes")) {
+        for (String table : List.of(
+                "identity_refresh_tokens",
+                "identity_action_tokens",
+                "identity_email_changes",
+                "identity_pending_registrations")) {
             String key = table.equals("identity_email_changes") ? "user_id" : "token_hash";
             deleted += jdbc.update(
                     "DELETE FROM " + table + " WHERE " + key + " IN (SELECT " + key + " FROM " + table
@@ -267,17 +339,6 @@ public final class JdbcIdentityStore implements IdentityStore {
                 user);
         jdbc.update("UPDATE identity_refresh_tokens SET revoked=TRUE WHERE user_id=?", user);
         jdbc.update("UPDATE identity_action_tokens SET consumed=TRUE WHERE user_id=?", user);
-    }
-
-    @Override
-    public void disableUnverifiedCredential(UUID user, String hash, Instant now) {
-        jdbc.update(
-                "UPDATE password_credentials SET password_hash=?,password_changed_at=?,updated_at=?,row_version=row_version+1 WHERE account_id IN (SELECT id FROM accounts WHERE user_id=? AND provider='LOCAL')",
-                hash,
-                Timestamp.from(now),
-                Timestamp.from(now),
-                user);
-        jdbc.update("UPDATE identity_action_tokens SET consumed=TRUE WHERE user_id=? AND purpose='VERIFY_EMAIL'", user);
     }
 
     @Override

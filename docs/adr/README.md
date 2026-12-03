@@ -45,3 +45,5 @@ What are the trade-offs? What becomes easier or harder?
 - [Identity account management and Profile access](0003-identity-account-management-and-profile-access.md).
 - [Identity security and email delivery](0004-identity-security-and-delivery-hardening.md).
 - [Internal gRPC communication and versioned protobuf contracts](0005-internal-grpc-communication.md) — proposed; owner approval required before operational acceptance.
+
+- [Identity email-first registration](0006-identity-email-first-registration.md) — accepted for implementation; breaking HTTP contract v2.

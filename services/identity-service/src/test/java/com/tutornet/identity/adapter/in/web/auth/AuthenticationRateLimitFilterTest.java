@@ -10,6 +10,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.*;
 
 class AuthenticationRateLimitFilterTest {
+    @Test
+    void registrationAliasesShareQuotaAndCompletionIsLimited() throws Exception {
+        org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.ofEpochSecond(125));
+        assertThat(post("/api/v1/auth/register", "a", "a").getStatus()).isEqualTo(200);
+        assertThat(post("/api/v1/auth/verification/request", "a", "a").getStatus())
+                .isEqualTo(429);
+        assertThat(post("/api/v1/auth/email-verifications/resend", "a", "a").getStatus())
+                .isEqualTo(429);
+        assertThat(post("/api/v1/auth/registrations/complete", "a", "a").getStatus())
+                .isEqualTo(200);
+        assertThat(post("/api/v1/auth/registrations/complete", "a", "a").getStatus())
+                .isEqualTo(200);
+        assertThat(post("/api/v1/auth/registrations/complete", "a", "a").getStatus())
+                .isEqualTo(429);
+    }
+
     final Clock clock = org.mockito.Mockito.mock(Clock.class);
     final AuthenticationRateLimitFilter filter = new AuthenticationRateLimitFilter(
             clock,
@@ -45,12 +61,12 @@ class AuthenticationRateLimitFilterTest {
     }
 
     @Test
-    void rejectedClientCannotExhaustTheSharedQuota() throws Exception {
+    void rejectedRequestsDoNotConsumeTheSharedBudget() throws Exception {
         org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.ofEpochSecond(125));
-        assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(200);
-        assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(200);
-        for (int i = 0; i < 20; i++)
-            assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(429);
+        // One abusive client far exceeds its own limit (2) and the shared budget (10).
+        for (int i = 0; i < 50; i++) post("/api/v1/auth/login", "a", "a");
+        // Another client must still be served: only 2 admitted requests were charged globally.
+        assertThat(post("/api/v1/auth/login", "b", "b").getStatus()).isEqualTo(200);
         assertThat(post("/api/v1/auth/login", "b", "b").getStatus()).isEqualTo(200);
     }
 

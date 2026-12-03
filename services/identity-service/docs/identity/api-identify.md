@@ -14,8 +14,8 @@ Bằng chứng HTTP local và các giới hạn xem [verification.md](verificati
 | ID | Method / path | Chức năng |
 | --- | --- | --- |
 | API-01 | `GET /actuator/health` | Kiểm tra tình trạng hoạt động của service. |
-| API-02 | `POST /api/v1/auth/register` | Đăng ký tài khoản LOCAL, mặc định gán LEARNER. |
-| API-03 | `POST /api/v1/auth/email-verifications/confirm` | Xác minh email bằng token một lần. |
+| API-02 | `POST /api/v1/auth/register` | Chỉ nhận email, trả 202 rỗng đồng nhất; chưa tạo tài khoản. |
+| API-03 | `POST /api/v1/auth/registrations/complete` | Hoàn tất bằng token và mật khẩu mới, trả 200 cùng userId/accountId. |
 | API-04 | `POST /api/v1/auth/email-verifications/resend` | Gửi lại email xác minh, có cooldown. |
 | API-05 | `POST /api/v1/auth/login` | Đăng nhập tài khoản ACTIVE đã xác minh email, cấp access và refresh token. |
 | API-06 | `POST /api/v1/auth/google` | Đăng nhập bằng Google. |
@@ -63,13 +63,13 @@ Bằng chứng HTTP local và các giới hạn xem [verification.md](verificati
 
 `IDENTITY_AUTH_ENABLED=true` bật xác thực (mặc định tắt). Cần PostgreSQL riêng, RSA keys, issuer/audience và SMTP. `IDENTITY_INTEGRATION_ENABLED=true` bật API-45; Identity nhận `{sha256}` hash của machine secret ngẫu nhiên 256 bit (hoặc BCrypt cost 12 cũ) qua `IDENTITY_INTEGRATION_SECRET_HASH`, không lưu raw credential trong DB. Không bật Identity Kafka/Outbox/Inbox/Cache/REST Idempotency cho đợt này.
 
-Các route cũ vẫn hoạt động: `/auth/refresh`, `/auth/verification/request`, `/auth/verification/confirm`, `/auth/password/reset/request`, `/auth/password/reset/confirm`, `/auth/me` dưới `/api/v1`. Chúng gọi cùng use case với route TARGET, không phải nghiệp vụ mới. `GET /.well-known/jwks.json` chỉ trả khóa công khai.
+Hai route token-only `/auth/verification/confirm` và `/auth/email-verifications/confirm` đã ngừng kích hoạt tài khoản (trả 400). Xem [contract v2](email-first-registration.md). Các alias còn lại: `/auth/refresh`, `/auth/verification/request`, `/auth/password/reset/request`, `/auth/password/reset/confirm`, `/auth/me` dưới `/api/v1`. Chúng gọi cùng use case với route TARGET, không phải nghiệp vụ mới. `GET /.well-known/jwks.json` chỉ trả khóa công khai.
 
 Token trả qua JSON, không dùng auth cookie; response token chống cache. Access JWT RS256, `typ=at+jwt`, audience local `tutornet-api`, TTL mặc định 600 giây. Refresh token opaque, lưu hash; family có hạn tuyệt đối mặc định 30 ngày.
 
 ## Policy tài khoản, phiên, admin
 
-- Register chỉ nhận email/password và gán LEARNER. Login yêu cầu ACTIVE, email verified và đúng mật khẩu. Không tự tạo Profile.
+- Register chỉ nhận email và trả 202. Hoàn tất bằng token + mật khẩu mới mới tạo user verified, gán LEARNER. Login yêu cầu ACTIVE, email verified và đúng mật khẩu. Không tự tạo Profile.
 - Mật khẩu mới chuẩn hóa NFC, tối thiểu 15 code point, tối đa 72 byte UTF-8; không chấp nhận ký tự điều khiển/Unicode lỗi. DTO giới hạn 256 ký tự. Email ASCII được trim/lowercase.
 - Session là refresh family; response gồm sessionId, createdAt, lastUsedAt, expiresAt, current. Không có device metadata giả hoặc raw token/hash. `lastUsedAt` là lần cấp/rotate refresh gần nhất, không phải mọi request API.
 - Đổi/reset mật khẩu thu hồi mọi phiên và action token; người dùng phải login lại. Gán/thu hồi role hoặc đổi trạng thái tăng auth_version/row_version, thu hồi phiên/action token. Unlock không hồi sinh token cũ.
@@ -84,7 +84,7 @@ Lỗi dùng ProblemDetail `application/problem+json`. Input sai 400; thiếu/sai
 
 | Tình huống | Hành vi / giới hạn |
 | --- | --- |
-| Register commit rồi mất response | Retry có thể 409; không replay 201. Login retry có thể tạo thêm family. |
+| Register commit rồi mất response | Retry trả 202; cooldown email ngăn gửi liên tục. Completion token đã dùng trả 400; đăng nhập/khôi phục nếu mất response thành công. |
 | Refresh lặp hoặc đồng thời | Token một lần; reuse thu hồi cả family kể cả token vừa cấp. Client tuần tự hóa refresh, không retry mù quáng sau timeout. |
 | Logout lặp | Refresh token đúng định dạng nhưng không tồn tại/đã thu hồi vẫn 204. |
 | Revoke phiên lặp | Phiên đã biết thuộc caller được revoke lại, miễn caller còn phiên hợp lệ. Thu hồi phiên hiện tại khiến request tiếp theo 401. |

@@ -373,8 +373,8 @@ def wait_profile(user_id, expected_name=None, timeout=40):
 
 def register_and_verify():
     email = f"a04-{uuid.uuid4()}@example.test"
-    registration = post(IDENTITY + "/api/v1/auth/register", {"email": email, "password": PASSWORD}).json()
-    user_id = registration["userId"]
+    response = post(IDENTITY + "/api/v1/auth/register", {"email": email})
+    assert response.status_code == 202 and not response.content
     deadline = time.monotonic() + 30
     token = None
     while time.monotonic() < deadline:
@@ -391,7 +391,8 @@ def register_and_verify():
             break
         time.sleep(1)
     assert token, "Mailpit did not expose a verification token"
-    post(IDENTITY + "/api/v1/auth/verification/confirm", {"token": token})
+    registration = post(IDENTITY + "/api/v1/auth/registrations/complete", {"token": token, "password": PASSWORD}).json()
+    user_id = registration["userId"]
     tokens = post(IDENTITY + "/api/v1/auth/login", {"email": email, "password": PASSWORD}).json()
     access = tokens["accessToken"]
     jwks_response = requests.get(IDENTITY + "/.well-known/jwks.json", timeout=5)
@@ -403,9 +404,8 @@ def register_and_verify():
 
 
 def register_identity_account():
-    email = f"a04-outage-{uuid.uuid4()}@example.test"
-    registration = post(IDENTITY + "/api/v1/auth/register", {"email": email, "password": PASSWORD}).json()
-    return registration["userId"]
+    # Account creation/outbox emission now happens only after email ownership is proved.
+    return register_and_verify()[0]
 
 
 @pytest.fixture(scope="session", autouse=True)
