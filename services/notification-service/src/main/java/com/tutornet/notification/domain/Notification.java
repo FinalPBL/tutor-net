@@ -24,6 +24,8 @@ public record Notification(
     public enum Type {
         OFFER_RECEIVED,
         OFFER_ACCEPTED,
-        OFFER_REJECTED
+        OFFER_REJECTED,
+        /** At most one unread per conversation; later messages refresh it. */
+        NEW_MESSAGE
     }
 }

@@ -9,9 +9,17 @@ clients into Firebase ([ADR 0002](../../docs/adr/0002-messaging-firestore.md)).
 | `GET /api/v1/conversations` | The caller's conversations: `id`, `peerUserId`, `createdAt`. |
 | `POST /api/v1/chat-token` | `{token}` for Firebase `signInWithCustomToken`. |
 
-Client flow: get the token, sign in, then use `conversations/{id}/messages` (`senderId`, `text`, `sentAt` =
-`serverTimestamp()`, doc id = client message id) and `conversations/{id}/reads/{uid}` (`lastReadAt`). The
-[rules](firebase/firestore.rules) say exactly what is allowed.
+Client flow: get the token and sign in, then send messages through
+`POST /api/v1/conversations/{conversationId}/messages` with a client-generated `messageId` and `text`.
+The service writes the message and its durable dispatch record atomically in Firestore, then relays an
+IDs-only event through the PostgreSQL outbox. Retrying the same ID and content is idempotent; reusing an ID
+with changed content returns 409. Clients may read `conversations/{id}/messages` and update
+`conversations/{id}/reads/{uid}` (`lastReadAt`); [Firestore rules](firebase/firestore.rules) prevent direct
+client message writes.
+
+Reliable dispatch requires `platform.messaging.outbox.enabled=true` and the configured messaging event
+topic. Firestore and PostgreSQL do not share a transaction: a recovery worker retries pending Firestore
+dispatch records when PostgreSQL enqueue fails.
 
 Config: `FIREBASE_ENABLED=true`, `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_FILE` (service-account JSON, or
 Application Default Credentials), `MARKETPLACE_BASE_URL`. With Firebase off, the chat endpoints answer 503.

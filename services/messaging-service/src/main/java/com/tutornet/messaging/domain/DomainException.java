@@ -34,4 +34,12 @@ public final class DomainException extends RuntimeException {
     public static DomainException unavailable(String message) {
         return new DomainException("DEPENDENCY_UNAVAILABLE", message, null);
     }
+
+    public static DomainException notFound(String message) {
+        return new DomainException("NOT_FOUND", message, null);
+    }
+
+    public static DomainException conflict(String field, String message) {
+        return new DomainException("CONFLICT", message, field);
+    }
 }

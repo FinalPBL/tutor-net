@@ -20,9 +20,13 @@ public class EventEnvelopeFactory {
     }
 
     public <T> EventEnvelope<T> create(String eventType, int eventVersion, UUID causationId, T payload) {
+        return create(ids.nextId(), eventType, eventVersion, causationId, payload);
+    }
+
+    public <T> EventEnvelope<T> create(UUID eventId, String eventType, int eventVersion, UUID causationId, T payload) {
         var context = RequestContextHolder.current().orElse(null);
         return new EventEnvelope<>(
-                ids.nextId(),
+                eventId,
                 eventType,
                 eventVersion,
                 clock.instant(),

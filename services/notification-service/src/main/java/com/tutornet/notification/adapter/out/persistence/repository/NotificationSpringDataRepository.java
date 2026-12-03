@@ -33,6 +33,33 @@ public interface NotificationSpringDataRepository extends JpaRepository<Notifica
             @Param("sourceEventId") UUID sourceEventId,
             @Param("createdAt") Instant createdAt);
 
+    // Source time, followed by event ID, gives replayed events a stable ordering independent of consumer clock.
+    @Modifying
+    @Query(nativeQuery = true, value = """
+            UPDATE notifications
+            SET payload = CASE WHEN
+                    (COALESCE(payload ->> 'sentAt', '') COLLATE "C", source_event_id::text COLLATE "C")
+                    < (CAST(:sentAt AS text) COLLATE "C", CAST(:sourceEventId AS text) COLLATE "C")
+                    THEN CAST(:payload AS jsonb) ELSE payload END,
+                source_event_id = CASE WHEN
+                    (COALESCE(payload ->> 'sentAt', '') COLLATE "C", source_event_id::text COLLATE "C")
+                    < (CAST(:sentAt AS text) COLLATE "C", CAST(:sourceEventId AS text) COLLATE "C")
+                    THEN :sourceEventId ELSE source_event_id END,
+                created_at = CASE WHEN
+                    (COALESCE(payload ->> 'sentAt', '') COLLATE "C", source_event_id::text COLLATE "C")
+                    < (CAST(:sentAt AS text) COLLATE "C", CAST(:sourceEventId AS text) COLLATE "C")
+                    THEN :createdAt ELSE created_at END
+            WHERE recipient_user_id = :recipient AND notification_type = 'NEW_MESSAGE' AND read_at IS NULL
+              AND payload ->> 'conversationId' = :conversationId
+            """)
+    int refreshUnreadChat(
+            @Param("recipient") UUID recipient,
+            @Param("conversationId") String conversationId,
+            @Param("payload") String payload,
+            @Param("sourceEventId") UUID sourceEventId,
+            @Param("sentAt") String sentAt,
+            @Param("createdAt") Instant createdAt);
+
     List<NotificationJpaEntity> findByRecipientUserIdOrderByCreatedAtDescIdDesc(UUID recipient, Pageable page);
 
     long countByRecipientUserIdAndReadAtIsNull(UUID recipient);

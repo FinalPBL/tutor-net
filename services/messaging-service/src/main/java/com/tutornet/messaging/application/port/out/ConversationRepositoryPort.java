@@ -9,6 +9,8 @@ public interface ConversationRepositoryPort {
 
     Optional<Conversation> findBetween(UUID participantA, UUID participantB);
 
+    Optional<Conversation> findById(UUID id);
+
     /** No-op when the pair already has a conversation (two users opening at the same time). */
     void insertIfAbsent(Conversation conversation);
 
