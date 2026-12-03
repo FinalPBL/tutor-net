@@ -174,6 +174,10 @@ public final class JdbcAccountStore implements AccountStore {
                     role);
     }
 
+    public void bumpVersion(UUID user, Instant now) {
+        jdbc.update("UPDATE users SET row_version=row_version+1,updated_at=? WHERE id=?", Timestamp.from(now), user);
+    }
+
     public void invalidate(UUID user, Instant now) {
         jdbc.update(
                 "UPDATE users SET auth_version=auth_version+1,row_version=row_version+1,updated_at=? WHERE id=?",

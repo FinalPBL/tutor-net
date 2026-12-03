@@ -78,6 +78,62 @@ class AccountUseCaseTest {
         return id;
     }
 
+    UUID roleTarget(List<String> roles) {
+        UUID id = UUID.randomUUID();
+        when(identity.lockUser(id))
+                .thenReturn(Optional.of(new IdentityAccount(
+                        id, UUID.randomUUID(), "u@example.test", "hash", true, "ACTIVE", 1, roles)));
+        when(store.user(id)).thenReturn(Optional.of(new UserDetails(id, "u@example.test", "ACTIVE", true, roles, 1)));
+        when(store.roles())
+                .thenReturn(List.of(
+                        new RoleView("ADMIN", "Administrator"),
+                        new RoleView("TUTOR", "Tutor"),
+                        new RoleView("LEARNER", "Learner")));
+        return id;
+    }
+
+    @Test
+    void adminGrantingTutorKeepsEverySessionButMovesTheAccessContextVersion() {
+        actor("ADMIN");
+        UUID id = roleTarget(List.of("LEARNER"));
+        use.assignRole(caller, id, "TUTOR", true, "approved application");
+        var order = inOrder(store);
+        order.verify(store).setRole(id, "TUTOR", true, clock.instant());
+        order.verify(store).bumpVersion(id, clock.instant());
+        verify(store, never()).invalidate(any(), any());
+        verify(store).audit(caller.userId(), id, "ROLE_GRANTED:TUTOR", "approved application", clock.instant());
+    }
+
+    @Test
+    void adminRevokingTutorRevokesEverySession() {
+        actor("ADMIN");
+        UUID id = roleTarget(List.of("LEARNER", "TUTOR"));
+        use.assignRole(caller, id, "TUTOR", false, "assignment withdrawn");
+        verify(store).setRole(id, "TUTOR", false, clock.instant());
+        verify(store).invalidate(id, clock.instant());
+        verify(store, never()).bumpVersion(any(), any());
+    }
+
+    @Test
+    void grantingAdministratorStillForcesAFreshLogin() {
+        actor("ADMIN");
+        UUID id = roleTarget(List.of("LEARNER"));
+        use.assignRole(caller, id, "ADMIN", true, "second administrator");
+        verify(store).setRole(id, "ADMIN", true, clock.instant());
+        verify(store).invalidate(id, clock.instant());
+        verify(store, never()).bumpVersion(any(), any());
+    }
+
+    @Test
+    void grantingARoleTheUserAlreadyHasChangesNothing() {
+        actor("ADMIN");
+        UUID id = roleTarget(List.of("LEARNER", "TUTOR"));
+        use.assignRole(caller, id, "TUTOR", true, "again");
+        verify(store, never()).setRole(any(), any(), anyBoolean(), any());
+        verify(store, never()).bumpVersion(any(), any());
+        verify(store, never()).invalidate(any(), any());
+    }
+
     @Test
     void verifiedTutorGetsTheRoleWithoutLosingSessions() {
         UUID id = tutorCandidate(List.of("LEARNER"));
@@ -88,6 +144,8 @@ class AccountUseCaseTest {
         var order = inOrder(identity, store);
         order.verify(identity).lockUser(id);
         order.verify(store).setRole(id, "TUTOR", true, clock.instant());
+        // Sessions survive, but the access-context version must move so Profile sees the new roles.
+        order.verify(store).bumpVersion(id, clock.instant());
         verify(store, never()).invalidate(any(), any());
         verify(store)
                 .audit(
@@ -106,6 +164,7 @@ class AccountUseCaseTest {
         assertThat(use.applyTutorVerification(id, false, unknownAdmin)).isEqualTo(TutorRoleChange.REVOKED);
         verify(store).setRole(id, "TUTOR", false, clock.instant());
         verify(store).invalidate(id, clock.instant());
+        verify(store, never()).bumpVersion(any(), any());
         // The audit actor must reference an Identity user, so an unknown admin is attributed to the target.
         verify(store).audit(eq(id), eq(id), eq("ROLE_REVOKED:TUTOR"), any(), eq(clock.instant()));
     }

@@ -39,5 +39,11 @@ public interface AccountStore {
 
     void invalidate(UUID user, Instant now);
 
+    /**
+     * Moves only the user's row version, which is the access-context version Profile compares. Unlike
+     * {@link #invalidate} it keeps every session and action token, so it is for changes that only add access.
+     */
+    void bumpVersion(UUID user, Instant now);
+
     void audit(UUID actor, UUID target, String action, String reason, Instant now);
 }
