@@ -5,6 +5,9 @@ import com.tutornet.marketplace.platform.configuration.SubscriptionClientPropert
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -15,19 +18,24 @@ public class SubscriptionQuotaClient implements QuotaEntitlementPort {
     private final RestClient client;
 
     public SubscriptionQuotaClient(RestClient.Builder builder, SubscriptionClientProperties properties) {
-        RestClient.Builder configured = builder.baseUrl(properties.baseUrl());
-        if (properties.serviceToken() != null && !properties.serviceToken().isBlank()) {
-            configured = configured.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.serviceToken());
-        }
-        this.client = configured.build();
+        this.client = builder.baseUrl(properties.baseUrl()).build();
     }
 
     @Override
     public boolean consume(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
         client.post().uri("/api/v1/subscriptions/me/quota-consumptions")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + currentBearerToken())
                 .header("Idempotency-Key", requestId.toString())
                 .body(Map.of("capability", "MARKETPLACE", "resourceType", resourceType, "resourceId", resourceId))
                 .retrieve().toBodilessEntity();
         return true;
+    }
+
+    private String currentBearerToken() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (!(authentication instanceof JwtAuthenticationToken jwt)) {
+            throw new IllegalStateException("A validated bearer token is required for Subscription quota calls");
+        }
+        return jwt.getToken().getTokenValue();
     }
 }
