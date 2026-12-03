@@ -82,6 +82,8 @@ class SearchServiceIT {
         p.add("spring.datasource.username", POSTGRES::getUsername);
         p.add("spring.datasource.password", POSTGRES::getPassword);
         p.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
+        // The Testcontainers broker is plaintext; application.yml defaults to SASL_SSL for AWS.
+        p.add("spring.kafka.properties.security.protocol", () -> "PLAINTEXT");
         p.add("search.elasticsearch-url", SearchServiceIT::elasticUrl);
         p.add("search.issuer", () -> ISSUER.url);
         p.add("search.jwk-set-uri", () -> ISSUER.url + "/jwks");
