@@ -1,0 +1,72 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Subscription Service API
+  version: 1.0.0
+  description: Subscription lifecycle and configurable entitlement quota operations.
+paths:
+  /api/v1/subscriptions/me:
+    get:
+      operationId: getCurrentSubscription
+      responses:
+        '200':
+          description: Current subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+  /api/v1/subscriptions/me/plan:
+    put:
+      operationId: changePlan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PlanChangeRequest' }
+      responses:
+        '200':
+          description: Updated subscription
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Subscription' }
+  /api/v1/subscriptions/me/quota-consumptions:
+    post:
+      operationId: consumeQuota
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuotaConsumptionRequest' }
+      responses:
+        '201': { description: Quota consumed }
+        '409': { description: Quota unavailable or request conflicts }
+components:
+  schemas:
+    Plan: { type: string, enum: [FREE, PLUS, PRO] }
+    SubscriptionStatus: { type: string, enum: [ACTIVE, EXPIRED, CANCELLED] }
+    Subscription:
+      type: object
+      required: [id, userId, plan, status, quotaLimit, quotaConsumed, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        plan: { $ref: '#/components/schemas/Plan' }
+        status: { $ref: '#/components/schemas/SubscriptionStatus' }
+        quotaLimit: { type: integer, minimum: 0 }
+        quotaConsumed: { type: integer, minimum: 0 }
+        startedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
+    PlanChangeRequest:
+      type: object
+      required: [plan]
+      properties: { plan: { $ref: '#/components/schemas/Plan' } }
+    QuotaConsumptionRequest:
+      type: object
+      required: [capability, resourceType, resourceId]
+      properties:
+        capability: { type: string, minLength: 1 }
+        resourceType: { type: string, enum: [MARKETPLACE_REQUEST, MARKETPLACE_OFFER] }
+        resourceId: { type: string, format: uuid }
