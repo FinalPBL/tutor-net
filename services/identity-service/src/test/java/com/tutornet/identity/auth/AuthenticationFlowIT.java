@@ -803,6 +803,64 @@ class AuthenticationFlowIT {
         return email;
     }
 
+    private java.util.List<String> rolesClaim(String accessToken) throws Exception {
+        var payload = Base64.getUrlDecoder().decode(accessToken.split("\\.")[1]);
+        var roles = new java.util.ArrayList<String>();
+        json.readTree(payload).get("roles").forEach(role -> roles.add(role.asText()));
+        return roles;
+    }
+
+    @Test
+    void grantingTutorKeepsSessionsAndTheNextRefreshCarriesTheRoleWhileRevokingCutsEveryToken() throws Exception {
+        String admin = adminEmail();
+        var adminToken = auth.login(admin, PASSWORD);
+        String email = verifiedUser();
+        UUID id = userId(email);
+        var first = auth.login(email, PASSWORD);
+        var second = auth.login(email, PASSWORD);
+        String path = "/api/v1/admin/users/" + id + "/roles/TUTOR";
+        long versionBefore = accountOps.accessContext(id).version();
+        assertThat(rolesClaim(first.accessToken())).containsExactly("LEARNER");
+
+        assertThat(call("PUT", path, adminToken.accessToken(), Map.of("reason", "approved application"))
+                        .statusCode())
+                .isEqualTo(204);
+
+        // Nobody is logged out, and the old access token still works but does not claim TUTOR yet.
+        assertThat(get("/api/v1/users/me", first.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(get("/api/v1/users/me", second.accessToken()).statusCode()).isEqualTo(200);
+        assertThat(rolesClaim(first.accessToken())).containsExactly("LEARNER");
+        // Profile compares this version, so it must move even though no session was revoked.
+        var context = accountOps.accessContext(id);
+        assertThat(context.roles()).contains("TUTOR");
+        assertThat(context.version()).isGreaterThan(versionBefore);
+
+        // The refresh token issued before the grant still works and the new access token carries TUTOR.
+        var refreshed = auth.refresh(first.refreshToken());
+        assertThat(rolesClaim(refreshed.accessToken())).containsExactlyInAnyOrder("LEARNER", "TUTOR");
+        assertThat(get("/api/v1/users/me", refreshed.accessToken()).statusCode())
+                .isEqualTo(200);
+
+        // Granting again is a no-op.
+        long versionAfterGrant = accountOps.accessContext(id).version();
+        assertThat(call("PUT", path, adminToken.accessToken(), Map.of("reason", "again"))
+                        .statusCode())
+                .isEqualTo(204);
+        assertThat(accountOps.accessContext(id).version()).isEqualTo(versionAfterGrant);
+
+        // Revoking leaves no token that still says TUTOR, old or new.
+        assertThat(call("DELETE", path, adminToken.accessToken(), Map.of("reason", "assignment withdrawn"))
+                        .statusCode())
+                .isEqualTo(204);
+        for (String stale : java.util.List.of(first.accessToken(), second.accessToken(), refreshed.accessToken()))
+            assertThat(get("/api/v1/users/me", stale).statusCode()).isEqualTo(401);
+        assertThatThrownBy(() -> auth.refresh(refreshed.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.refresh(second.refreshToken())).isInstanceOf(AuthFailure.class);
+        assertThat(accountOps.accessContext(id).version()).isGreaterThan(versionAfterGrant);
+        // A fresh login works and no longer carries the role.
+        assertThat(rolesClaim(auth.login(email, PASSWORD).accessToken())).containsExactly("LEARNER");
+    }
+
     @Test
     void adminAndRoleOperationsRevokeOldTokensAndAuditChanges() throws Exception {
         String admin = adminEmail();
@@ -821,11 +879,13 @@ class AuthenticationFlowIT {
         assertThat(call("PUT", path + "/roles/TUTOR", token.accessToken(), Map.of("reason", "approved application"))
                         .statusCode())
                 .isEqualTo(204);
-        assertThat(get("/api/v1/users/me", user.accessToken()).statusCode()).isEqualTo(401);
+        // Gaining a role keeps the session; only losing one revokes it (see the dedicated test below).
+        assertThat(get("/api/v1/users/me", user.accessToken()).statusCode()).isEqualTo(200);
         assertThat(get(path + "/roles", token.accessToken()).body()).contains("TUTOR");
         assertThat(call("DELETE", path + "/roles/TUTOR", token.accessToken(), Map.of("reason", "assignment withdrawn"))
                         .statusCode())
                 .isEqualTo(204);
+        assertThat(get("/api/v1/users/me", user.accessToken()).statusCode()).isEqualTo(401);
         assertThat(call("PUT", path + "/roles/ROOT", token.accessToken(), Map.of("reason", "invalid"))
                         .statusCode())
                 .isEqualTo(404);
