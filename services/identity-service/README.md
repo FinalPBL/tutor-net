@@ -77,6 +77,16 @@ Tài liệu gồm ba phần chính:
 - Sự kiện `identity.user.created` qua transactional outbox (topic `identity.user-events.v1`),
   cần bật `identity.provisioning.enabled`, `platform.messaging.outbox.enabled`,
   `platform.messaging.kafka.enabled`.
+- **Become a Tutor** (nhánh `feat/identity-become-tutor`): nhận event
+  `profile.tutor.verification.decided` từ Profile trên topic `profile.events.v1`
+  ([contract đề xuất](../../contracts/events/profile-service/README.md)).
+  - `VERIFIED` → cấp role `TUTOR`, **giữ phiên**; lần refresh token kế tiếp sẽ có `TUTOR`.
+  - `REJECTED` → gỡ `TUTOR` và **thu hồi mọi phiên**.
+  - Mỗi `eventId` chỉ áp dụng một lần (inbox); event sai định dạng vào `profile.events.v1.DLT`.
+    Audit ghi `ROLE_GRANTED:TUTOR`/`ROLE_REVOKED:TUTOR` với người duyệt (`decidedBy`).
+  - Bật bằng `IDENTITY_TUTOR_VERIFICATION_ENABLED=true`, cần thêm `KAFKA_ENABLED=true` và
+    `INBOX_ENABLED=true` (thiếu thì app dừng khi khởi động).
+  - Profile **chưa** phát event này và còn chặn LEARNER nộp hồ sơ tutor (BACKEND_CONTRACT_GAP).
 
 ### 1.7. Danh sách 45 API
 
