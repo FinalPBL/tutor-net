@@ -19,7 +19,7 @@ public class SubscriptionQuotaClient implements QuotaEntitlementPort {
 
     @Override
     public boolean consume(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
-        client.post().uri("/api/v1/subscriptions/{userId}/quota-consumptions", userId)
+        client.post().uri("/api/v1/subscriptions/me/quota-consumptions")
                 .header("Idempotency-Key", requestId.toString())
                 .body(Map.of("capability", "MARKETPLACE", "resourceType", resourceType, "resourceId", resourceId))
                 .retrieve().toBodilessEntity();

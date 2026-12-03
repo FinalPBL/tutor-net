@@ -27,6 +27,11 @@ public class SubscriptionLifecycleService {
         return changed;
     }
 
+    @Transactional(readOnly = true)
+    public Subscription current(UUID userId) {
+        return store.findByUserId(userId);
+    }
+
     @Transactional
     public Subscription expire(UUID userId, Instant now) {
         var current = store.findByUserId(userId);
