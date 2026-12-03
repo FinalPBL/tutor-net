@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,15 +22,7 @@ public class InboxService {
     @Transactional
     public boolean executeOnce(String consumer, UUID eventId, Runnable action) {
         String id = consumer + ":" + eventId;
-        if (repository.existsById(id)) {
-            return false;
-        }
-
-        try {
-            repository.saveAndFlush(new InboxEventJpaEntity(id, consumer, eventId.toString(), clock.instant()));
-        } catch (DataIntegrityViolationException ex) {
-            return false;
-        }
+        if (repository.insertIfAbsent(id, consumer, eventId.toString(), clock.instant()) != 1) return false;
 
         action.run();
         return true;

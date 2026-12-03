@@ -1,6 +1,7 @@
 package com.tutornet.notification.application.usecase;
 
 import com.tutornet.notification.application.port.in.NotificationServicePort;
+import com.tutornet.notification.application.port.out.NotificationEventDeduplicator;
 import com.tutornet.notification.application.port.out.NotificationRepositoryPort;
 import com.tutornet.notification.domain.DomainException;
 import com.tutornet.notification.domain.IncomingEvent;
@@ -9,6 +10,7 @@ import com.tutornet.notification.domain.NotificationRules;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
@@ -18,11 +20,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotificationService implements NotificationServicePort {
 
     private final NotificationRepositoryPort notifications;
+    private final Optional<NotificationEventDeduplicator> eventDeduplicator;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
-    public NotificationService(NotificationRepositoryPort notifications, Clock clock, Supplier<UUID> ids) {
+    public NotificationService(
+            NotificationRepositoryPort notifications,
+            Optional<NotificationEventDeduplicator> eventDeduplicator,
+            Clock clock,
+            Supplier<UUID> ids) {
         this.notifications = notifications;
+        this.eventDeduplicator = eventDeduplicator;
         this.clock = clock;
         this.ids = ids;
     }
@@ -31,7 +39,9 @@ public class NotificationService implements NotificationServicePort {
     @Transactional
     public boolean receive(IncomingEvent event) {
         return NotificationRules.forEvent(event, ids.get(), now())
-                .map(this::store)
+                .map(notification -> eventDeduplicator
+                        .map(deduplicator -> deduplicator.executeOnce(event.eventId(), () -> store(notification)))
+                        .orElseGet(() -> store(notification)))
                 .orElse(false);
     }
 

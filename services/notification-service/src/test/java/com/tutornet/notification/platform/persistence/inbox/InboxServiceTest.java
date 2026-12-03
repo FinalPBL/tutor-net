@@ -2,9 +2,7 @@ package com.tutornet.notification.platform.persistence.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -19,7 +17,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 
 @ExtendWith(MockitoExtension.class)
 class InboxServiceTest {
@@ -45,45 +42,29 @@ class InboxServiceTest {
         String expectedId = consumer + ":" + eventId;
         AtomicBoolean actionRan = new AtomicBoolean(false);
 
-        when(repository.existsById(expectedId)).thenReturn(false);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(1);
 
         boolean executed = service.executeOnce(consumer, eventId, () -> actionRan.set(true));
 
         assertThat(executed).isTrue();
         assertThat(actionRan.get()).isTrue();
-        verify(repository).saveAndFlush(any(InboxEventJpaEntity.class));
+        verify(repository).insertIfAbsent(expectedId, consumer, eventId.toString(), now);
     }
 
     @Test
-    void executeOnce_DuplicateExistsById_ReturnsFalseAndSkipsAction() {
+    void executeOnce_AtomicClaimConflict_ReturnsFalseAndSkipsAction() {
         UUID eventId = UUID.randomUUID();
         String consumer = "order-service";
         String expectedId = consumer + ":" + eventId;
         AtomicBoolean actionRan = new AtomicBoolean(false);
 
-        when(repository.existsById(expectedId)).thenReturn(true);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(0);
 
         boolean executed = service.executeOnce(consumer, eventId, () -> actionRan.set(true));
 
         assertThat(executed).isFalse();
         assertThat(actionRan.get()).isFalse();
-        verify(repository, never()).saveAndFlush(any());
-    }
-
-    @Test
-    void executeOnce_DataIntegrityViolationOnSave_ReturnsFalseAndSkipsAction() {
-        UUID eventId = UUID.randomUUID();
-        String consumer = "order-service";
-        String expectedId = consumer + ":" + eventId;
-        AtomicBoolean actionRan = new AtomicBoolean(false);
-
-        when(repository.existsById(expectedId)).thenReturn(false);
-        when(repository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("Unique index violation"));
-
-        boolean executed = service.executeOnce(consumer, eventId, () -> actionRan.set(true));
-
-        assertThat(executed).isFalse();
-        assertThat(actionRan.get()).isFalse();
+        verify(repository).insertIfAbsent(expectedId, consumer, eventId.toString(), now);
     }
 
     @Test
@@ -92,7 +73,7 @@ class InboxServiceTest {
         String consumer = "order-service";
         String expectedId = consumer + ":" + eventId;
 
-        when(repository.existsById(expectedId)).thenReturn(false);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(1);
 
         assertThatThrownBy(() -> service.executeOnce(consumer, eventId, () -> {
                     throw new IllegalStateException("Business failure");
