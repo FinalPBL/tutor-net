@@ -321,12 +321,14 @@ class NotificationFlowIT {
 
         publishMessage(olderEvent, chat, olderMessage, learner, tutor, olderTime);
         publishMessage(newerEvent, chat, newerMessage, learner, tutor, newerTime);
-        await().atMost(Duration.ofSeconds(30)).until(() -> newerEvent.equals(jdbc.queryForObject(
-                "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
-                        + " AND payload ->> 'conversationId' = ?",
-                UUID.class,
-                tutor,
-                chat.toString())));
+        await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions() // the row does not exist until the first event is consumed
+                .until(() -> newerEvent.equals(jdbc.queryForObject(
+                        "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        UUID.class,
+                        tutor,
+                        chat.toString())));
 
         call(post("/api/v1/notifications/read-all"), tutor).andExpect(status().isNoContent());
         call(get("/api/v1/notifications/unread-count"), tutor).andExpect(jsonPath("$.count").value(0));
