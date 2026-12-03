@@ -146,7 +146,8 @@ public class IdentityAuthenticationConfiguration {
     }
 
     private static byte[] pem(String path, String type) throws Exception {
-        String pem = Files.readString(Path.of(path));
+        String pem = path.contains("-----BEGIN " + type + "-----") ? path : Files.readString(Path.of(path));
+        pem = pem.replace("\\n", "\n").replace("\r\n", "\n").trim();
         return Base64.getMimeDecoder()
                 .decode(pem.replace("-----BEGIN " + type + "-----", "").replace("-----END " + type + "-----", ""));
     }
