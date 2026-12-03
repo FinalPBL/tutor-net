@@ -1,0 +1,47 @@
+package com.tutornet.subscription.adapter.out.persistence;
+
+import com.tutornet.subscription.application.port.out.SubscriptionStore;
+import com.tutornet.subscription.application.port.out.QuotaUsageStore;
+import com.tutornet.subscription.domain.QuotaPolicy;
+import java.time.Instant;
+import com.tutornet.subscription.domain.Subscription;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Repository;
+
+@Repository
+public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore {
+    private final SubscriptionSpringDataRepository repository;
+    private final QuotaConsumptionRepository consumptionRepository;
+
+    public JpaSubscriptionStore(SubscriptionSpringDataRepository repository, QuotaConsumptionRepository consumptionRepository) {
+        this.repository = repository; this.consumptionRepository = consumptionRepository;
+    }
+
+    @Override
+    public Subscription findByUserId(UUID userId) {
+        return repository.findByUserId(userId).orElseThrow(() -> new IllegalArgumentException("Subscription not found"))
+                .toDomain();
+    }
+
+    @Override
+    public void save(Subscription subscription) {
+        repository.save(SubscriptionJpaEntity.from(subscription));
+    }
+
+    @Override
+    @Transactional
+    public boolean consumeOnce(UUID userId, UUID requestId, Instant at, QuotaPolicy policy) {
+        var subscription = repository.findLockedByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Subscription not found"));
+        try {
+            consumptionRepository.saveAndFlush(new QuotaConsumptionJpaEntity(subscription.getId(), requestId, at));
+        } catch (DataIntegrityViolationException duplicate) {
+            return true;
+        }
+        subscription.consumeOne();
+        repository.save(subscription);
+        return true;
+    }
+}

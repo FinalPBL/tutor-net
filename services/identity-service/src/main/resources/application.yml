@@ -149,6 +149,12 @@ platform:
       enabled: ${INBOX_ENABLED:false}
 
 identity:
+  # Become a Tutor: Profile publishes the admin's verification decision; Identity grants or revokes TUTOR.
+  # Requires KAFKA_ENABLED=true and INBOX_ENABLED=true.
+  tutor-verification:
+    enabled: ${IDENTITY_TUTOR_VERIFICATION_ENABLED:false}
+    topic: ${IDENTITY_TUTOR_VERIFICATION_TOPIC:profile.events.v1}
+    group-id: ${IDENTITY_TUTOR_VERIFICATION_GROUP_ID:identity-tutor-verification-v1}
   provisioning:
     enabled: ${IDENTITY_PROVISIONING_ENABLED:false}
     topic: ${IDENTITY_PROVISIONING_TOPIC:identity.user-events.v1}

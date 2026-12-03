@@ -97,7 +97,7 @@ class ProfileUseCaseTest {
                 PatchField.absent(),
                 PatchField.absent(),
                 PatchField.of(new TutorPatch(PatchField.of(0), PatchField.of(TeachingMode.ONLINE))));
-        assertThatThrownBy(() -> service.patch(user, c, access("LEARNER")))
+        assertThatThrownBy(() -> service.patch(user, c, access("ADMIN")))
                 .isInstanceOf(com.tutornet.profile.application.error.ApiException.class);
         verifyNoInteractions(repo, journal);
     }

@@ -68,4 +68,61 @@ class AccountUseCaseTest {
                 .isInstanceOf(AccountFailure.class);
         verify(store, never()).setStatus(any(), any(), any());
     }
+
+    UUID tutorCandidate(List<String> roles) {
+        UUID id = UUID.randomUUID();
+        when(identity.lockUser(id))
+                .thenReturn(Optional.of(new IdentityAccount(
+                        id, UUID.randomUUID(), "t@example.test", "hash", true, "ACTIVE", 1, roles)));
+        when(store.user(id)).thenReturn(Optional.of(new UserDetails(id, "t@example.test", "ACTIVE", true, roles, 1)));
+        return id;
+    }
+
+    @Test
+    void verifiedTutorGetsTheRoleWithoutLosingSessions() {
+        UUID id = tutorCandidate(List.of("LEARNER"));
+        UUID admin = UUID.randomUUID();
+        when(store.user(admin))
+                .thenReturn(Optional.of(new UserDetails(admin, "a@example.test", "ACTIVE", true, List.of("ADMIN"), 1)));
+        assertThat(use.applyTutorVerification(id, true, admin)).isEqualTo(TutorRoleChange.GRANTED);
+        var order = inOrder(identity, store);
+        order.verify(identity).lockUser(id);
+        order.verify(store).setRole(id, "TUTOR", true, clock.instant());
+        verify(store, never()).invalidate(any(), any());
+        verify(store)
+                .audit(
+                        admin,
+                        id,
+                        "ROLE_GRANTED:TUTOR",
+                        "PROFILE_TUTOR_VERIFICATION decidedBy=" + admin,
+                        clock.instant());
+    }
+
+    @Test
+    void rejectedTutorLosesTheRoleAndEverySession() {
+        UUID id = tutorCandidate(List.of("LEARNER", "TUTOR"));
+        UUID unknownAdmin = UUID.randomUUID();
+        when(store.user(unknownAdmin)).thenReturn(Optional.empty());
+        assertThat(use.applyTutorVerification(id, false, unknownAdmin)).isEqualTo(TutorRoleChange.REVOKED);
+        verify(store).setRole(id, "TUTOR", false, clock.instant());
+        verify(store).invalidate(id, clock.instant());
+        // The audit actor must reference an Identity user, so an unknown admin is attributed to the target.
+        verify(store).audit(eq(id), eq(id), eq("ROLE_REVOKED:TUTOR"), any(), eq(clock.instant()));
+    }
+
+    @Test
+    void repeatedOrIrrelevantDecisionsChangeNothing() {
+        UUID tutor = tutorCandidate(List.of("LEARNER", "TUTOR"));
+        assertThat(use.applyTutorVerification(tutor, true, UUID.randomUUID())).isEqualTo(TutorRoleChange.UNCHANGED);
+        UUID learner = tutorCandidate(List.of("LEARNER"));
+        assertThat(use.applyTutorVerification(learner, false, UUID.randomUUID()))
+                .isEqualTo(TutorRoleChange.UNCHANGED);
+        UUID missing = UUID.randomUUID();
+        when(identity.lockUser(missing)).thenReturn(Optional.empty());
+        assertThat(use.applyTutorVerification(missing, true, UUID.randomUUID()))
+                .isEqualTo(TutorRoleChange.UNKNOWN_USER);
+        verify(store, never()).setRole(any(), any(), anyBoolean(), any());
+        verify(store, never()).invalidate(any(), any());
+        verify(store, never()).audit(any(), any(), any(), any(), any());
+    }
 }

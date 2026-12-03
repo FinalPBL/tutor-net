@@ -53,6 +53,8 @@ public class AdminCertificateController {
 
     @PostMapping("/api/v1/profiles/me/tutor/certificates/{id}/verification-requests")
     public Object requestCertificate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return service.requestAgain(actor(jwt, "TUTOR"), id);
+        UUID user = policy.user(jwt);
+        policy.reader(user);
+        return service.requestAgain(user, id);
     }
 }

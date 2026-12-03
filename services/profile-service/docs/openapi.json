@@ -159,7 +159,7 @@
       "patch": {
         "operationId": "profileV2_03",
         "summary": "Sửa hồ sơ cơ bản gộp",
-        "description": "Enabled user; nested learner/tutor requires corresponding role. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Enabled user. Learner role is required for nested learner fields. A Learner or Tutor can edit permitted nested tutor fields. A new Learner Tutor extension is a private DRAFT. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1371,7 +1371,7 @@
       "get": {
         "operationId": "profileV2_13",
         "summary": "Danh sách Experience",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1477,7 +1477,7 @@
       "post": {
         "operationId": "profileV2_15",
         "summary": "Tạo Experience",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1612,7 +1612,7 @@
       "get": {
         "operationId": "profileV2_14",
         "summary": "Chi tiết Experience",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1725,7 +1725,7 @@
       "patch": {
         "operationId": "profileV2_16",
         "summary": "Sửa Experience",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1868,7 +1868,7 @@
       "delete": {
         "operationId": "profileV2_17",
         "summary": "Xóa Experience",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -1976,7 +1976,7 @@
       "get": {
         "operationId": "profileV2_18",
         "summary": "Danh sách Certificate",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2082,7 +2082,7 @@
       "post": {
         "operationId": "profileV2_20",
         "summary": "Tạo Certificate",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2217,7 +2217,7 @@
       "get": {
         "operationId": "profileV2_19",
         "summary": "Chi tiết Certificate",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2330,7 +2330,7 @@
       "patch": {
         "operationId": "profileV2_21",
         "summary": "Sửa Certificate",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2473,7 +2473,7 @@
       "delete": {
         "operationId": "profileV2_22",
         "summary": "Xóa Certificate",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2581,7 +2581,7 @@
       "put": {
         "operationId": "profileV2_23",
         "summary": "Thay file chứng chỉ",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2726,7 +2726,7 @@
       "get": {
         "operationId": "profileV2_24",
         "summary": "Khu vực dạy",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2832,7 +2832,7 @@
       "put": {
         "operationId": "profileV2_25",
         "summary": "Thay danh sách khu vực dạy",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -2970,7 +2970,7 @@
       "get": {
         "operationId": "profileV2_26",
         "summary": "Học phí VND",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -3078,7 +3078,7 @@
       "put": {
         "operationId": "profileV2_27",
         "summary": "Tạo/cập nhật học phí",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -3225,7 +3225,7 @@
       "delete": {
         "operationId": "profileV2_28",
         "summary": "Xóa học phí",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -4293,7 +4293,7 @@
       "post": {
         "operationId": "profileV2_37",
         "summary": "Quyết định xác minh Tutor",
-        "description": "ADMIN. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "ADMIN. Only PENDING Tutor profiles can be decided. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -4582,8 +4582,8 @@
     "/api/v1/profiles/me/tutor/verification-requests": {
       "post": {
         "operationId": "profileV2_39",
-        "summary": "Tutor yêu cầu xét lại",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "summary": "Nộp hoặc nộp lại hồ sơ Tutor",
+        "description": "Learner or Tutor owner. Moves a DRAFT application or a REJECTED Tutor profile to PENDING. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
@@ -4688,7 +4688,7 @@
       "post": {
         "operationId": "profileV2_40",
         "summary": "Chứng chỉ yêu cầu xét lại",
-        "description": "TUTOR owner. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
+        "description": "Learner or Tutor owner with a Tutor extension. Identity integration is a local proposal. UUIDs identify owners; client cannot override ownership.",
         "security": [
           {
             "bearerAuth": []
