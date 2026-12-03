@@ -7,7 +7,7 @@ import { getOpportunityViewState } from '@/entities/opportunity/model/getOpportu
 import { initializeOffers, getOffers, withdrawOffer } from '@/entities/opportunity/model/offerStore'
 import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
 import { OfferStatusBadge } from '@/shared/ui/atoms/OfferStatusBadge'
-import { shouldShowCreateTutorRequestCta } from '@/pages/find-requests/ui/FindRequestsPage'
+import { shouldShowCreateTutorRequestCta } from '@/features/create-tutor-request'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())

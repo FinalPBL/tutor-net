@@ -7,6 +7,10 @@ export function canCreateTutorRequest(user) {
   return roles.includes(ROLES.LEARNER)
 }
 
+export function shouldShowCreateTutorRequestCta(account) {
+  return account?.mode === ROLES.LEARNER && canCreateTutorRequest(account.user)
+}
+
 export function validateTutorRequest(values) {
   const errors = {}
   if (!SUBJECTS.some(subject => subject.id === values.subjectId)) errors.subjectId = 'Choose a subject.'

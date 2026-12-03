@@ -18,7 +18,7 @@ import { OpportunityCard } from '@/widgets/opportunity-card'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { pluralize } from '@/shared/utils'
 import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
-import { CreateTutorRequestModal, canCreateTutorRequest } from '@/features/create-tutor-request'
+import { CreateTutorRequestModal, shouldShowCreateTutorRequestCta } from '@/features/create-tutor-request'
 
 import './findRequests.css'
 
@@ -29,10 +29,6 @@ const SORT_OPTIONS = [
   { id: REQUESTS_SORT.NEWEST, name: 'Newest' },
   { id: REQUESTS_SORT.RATE, name: 'Highest rate' },
 ]
-
-export function shouldShowCreateTutorRequestCta(account) {
-  return account?.mode === ROLES.LEARNER && canCreateTutorRequest(account.user)
-}
 
 export function FindRequestsPage() {
   const navigate = useNavigate()
