@@ -129,12 +129,10 @@ public class IdentityAuthenticationConfiguration {
     }
 
     @Bean
-    RSAKey identitySigningKey(IdentityAuthProperties p) throws Exception {
+    RSAKey identitySigningKey(IdentityAuthProperties p) throws GeneralSecurityException {
         KeyFactory factory = KeyFactory.getInstance("RSA");
-        RSAPrivateKey privateKey =
-                (RSAPrivateKey) factory.generatePrivate(new PKCS8EncodedKeySpec(pem(p.privateKey(), "PRIVATE KEY")));
-        RSAPublicKey publicKey =
-                (RSAPublicKey) factory.generatePublic(new X509EncodedKeySpec(pem(p.publicKey(), "PUBLIC KEY")));
+        RSAPrivateKey privateKey = parsePrivateKey(factory, p.privateKey());
+        RSAPublicKey publicKey = parsePublicKey(factory, p.publicKey());
         if (publicKey.getModulus().bitLength() < 2048 || !publicKey.getModulus().equals(privateKey.getModulus()))
             throw new IllegalArgumentException("RSA keys must match and be at least 2048 bits");
         return new RSAKey.Builder(publicKey)
@@ -145,10 +143,54 @@ public class IdentityAuthenticationConfiguration {
                 .build();
     }
 
-    private static byte[] pem(String path, String type) throws Exception {
-        String pem = Files.readString(Path.of(path));
-        return Base64.getMimeDecoder()
-                .decode(pem.replace("-----BEGIN " + type + "-----", "").replace("-----END " + type + "-----", ""));
+    private static RSAPrivateKey parsePrivateKey(KeyFactory factory, String configured)
+            throws GeneralSecurityException {
+        try {
+            return (RSAPrivateKey) factory.generatePrivate(new PKCS8EncodedKeySpec(pem(configured, "PRIVATE KEY")));
+        } catch (GeneralSecurityException ex) {
+            throw keyFormatException(configured, "PRIVATE KEY");
+        }
+    }
+
+    private static RSAPublicKey parsePublicKey(KeyFactory factory, String configured) throws GeneralSecurityException {
+        try {
+            return (RSAPublicKey) factory.generatePublic(new X509EncodedKeySpec(pem(configured, "PUBLIC KEY")));
+        } catch (GeneralSecurityException ex) {
+            throw keyFormatException(configured, "PUBLIC KEY");
+        }
+    }
+
+    private static byte[] pem(String configured, String type) {
+        boolean inline = looksInline(configured);
+        String pem;
+        try {
+            pem = inline ? configured : Files.readString(Path.of(configured));
+        } catch (Exception ex) {
+            throw keyFormatException(configured, type);
+        }
+        pem = pem.replace("\\n", "\n").replace("\r\n", "\n").trim();
+        String begin = "-----BEGIN " + type + "-----";
+        String end = "-----END " + type + "-----";
+        if (!pem.startsWith(begin) || !pem.endsWith(end)) throw keyFormatException(configured, type);
+        try {
+            return Base64.getMimeDecoder()
+                    .decode(pem.substring(begin.length(), pem.length() - end.length())
+                            .trim());
+        } catch (IllegalArgumentException ex) {
+            throw keyFormatException(configured, type);
+        }
+    }
+
+    private static boolean looksInline(String configured) {
+        return configured.contains("-----BEGIN ")
+                || configured.contains("\n")
+                || configured.contains("\r")
+                || configured.contains("\\n");
+    }
+
+    private static IllegalArgumentException keyFormatException(String configured, String type) {
+        return new IllegalArgumentException(
+                looksInline(configured) ? "Invalid inline " + type + " PEM" : "Invalid " + type + " key file");
     }
 
     @Bean
