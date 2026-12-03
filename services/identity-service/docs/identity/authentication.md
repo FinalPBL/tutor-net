@@ -102,3 +102,15 @@ of high-entropy machine credentials and legacy cost-12 BCrypt hashes.
 Google verification occurs before the lifecycle transaction. Email-change TTL uses
 `identity.auth.email-change-ttl` (default 30m). A scheduled job deletes up to 500 expired
 rows per token table per minute; unexpired consumed refresh tokens are retained.
+
+### Recovery of an unverified registration
+
+Registering an existing unverified LOCAL address does not activate either submitted password.
+The transaction replaces the old credential with a hash of a server-generated random secret,
+invalidates outstanding action tokens and sessions, and issues a RESET_PASSWORD token at the
+new auth version. The mailbox owner completes the existing reset flow to select a usable
+password and verify the address. A later verification-only resend cannot revive the old password.
+
+Email-change messages include `&purpose=CHANGE_EMAIL` in the URL fragment. The web client
+requires a signed-in session and sends the token to `/api/v1/users/me/email-changes/confirm`,
+then discards the local session because Identity invalidates all sessions after the change.

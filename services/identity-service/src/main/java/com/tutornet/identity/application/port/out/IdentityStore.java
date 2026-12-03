@@ -38,6 +38,12 @@ public interface IdentityStore {
 
     void resetPassword(UUID userId, String hash, Instant now);
 
+    /**
+     * Replaces the password of an unverified account and consumes its VERIFY_EMAIL links, without
+     * touching auth_version, so RESET_PASSWORD links already in the owner's mailbox stay usable.
+     */
+    void disableUnverifiedCredential(UUID userId, String hash, Instant now);
+
     int deleteExpiredTokens(Instant now, int batchSize);
 
     boolean sessionActive(UUID userId, UUID familyId, long version, Instant now);

@@ -152,4 +152,27 @@ class IdentityLifecycleUseCaseTest {
         verify(store).linkGoogle(caller.userId(), "subject", clock.instant());
         verify(store).unlinkGoogle(caller.userId());
     }
+
+    @Test
+    void emailChangeIsThrottledPerUserWhateverTheTarget() {
+        caller();
+        when(passwords.matches("password", "hash")).thenReturn(true);
+        when(store.emailChange(caller.userId()))
+                .thenReturn(Optional.of(new IdentityLifecycleStore.EmailChange(
+                        "typo@example.test",
+                        "old",
+                        1,
+                        clock.instant().minusSeconds(5),
+                        clock.instant().plusSeconds(400),
+                        false)));
+        // A different address inside the window is refused, not silently dropped.
+        assertThatThrownBy(() -> use.requestEmail(caller, "b@example.test", "password"))
+                .isInstanceOf(AccountFailure.class)
+                .extracting(e -> ((AccountFailure) e).code())
+                .isEqualTo(AccountFailure.Code.STATE_CONFLICT);
+        // Resending to the same address inside the window is absorbed.
+        use.resendEmail(caller);
+        verify(mail, never()).send(any(), any(), any());
+        verify(store, never()).saveEmailChange(any(), any());
+    }
 }

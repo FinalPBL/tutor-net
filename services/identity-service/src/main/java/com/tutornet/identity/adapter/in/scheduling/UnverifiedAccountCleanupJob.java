@@ -11,20 +11,26 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Deletes self-registered accounts whose owner never proved the email before every verification link
- * expired, freeing the address. Accounts with audit history, a linked provider or a pending email change
+ * Deletes self-registered accounts whose owner never proved the email before every verification or reset link
+ * expired, freeing the address. Accounts older than {@code MAX_UNVERIFIED_AGE} are deleted even with live
+ * links, because anyone can request links for an unverified address. Accounts with audit history, a linked provider or a pending email change
  * are kept: they were touched by someone and are not just abandoned sign-ups.
  */
 public class UnverifiedAccountCleanupJob {
     private static final int BATCH = 500;
+    /** Hard ceiling: anyone can request links for an unverified address, so live links alone must
+     * not keep a squatted account alive forever. */
+    private static final Duration MAX_UNVERIFIED_AGE = Duration.ofDays(7);
+
     private static final String CANDIDATES = """
             SELECT u.id FROM users u
             WHERE u.status='ACTIVE' AND u.created_at < ?
+              AND (u.created_at < ? OR NOT EXISTS (SELECT 1 FROM identity_action_tokens t
+                              WHERE t.user_id=u.id AND t.purpose IN ('VERIFY_EMAIL','RESET_PASSWORD')
+                                AND NOT t.consumed AND t.expires_at > ?))
               AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id=u.id AND a.provider<>'LOCAL')
               AND NOT EXISTS (SELECT 1 FROM accounts a JOIN account_identifiers i ON i.account_id=a.id
                               WHERE a.user_id=u.id AND i.verified_at IS NOT NULL)
-              AND NOT EXISTS (SELECT 1 FROM identity_action_tokens t
-                              WHERE t.user_id=u.id AND t.purpose='VERIFY_EMAIL' AND NOT t.consumed AND t.expires_at > ?)
               AND NOT EXISTS (SELECT 1 FROM identity_security_audit s WHERE u.id IN (s.actor_user_id, s.target_user_id))
               AND NOT EXISTS (SELECT 1 FROM identity_email_changes e WHERE e.user_id=u.id)
             ORDER BY u.created_at LIMIT ? FOR UPDATE OF u SKIP LOCKED
@@ -70,8 +76,14 @@ public class UnverifiedAccountCleanupJob {
 
     private int purgeBatch() {
         Timestamp now = Timestamp.from(clock.instant());
+        Duration maxAge = verificationTtl.compareTo(MAX_UNVERIFIED_AGE) > 0 ? verificationTtl : MAX_UNVERIFIED_AGE;
         List<UUID> ids = jdbc.queryForList(
-                CANDIDATES, UUID.class, Timestamp.from(clock.instant().minus(verificationTtl)), now, BATCH);
+                CANDIDATES,
+                UUID.class,
+                Timestamp.from(clock.instant().minus(verificationTtl)),
+                Timestamp.from(clock.instant().minus(maxAge)),
+                now,
+                BATCH);
         if (ids.isEmpty()) return 0;
         UUID[] array = ids.toArray(UUID[]::new);
         for (String sql : DELETES)

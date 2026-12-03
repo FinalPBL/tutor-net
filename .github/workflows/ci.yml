@@ -467,6 +467,11 @@ jobs:
           cache: maven
           cache-dependency-path: services/${{ matrix.service }}/pom.xml
 
+      - name: Install pinned Postman CLI for Search integration tests
+        if: matrix.service == 'search-service'
+        shell: bash
+        run: bash scripts/ci/install-postman.sh "$RUNNER_TEMP/postman"
+
       - name: Build and verify C02 Skill provider
         if: matrix.service == 'marketplace-service'
         working-directory: services/skill-service

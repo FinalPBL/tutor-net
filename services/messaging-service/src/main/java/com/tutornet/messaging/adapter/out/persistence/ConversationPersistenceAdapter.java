@@ -26,6 +26,11 @@ public class ConversationPersistenceAdapter implements ConversationRepositoryPor
     }
 
     @Override
+    public Optional<Conversation> findById(UUID id) {
+        return repository.findById(id).map(ConversationPersistenceAdapter::toDomain);
+    }
+
+    @Override
     public void insertIfAbsent(Conversation c) {
         repository.insertIfAbsent(c.id(), c.participantA(), c.participantB(), c.createdAt());
     }

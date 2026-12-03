@@ -11,6 +11,29 @@ import org.springframework.mock.env.MockEnvironment;
 
 class StartupConfigurationValidatorTest {
     @Test
+    void rejectsKafkaConsumerWithoutInboxDeduplication() {
+        MockEnvironment env = new MockEnvironment()
+                .withProperty("platform.messaging.kafka.enabled", "true")
+                .withProperty("platform.messaging.inbox.enabled", "false");
+        SecurityProperties securityProperties =
+                new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), null, false, null, null);
+        ObservabilityProperties observabilityProperties = new ObservabilityProperties(
+                Duration.ofSeconds(1),
+                Duration.ofMillis(500),
+                new ObservabilityProperties.ClientLogging(true, 100, 524_288, 4096));
+        IdempotencyProperties idempotencyProperties = new IdempotencyProperties(Duration.ofHours(24), 262_144, 262_144);
+        HttpClientProperties httpClientProperties =
+                new HttpClientProperties(Duration.ofSeconds(5), Duration.ofSeconds(5));
+
+        StartupConfigurationValidator validator = new StartupConfigurationValidator(
+                securityProperties, observabilityProperties, httpClientProperties, idempotencyProperties, env);
+
+        assertThatThrownBy(() -> validator.run(null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("Kafka consumers require platform.messaging.inbox.enabled=true");
+    }
+
+    @Test
     void rejectsPermitAllOutsideLocalAndTestProfiles() {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod");

@@ -2,6 +2,11 @@ platform:
   security:
     mode: PERMIT_ALL
 
+# Tests create their own subjects/grades; DatabaseMigrationIT loads the seed explicitly.
+skill:
+  catalog-seed:
+    enabled: false
+
 spring:
   kafka:
     properties:

@@ -54,6 +54,29 @@ class NotificationRulesTest {
     }
 
     @Test
+    void aSentMessageTellsTheRecipientOnlyAndKeepsNoText() {
+        UUID conversation = UUID.randomUUID();
+        Map<String, String> payload = new java.util.HashMap<>(Map.of(
+                "conversationId", conversation.toString(),
+                "messageId", UUID.randomUUID().toString(),
+                "senderUserId", learner.toString(),
+                "recipientUserId", tutor.toString(),
+                "sentAt", now.toString()));
+        payload.put("text", "private body");
+        IncomingEvent e = new IncomingEvent(UUID.randomUUID(), "messaging.message.sent", "messaging-service", payload);
+
+        Notification n = only(e);
+
+        assertThat(n.recipientUserId()).as("never the sender").isEqualTo(tutor);
+        assertThat(n.type()).isEqualTo(Notification.Type.NEW_MESSAGE);
+        assertThat(n.sourceService()).isEqualTo("messaging-service");
+        assertThat(n.data())
+                .containsEntry("conversationId", conversation.toString())
+                .containsEntry("sentAt", "2026-11-02T08:00:00.000000000Z")
+                .doesNotContainKey("text");
+    }
+
+    @Test
     void otherEventsProduceNothing() {
         assertThat(NotificationRules.forEvent(
                         event("marketplace.opportunity.cancelled", Map.of()), UUID.randomUUID(), now))

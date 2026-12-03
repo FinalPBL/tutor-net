@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tutornet.dev/contracts/events/scheduling-service/scheduling.events.v1.json",
+  "type": "object",
+  "required": ["eventId", "eventType", "eventVersion", "occurredAt", "producer", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "type": "string", "pattern": "^scheduling\\.(availability|session)\\.[a-z-]+\\.v1$" },
+    "eventVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "const": "scheduling-service" },
+    "payload": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["availabilityId", "tutorUserId", "startsAt", "endsAt", "timeZone"],
+          "properties": {
+            "availabilityId": { "type": "string", "format": "uuid" },
+            "tutorUserId": { "type": "string", "format": "uuid" },
+            "startsAt": { "type": "string", "format": "date-time" },
+            "endsAt": { "type": "string", "format": "date-time" },
+            "timeZone": { "type": "string" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["sessionId", "relationshipId", "learnerUserId", "tutorUserId", "status", "startsAt", "endsAt"],
+          "properties": {
+            "sessionId": { "type": "string", "format": "uuid" },
+            "relationshipId": { "type": "string", "format": "uuid" },
+            "learnerUserId": { "type": "string", "format": "uuid" },
+            "tutorUserId": { "type": "string", "format": "uuid" },
+            "status": { "enum": ["REQUESTED", "CONFIRMED", "CANCELLED", "COMPLETED", "DISPUTED"] },
+            "startsAt": { "type": "string", "format": "date-time" },
+            "endsAt": { "type": "string", "format": "date-time" }
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

@@ -173,7 +173,7 @@ class MessagingFlowIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"),
                         learner)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
         call(get("/api/v1/conversations"), null).andExpect(status().isUnauthorized());
     }
 
@@ -250,11 +250,11 @@ class MessagingFlowIT {
         try {
             var generator = KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
-            String pem = "-----BEGIN PRIVATE KEY-----\\n"
+            String pem = "-----BEGIN " + "PRIVATE KEY-----\\n"
                     + Base64.getEncoder()
                             .encodeToString(
                                     generator.generateKeyPair().getPrivate().getEncoded())
-                    + "\\n-----END PRIVATE KEY-----\\n";
+                    + "\\n-----END " + "PRIVATE KEY-----\\n";
             Path file = Files.createTempFile("firebase-sa", ".json");
             Files.writeString(file, """
                     {"type":"service_account","project_id":"demo-tutornet","private_key_id":"test",

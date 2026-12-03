@@ -31,8 +31,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                     return null;
                 });
         Optional<IdentityAccount> existing = lockByEmail(email);
-        if (existing.isPresent())
-            return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
+        if (existing.isPresent()) return new RegistrationResult(reclaimUnverified(existing.get(), email), false);
         UUID user = ids.nextId(), account = ids.nextId();
         Timestamp at = Timestamp.from(now);
         jdbc.update("INSERT INTO users(id,status,created_at,updated_at) VALUES (?,'ACTIVE',?,?)", user, at, at);
@@ -69,11 +68,7 @@ public final class JdbcIdentityStore implements IdentityStore {
                 new IdentityAccount(user, account, email, hash, false, "ACTIVE", 1, List.of("LEARNER")), true);
     }
 
-    /**
-     * A registration for an unverified email may rotate the verification link, but it must not
-     * replace the password: the caller has not proved mailbox ownership yet. After verification,
-     * the mailbox owner can use the normal password-reset flow to choose a new password.
-     */
+    /** Returns an unverified account for the use case's mailbox-proven password recovery. */
     private IdentityAccount reclaimUnverified(IdentityAccount existing, String email) {
         if (existing.verified()
                 || !existing.active()
@@ -272,6 +267,17 @@ public final class JdbcIdentityStore implements IdentityStore {
                 user);
         jdbc.update("UPDATE identity_refresh_tokens SET revoked=TRUE WHERE user_id=?", user);
         jdbc.update("UPDATE identity_action_tokens SET consumed=TRUE WHERE user_id=?", user);
+    }
+
+    @Override
+    public void disableUnverifiedCredential(UUID user, String hash, Instant now) {
+        jdbc.update(
+                "UPDATE password_credentials SET password_hash=?,password_changed_at=?,updated_at=?,row_version=row_version+1 WHERE account_id IN (SELECT id FROM accounts WHERE user_id=? AND provider='LOCAL')",
+                hash,
+                Timestamp.from(now),
+                Timestamp.from(now),
+                user);
+        jdbc.update("UPDATE identity_action_tokens SET consumed=TRUE WHERE user_id=? AND purpose='VERIFY_EMAIL'", user);
     }
 
     @Override

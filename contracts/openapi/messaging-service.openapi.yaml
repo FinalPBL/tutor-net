@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Messaging API
+  version: 1.0.0
+  description: Candidate contract for idempotent, server-authoritative message submission.
+servers:
+  - url: /
+paths:
+  /api/v1/conversations/{conversationId}/messages:
+    post:
+      operationId: sendConversationMessage
+      summary: Submit a message to a conversation
+      description: >-
+        The caller supplies a stable messageId for retries. Reusing it with the same text returns the original
+        message with 200; reusing it with different text returns 409. Message text is stored in Firestore and is
+        not returned by this endpoint or included in integration events.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '400':
+          description: The JSON body is malformed or a path value is not a UUID.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+        '401':
+          description: Authentication is missing or invalid.
+          headers:
+            WWW-Authenticate:
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+        '201':
+          description: A new message was stored.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '200':
+          description: An identical retry returned the existing message.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: The authenticated caller is not a conversation member.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+        '404':
+          description: The conversation does not exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                type: urn:company:problem:resource-not-found
+                title: Not Found
+                status: 404
+                code: RESOURCE_NOT_FOUND
+        '409':
+          description: The messageId already exists with different immutable content.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+              example:
+                type: urn:company:problem:conflict
+                title: Conflict
+                status: 409
+                code: CONFLICT
+        '422':
+          description: Request validation failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+        '503':
+          description: A required message-storage dependency is unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ApiProblem'
+      x-idempotency:
+        key: messageId
+        same-payload-status: 200
+        conflicting-payload-status: 409
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    SendMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [messageId, text]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+          description: Stable client-generated identity reused for retries.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          pattern: '.*\S.*'
+    MessageResponse:
+      type: object
+      additionalProperties: false
+      required: [messageId, conversationId, senderUserId, sentAt]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        senderUserId:
+          type: string
+          format: uuid
+        sentAt:
+          type: string
+          format: date-time
+    ApiProblem:
+      type: object
+      description: RFC 9457 problem details with TutorNET's stable public code extension.
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          enum:
+            - CONFLICT
+            - FORBIDDEN
+            - RESOURCE_NOT_FOUND
+            - DEPENDENCY_UNAVAILABLE
+            - VALIDATION_ERROR
+            - VALIDATION_FAILED
+            - MALFORMED_JSON
+            - INVALID_REQUEST_VALUE
+            - UNAUTHORIZED
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+        fieldErrors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
