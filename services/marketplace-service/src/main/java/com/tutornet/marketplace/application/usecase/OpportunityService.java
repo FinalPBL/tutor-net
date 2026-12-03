@@ -59,6 +59,7 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
+        details.requireSubmittable();
         requireNotPast(details.expectedStartDate());
         skillValidation.validate(details.subjectId(), details.gradeId());
         return tx.execute(status -> {
@@ -106,6 +107,7 @@ public class OpportunityService implements OpportunityServicePort {
             return found;
         });
         if (details == null) throw DomainException.invalid("opportunity", "details are required");
+        details.requireSubmittable();
         // PUT sends the stored date back unchanged; only a newly chosen date must not be in the past.
         if (!Objects.equals(details.expectedStartDate(), current.details().expectedStartDate())) {
             requireNotPast(details.expectedStartDate());

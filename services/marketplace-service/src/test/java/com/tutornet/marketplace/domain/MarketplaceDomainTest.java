@@ -138,7 +138,14 @@ class MarketplaceDomainTest {
 
     // ---- length limits, OFFLINE location, relationship -> opportunity ----
 
+    /** Details as a learner submits them: construction plus the create/update rules. */
     private static OpportunityDetails with(
+            TeachingMode mode, String province, String description, String tutorRequirements) {
+        return stored(mode, province, description, tutorRequirements).requireSubmittable();
+    }
+
+    /** Details as loaded from the database: construction only. */
+    private static OpportunityDetails stored(
             TeachingMode mode, String province, String description, String tutorRequirements) {
         return new OpportunityDetails(
                 UUID.randomUUID(),
@@ -190,6 +197,16 @@ class MarketplaceDomainTest {
         assertThat(with(TeachingMode.OFFLINE, "Đà Nẵng", null, null).province()).isEqualTo("Đà Nẵng");
         assertThat(with(TeachingMode.ONLINE, null, null, null).province()).isNull();
         assertThat(with(TeachingMode.BOTH, null, null, null).province()).isNull();
+    }
+
+    @Test
+    void requestsStoredBeforeTheSubmitRulesStillLoad() {
+        var offline = stored(TeachingMode.OFFLINE, null, null, null);
+        assertThat(offline.province()).isNull();
+        assertThat(stored(TeachingMode.ONLINE, null, "d".repeat(OpportunityDetails.DESCRIPTION_MAX + 1), null)
+                        .description())
+                .hasSize(OpportunityDetails.DESCRIPTION_MAX + 1);
+        assertThat(fieldOf(offline::requireSubmittable)).isEqualTo("province");
     }
 
     @Test

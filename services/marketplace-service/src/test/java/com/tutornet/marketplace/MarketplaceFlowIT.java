@@ -285,6 +285,38 @@ class MarketplaceFlowIT {
     }
 
     @Test
+    void offlineRequestStoredWithoutProvinceStillLoadsButMustBeFixedOnEdit() throws Exception {
+        // Written before "OFFLINE needs a province" existed.
+        UUID legacy = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO tutoring_opportunities (id, learner_user_id, subject_id, grade_id, title, teaching_mode,"
+                        + " status, created_at, updated_at) VALUES (?, ?, ?, ?, 'Old offline request', 'OFFLINE',"
+                        + " 'OPEN', now(), now())",
+                legacy,
+                learner,
+                UUID.randomUUID(),
+                UUID.randomUUID());
+
+        call(get("/api/v1/opportunities/mine"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == '%s')].teachingMode".formatted(legacy))
+                        .value("OFFLINE"));
+        call(get("/api/v1/opportunities/" + legacy), learner).andExpect(status().isOk());
+        call(get("/api/v1/opportunities/" + legacy + "/offers"), learner).andExpect(status().isOk());
+
+        call(
+                        put("/api/v1/opportunities/" + legacy)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                                        {"subjectId":"%s","gradeId":"%s","title":"Old offline request",
+                                         "teachingMode":"OFFLINE"}
+                                        """.formatted(UUID.randomUUID(), UUID.randomUUID())),
+                        learner)
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+    }
+
+    @Test
     void timePreferencesAreReconciledByNaturalKeyAndRepeatedSaveIsStable() throws Exception {
         String subjectId = UUID.randomUUID().toString();
         String gradeId = UUID.randomUUID().toString();

@@ -201,6 +201,54 @@ class OpportunityServiceValidationTest {
         verify(opportunities, never()).save(any());
     }
 
+    // ---- create/update rules apply to what is submitted, not to what is stored ----
+
+    @Test
+    void createRejectsOfflineWithoutProvinceBeforeCallingSkill() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+
+        assertThatThrownBy(() -> service(opportunities, skill).create(UUID.randomUUID(), offlineWithoutProvince()))
+                .extracting("field")
+                .isEqualTo("province");
+        verifyNoInteractions(skill, opportunities);
+    }
+
+    @Test
+    void updateOfAnOldOfflineRequestStillNeedsAProvince() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        UUID owner = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        // Stored before the rule existed: loads fine.
+        var opportunity = TutoringOpportunity.open(id, owner, offlineWithoutProvince(), NOW);
+        when(opportunities.findById(id)).thenReturn(Optional.of(opportunity));
+
+        assertThatThrownBy(() -> service(opportunities, mock(ActiveSubjectGradeValidationPort.class))
+                        .update(owner, id, offlineWithoutProvince()))
+                .extracting("field")
+                .isEqualTo("province");
+        verify(opportunities, never()).save(any());
+    }
+
+    private static OpportunityDetails offlineWithoutProvince() {
+        return new OpportunityDetails(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                "Math",
+                null,
+                OpportunityDetails.TeachingMode.OFFLINE,
+                null,
+                null,
+                null,
+                1,
+                null,
+                null,
+                null,
+                false,
+                null,
+                Set.<TimePreference>of());
+    }
+
     private static OpportunityDetails startingOn(LocalDate date) {
         return new OpportunityDetails(
                 UUID.randomUUID(),

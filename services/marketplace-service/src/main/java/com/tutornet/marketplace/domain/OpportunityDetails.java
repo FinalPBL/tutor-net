@@ -5,7 +5,10 @@ import java.time.LocalDate;
 import java.util.Set;
 import java.util.UUID;
 
-/** What a learner fills in when posting a tutoring request. Validated on construction. */
+/**
+ * What a learner fills in when posting a tutoring request. Construction checks what every stored request
+ * satisfies; {@link #requireSubmittable()} adds the rules for what a learner submits now.
+ */
 public record OpportunityDetails(
         UUID subjectId,
         UUID gradeId,
@@ -46,15 +49,11 @@ public record OpportunityDetails(
         if (gradeId == null) throw DomainException.invalid("gradeId", "gradeId is required");
         if (teachingMode == null) throw DomainException.invalid("teachingMode", "teachingMode is required");
         title = required(title, "title", 255);
-        description = optional(description, "description", DESCRIPTION_MAX);
+        description = optional(description, "description", Integer.MAX_VALUE);
         province = optional(province, "province", 100);
         district = optional(district, "district", 100);
         onlinePlatform = optional(onlinePlatform, "onlinePlatform", 255);
-        tutorRequirements = optional(tutorRequirements, "tutorRequirements", TUTOR_REQUIREMENTS_MAX);
-        // An in-person request is useless to tutors without a place. BOTH stays lenient.
-        if (teachingMode == TeachingMode.OFFLINE && province == null) {
-            throw DomainException.invalid("province", "province is required for OFFLINE teaching");
-        }
+        tutorRequirements = optional(tutorRequirements, "tutorRequirements", Integer.MAX_VALUE);
         if (sessionsPerWeek != null && sessionsPerWeek <= 0) {
             throw DomainException.invalid("sessionsPerWeek", "sessionsPerWeek must be positive");
         }
@@ -66,6 +65,27 @@ public record OpportunityDetails(
             if (feeUnit == null) throw DomainException.invalid("feeUnit", "feeUnit is required with feeAmount");
         }
         timePreferences = timePreferences == null ? Set.of() : Set.copyOf(timePreferences);
+    }
+
+    /**
+     * Rules for a create or update. They are not checked on construction, so requests stored before a rule
+     * existed (an OFFLINE request without a province, a longer description) still load and list; the learner
+     * has to fix them only when editing.
+     */
+    public OpportunityDetails requireSubmittable() {
+        if (description != null && description.length() > DESCRIPTION_MAX) {
+            throw DomainException.invalid(
+                    "description", "description must be at most " + DESCRIPTION_MAX + " characters");
+        }
+        if (tutorRequirements != null && tutorRequirements.length() > TUTOR_REQUIREMENTS_MAX) {
+            throw DomainException.invalid(
+                    "tutorRequirements", "tutorRequirements must be at most " + TUTOR_REQUIREMENTS_MAX + " characters");
+        }
+        // An in-person request is useless to tutors without a place. BOTH stays lenient.
+        if (teachingMode == TeachingMode.OFFLINE && province == null) {
+            throw DomainException.invalid("province", "province is required for OFFLINE teaching");
+        }
+        return this;
     }
 
     private static String required(String value, String field, int max) {
