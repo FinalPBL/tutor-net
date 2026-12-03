@@ -165,8 +165,8 @@ class MarketplaceFlowIT {
                     .filter(result -> result.getResponse().getStatus() == 409)
                     .findFirst()
                     .orElseThrow();
-            assertThat(JsonPath.read(duplicate.getResponse().getContentAsString(), "$.code"))
-                    .isEqualTo("DUPLICATE");
+            String duplicateCode = JsonPath.read(duplicate.getResponse().getContentAsString(), "$.code");
+            assertThat(duplicateCode).isEqualTo("DUPLICATE");
             assertThat(jdbc.queryForObject(
                             "SELECT count(*) FROM tutor_offers WHERE opportunity_id = ? AND tutor_user_id = ?",
                             Integer.class,
