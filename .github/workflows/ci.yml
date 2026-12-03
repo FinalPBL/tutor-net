@@ -6,7 +6,6 @@ on:
     branches:
       - main
       - dev
-      - feat/search-service
   workflow_dispatch:
 
 permissions:
@@ -28,7 +27,6 @@ jobs:
       ci: ${{ steps.changes.outputs.ci }}
       minio_image: ${{ steps.changes.outputs.minio_image }}
       services: ${{ steps.changes.outputs.services }}
-      search: ${{ steps.changes.outputs.search }}
 
     steps:
       - name: Checkout
@@ -101,21 +99,6 @@ jobs:
             )
           fi
 
-          # Search owns additional Postman/container gates and a separate publish job.
-          # Keep every other service on its existing matrix path.
-          search=false
-          if [[ -f services/search-service/pom.xml ]]; then
-            if [[ "$ci" == true || "${{ github.event_name }}" == workflow_dispatch ]] ||
-               grep -q '^services/search-service/' changed-files.txt; then
-              search=true
-            fi
-          fi
-          remaining_services=()
-          for service in "${changed_services[@]}"; do
-            if [[ "$service" != search-service ]]; then remaining_services+=("$service"); fi
-          done
-          changed_services=("${remaining_services[@]}")
-
           if (( ${#changed_services[@]} > 0 )); then
             services_json="$(
               printf '%s\n' "${changed_services[@]}" |
@@ -126,143 +109,17 @@ jobs:
             services_json='[]'
           fi
 
-          # The newly supported feature push is Search-only; other components retain
-          # their previous trigger boundary, including their publish steps.
-          if [[ "${{ github.event_name }}" == push && "${{ github.ref }}" == refs/heads/feat/search-service ]]; then
-            template=false
-            generator=false
-            ci=false
-            minio_image=false
-            services_json='[]'
-          fi
-
           echo "template=$template" >> "$GITHUB_OUTPUT"
           echo "generator=$generator" >> "$GITHUB_OUTPUT"
           echo "ci=$ci" >> "$GITHUB_OUTPUT"
           echo "minio_image=$minio_image" >> "$GITHUB_OUTPUT"
           echo "services=$services_json" >> "$GITHUB_OUTPUT"
-          echo "search=$search" >> "$GITHUB_OUTPUT"
 
           echo "Template changed: $template"
           echo "Generator changed: $generator"
           echo "CI changed: $ci"
           echo "MinIO image changed: $minio_image"
           echo "Services: $services_json"
-
-  search-verify:
-    name: Search Verify and Image
-    needs: changes
-    if: needs.changes.outputs.search == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-        working-directory: services/search-service
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-          cache-dependency-path: services/search-service/pom.xml
-      - name: Install pinned Postman CLI
-        run: bash scripts/ci/install-postman.sh "$RUNNER_TEMP/search-postman"
-      - name: Verify API, architecture, migrations, coverage and non-skipped tests
-        run: bash scripts/ci/verify.sh
-      - name: Build verified Search JAR into a non-root image
-        run: >-
-          docker build
-          --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY"
-          --label "org.opencontainers.image.revision=$GITHUB_SHA"
-          -t "tutor-net/search-service:$GITHUB_SHA" .
-      - name: Smoke test packaged image
-        run: bash scripts/ci/smoke-image.sh "tutor-net/search-service:$GITHUB_SHA"
-      - name: Scan Search source for secrets
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.70.0
-          scan-type: fs
-          scan-ref: services/search-service
-          scanners: secret
-          skip-dirs: services/search-service/target,services/search-service/.local
-          format: table
-          exit-code: '1'
-      - name: Scan Search runtime and dependencies
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          version: v0.70.0
-          image-ref: tutor-net/search-service:${{ github.sha }}
-          scanners: vuln
-          format: table
-          exit-code: '1'
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-      - name: Save the verified image for delivery
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
-        run: docker save "tutor-net/search-service:$GITHUB_SHA" | gzip > "$RUNNER_TEMP/search-image.tar.gz"
-      - name: Upload image for the publish job
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: search-image-${{ github.sha }}
-          path: ${{ runner.temp }}/search-image.tar.gz
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 0
-      - name: Upload Search verification evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: search-verification-${{ github.sha }}
-          retention-days: 7
-          if-no-files-found: warn
-          path: |
-            services/search-service/target/surefire-reports/TEST-*.xml
-            services/search-service/target/failsafe-reports/TEST-*.xml
-            services/search-service/target/site/jacoco/
-            services/search-service/target/classes/META-INF/sbom/application.cdx.json
-            services/search-service/target/postman/run.log
-            services/search-service/target/postman/http-samples.json
-            services/search-service/target/container-smoke/
-
-  search-publish:
-    name: Search Publish to GHCR
-    needs: search-verify
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - name: Download the verified image from this run
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: search-image-${{ github.sha }}
-          path: ${{ runner.temp }}
-      - name: Load image
-        run: docker load -i "$RUNNER_TEMP/search-image.tar.gz"
-      - name: Log in to GHCR
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish commit tag and record digest
-        shell: bash
-        run: |
-          set -euo pipefail
-          image="ghcr.io/${GITHUB_REPOSITORY,,}/search-service:$GITHUB_SHA"
-          docker tag "tutor-net/search-service:$GITHUB_SHA" "$image"
-          docker push "$image"
-          digest="$(docker image inspect "$image" --format '{{index .RepoDigests 0}}')"
-          printf 'Search image: `%s`\n\nDigest: `%s`\n' "$image" "$digest" >> "$GITHUB_STEP_SUMMARY"
 
 
   template-verify:
