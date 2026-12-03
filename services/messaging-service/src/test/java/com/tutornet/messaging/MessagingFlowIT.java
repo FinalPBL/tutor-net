@@ -173,7 +173,7 @@ class MessagingFlowIT {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{}"),
                         learner)
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isUnprocessableContent());
         call(get("/api/v1/conversations"), null).andExpect(status().isUnauthorized());
     }
 
