@@ -13,12 +13,23 @@ public final class AccountUseCase implements AccountOperations {
     private final AccountStore store;
     private final PasswordHasher passwords;
     private final Clock clock;
+    private final PasswordProofThrottle proofs;
 
     public AccountUseCase(IdentityStore identity, AccountStore store, PasswordHasher passwords, Clock clock) {
+        this(identity, store, passwords, clock, new PasswordProofThrottle(clock));
+    }
+
+    public AccountUseCase(
+            IdentityStore identity,
+            AccountStore store,
+            PasswordHasher passwords,
+            Clock clock,
+            PasswordProofThrottle proofs) {
         this.identity = identity;
         this.store = store;
         this.passwords = passwords;
         this.clock = clock;
+        this.proofs = proofs;
     }
 
     private IdentityAccount caller(Caller c) {
@@ -98,11 +109,13 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public void disableSelf(Caller c, String password) {
+        // bcrypt runs before the global administration lock, so a slow or hostile caller cannot stall
+        // Google sign-in and every admin operation. A concurrent password change revokes the session,
+        // which caller() re-checks under the lock.
+        IdentityAccount unlocked = caller(c, false);
+        proofs.verify(c.userId(), unlocked.passwordHash(), password, passwords);
         store.lockAdministration();
         IdentityAccount a = caller(c);
-        if (a.passwordHash() == null
-                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(password), a.passwordHash()))
-            throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
         if (a.roles().contains("ADMIN") && store.activeAdmins() <= 1) throw new AccountFailure(LAST_ADMIN);
         store.setStatus(c.userId(), "DISABLED", clock.instant());
         store.invalidate(c.userId(), clock.instant());
@@ -172,9 +185,7 @@ public final class AccountUseCase implements AccountOperations {
 
     public void changePassword(Caller c, String current, String next) {
         IdentityAccount a = caller(c);
-        if (a.passwordHash() == null
-                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(current), a.passwordHash()))
-            throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
+        proofs.verify(c.userId(), a.passwordHash(), current, passwords);
         identity.resetPassword(c.userId(), passwords.encode(PasswordPolicy.validateNewPassword(next)), clock.instant());
         store.audit(c.userId(), c.userId(), "PASSWORD_CHANGED", null, clock.instant());
     }

@@ -35,6 +35,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -67,6 +68,7 @@ import org.testcontainers.kafka.KafkaContainer;
             "spring.kafka.producer.properties[retries]=0",
             "spring.jpa.hibernate.ddl-auto=validate"
         })
+@ActiveProfiles("test")
 class KafkaOutboxDeliveryIT {
     private static final String TOPIC = "identity.user-events.v1";
     private static final String PASSWORD = "A strong passphrase 2026!";

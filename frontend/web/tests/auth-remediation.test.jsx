@@ -15,7 +15,7 @@ import {
 } from '@/shared/api/authErrors'
 import { ROUTES } from '@/shared/config'
 import { checkNewPassword, PASSWORD_ERRORS } from '@/features/auth-register/model/passwordPolicy'
-import { logout, login, register, requestVerification, verifyEmail } from '@/entities/session'
+import { logout, login, register, requestVerification, verifyEmail, confirmEmailChange } from '@/entities/session'
 import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/userApi'
 import { resolveAccountMode } from '@/features/account-mode/model/accountMode'
 import { createClientTelemetry } from '@/shared/observability/clientTelemetry'
@@ -441,4 +441,17 @@ describe('telemetry redaction (L-02)', () => {
     const serialized = JSON.stringify(sendBatch.mock.calls[0][0])
     for (const secret of ['hunter2', 'abc.def', 'xyz', 'r'.repeat(43), 'refresh_token=t']) expect(serialized).not.toContain(secret)
   })
+})
+
+test('email change uses the authenticated endpoint and clears revoked local sessions', async () => {
+  stubBrowserStorage()
+  tokenStore.set('access', 'refresh')
+  const adapter = vi.fn(async config => ({ config, status: 204, data: '', headers: {} }))
+  api.defaults.adapter = adapter
+  await confirmEmailChange(TOKEN)
+  expect(adapter.mock.calls[0][0].url).toBe('/api/v1/users/me/email-changes/confirm')
+  expect(adapter.mock.calls[0][0].headers.Authorization).toBe('Bearer access')
+  expect(JSON.parse(adapter.mock.calls[0][0].data)).toEqual({ token: TOKEN })
+  expect(tokenStore.access).toBeNull()
+  expect(tokenStore.refresh).toBeNull()
 })

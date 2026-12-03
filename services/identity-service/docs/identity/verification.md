@@ -237,3 +237,17 @@ production security audit. Phase 7/8 remain as described in the service README.
   ignore-unfixed và .trivyignore sẵn có như CI. Không thêm exception hay tắt gate.
   Đây không phải tuyên bố không có mọi lỗ hổng ở mọi mức độ.
 - Kết quả này không bổ sung bằng chứng end-to-end Identity–Profile hoặc production.
+
+## 2026-12-01 — registration recovery, rate limits and email-change links
+
+- `SPRING_PROFILES_ACTIVE=test ./mvnw -U -B -ntp clean verify`: PASS on an isolated
+  copy with source identical to the workspace; 243 unit/architecture tests and 63
+  integration tests, zero failures/errors/skips; Spotless and JaCoCo gates passed.
+- The test profile is required for the Kafka test container's PLAINTEXT listener.
+  Running without it fails production Kafka startup validation; production security is unchanged.
+- Frontend: `npm test -- --reporter=dot`: 807 passed, 11 existing skips;
+  `npm run build` and `npm run lint`: PASS.
+- Regressions cover mailbox-proven recovery without retaining either registrant's
+  password, rejected requests preserving shared quota, email-change link purpose,
+  authenticated endpoint routing, guest instructions and clearing revoked local tokens.
+- No live deployment or browser end-to-end SMTP flow was exercised in this run.
