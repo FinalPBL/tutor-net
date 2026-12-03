@@ -34,10 +34,8 @@ public class RebuildUseCase implements RebuildOperations {
     @Override
     public RebuildJob start(IndexType type) {
         if (type == null) throw new IllegalArgumentException("indexType required");
-        for (var source : ProjectionSource.forIndex(type))
-            if (ownerSources.contains(source))
-                throw SearchFailure.unavailable(
-                        (source == ProjectionSource.SKILLS ? "SKILL" : source.name()) + "_EXPORT_VERSION_REQUIRED");
+        String blocked = ownerBlock(type);
+        if (blocked != null) throw SearchFailure.unavailable(blocked);
         snapshots.requireExport(type);
         return jobs.locked(type, () -> {
             index.initialize(type);
@@ -63,9 +61,27 @@ public class RebuildUseCase implements RebuildOperations {
         for (var type : IndexType.values()) jobs.runOne(type, this::run);
     }
 
+    /** Owner-native sources have no versioned export; returns the refusal code, or null when a rebuild is allowed. */
+    private String ownerBlock(IndexType type) {
+        for (var source : ProjectionSource.forIndex(type))
+            if (ownerSources.contains(source))
+                return (source == ProjectionSource.SKILLS ? "SKILL" : source.name()) + "_EXPORT_VERSION_REQUIRED";
+        return null;
+    }
+
     private void run(RebuildJob job) {
         if (job.status() != RebuildJob.Status.QUEUED) {
             recover(job);
+            return;
+        }
+        // Queued before owner-native mode was enabled: completing it would swap in an index without owner writes.
+        String blocked = ownerBlock(job.indexType());
+        if (blocked != null) {
+            jobs.locked(job.indexType(), () -> {
+                if (get(job.id()).status() == RebuildJob.Status.QUEUED)
+                    jobs.transition(job.id(), RebuildJob.Status.FAILED, 0, 0, blocked);
+                return null;
+            });
             return;
         }
         try {

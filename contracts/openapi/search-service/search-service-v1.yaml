@@ -805,6 +805,8 @@ components:
               - string
               - 'null'
               maxLength: 2000
+              description: Profile lưu bio không giới hạn; Search chỉ giữ 2000 ký tự
+                đầu (tính theo code point) thay vì bỏ cả hồ sơ.
             areaIds:
               type: array
               items:
@@ -882,10 +884,9 @@ components:
           properties:
             title:
               type: string
-              maxLength: 250
-              description: Giới hạn Search hiện tại 250 ký tự; Marketplace DOCX cho
-                phép 255. Gap tương thích cần thống nhất trước producer thật, không
-                cắt chuỗi ngầm.
+              maxLength: 255
+              description: Bằng giới hạn title của Marketplace (255 ký tự), để mọi
+                title owner chấp nhận đều index được; không cắt chuỗi ngầm.
             subjectId:
               type: string
               format: uuid

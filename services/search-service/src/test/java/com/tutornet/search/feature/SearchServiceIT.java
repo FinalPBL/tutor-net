@@ -342,6 +342,24 @@ class SearchServiceIT {
     }
 
     @Test
+    void replayedOwnerSnapshotCannotReopenANewerClosedOpportunity() throws Exception {
+        UUID id = UUID.randomUUID();
+        var open = new ProjectionData.Opportunity(
+                "OPEN", "Replay", MATH, null, List.of(), List.of("ONLINE"), null, List.of(), Instant.now(), null);
+        var closed = new ProjectionData.Opportunity("CLOSED", null, null, null, null, null, null, null, null, null);
+        String alias = IndexType.OPPORTUNITIES.alias();
+        index.replaceOrdered(alias, id, ProjectionSource.OPPORTUNITY, 100, open);
+        index.replaceOrdered(alias, id, ProjectionSource.OPPORTUNITY, 200, closed);
+        // A DLT replay of the older OPEN snapshot arrives last.
+        index.replaceOrdered(alias, id, ProjectionSource.OPPORTUNITY, 100, open);
+        var doc = body(request("GET", elasticUrl() + "/" + alias + "/_doc/" + id, null, null));
+        assertThat(doc.path("_source").path("opportunity").path("status").asText())
+                .isEqualTo("CLOSED");
+        assertThat(doc.path("_source").path("opportunity").path("revision").asLong())
+                .isEqualTo(200);
+    }
+
+    @Test
     void opportunityLifecycleAndExpiryDoNotLeakClosedListings() throws Exception {
         seed();
         assertCount(

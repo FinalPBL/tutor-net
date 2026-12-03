@@ -10,10 +10,11 @@ import org.springframework.kafka.annotation.KafkaListener;
 
 /**
  * Review's {@code reputation.updated} carries the whole tutor summary, so Search stores it without reading the owner.
- * The topic is keyed by tutorUserId, so per-tutor order follows partition order; there is no source revision.
+ * The topic is keyed by tutorUserId, so per-tutor order follows partition order. There is no source revision, so the
+ * envelope's occurredAt orders summaries and keeps a replayed (for example DLT) event from restoring an older one.
  */
 public class ReviewNotificationConsumer {
-    static final String TOPIC = "review.events.v1";
+    public static final String TOPIC = "review.events.v1";
 
     private final ObjectMapper json;
     private final ProjectionOperations operations;
@@ -33,7 +34,7 @@ public class ReviewNotificationConsumer {
                 throw new IllegalArgumentException("Invalid event size");
             var event = json.readTree(record.value());
             UUID.fromString(event.path("eventId").asText());
-            Instant.parse(event.path("occurredAt").asText());
+            Instant occurredAt = Instant.parse(event.path("occurredAt").asText());
             if (!record.topic().equals(TOPIC)
                     || !event.path("eventVersion").isIntegralNumber()
                     || !event.path("eventVersion").canConvertToInt()
@@ -53,7 +54,7 @@ public class ReviewNotificationConsumer {
             if (count > 0 && !rating.isNumber()) throw new IllegalArgumentException("averageRating required");
             // An empty summary may be sent as 0 or null; Search stores "no rating" as null.
             operations.replaceReputation(
-                    tutor, new ProjectionData.Reputation(count == 0 ? null : rating.decimalValue(), count));
+                    tutor, occurredAt, new ProjectionData.Reputation(count == 0 ? null : rating.decimalValue(), count));
         } catch (java.io.IOException | java.time.DateTimeException e) {
             throw new IllegalArgumentException("Invalid Review event JSON", e);
         }

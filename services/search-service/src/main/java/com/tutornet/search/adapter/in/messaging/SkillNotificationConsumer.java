@@ -10,6 +10,8 @@ import org.springframework.kafka.annotation.KafkaListener;
 
 /** Skill's existing events are invalidations, not versioned Search snapshots. */
 public class SkillNotificationConsumer {
+    public static final String TOPIC = "skill.events";
+
     private final ObjectMapper json;
     private final ProjectionOperations operations;
 
@@ -19,7 +21,7 @@ public class SkillNotificationConsumer {
     }
 
     @KafkaListener(
-            topics = "skill.events",
+            topics = TOPIC,
             groupId = "${search.kafka.skill-group-id:search-skill-refresh-v1}",
             containerFactory = "searchKafkaListenerFactory")
     public void consume(ConsumerRecord<String, String> record) {

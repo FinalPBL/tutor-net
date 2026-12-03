@@ -171,7 +171,7 @@ Bảng dưới dùng để review với owner, không tuyên bố tạo thêm AP
 - Existing: nguồn dùng province/district text, feeAmount/feeUnit không có currency,
   weekday/local-time + expectedStartDate không có timezone; title tối đa 255.
 - Missing: Search hiện nhận UUID areaIds, Rate có currency, UTC preferredWindows,
-  lifecycle draft không có CANCELLED và title tối đa 250; create/update chưa phát
+  lifecycle draft không có CANCELLED (title đã nâng lên 255 cho khớp owner); create/update chưa phát
   event snapshot/version; list OPEN mutable không phải stable export.
 - Proposed: owner thống nhất mã khu vực, currency, timezone/recurrence, revision,
   stable export và delivery mọi lifecycle; thống nhất CANCELLED → tombstone và giới

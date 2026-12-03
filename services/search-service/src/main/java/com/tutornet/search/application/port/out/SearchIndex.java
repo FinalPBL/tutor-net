@@ -21,6 +21,9 @@ public interface SearchIndex {
 
     void replaceLegacy(String target, UUID id, ProjectionSource source, ProjectionData snapshot);
 
+    /** Replaces the fragment unless the stored one carries a higher {@code revision}. */
+    void replaceOrdered(String target, UUID id, ProjectionSource source, long revision, ProjectionData snapshot);
+
     long refreshAndCount(String index);
 
     void initialize(IndexType type);

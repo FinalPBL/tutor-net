@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.search.adapter.in.messaging.*;
 import com.tutornet.search.adapter.projection.ProjectionCodec;
 import com.tutornet.search.application.port.in.ProjectionOperations;
+import com.tutornet.search.domain.ProjectionSource;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -13,6 +16,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.kafka.config.TopicBuilder;
 import org.springframework.kafka.core.*;
 import org.springframework.kafka.listener.*;
 import org.springframework.util.backoff.ExponentialBackOff;
@@ -30,8 +34,9 @@ public class SearchKafkaConfiguration {
         factory.setConsumerFactory(
                 new DefaultKafkaConsumerFactory<>(properties, new StringDeserializer(), new StringDeserializer()));
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        // A negative partition lets the record key pick it, so the DLT needs no partition count matching the source.
         var recoverer = new DeadLetterPublishingRecoverer(
-                kafka, (record, error) -> new TopicPartition(record.topic() + ".DLT", record.partition()));
+                kafka, (record, error) -> new TopicPartition(deadLetterTopic(record.topic()), -1));
         recoverer.setFailIfSendResultIsError(true);
         var backoff = new ExponentialBackOff(500, 2);
         backoff.setMaxInterval(5000);
@@ -40,6 +45,35 @@ public class SearchKafkaConfiguration {
         handler.addNotRetryableExceptions(IllegalArgumentException.class);
         factory.setCommonErrorHandler(handler);
         return factory;
+    }
+
+    /**
+     * Search-owned {@code search.*} topics keep {@code <topic>.DLT}. An owner topic is read by other services too, so
+     * Search's failures go to its own {@code search.<topic>.DLT} instead of a dead-letter topic shared with them.
+     */
+    static String deadLetterTopic(String topic) {
+        return (topic.startsWith("search.") ? topic : "search." + topic) + ".DLT";
+    }
+
+    /**
+     * The broker does not auto-create topics, and a failed dead-letter publish blocks the partition, so Search
+     * declares every dead-letter topic it can publish to. Partition and replica counts follow the broker defaults.
+     */
+    @Bean
+    KafkaAdmin.NewTopics searchDeadLetterTopics(SearchProperties properties) {
+        return new KafkaAdmin.NewTopics(deadLetterTopics(properties).stream()
+                .map(topic -> TopicBuilder.name(topic).build())
+                .toArray(org.apache.kafka.clients.admin.NewTopic[]::new));
+    }
+
+    static List<String> deadLetterTopics(SearchProperties properties) {
+        var topics = new ArrayList<String>();
+        for (var source : ProjectionSource.values()) topics.add(source.topic());
+        if (properties.legacyProfileEnabled()) topics.add(ProfileNotificationConsumer.TOPIC);
+        if (properties.legacySkillEnabled()) topics.add(SkillNotificationConsumer.TOPIC);
+        if (properties.legacyReputationEnabled()) topics.add(ReviewNotificationConsumer.TOPIC);
+        if (properties.legacyOpportunityEnabled()) topics.add(MarketplaceNotificationConsumer.TOPIC);
+        return topics.stream().map(SearchKafkaConfiguration::deadLetterTopic).toList();
     }
 
     @Bean

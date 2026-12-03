@@ -24,6 +24,13 @@ public class ElasticsearchIndex implements SearchIndex {
           ctx._source[params.field] = params.data;
         } else { ctx.op = 'noop'; }
         """;
+    /** Owner events: ties apply in arrival order; only a strictly newer stored fragment wins. */
+    private static final String REPLACE_UNLESS_NEWER = """
+        if (ctx._source[params.field] == null || ctx._source[params.field].revision <= params.revision) {
+          ctx._source[params.field] = params.data;
+        } else { ctx.op = 'noop'; }
+        """;
+
     private final RestClient http;
     private final ObjectMapper json;
     private final String baseUrl;
@@ -152,10 +159,21 @@ public class ElasticsearchIndex implements SearchIndex {
 
     @Override
     public void replaceLegacy(String target, UUID id, ProjectionSource source, ProjectionData snapshot) {
-        checkName(target);
-        String field = source.field();
         ObjectNode data = json.valueToTree(snapshot);
         data.put("revision", 1);
+        upsert(target, id, "ctx._source[params.field] = params.data;", Map.of("field", source.field(), "data", data));
+    }
+
+    @Override
+    public void replaceOrdered(
+            String target, UUID id, ProjectionSource source, long revision, ProjectionData snapshot) {
+        ObjectNode data = json.valueToTree(snapshot);
+        data.put("revision", revision);
+        upsert(target, id, REPLACE_UNLESS_NEWER, Map.of("field", source.field(), "revision", revision, "data", data));
+    }
+
+    private void upsert(String target, UUID id, String script, Map<String, Object> params) {
+        checkName(target);
         call(
                 HttpMethod.POST,
                 "/" + target + "/_update/" + id + "?retry_on_conflict=5",
@@ -165,13 +183,7 @@ public class ElasticsearchIndex implements SearchIndex {
                         "upsert",
                         Map.of("id", id.toString()),
                         "script",
-                        Map.of(
-                                "lang",
-                                "painless",
-                                "source",
-                                "ctx._source[params.field] = params.data;",
-                                "params",
-                                Map.of("field", field, "data", data))));
+                        Map.of("lang", "painless", "source", script, "params", params)));
     }
 
     @Override

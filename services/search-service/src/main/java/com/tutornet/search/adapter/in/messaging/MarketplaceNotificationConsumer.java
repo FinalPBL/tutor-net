@@ -19,7 +19,7 @@ import org.springframework.kafka.annotation.KafkaListener;
  * than inventing them: such opportunities match no area or price filter until Marketplace publishes the fields.
  */
 public class MarketplaceNotificationConsumer {
-    static final String TOPIC = "marketplace.events.v1";
+    public static final String TOPIC = "marketplace.events.v1";
     private static final Set<String> SNAPSHOTS =
             Set.of("marketplace.opportunity.created", "marketplace.opportunity.updated");
     private static final String CANCELLED = "marketplace.opportunity.cancelled";
@@ -44,7 +44,8 @@ public class MarketplaceNotificationConsumer {
                 throw new IllegalArgumentException("Invalid event size");
             var event = json.readTree(record.value());
             UUID.fromString(event.path("eventId").asText());
-            Instant.parse(event.path("occurredAt").asText());
+            // No source revision: occurredAt orders snapshots so a replayed older event cannot reopen a closed one.
+            Instant occurredAt = Instant.parse(event.path("occurredAt").asText());
             if (!record.topic().equals(TOPIC)
                     || !event.path("eventVersion").isIntegralNumber()
                     || !event.path("eventVersion").canConvertToInt()
@@ -60,6 +61,7 @@ public class MarketplaceNotificationConsumer {
             if (!id.toString().equals(record.key())) throw new IllegalArgumentException("Kafka key mismatch");
             operations.replaceOpportunity(
                     id,
+                    occurredAt,
                     type.equals(CANCELLED)
                             ? ended("DELETED")
                             : type.equals(ACCEPTED) ? ended("CLOSED") : snapshot(payload));

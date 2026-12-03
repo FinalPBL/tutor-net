@@ -3,6 +3,8 @@ package com.tutornet.search.application.usecase;
 import com.tutornet.search.application.port.in.ProjectionOperations;
 import com.tutornet.search.application.port.out.*;
 import com.tutornet.search.domain.*;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
@@ -61,38 +63,69 @@ public class ProjectionUseCase implements ProjectionOperations {
     @Override
     public void refreshProfile(UUID userId) {
         require(ProjectionSource.PROFILE);
-        jobs.locked(IndexType.TUTORS, () -> {
+        ownerWrite(IndexType.TUTORS, () -> {
             var profile = snapshots.profile(userId);
             index.replaceLegacyProfile(IndexType.TUTORS.alias(), userId, profile);
-            return null;
         });
     }
 
     @Override
     public void refreshSkills(UUID userId) {
         require(ProjectionSource.SKILLS);
-        jobs.locked(IndexType.TUTORS, () -> {
+        ownerWrite(IndexType.TUTORS, () -> {
             var skills = snapshots.skills(userId);
             index.replaceLegacySkills(IndexType.TUTORS.alias(), userId, skills);
-            return null;
         });
     }
 
     @Override
-    public void replaceReputation(UUID tutorUserId, ProjectionData.Reputation reputation) {
+    public void replaceReputation(UUID tutorUserId, Instant occurredAt, ProjectionData.Reputation reputation) {
         require(ProjectionSource.REPUTATION);
-        jobs.locked(IndexType.TUTORS, () -> {
-            index.replaceLegacy(IndexType.TUTORS.alias(), tutorUserId, ProjectionSource.REPUTATION, reputation);
-            return null;
-        });
+        long revision = revision(occurredAt);
+        ownerWrite(
+                IndexType.TUTORS,
+                () -> index.replaceOrdered(
+                        IndexType.TUTORS.alias(), tutorUserId, ProjectionSource.REPUTATION, revision, reputation));
     }
 
     @Override
-    public void replaceOpportunity(UUID opportunityId, ProjectionData.Opportunity opportunity) {
+    public void replaceOpportunity(UUID opportunityId, Instant occurredAt, ProjectionData.Opportunity opportunity) {
         require(ProjectionSource.OPPORTUNITY);
-        jobs.locked(IndexType.OPPORTUNITIES, () -> {
-            index.replaceLegacy(
-                    IndexType.OPPORTUNITIES.alias(), opportunityId, ProjectionSource.OPPORTUNITY, opportunity);
+        long revision = revision(occurredAt);
+        ownerWrite(
+                IndexType.OPPORTUNITIES,
+                () -> index.replaceOrdered(
+                        IndexType.OPPORTUNITIES.alias(),
+                        opportunityId,
+                        ProjectionSource.OPPORTUNITY,
+                        revision,
+                        opportunity));
+    }
+
+    /** Owner events carry no source revision; their envelope time in microseconds orders them instead. */
+    private static long revision(Instant occurredAt) {
+        if (occurredAt == null) throw new IllegalArgumentException("occurredAt required");
+        return ChronoUnit.MICROS.between(Instant.EPOCH, occurredAt);
+    }
+
+    /**
+     * Owner-native writes go only to the read alias, so no rebuild of the same index may complete afterwards: its
+     * target would miss them and the alias swap would silently drop them. Fail such rebuilds before writing.
+     */
+    private void ownerWrite(IndexType type, Runnable write) {
+        jobs.locked(type, () -> {
+            for (var job : jobs.activeJobs(type)) {
+                // An alias swap that already committed points the alias at the target, so the write reaches it.
+                if (job.status() == RebuildJob.Status.SWITCHING
+                        && job.targetIndex().equals(index.current(type))) continue;
+                jobs.transition(
+                        job.id(),
+                        RebuildJob.Status.FAILED,
+                        job.processedDocuments(),
+                        job.failedDocuments(),
+                        "OWNER_NATIVE_SOURCE_ENABLED");
+            }
+            write.run();
             return null;
         });
     }

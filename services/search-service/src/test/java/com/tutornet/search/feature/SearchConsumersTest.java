@@ -16,6 +16,7 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
 
 class SearchConsumersTest {
+    private static final Instant OCCURRED = Instant.parse("2026-12-02T08:00:00Z");
     private final com.fasterxml.jackson.databind.ObjectMapper json = JsonMapper.builder()
             .addModule(new JavaTimeModule())
             .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
@@ -125,11 +126,12 @@ class SearchConsumersTest {
                 "payload",
                 Map.of("tutorUserId", TUTOR, "averageRating", 4.5, "reviewCount", 2, "updatedAt", Instant.now()));
         reviews.consume(record("review.events.v1", TUTOR.toString(), event));
-        verify(operations).replaceReputation(TUTOR, new ProjectionData.Reputation(new java.math.BigDecimal("4.5"), 2));
+        verify(operations)
+                .replaceReputation(TUTOR, OCCURRED, new ProjectionData.Reputation(new java.math.BigDecimal("4.5"), 2));
 
         event.put("payload", Map.of("tutorUserId", TUTOR, "averageRating", 0, "reviewCount", 0));
         reviews.consume(record("review.events.v1", TUTOR.toString(), event));
-        verify(operations).replaceReputation(TUTOR, new ProjectionData.Reputation(null, 0));
+        verify(operations).replaceReputation(TUTOR, OCCURRED, new ProjectionData.Reputation(null, 0));
 
         reset(operations);
         event.put("eventType", "review.created");
@@ -193,6 +195,7 @@ class SearchConsumersTest {
         verify(operations)
                 .replaceOpportunity(
                         id,
+                        OCCURRED,
                         new ProjectionData.Opportunity(
                                 "OPEN",
                                 "Math grade 10",
@@ -211,6 +214,7 @@ class SearchConsumersTest {
         verify(operations)
                 .replaceOpportunity(
                         id,
+                        OCCURRED,
                         new ProjectionData.Opportunity(
                                 "DELETED", null, null, null, null, null, null, null, null, null));
 
@@ -230,6 +234,7 @@ class SearchConsumersTest {
         verify(operations)
                 .replaceOpportunity(
                         id,
+                        OCCURRED,
                         new ProjectionData.Opportunity("CLOSED", null, null, null, null, null, null, null, null, null));
 
         reset(operations);
@@ -282,6 +287,7 @@ class SearchConsumersTest {
         var event = event();
         event.put("producer", producer);
         event.put("eventType", type);
+        event.put("occurredAt", OCCURRED);
         return event;
     }
 

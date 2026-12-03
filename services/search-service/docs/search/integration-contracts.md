@@ -149,9 +149,9 @@ summary, so no owner read or credential is needed. `reviewCount=0` is stored wit
 null rating. `review.created` and `review.visibility-changed` are ignored because
 Review publishes the recomputed summary itself.
 
-There is no source revision: the summary replaces the stored fragment, and per-tutor
-order relies on Kafka partition order for the tutor key. A replayed older record (for
-example from the DLT) can overwrite a newer summary. Versioned REPUTATION drafts are
+There is no source revision: Search uses the envelope `occurredAt` (microseconds) as
+the fragment revision and skips an event older than the stored one, so a replayed
+older record (for example from the DLT) cannot overwrite a newer summary. Versioned REPUTATION drafts are
 rejected and Tutor rebuild fails with `REPUTATION_EXPORT_VERSION_REQUIRED`.
 
 Owner blocker (BACKEND_CONTRACT_GAP, not fixed here): Review creates a review only
