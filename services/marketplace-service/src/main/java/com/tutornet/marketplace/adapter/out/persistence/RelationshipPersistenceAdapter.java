@@ -20,15 +20,15 @@ public class RelationshipPersistenceAdapter implements RelationshipRepositoryPor
     @Override
     public LearningRelationship save(LearningRelationship r) {
         repository.saveAndFlush(new RelationshipJpaEntity(
-                r.id(), r.learnerUserId(), r.tutorUserId(), r.acceptedOfferId(), r.createdAt()));
+                r.id(), r.opportunityId(), r.learnerUserId(), r.tutorUserId(), r.acceptedOfferId(), r.createdAt()));
         return r;
     }
 
     @Override
     public List<LearningRelationship> findByUser(UUID userId) {
         return repository.findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDesc(userId, userId).stream()
-                .map(e ->
-                        new LearningRelationship(e.id, e.learnerUserId, e.tutorUserId, e.acceptedOfferId, e.createdAt))
+                .map(e -> new LearningRelationship(
+                        e.id, e.opportunityId, e.learnerUserId, e.tutorUserId, e.acceptedOfferId, e.createdAt))
                 .toList();
     }
 
