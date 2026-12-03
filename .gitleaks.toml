@@ -1,0 +1,24 @@
+# Gitleaks config: the default rules plus known false positives. CI scans a fresh merge commit for every PR, so
+# commit-pinned fingerprints in .gitleaksignore never match there; these allowlists match by file instead.
+# Each allowlist is attached to one rule, so other kinds of secrets in the same files are still reported.
+
+[extend]
+useDefault = true
+
+# Dummy JWTs ('...signature') in frontend tests and an 'api:' key in an infrastructure test plan.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+paths = [
+  '''(^|/)frontend/web/tests/onboarding\.test\.jsx$''',
+  '''(^|/)frontend/web/tests/fixtures/account-menu-browser\.jsx$''',
+  '''(^|/)infrastructure/local/awsr/ministack-api-tests\.yaml$''',
+]
+
+# MessagingFlowIT wraps a key generated at test time in a PEM header; no key is stored.
+[[rules]]
+id = "private-key"
+[[rules.allowlists]]
+paths = [
+  '''(^|/)services/messaging-service/src/test/java/com/tutornet/messaging/MessagingFlowIT\.java$''',
+]
