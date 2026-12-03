@@ -1,1 +1,1 @@
-export { login, logout, isLoggedIn, register, requestVerification, verifyEmail, getCurrentAccount, requestPasswordReset, confirmPasswordReset } from '@/entities/session/api/sessionApi'
+export { login, logout, isLoggedIn, register, requestVerification, verifyEmail, confirmEmailChange, getCurrentAccount, requestPasswordReset, confirmPasswordReset } from '@/entities/session/api/sessionApi'
