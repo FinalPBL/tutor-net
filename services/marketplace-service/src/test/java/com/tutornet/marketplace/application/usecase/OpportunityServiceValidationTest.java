@@ -8,6 +8,7 @@ import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidatio
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
@@ -43,6 +44,29 @@ class OpportunityServiceValidationTest {
 
         var order = inOrder(skill, opportunities);
         order.verify(skill).validate(any(), any());
+        order.verify(opportunities).save(any());
+    }
+
+    @Test
+    void consumesSubscriptionQuotaBeforePersistingRequest() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+        QuotaEntitlementPort quota = mock(QuotaEntitlementPort.class);
+        UUID learner = UUID.randomUUID();
+
+        new OpportunityService(
+                        opportunities,
+                        mock(OfferRepositoryPort.class),
+                        mock(MarketplaceEvents.class),
+                        Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
+                        (Supplier<UUID>) UUID::randomUUID,
+                        skill,
+                        quota)
+                .create(learner, details());
+
+        var order = inOrder(skill, quota, opportunities);
+        order.verify(skill).validate(any(), any());
+        order.verify(quota).consume(eq(learner), any(), eq("MARKETPLACE_REQUEST"), any());
         order.verify(opportunities).save(any());
     }
 
