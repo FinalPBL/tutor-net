@@ -49,9 +49,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Real PostgreSQL and Firestore emulator; Marketplace is a JDK HTTP stub. Tokens are decoded by a mock whose
- * subject is the token text, so "Bearer <uuid>" signs in as that user. Firebase uses a throwaway service account,
- * so custom tokens are signed locally.
+ * Real PostgreSQL and Firestore emulator; Marketplace is a JDK HTTP stub. Tokens are decoded by a
+ * mock whose subject is the token text, so "Bearer <uuid>" signs in as that user. Firebase uses a
+ * throwaway service account, so custom tokens are signed locally.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {"platform.security.mode=JWT", "messaging.firebase.enabled=true"})
@@ -213,7 +213,7 @@ class MessagingFlowIT {
 
     private long rows(UUID user) {
         return jdbc.queryForObject(
-                "SELECT count(*) FROM conversations WHERE participant_a_user_id = ? OR participant_b_user_id = ?",
+                "SELECT count(*) FROM conversations WHERE participant_a_user_id = ? OR" + " participant_b_user_id = ?",
                 Long.class,
                 user,
                 user);
@@ -251,7 +251,61 @@ class MessagingFlowIT {
         }
     }
 
-    /** A service-account file with a fresh key: enough for the Admin SDK to sign custom tokens offline. */
+    @Test
+    void announcedMessagesProduceOneEventWithoutText() throws Exception {
+        allowChat(learner, tutor);
+        String id = JsonPath.read(open(learner, tutor).andReturn().getResponse().getContentAsString(), "$.id");
+        UUID messageId = UUID.randomUUID();
+        writeMessage(id, messageId, learner, "Xin chào thầy");
+
+        notifySent(learner, id, messageId).andExpect(status().isAccepted());
+
+        List<String> events = outboxEvents(id);
+        assertThat(events).hasSize(1);
+        String event = events.get(0);
+        assertThat(JsonPath.<String>read(event, "$.eventType")).isEqualTo("messaging.message.sent");
+        assertThat(JsonPath.<String>read(event, "$.payload.messageId")).isEqualTo(messageId.toString());
+        assertThat(JsonPath.<String>read(event, "$.payload.senderUserId")).isEqualTo(learner.toString());
+        assertThat(JsonPath.<String>read(event, "$.payload.recipientUserId")).isEqualTo(tutor.toString());
+        assertThat(event).as("the text stays in Firestore").doesNotContain("Xin chào");
+    }
+
+    @Test
+    void onlyTheSenderAnnouncesAnExistingMessage() throws Exception {
+        allowChat(learner, tutor);
+        String id = JsonPath.read(open(learner, tutor).andReturn().getResponse().getContentAsString(), "$.id");
+        UUID messageId = UUID.randomUUID();
+        writeMessage(id, messageId, learner, "hi");
+
+        notifySent(tutor, id, messageId).andExpect(status().isForbidden()); // not the sender
+        notifySent(UUID.randomUUID(), id, messageId).andExpect(status().isForbidden()); // not a member
+        notifySent(learner, id, UUID.randomUUID()).andExpect(status().isNotFound()); // never written
+        notifySent(learner, UUID.randomUUID().toString(), messageId).andExpect(status().isNotFound());
+        assertThat(outboxEvents(id)).isEmpty();
+    }
+
+    /** What the client's setDoc does (the rules are tested separately in firebase/rules.test.js). */
+    private void writeMessage(String conversationId, UUID messageId, UUID sender, String text) throws Exception {
+        FirestoreClient.getFirestore(firebaseApp)
+                .collection("conversations")
+                .document(conversationId)
+                .collection("messages")
+                .document(messageId.toString())
+                .set(java.util.Map.of(
+                        "senderId", sender.toString(),
+                        "text", text,
+                        "sentAt", com.google.cloud.Timestamp.now()))
+                .get();
+    }
+
+    private ResultActions notifySent(UUID user, String conversationId, UUID messageId) throws Exception {
+        return call(post("/api/v1/conversations/" + conversationId + "/messages/" + messageId + "/notify"), user);
+    }
+
+    /**
+     * A service-account file with a fresh key: enough for the Admin SDK to sign custom tokens
+     * offline.
+     */
     private static String throwawayServiceAccount() {
         try {
             var generator = KeyPairGenerator.getInstance("RSA");
@@ -263,10 +317,10 @@ class MessagingFlowIT {
                     + "\\n-----END PRIVATE KEY-----\\n";
             Path file = Files.createTempFile("firebase-sa", ".json");
             Files.writeString(file, """
-                    {"type":"service_account","project_id":"demo-tutornet","private_key_id":"test",
-                     "private_key":"%s","client_email":"messaging@demo-tutornet.iam.gserviceaccount.com",
-                     "client_id":"1","token_uri":"https://oauth2.googleapis.com/token"}
-                    """.formatted(pem));
+          {"type":"service_account","project_id":"demo-tutornet","private_key_id":"test",
+           "private_key":"%s","client_email":"messaging@demo-tutornet.iam.gserviceaccount.com",
+           "client_id":"1","token_uri":"https://oauth2.googleapis.com/token"}
+          """.formatted(pem));
             file.toFile().deleteOnExit();
             return file.toString();
         } catch (Exception e) {

@@ -10,6 +10,7 @@ import {
     collection,
     doc,
     getDoc,
+    deleteDoc,
     getDocs,
     query,
     serverTimestamp,
@@ -94,6 +95,55 @@ const seedMessage = (id) =>
             sentAt: new Date(),
         }),
     );
+test("members send their own messages", async () => {
+    await assertSucceeds(
+        setDoc(doc(db(learner), `${room}/messages/m2`), message(learner)),
+    );
+    await assertSucceeds(
+        setDoc(
+            doc(db(tutor), `${room}/messages/m3`),
+            message(tutor, "x".repeat(4000)),
+        ),
+    );
+});
+
+test("strangers, anonymous users and impersonators cannot send", async () => {
+    await assertFails(
+        setDoc(doc(db(stranger), `${room}/messages/m2`), message(stranger)),
+    );
+    await assertFails(
+        setDoc(doc(db(null), `${room}/messages/m2`), message(learner)),
+    );
+    await assertFails(
+        setDoc(doc(db(learner), `${room}/messages/m2`), message(tutor)),
+    );
+});
+
+test("invalid messages are refused", async () => {
+    const write = (data) =>
+        setDoc(doc(db(learner), `${room}/messages/m2`), data);
+    await assertFails(write(message(learner, "   ")));
+    await assertFails(write(message(learner, "x".repeat(4001))));
+    await assertFails(
+        write({ senderId: learner, text: 42, sentAt: serverTimestamp() }),
+    );
+    await assertFails(
+        write({ senderId: learner, text: "hi", sentAt: new Date(0) }),
+    );
+    await assertFails(write({ ...message(learner), extra: true }));
+    await assertFails(write({ senderId: learner, text: "hi" }));
+});
+
+test("messages are immutable: no overwrite (a retry), edit or delete", async () => {
+    await seedMessage("m1");
+    await assertFails(
+        setDoc(
+            doc(db(learner), `${room}/messages/m1`),
+            message(learner, "edited"),
+        ),
+    );
+    await assertFails(deleteDoc(doc(db(learner), `${room}/messages/m1`)));
+});
 
 test("members read messages; strangers and anonymous users cannot", async () => {
     await seedMessage("m1");
