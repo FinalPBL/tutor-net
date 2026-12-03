@@ -48,7 +48,11 @@ import org.testcontainers.kafka.KafkaContainer;
  * a mock whose subject is the token text, so "Bearer <uuid>" signs in as that user.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.security.mode=JWT", "platform.messaging.kafka.enabled=true"})
+@SpringBootTest(properties = {
+    "platform.security.mode=JWT",
+    "platform.messaging.kafka.enabled=true",
+    "platform.messaging.inbox.enabled=true"
+})
 class NotificationFlowIT {
 
     private static final String TOPIC = "marketplace.events.v1";
@@ -303,6 +307,60 @@ class NotificationFlowIT {
                         tutor,
                         chat.toString()))
                 .isEqualTo(newerEvent);
+    }
+
+    @Test
+    void replayOfRefreshedMessageAfterReadDoesNotResurfaceAsUnread() throws Exception {
+        UUID chat = UUID.randomUUID();
+        UUID olderEvent = UUID.randomUUID();
+        UUID olderMessage = UUID.randomUUID();
+        UUID newerEvent = UUID.randomUUID();
+        UUID newerMessage = UUID.randomUUID();
+        Instant olderTime = Instant.parse("2026-11-02T08:00:00.123456789Z");
+        Instant newerTime = Instant.parse("2026-11-02T08:00:00.123456790Z");
+
+        publishMessage(olderEvent, chat, olderMessage, learner, tutor, olderTime);
+        publishMessage(newerEvent, chat, newerMessage, learner, tutor, newerTime);
+        await().atMost(Duration.ofSeconds(30)).until(() -> newerEvent.equals(jdbc.queryForObject(
+                "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                        + " AND payload ->> 'conversationId' = ?",
+                UUID.class,
+                tutor,
+                chat.toString())));
+
+        call(post("/api/v1/notifications/read-all"), tutor).andExpect(status().isNoContent());
+        call(get("/api/v1/notifications/unread-count"), tutor).andExpect(jsonPath("$.count").value(0));
+
+        long replayOffset = publishMessage(olderEvent, chat, olderMessage, learner, tutor, olderTime);
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            try (AdminClient admin =
+                    AdminClient.create(Map.of(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()))) {
+                var offsets = admin.listConsumerGroupOffsets("notification-service")
+                        .partitionsToOffsetAndMetadata()
+                        .get();
+                var partition = offsets.keySet().stream()
+                        .filter(tp -> tp.topic().equals("messaging.events.v1"))
+                        .findFirst();
+                return partition.isPresent() && offsets.get(partition.get()).offset() > replayOffset;
+            }
+        });
+
+        assertThat(chatRows(tutor, chat)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        UUID.class,
+                        tutor,
+                        chat.toString()))
+                .isEqualTo(newerEvent);
+        assertThat(jdbc.queryForObject(
+                        "SELECT read_at FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        Instant.class,
+                        tutor,
+                        chat.toString()))
+                .isNotNull();
+        call(get("/api/v1/notifications/unread-count"), tutor).andExpect(jsonPath("$.count").value(0));
     }
 
     private List<String> deadLetters() {
