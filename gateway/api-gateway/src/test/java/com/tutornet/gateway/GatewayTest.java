@@ -149,6 +149,9 @@ class GatewayTest {
                                   .header("Content-Type", "application/problem+json")
                                   .sendString(Mono.just("{\"code\":\"UPSTREAM_503\"}"));
                             })
+                        .post(
+                            "/api/v1/conversations/{conversationId}/messages",
+                            GatewayTest::relayAndCapture)
                         .get("/api/role", (q, s) -> s.sendString(Mono.just("role-ok")))
                         .post(
                             "/api/v1/auth/register",
