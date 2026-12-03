@@ -1,5 +1,6 @@
 // npm test: runs firestore.rules in the Firestore emulator (needs Java 21+ on PATH).
 import { readFileSync } from 'node:fs';
+import { strict as assert } from 'node:assert';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
@@ -8,6 +9,17 @@ const learner = '11111111-1111-1111-1111-111111111111';
 const tutor = '22222222-2222-2222-2222-222222222222';
 const stranger = '33333333-3333-3333-3333-333333333333';
 const room = 'conversations/c1';
+
+test('dispatch recovery has a collection-group status index', () => {
+  const indexes = JSON.parse(readFileSync(new URL('./firestore.indexes.json', import.meta.url), 'utf8'));
+  assert.equal(
+    indexes.indexes.some((index) =>
+      index.collectionGroup === 'dispatches'
+      && index.queryScope === 'COLLECTION_GROUP'
+      && index.fields.some((field) => field.fieldPath === 'status')),
+    true,
+  );
+});
 
 let env;
 const db = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();

@@ -21,6 +21,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -127,11 +128,10 @@ public class FirestoreDispatchRecovery {
                                 || currentLease == null
                                 || !currentLease.toDate().toInstant().isBefore(now)) return null;
                         Map<String, Object> update = new HashMap<>();
-                        update.put(
-                                "status",
-                                attempts(current) >= integer(current, "maxAttempts", MAX_ATTEMPTS)
-                                        ? "DEAD"
-                                        : "PENDING");
+                        // A lease can expire while PostgreSQL is unavailable. The handoff must remain
+                        // recoverable; unlike a malformed dispatch, an abandoned claim has no durable
+                        // evidence that the payload is permanently invalid.
+                        update.put("status", "FAILED");
                         update.put("claimToken", null);
                         update.put("leaseUntil", null);
                         update.put("nextAttemptAt", timestamp(clock.instant()));
@@ -177,7 +177,8 @@ public class FirestoreDispatchRecovery {
         try {
             if (dispatch == null) return;
             int attempt = integer(dispatch, "attempts", 0) + 1;
-            boolean dead = attempt >= integer(dispatch, "maxAttempts", MAX_ATTEMPTS);
+            boolean dead = failureStatus(error, attempt, integer(dispatch, "maxAttempts", MAX_ATTEMPTS))
+                    .equals("DEAD");
             updateStatus(db, reference, token, dead ? "DEAD" : "FAILED", safeMessage(error));
         } catch (Exception ignored) {
             log.warn(
@@ -244,6 +245,19 @@ public class FirestoreDispatchRecovery {
             case "PUBLISHED" -> "publishedAt";
             default -> null;
         };
+    }
+
+    static String failureStatus(Throwable error, int attempt, int maxAttempts) {
+        return isTransientHandoffFailure(error) || attempt < maxAttempts ? "FAILED" : "DEAD";
+    }
+
+    private static boolean isTransientHandoffFailure(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof DataAccessException || current instanceof java.sql.SQLException) return true;
+            current = current.getCause();
+        }
+        return false;
     }
 
     private static String safeMessage(Throwable error) {
