@@ -13,22 +13,26 @@ Tài liệu gồm ba phần chính:
 2. [Các lỗi đã sửa](#2-các-lỗi-đã-sửa)
 3. [Cách thực hiện bản sửa](#3-cách-thực-hiện-bản-sửa)
 
+> **Đăng ký bằng email trước (nhánh `feat/identity-email-first`, 03/12/2026):** `POST /register`
+> chỉ nhận email và luôn trả 202; chủ hộp thư đặt mật khẩu qua `POST /registrations/complete`.
+> Đây là thay đổi phá vỡ contract (API v2, [ADR 0006](../../docs/adr/0006-identity-email-first-registration.md),
+> [hướng dẫn chuyển đổi](docs/identity/email-first-registration.md)).
+
 ---
 
 ## 1. Service làm được gì
 
 ### 1.1. Đăng ký và xác minh email
-- Chuẩn hoá email; mật khẩu tối thiểu 15 ký tự, tối đa 72 byte UTF-8, chuẩn hoá NFC, băm BCrypt cost 12.
-- Tạo user, tài khoản LOCAL, định danh email, mật khẩu và gán role `LEARNER`.
-- Gửi link xác minh (hạn 24 giờ). DB chỉ lưu bản băm SHA-256 của token.
-- Gửi lại link có thời gian chờ 60 giây; link mới làm link cũ mất hiệu lực.
-- Email chưa xác minh thì không đăng nhập được.
-- **Đăng ký lại email chưa xác minh:** đổi mật khẩu thành chuỗi ngẫu nhiên và huỷ mọi link
-  **xác minh**, rồi gửi link reset (hạn 15 phút) để chủ hộp thư tự đặt mật khẩu. Link reset đã
-  gửi trước đó **vẫn dùng được** (chỉ chủ hộp thư nhận được nó). Mail reset mới giới hạn
-  60 giây/tài khoản. Reset thành công đồng thời xác minh email.
-- Job dọn tài khoản chưa xác minh chạy mỗi giờ, bỏ qua tài khoản còn link xác minh hoặc link
-  reset hợp lệ, nhưng **tối đa 7 ngày**: quá hạn này tài khoản bị xoá dù còn link.
+- `POST /register` chỉ lưu yêu cầu và mail mã hoá, **luôn trả 202**, không tiết lộ email đã có tài khoản.
+  Email đã có tài khoản nhận mail hướng dẫn đăng nhập/khôi phục thay vì link đăng ký.
+- Chủ hộp thư mở link (hạn 24 giờ) và tự đặt mật khẩu qua `POST /registrations/complete`
+  (NFC, ≥15 ký tự, ≤72 byte UTF-8, BCrypt cost 12). Lúc này mới tạo user LOCAL **đã xác minh**,
+  gán role `LEARNER` và phát `identity.user.created`. DB chỉ lưu bản băm SHA-256 của token.
+- Thời gian chờ 60 giây/email; gửi lại không huỷ link còn hạn. Hoàn tất thì mọi link cùng email bị tiêu thụ.
+- Tài khoản LOCAL chưa xác minh tạo trước V21 chỉ được tiếp quản bằng link mới + mật khẩu chủ hộp
+  thư chọn, giữ nguyên `userId`. V21 vô hiệu mọi link `VERIFY_EMAIL` cũ.
+- Job dọn tài khoản chưa xác minh (chỉ còn tài khoản cũ trước V21) chạy mỗi giờ, giữ tài khoản
+  còn link hợp lệ nhưng **tối đa 7 ngày**.
 
 ### 1.2. Đăng nhập, refresh token, đăng xuất
 - Đăng nhập bằng email hoặc username. Sai thông tin vẫn chạy phép so mật khẩu giả để không
@@ -88,11 +92,11 @@ Tài liệu gồm ba phần chính:
     `INBOX_ENABLED=true` (thiếu thì app dừng khi khởi động).
   - Profile **chưa** phát event này và còn chặn LEARNER nộp hồ sơ tutor (BACKEND_CONTRACT_GAP).
 
-### 1.7. Danh sách 45 API
+### 1.7. Danh sách 46 API
 
 | Nhóm | API ID | Nội dung |
 |---|---|---|
-| Xác thực cơ bản | 01–08, 11 | Health, đăng ký, xác minh/gửi lại email, login LOCAL/Google, refresh, logout, thông tin người dùng |
+| Xác thực cơ bản | 01–08, 11, 46 | Health, đăng ký (gửi email), hoàn tất đăng ký, xác minh/gửi lại email, login LOCAL/Google, refresh, logout, thông tin người dùng |
 | Mật khẩu và email | 09–10, 12, 15–17 | Quên/reset/đổi mật khẩu, yêu cầu/xác nhận/gửi lại đổi email |
 | Username | 13–14 | Kiểm tra và đổi username |
 | Tài khoản liên kết | 18–20 | Xem, liên kết và gỡ Google |
@@ -106,6 +110,14 @@ Chi tiết: [api-identify.md](docs/identity/api-identify.md), [openapi.yaml](doc
 ---
 
 ## 2. Các lỗi đã sửa
+
+### 2.0. Đợt 4 — 03/12/2026 (nhánh `feat/identity-email-first`)
+
+| # | Thay đổi | Đóng vấn đề nào |
+|---|---|---|
+| 1 | Đăng ký bằng email trước (từ `task/fix-identity-service`, ADR 0006): `register` luôn trả 202, mật khẩu đặt sau khi chứng minh hộp thư | Lộ email qua `POST /register`; bấm đăng ký 2 lần nhận mail reset; tài khoản bị xoá sau 7 ngày trước khi bấm link |
+| 2 | Gỡ logic "đăng ký lại thì đổi mật khẩu ngẫu nhiên và gửi link reset" của đợt 1–3 | Không còn cần: đăng ký không còn lưu mật khẩu |
+| 3 | Throttle sai mật khẩu hiện tại giữ chỗ trước bcrypt (`PasswordProofThrottle`), bỏ `PasswordProofThrottleFilter` | Request song song vượt giới hạn 5 lần/15 phút |
 
 ### 2.1. Đợt 3 — 02/12/2026 (review lần 2 và 3, đối chiếu SRS)
 
@@ -151,11 +163,9 @@ token hết hạn; bổ sung unit test use case.
 |---|---|
 | Sau gateway mọi người dùng chung một IP → chung quota (SRS kế hoạch mục 3, 14) | Gateway xoá header `X-Forwarded-*`; cần sửa gateway hoặc rate limit tập trung |
 | Quota tổng toàn instance có thể bị vài chục IP dùng hết, chặn người dùng thật | Đánh đổi có chủ ý trong ADR 0004 (fail closed); cần rate limit phân tán |
-| `POST /register` lộ email đã đăng ký và `userId` (SRS mục 16) | Cần đổi contract API (luôn trả 202, không kèm ID) |
 | API đổi email trả 409 khi email đã có tài khoản → dò được email | Cần đổi contract API |
 | Không phát event khi job dọn xoá user (FR-ID21) | Cần thêm event vào `contracts/events` |
-| Bấm đăng ký 2 lần nhận mail reset thay vì mail xác minh | Đánh đổi bảo mật có chủ ý; UI nên thông báo rõ |
-| Người đăng ký hơn 7 ngày mới xin link xác minh có thể bị xoá trước khi bấm | Cần chặn cấp link cho tài khoản quá 7 ngày |
+| Gateway và frontend chưa theo contract v2: thiếu route `POST /api/v1/auth/registrations/complete`, form đăng ký còn gửi mật khẩu | BACKEND_CONTRACT_GAP, phải sửa cùng lúc khi merge (ADR 0006) |
 | SRS BR-ID06/07/08 mô tả khác code (mật khẩu mới, huỷ mọi token, không có giới hạn 7 ngày) | Đề xuất cập nhật SRS cho khớp code |
 
 ---

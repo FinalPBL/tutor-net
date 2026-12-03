@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.UUID;
 
 public interface AuthOperations {
-    Registration register(String email, String password);
+    void register(String email);
+
+    Registration completeRegistration(String token, String password);
 
     Tokens login(String email, String password);
 

@@ -39,6 +39,10 @@ public class IdentityMailConfiguration {
                 ids,
                 clock,
                 Map.of(
+                        "COMPLETE_REGISTRATION",
+                        p.verificationTtl(),
+                        "ACCOUNT_EXISTS",
+                        p.verificationTtl(),
                         "VERIFY_EMAIL",
                         p.verificationTtl(),
                         "RESET_PASSWORD",

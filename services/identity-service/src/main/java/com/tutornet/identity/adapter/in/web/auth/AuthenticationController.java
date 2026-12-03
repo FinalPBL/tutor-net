@@ -20,11 +20,16 @@ public class AuthenticationController {
         this.auth = auth;
     }
 
-    // Đăng ký tài khoản LOCAL mới bằng email và mật khẩu.
+    // Chỉ nhận email; chủ hộp thư đặt mật khẩu ở bước hoàn tất.
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthOperations.Registration register(@Valid @RequestBody Credentials r) {
-        return auth.register(r.email(), r.password());
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void register(@Valid @RequestBody Email r) {
+        auth.register(r.email());
+    }
+
+    @PostMapping("/registrations/complete")
+    public AuthOperations.Registration completeRegistration(@Valid @RequestBody Reset r) {
+        return auth.completeRegistration(r.token(), r.password());
     }
 
     // Đăng nhập và cấp cặp access/refresh token.

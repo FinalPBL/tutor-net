@@ -45,11 +45,13 @@ public final class AuthenticationRateLimitFilter extends OncePerRequestFilter {
 
     private String scope(String path) {
         return switch (path) {
-            case "/api/v1/auth/register" -> "register";
+            case "/api/v1/auth/register",
+                    "/api/v1/auth/verification/request",
+                    "/api/v1/auth/email-verifications/resend" -> "register";
             case "/api/v1/auth/login", "/api/v1/auth/google" -> "login";
             case "/api/v1/auth/password/reset/request", "/api/v1/auth/password-reset-requests" -> "reset";
-            case "/api/v1/auth/verification/request", "/api/v1/auth/email-verifications/resend" -> "verify";
-            case "/api/v1/auth/password/reset/confirm",
+            case "/api/v1/auth/registrations/complete",
+                    "/api/v1/auth/password/reset/confirm",
                     "/api/v1/auth/password-resets/confirm",
                     "/api/v1/auth/verification/confirm",
                     "/api/v1/auth/email-verifications/confirm" -> "confirm";
@@ -68,6 +70,7 @@ public final class AuthenticationRateLimitFilter extends OncePerRequestFilter {
         if (count == null && counters.size() >= maxClients) return false;
         int used = count == null ? 0 : count;
         if (used >= limit) return false;
+        // Only admitted requests consume the shared budget; a rejected client must not exhaust it for others.
         total++;
         counters.put(key, used + 1);
         return true;

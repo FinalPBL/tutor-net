@@ -75,20 +75,39 @@ class AuthenticationFlowIT {
     private static final String NEW_PASSWORD = "A different passphrase 2026!";
 
     @Test
+    void registrationRequestAcceptsOnlyEmailAndDoesNotCreateAnIdentity() throws Exception {
+        String email = email();
+        var response = post("register", Map.of("email", email));
+        assertThat(response.statusCode()).isEqualTo(202);
+        assertThat(response.body()).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, email))
+                .isZero();
+    }
+
+    @Test
+    void registrationDoesNotDiscloseVerifiedEmailThroughStatusOrBody() throws Exception {
+        String known = verifiedUser();
+        var existing = post("register", Map.of("email", known, "password", PASSWORD));
+        var unknown = post("register", Map.of("email", email(), "password", PASSWORD));
+        assertThat(existing.statusCode()).isEqualTo(202);
+        assertThat(unknown.statusCode()).isEqualTo(existing.statusCode());
+        assertThat(existing.body()).isEqualTo(unknown.body()).isEmpty();
+    }
+
+    @Test
     void identityTimestampsFollowVerificationAndSuccessfulLogin() {
         String email = email();
-        var registered = auth.register(email, PASSWORD);
-        jdbc.update(
-                "UPDATE account_identifiers SET updated_at='2020-01-01Z' WHERE account_id=?", registered.accountId());
+        auth.register(email);
         assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+        var registered = auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), PASSWORD);
         assertThat(jdbc.queryForObject(
-                        "SELECT last_login_at IS NULL FROM accounts WHERE id=?", Boolean.class, registered.accountId()))
-                .isTrue();
-        auth.verify(mail.token(email, "VERIFY_EMAIL"));
-        assertThat(jdbc.queryForObject(
-                        "SELECT updated_at=verified_at AND updated_at>'2020-01-01Z'::timestamptz FROM account_identifiers WHERE account_id=?",
+                        "SELECT updated_at=verified_at FROM account_identifiers WHERE account_id=?",
                         Boolean.class,
                         registered.accountId()))
+                .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT last_login_at IS NULL FROM accounts WHERE id=?", Boolean.class, registered.accountId()))
                 .isTrue();
         var session = auth.login(email, PASSWORD);
         var loginTime = jdbc.queryForObject(
@@ -162,7 +181,7 @@ class AuthenticationFlowIT {
         String rolledBack = email();
         long before = jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries", Long.class);
         tx.executeWithoutResult(status -> {
-            auth.register(rolledBack, PASSWORD);
+            auth.register(rolledBack);
             status.setRollbackOnly();
         });
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries", Long.class))
@@ -174,7 +193,7 @@ class AuthenticationFlowIT {
                 .isZero();
         // Isolate this claim from other tests' retryable deliveries without deleting them.
         jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()+interval '1 hour'");
-        auth.register(email(), PASSWORD);
+        auth.register(email());
         var first = mailQueue.claim(java.time.Instant.now()).orElseThrow();
         byte[] encrypted = jdbc.queryForObject(
                 "SELECT payload FROM identity_mail_deliveries WHERE id=?", byte[].class, first.id());
@@ -199,7 +218,7 @@ class AuthenticationFlowIT {
     @Test
     void newRegistrationWritesCreatedEventToTransactionalOutbox() throws Exception {
         String email = email();
-        var registration = auth.register(email, PASSWORD);
+        var registration = completedUser(email, PASSWORD);
 
         var row = jdbc.queryForMap(
                 "SELECT id,event_type,event_version,message_key,payload FROM platform_outbox_event WHERE message_key=?",
@@ -242,35 +261,39 @@ class AuthenticationFlowIT {
     void concurrentLocalRegistrationPublishesExactlyOneCreatedEvent() throws Exception {
         String email = email();
         try (var executor = Executors.newFixedThreadPool(8)) {
-            var start = new CountDownLatch(1);
             var tasks = IntStream.range(0, 8)
-                    .mapToObj(i -> (Callable<AuthOperations.Registration>) () -> {
-                        start.await(10, TimeUnit.SECONDS);
-                        return auth.register(email, PASSWORD);
+                    .mapToObj(i -> (Callable<Boolean>) () -> {
+                        auth.register(email);
+                        return true;
                     })
                     .toList();
-            var futures = tasks.stream().map(executor::submit).toList();
-            start.countDown();
-            for (var future : futures) future.get(20, TimeUnit.SECONDS);
+            for (var result : executor.invokeAll(tasks))
+                assertThat(result.get()).isTrue();
         }
-
-        UUID user = userId(email);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=? AND event_type=?",
+                        "SELECT count(*) FROM identity_pending_registrations WHERE email=?", Long.class, email))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, email))
+                .isZero();
+        var registered = auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), PASSWORD);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
                         Long.class,
-                        user.toString(),
-                        "identity.user.created"))
+                        registered.userId().toString()))
                 .isEqualTo(1);
     }
 
     @Test
     void registrationRollbackLeavesNoUserOrCreatedEvent() {
         String email = email();
+        auth.register(email);
+        String completionToken = mail.token(email, "COMPLETE_REGISTRATION");
         long usersBefore = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
         long eventsBefore = jdbc.queryForObject("SELECT count(*) FROM platform_outbox_event", Long.class);
         var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         tx.executeWithoutResult(status -> {
-            auth.register(email, PASSWORD);
+            auth.completeRegistration(completionToken, PASSWORD);
             status.setRollbackOnly();
         });
 
@@ -278,25 +301,28 @@ class AuthenticationFlowIT {
                 .isEqualTo(usersBefore);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM platform_outbox_event", Long.class))
                 .isEqualTo(eventsBefore);
+        assertThat(auth.completeRegistration(completionToken, PASSWORD).userId())
+                .isNotNull();
     }
 
     @Test
-    void reclaimingUnverifiedEmailDoesNotCreateAnotherCreatedEvent() {
+    void completingLegacyUnverifiedEmailDoesNotCreateAnotherCreatedEvent() {
         String email = email();
-        var first = auth.register(email, PASSWORD);
-        long events = jdbc.queryForObject(
+        var first = legacyUser(email, NEW_PASSWORD);
+        long before = jdbc.queryForObject(
                 "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
                 Long.class,
                 first.userId().toString());
-
-        var reclaimed = auth.register(email, PASSWORD);
-
-        assertThat(reclaimed.userId()).isEqualTo(first.userId());
+        auth.register(email);
+        var completed = auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), PASSWORD);
+        assertThat(completed.userId()).isEqualTo(first.userId());
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
                         Long.class,
                         first.userId().toString()))
-                .isEqualTo(events);
+                .isEqualTo(before);
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
     }
 
     @Test
@@ -389,16 +415,17 @@ class AuthenticationFlowIT {
     @Test
     void registerVerifyLoginRefreshLogoutAndResetOverHttp() throws Exception {
         String email = email();
-        var registration = post("register", Map.of("email", email, "password", PASSWORD));
-        assertThat(registration.statusCode()).isEqualTo(201);
-        String user = json.readTree(registration.body()).get("userId").asText();
+        var registration = post("register", Map.of("email", email));
+        assertThat(registration.statusCode()).isEqualTo(202);
         assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
                 .isEqualTo(401);
-        String verification = mail.token(email, "VERIFY_EMAIL");
+        String verification = mail.token(email, "COMPLETE_REGISTRATION");
         assertThat(registration.body()).doesNotContain(verification, PASSWORD);
-        assertThat(post("verification/confirm", Map.of("token", verification)).statusCode())
-                .isEqualTo(204);
-        assertThat(post("verification/confirm", Map.of("token", verification)).statusCode())
+        var completion = post("registrations/complete", Map.of("token", verification, "password", PASSWORD));
+        assertThat(completion.statusCode()).isEqualTo(200);
+        String user = json.readTree(completion.body()).get("userId").asText();
+        assertThat(post("registrations/complete", Map.of("token", verification, "password", PASSWORD))
+                        .statusCode())
                 .isEqualTo(400);
         var login = post("login", Map.of("email", email, "password", PASSWORD));
         assertThat(login.statusCode()).isEqualTo(200);
@@ -497,27 +524,34 @@ class AuthenticationFlowIT {
 
     @Test
     void tokensAreHashedPurposeBoundExpiringAndSingleUse() {
-        String email = email();
-        auth.register(email, PASSWORD);
-        String verify = mail.token(email, "VERIFY_EMAIL");
-        auth.requestReset(email);
-        String reset = mail.token(email, "RESET_PASSWORD");
-        assertThatThrownBy(() -> auth.verify(reset)).isInstanceOf(AuthFailure.class);
-        assertThatThrownBy(() -> auth.reset(verify, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        String pending = email(), existing = verifiedUser();
+        auth.register(pending);
+        String registration = mail.token(pending, "COMPLETE_REGISTRATION");
+        auth.requestReset(existing);
+        String reset = mail.token(existing, "RESET_PASSWORD");
+        assertThatThrownBy(() -> auth.completeRegistration(reset, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.reset(registration, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForList("SELECT token_hash FROM identity_pending_registrations", String.class))
+                .allMatch(h -> h.matches("[a-f0-9]{64}"))
+                .doesNotContain(registration);
         assertThat(jdbc.queryForList("SELECT token_hash FROM identity_action_tokens", String.class))
                 .allMatch(h -> h.matches("[a-f0-9]{64}"))
-                .doesNotContain(verify, reset);
+                .doesNotContain(reset);
         jdbc.update(
-                "UPDATE identity_action_tokens SET expires_at=now()-interval '1 second' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
-                email);
-        assertThatThrownBy(() -> auth.verify(verify)).isInstanceOf(AuthFailure.class);
+                "UPDATE identity_pending_registrations SET expires_at=now()-interval '1 second' WHERE email=?",
+                pending);
+        jdbc.update(
+                "UPDATE identity_action_tokens SET expires_at=now()-interval '1 second' WHERE user_id=?",
+                userId(existing));
+        assertThatThrownBy(() -> auth.completeRegistration(registration, PASSWORD))
+                .isInstanceOf(AuthFailure.class);
         assertThatThrownBy(() -> auth.reset(reset, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
     }
 
     @Test
     void resetProvesEmailOwnershipButRejectsWeakPassword() {
         String email = email();
-        auth.register(email, PASSWORD);
+        legacyUser(email, PASSWORD);
         auth.requestReset(email);
         String reset = mail.token(email, "RESET_PASSWORD");
         assertThatThrownBy(() -> auth.reset(reset, "weak"))
@@ -529,42 +563,41 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void duplicateRegistrationRollsBackButSmtpFailureKeepsCommittedAccountAndDelivery() {
+    void duplicateRegistrationIsAcceptedAndSmtpFailureKeepsPendingDeliveryWithoutCreatingUser() {
         String email = verifiedUser();
         long users = jdbc.queryForObject("SELECT count(*) FROM users", Long.class);
-        assertThatThrownBy(() -> auth.register(email.toUpperCase(Locale.ROOT), PASSWORD))
-                .isInstanceOf(AuthFailure.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
-                .isEqualTo(users);
+        auth.register(email.toUpperCase(Locale.ROOT));
         String failed = "fail-" + email();
         mail.failFor.add(failed);
-        var registration = auth.register(failed, PASSWORD);
+        auth.register(failed);
         mail.deliver();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Long.class))
-                .isEqualTo(users + 1);
-        assertThat(registration.userId()).isNotNull();
-        assertThat(mail.messages).doesNotContainKey(failed + ":VERIFY_EMAIL");
+                .isEqualTo(users);
+        assertThat(mail.messages).doesNotContainKey(failed + ":COMPLETE_REGISTRATION");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_pending_registrations WHERE email=?", Long.class, failed))
+                .isEqualTo(1);
         mail.failFor.remove(failed);
         jdbc.update("UPDATE identity_mail_deliveries SET available_at=now()");
-        auth.verify(mail.token(failed, "VERIFY_EMAIL"));
+        auth.completeRegistration(mail.token(failed, "COMPLETE_REGISTRATION"), PASSWORD);
         assertThat(auth.login(failed, PASSWORD).accessToken()).isNotBlank();
     }
 
     @Test
-    void resendIsThrottledAndReplacesOldToken() {
+    void resendIsThrottledWithoutCancellingOwnersLinkAndCompletionConsumesAllLinks() {
         String email = email();
-        auth.register(email, PASSWORD);
-        String old = mail.token(email, "VERIFY_EMAIL");
+        auth.register(email);
+        String old = mail.token(email, "COMPLETE_REGISTRATION");
         auth.requestVerification(email);
-        assertThat(mail.token(email, "VERIFY_EMAIL")).isEqualTo(old);
+        assertThat(mail.token(email, "COMPLETE_REGISTRATION")).isEqualTo(old);
         jdbc.update(
-                "UPDATE identity_action_tokens SET created_at=now()-interval '2 minutes' WHERE user_id=(SELECT a.user_id FROM accounts a JOIN account_identifiers i ON i.account_id=a.id WHERE i.identifier_normalized=?)",
-                email);
+                "UPDATE identity_pending_registrations SET created_at=now()-interval '2 minutes' WHERE email=?", email);
         auth.requestVerification(email);
-        String newer = mail.replacementToken(email, "VERIFY_EMAIL", old);
+        String newer = mail.replacementToken(email, "COMPLETE_REGISTRATION", old);
         assertThat(newer).isNotEqualTo(old);
-        assertThatThrownBy(() -> auth.verify(old)).isInstanceOf(AuthFailure.class);
-        auth.verify(newer);
+        auth.completeRegistration(old, PASSWORD);
+        assertThatThrownBy(() -> auth.completeRegistration(newer, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
     }
 
     @Test
@@ -611,8 +644,7 @@ class AuthenticationFlowIT {
         assertThat(post("admin", Map.of()).statusCode()).isIn(401, 403);
         assertThat(post("login", Map.of("email", "@bad", "password", "secret")).statusCode())
                 .isEqualTo(400);
-        assertThat(post("register", Map.of("email", email(), "password", "short"))
-                        .statusCode())
+        assertThat(post("register", Map.of("email", "invalid-email")).statusCode())
                 .isEqualTo(400);
         assertThat(get("/platform_outbox_event", null).statusCode()).isEqualTo(401);
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success", String.class))
@@ -641,14 +673,14 @@ class AuthenticationFlowIT {
     @Test
     void simultaneousVerificationConsumesTokenOnce() throws Exception {
         String email = email();
-        auth.register(email, PASSWORD);
-        String token = mail.token(email, "VERIFY_EMAIL");
+        auth.register(email);
+        String token = mail.token(email, "COMPLETE_REGISTRATION");
         try (var executor = Executors.newFixedThreadPool(2)) {
             CountDownLatch start = new CountDownLatch(1);
             Callable<Boolean> verify = () -> {
                 start.await();
                 try {
-                    auth.verify(token);
+                    auth.completeRegistration(token, PASSWORD);
                     return true;
                 } catch (AuthFailure e) {
                     return false;
@@ -678,14 +710,13 @@ class AuthenticationFlowIT {
     @Test
     void targetAliasesAndAccountSecurity() throws Exception {
         String email = email();
-        assertThat(post("register", Map.of("email", email, "password", PASSWORD))
-                        .statusCode())
-                .isEqualTo(201);
+        assertThat(post("register", Map.of("email", email)).statusCode()).isEqualTo(202);
         assertThat(post("email-verifications/resend", Map.of("email", email)).statusCode())
                 .isEqualTo(202);
-        assertThat(post("email-verifications/confirm", Map.of("token", mail.token(email, "VERIFY_EMAIL")))
+        assertThat(post("email-verifications/confirm", Map.of("token", mail.token(email, "COMPLETE_REGISTRATION")))
                         .statusCode())
-                .isEqualTo(204);
+                .isEqualTo(400);
+        auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), PASSWORD);
         var tokens = auth.login(email, PASSWORD);
         assertThat(get("/api/v1/users/me", tokens.accessToken()).statusCode()).isEqualTo(200);
         assertThat(post("token/refresh", Map.of("refreshToken", tokens.refreshToken()))
@@ -1285,51 +1316,40 @@ class AuthenticationFlowIT {
     }
 
     @Test
-    void registeringUnverifiedEmailReclaimsItFromSquatter() {
-        String email = email();
-        String squatterPassword = "Squatter passphrase 2026!";
-        var squatted = auth.register(email, squatterPassword);
-        String squatterVerify = mail.token(email, "VERIFY_EMAIL");
-
-        var reclaimed = auth.register(email, PASSWORD);
-        assertThat(reclaimed.userId()).isEqualTo(squatted.userId());
-        assertThatThrownBy(() -> auth.verify(squatterVerify)).isInstanceOf(AuthFailure.class);
-
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
-        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
-        // Even a subsequently requested verification link cannot revive the old password.
-        jdbc.update("DELETE FROM identity_action_tokens WHERE user_id=? AND purpose='VERIFY_EMAIL'", squatted.userId());
-        auth.requestVerification(email);
-        auth.verify(mail.replacementToken(email, "VERIFY_EMAIL", squatterVerify));
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
-        auth.reset(mail.token(email, "RESET_PASSWORD"), PASSWORD);
-        assertThatThrownBy(() -> auth.login(email, squatterPassword)).isInstanceOf(AuthFailure.class);
-        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
-        assertThatThrownBy(() -> auth.register(email, squatterPassword)).isInstanceOf(AuthFailure.class);
-    }
-
-    @Test
-    void reclaimingUnverifiedEmailRequiresMailboxProofBeforeSettingPassword() {
-        String email = email();
-        var ownerRegistration = auth.register(email, PASSWORD);
-        var claimantRegistration = auth.register(email, "Claimant passphrase 2026!");
-
-        assertThat(claimantRegistration.userId()).isEqualTo(ownerRegistration.userId());
-        assertThatThrownBy(() -> auth.verify(mail.token(email, "VERIFY_EMAIL"))).isInstanceOf(AuthFailure.class);
-        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
-        auth.reset(mail.token(email, "RESET_PASSWORD"), NEW_PASSWORD);
-        assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
-        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
-        assertThatThrownBy(() -> auth.login(email, "Claimant passphrase 2026!")).isInstanceOf(AuthFailure.class);
+    void neitherRegistrationOrderCanSelectTheMailboxOwnersPassword() throws Exception {
+        for (boolean attackerFirst : List.of(true, false)) {
+            String email = email();
+            String attacker = "Squatter passphrase 2026!";
+            // Old clients may still send password: registration never stores or activates it.
+            post("register", Map.of("email", email, "password", attackerFirst ? attacker : PASSWORD));
+            jdbc.update(
+                    "UPDATE identity_pending_registrations SET created_at=now()-interval '2 minutes' WHERE email=?",
+                    email);
+            post("register", Map.of("email", email, "password", attackerFirst ? PASSWORD : attacker));
+            String token = mail.token(email, "COMPLETE_REGISTRATION");
+            assertThat(post("verification/confirm", Map.of("token", token)).statusCode())
+                    .isEqualTo(400);
+            assertThat(post("registrations/complete", Map.of("token", token)).statusCode())
+                    .isEqualTo(400);
+            assertThatThrownBy(() -> auth.login(email, attacker)).isInstanceOf(AuthFailure.class);
+            auth.completeRegistration(token, NEW_PASSWORD);
+            assertThatThrownBy(() -> auth.login(email, attacker)).isInstanceOf(AuthFailure.class);
+            assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+            assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
+        }
     }
 
     @Test
     void repeatedRegistrationKeepsResetLinkUsable() {
         String email = email();
-        auth.register(email, PASSWORD);
-        auth.register(email, "Claimant passphrase 2026!");
+        legacyUser(email, PASSWORD);
+        auth.requestReset(email);
         String reset = mail.token(email, "RESET_PASSWORD");
-        auth.register(email, "Another passphrase 2026!");
+        // Registration requests only queue mail: they must not consume the owner's reset link.
+        auth.register(email);
+        jdbc.update(
+                "UPDATE identity_pending_registrations SET created_at=now()-interval '2 minutes' WHERE email=?", email);
+        auth.register(email);
 
         auth.reset(reset, NEW_PASSWORD);
         assertThat(auth.login(email, NEW_PASSWORD).accessToken()).isNotBlank();
@@ -1362,9 +1382,9 @@ class AuthenticationFlowIT {
                 poison,
                 new byte[40]);
         String email = email();
-        auth.register(email, PASSWORD);
+        auth.register(email);
 
-        assertThat(mail.token(email, "VERIFY_EMAIL")).isNotBlank();
+        assertThat(mail.token(email, "COMPLETE_REGISTRATION")).isNotBlank();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM identity_mail_deliveries WHERE id=?", Long.class, poison))
                 .isZero();
     }
@@ -1372,7 +1392,7 @@ class AuthenticationFlowIT {
     @Test
     void cleanupIgnoresLiveLinksOnceAccountExceedsMaximumAge() {
         String email = email();
-        var squatted = auth.register(email, PASSWORD);
+        var squatted = legacyUser(email, PASSWORD);
         jdbc.update("UPDATE users SET created_at=created_at - interval '8 days' WHERE id=?", squatted.userId());
         auth.requestReset(email);
 
@@ -1384,8 +1404,8 @@ class AuthenticationFlowIT {
     @Test
     void cleanupDeletesUnverifiedAccountsOnlyAfterVerificationExpires() {
         String abandoned = email(), pending = email(), verified = verifiedUser();
-        var gone = auth.register(abandoned, PASSWORD);
-        var kept = auth.register(pending, PASSWORD);
+        var gone = legacyUser(abandoned, PASSWORD);
+        var kept = legacyUser(pending, PASSWORD);
         String old = "UPDATE users SET created_at=created_at - interval '2 days' WHERE id IN (?,?,?)";
         jdbc.update(old, gone.userId(), kept.userId(), userId(verified));
         jdbc.update(
@@ -1399,9 +1419,8 @@ class AuthenticationFlowIT {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM users WHERE id IN (?,?)", Long.class, kept.userId(), userId(verified)))
                 .isEqualTo(2);
-        var again = auth.register(abandoned, NEW_PASSWORD);
+        var again = completedUser(abandoned, NEW_PASSWORD);
         assertThat(again.userId()).isNotEqualTo(gone.userId());
-        auth.verify(mail.token(abandoned, "VERIFY_EMAIL"));
         assertThat(auth.login(abandoned, NEW_PASSWORD).accessToken()).isNotBlank();
     }
 
@@ -1435,10 +1454,263 @@ class AuthenticationFlowIT {
         }
     }
 
+    @Test
+    void wrongCurrentPasswordGuessesAreCappedPerAccount() throws Exception {
+        String email = verifiedUser(), other = verifiedUser();
+        String token = auth.login(email, PASSWORD).accessToken(),
+                otherToken = auth.login(other, PASSWORD).accessToken();
+        String path = "/api/v1/users/me/password";
+        // A leaked access token must not turn the password-proof endpoints into an unlimited oracle.
+        for (int i = 0; i < 5; i++)
+            assertThat(call(
+                                    "POST",
+                                    path,
+                                    token,
+                                    Map.of("currentPassword", "wrong-guess-" + i, "newPassword", NEW_PASSWORD))
+                            .statusCode())
+                    .isEqualTo(401);
+        var blocked = call("POST", path, token, Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD));
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(blocked.headers().firstValue("Retry-After")).isPresent();
+        assertThat(blocked.body()).contains("AUTH_RATE_LIMITED");
+        // The cap is per account across every endpoint that asks for the current password.
+        assertThat(call("POST", "/api/v1/users/me/disable", token, Map.of("currentPassword", PASSWORD))
+                        .statusCode())
+                .isEqualTo(429);
+        // Nothing changed: the old password still works, and other accounts are not affected.
+        assertThat(post("login", Map.of("email", email, "password", PASSWORD)).statusCode())
+                .isEqualTo(200);
+        assertThat(call("POST", path, otherToken, Map.of("currentPassword", PASSWORD, "newPassword", NEW_PASSWORD))
+                        .statusCode())
+                .isEqualTo(204);
+    }
+
+    @Test
+    void legacyVerificationLinksCannotActivateAnAttackerPassword() {
+        String email = email();
+        var legacy = legacyUser(email, NEW_PASSWORD);
+        assertThatThrownBy(() -> auth.verify(legacyTokens.get(email))).isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.completeRegistration(legacyTokens.get(email), PASSWORD))
+                .isInstanceOf(AuthFailure.class);
+        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        auth.register(email);
+        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        var result = auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), PASSWORD);
+        assertThat(result.userId()).isEqualTo(legacy.userId());
+        assertThatThrownBy(() -> auth.login(email, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void registrationRequestCannotOverwriteLegacyPasswordInEitherOrder() {
+        for (String initial : List.of(PASSWORD, NEW_PASSWORD)) {
+            String email = email();
+            var legacy = legacyUser(email, initial);
+            String hash = jdbc.queryForObject(
+                    "SELECT password_hash FROM password_credentials WHERE account_id=?",
+                    String.class,
+                    legacy.accountId());
+            auth.register(email);
+            auth.requestVerification(email);
+            assertThat(jdbc.queryForObject(
+                            "SELECT password_hash FROM password_credentials WHERE account_id=?",
+                            String.class,
+                            legacy.accountId()))
+                    .isEqualTo(hash);
+            assertThatThrownBy(() -> auth.verify(legacyTokens.get(email))).isInstanceOf(AuthFailure.class);
+            auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), "Mailbox owner new passphrase!");
+            assertThatThrownBy(() -> auth.login(email, initial)).isInstanceOf(AuthFailure.class);
+            assertThat(auth.login(email, "Mailbox owner new passphrase!").accessToken())
+                    .isNotBlank();
+        }
+    }
+
+    @Test
+    void existingEmailHasSharedCooldownAndReceivesNoRegistrationToken() {
+        String email = verifiedUser();
+        jdbc.update(
+                "UPDATE identity_pending_registrations SET created_at=now()-interval '2 minutes' WHERE email=?", email);
+        auth.register(email.toUpperCase(Locale.ROOT));
+        assertThat(mail.token(email, "ACCOUNT_EXISTS")).isEmpty();
+        long before = jdbc.queryForObject(
+                "SELECT count(*) FROM identity_pending_registrations WHERE email=?", Long.class, email);
+        auth.requestVerification(email);
+        auth.register(email);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_pending_registrations WHERE email=?", Long.class, email))
+                .isEqualTo(before);
+        assertThat(auth.login(email, PASSWORD).accessToken()).isNotBlank();
+    }
+
+    @Test
+    void pendingRegistrationDoesNotReserveEmailAgainstGoogle() {
+        String email = email();
+        auth.register(email);
+        String token = mail.token(email, "COMPLETE_REGISTRATION");
+        lifecycle.completeGoogleLogin(new GoogleIdentity.Proof("google-" + UUID.randomUUID(), email, true));
+        assertThatThrownBy(() -> auth.completeRegistration(token, PASSWORD)).isInstanceOf(AuthFailure.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM accounts WHERE user_id=?", Long.class, userId(email)))
+                .isEqualTo(1);
+        assertThatThrownBy(() -> auth.login(email, PASSWORD)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void concurrentGoogleAndLocalCompletionNeverMergeOrCreateTwoOwners() throws Exception {
+        String email = email();
+        auth.register(email);
+        String token = mail.token(email, "COMPLETE_REGISTRATION");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            Callable<Boolean> local = () -> {
+                start.await();
+                try {
+                    auth.completeRegistration(token, PASSWORD);
+                    return true;
+                } catch (AuthFailure e) {
+                    return false;
+                }
+            };
+            Callable<Boolean> google = () -> {
+                start.await();
+                try {
+                    lifecycle.completeGoogleLogin(new GoogleIdentity.Proof("google-" + UUID.randomUUID(), email, true));
+                    return true;
+                } catch (com.tutornet.identity.application.usecase.AccountFailure e) {
+                    return false;
+                }
+            };
+            var a = executor.submit(local);
+            var b = executor.submit(google);
+            start.countDown();
+            assertThat(List.of(a.get(20, TimeUnit.SECONDS), b.get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, email))
+                .isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM platform_outbox_event WHERE message_key=?",
+                        Long.class,
+                        userId(email).toString()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void differentValidRegistrationTokensSerializeWithoutDeadlock() throws Exception {
+        String email = email();
+        auth.register(email);
+        String first = mail.token(email, "COMPLETE_REGISTRATION");
+        jdbc.update(
+                "UPDATE identity_pending_registrations SET created_at=now()-interval '2 minutes' WHERE email=?", email);
+        auth.register(email);
+        String second = mail.token(email, "COMPLETE_REGISTRATION");
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            var futures = List.of(first, second).stream()
+                    .map(token -> executor.submit((Callable<Boolean>) () -> {
+                        start.await();
+                        try {
+                            auth.completeRegistration(token, PASSWORD);
+                            return true;
+                        } catch (AuthFailure e) {
+                            return false;
+                        }
+                    }))
+                    .toList();
+            start.countDown();
+            assertThat(List.of(
+                            futures.get(0).get(20, TimeUnit.SECONDS),
+                            futures.get(1).get(20, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true, false);
+        }
+    }
+
+    @Test
+    void expiredPendingRegistrationsArePurgedWithoutCreatingUsers() {
+        String email = email();
+        auth.register(email);
+        jdbc.update(
+                "UPDATE identity_pending_registrations SET expires_at=now()-interval '1 second' WHERE email=?", email);
+        auth.purgeExpiredTokens();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity_pending_registrations WHERE email=?", Long.class, email))
+                .isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM account_identifiers WHERE identifier_normalized=?", Long.class, email))
+                .isZero();
+    }
+
+    private AuthOperations.Registration completedUser(String email, String password) {
+        auth.register(email);
+        return auth.completeRegistration(mail.token(email, "COMPLETE_REGISTRATION"), password);
+    }
+
+    @Test
+    void weakPasswordDoesNotConsumeRegistrationProof() {
+        String email = email();
+        auth.register(email);
+        String token = mail.token(email, "COMPLETE_REGISTRATION");
+        assertThatThrownBy(() -> auth.completeRegistration(token, "weak"))
+                .isInstanceOf(com.tutornet.identity.domain.InvalidPasswordException.class);
+        assertThat(auth.completeRegistration(token, PASSWORD).userId()).isNotNull();
+        assertThatThrownBy(() -> auth.completeRegistration(token, NEW_PASSWORD)).isInstanceOf(AuthFailure.class);
+    }
+
+    @Test
+    void pendingGoogleAndDisabledAccountsHaveIdenticalRegistrationResponses() throws Exception {
+        String pending = email(), google = email(), disabled = verifiedUser(), unknown = email();
+        auth.register(pending);
+        lifecycle.completeGoogleLogin(new GoogleIdentity.Proof("google-" + UUID.randomUUID(), google, true));
+        jdbc.update("UPDATE users SET status='DISABLED' WHERE id=?", userId(disabled));
+        var expected = post("register", Map.of("email", unknown));
+        for (String email : List.of(pending, google, disabled)) {
+            var response = post("register", Map.of("email", email));
+            assertThat(response.statusCode()).isEqualTo(202).isEqualTo(expected.statusCode());
+            assertThat(response.body()).isEqualTo(expected.body()).isEmpty();
+            assertThat(response.headers().firstValue("Cache-Control"))
+                    .isEqualTo(expected.headers().firstValue("Cache-Control"));
+            assertThat(response.headers().firstValue("Location")).isEmpty();
+        }
+    }
+
+    @Autowired
+    com.tutornet.identity.application.port.out.IdentityStore identityStore;
+
+    @Autowired
+    com.tutornet.identity.application.port.out.PasswordHasher passwordHasher;
+
+    @Autowired
+    com.tutornet.identity.application.port.out.AuthTokens authTokens;
+
+    @Autowired
+    com.tutornet.identity.application.port.out.IdentityProvisioningEventPublisher provisioningEvents;
+
+    private final Map<String, String> legacyTokens = new HashMap<>();
+
+    private AuthOperations.Registration legacyUser(String email, String password) {
+        legacyTokens.put(email, authTokens.opaque());
+        return new org.springframework.transaction.support.TransactionTemplate(transactions).execute(status -> {
+            var now = java.time.Instant.now();
+            var account = identityStore
+                    .register(email, passwordHasher.encode(password), now)
+                    .account();
+            identityStore.addAction(
+                    new com.tutornet.identity.domain.ActionToken(
+                            authTokens.hash(legacyTokens.get(email)),
+                            account.userId(),
+                            "VERIFY_EMAIL",
+                            account.authVersion(),
+                            now.plusSeconds(86400),
+                            false),
+                    now);
+            provisioningEvents.publish(account.userId(), null);
+            return new AuthOperations.Registration(account.userId(), account.accountId());
+        });
+    }
+
     private String verifiedUser() {
         String email = email();
-        auth.register(email, PASSWORD);
-        auth.verify(mail.token(email, "VERIFY_EMAIL"));
+        completedUser(email, PASSWORD);
         return email;
     }
 

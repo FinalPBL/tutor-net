@@ -57,7 +57,7 @@ call(8083, "GET", "/actuator/health", label="Profile health")
 admin = json.loads((ROOT / ".local/smoke-credentials.json").read_text())["admin"]
 at = call(8081, "POST", "/api/v1/auth/login", {"email": admin["email"], "password": admin["password"]})["accessToken"]
 email, password = "integration-" + secrets.token_hex(5) + "@local.test", secrets.token_urlsafe(24)
-uid = call(8081, "POST", "/api/v1/auth/register", {"email": email, "password": password}, expected=201)["userId"]
+call(8081, "POST", "/api/v1/auth/register", {"email": email}, expected=202)
 verification = None
 for _ in range(20):
     messages = json.load(urllib.request.urlopen("http://127.0.0.1:58025/api/v1/messages"))["messages"]
@@ -68,7 +68,7 @@ for _ in range(20):
         break
     time.sleep(.25)
 assert verification, "Verification message not received"
-call(8081, "POST", "/api/v1/auth/email-verifications/confirm", {"token": verification}, expected=204)
+uid = call(8081, "POST", "/api/v1/auth/registrations/complete", {"token": verification, "password": password}, expected=200)["userId"]
 tokens = call(8081, "POST", "/api/v1/auth/login", {"email": email, "password": password})
 token = tokens["accessToken"]
 header = json.loads(base64.urlsafe_b64decode(token.split(".")[0] + "=="))

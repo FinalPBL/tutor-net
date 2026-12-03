@@ -43,25 +43,26 @@ public final class AuthenticationUseCase implements AuthOperations {
     }
 
     @Override
-    public Registration register(String email, String password) {
+    public void register(String email) {
         String normalized = EmailIdentifierNormalizer.normalize(email).normalized();
+        String raw = tokens.opaque();
+        if (!store.addRegistration(
+                normalized, tokens.hash(raw), clock.instant(), clock.instant().plus(verificationTtl))) return;
+        boolean eligible = store.registrationEligible(normalized);
+        mail.send(normalized, eligible ? "COMPLETE_REGISTRATION" : "ACCOUNT_EXISTS", eligible ? raw : "");
+    }
+
+    @Override
+    public Registration completeRegistration(String raw, String password) {
+        // BCrypt precedes registration/user locks; the token is checked again under its email lock.
         String hash = passwords.encode(PasswordPolicy.validateNewPassword(password));
-        IdentityStore.RegistrationResult result = store.register(normalized, hash, clock.instant());
+        var pending = store.lockRegistration(tokens.hash(raw)).orElseThrow(() -> new AuthFailure(INVALID_TOKEN));
+        if (pending.consumed() || !pending.expiresAt().isAfter(clock.instant())) throw new AuthFailure(INVALID_TOKEN);
+        IdentityStore.RegistrationResult result = store.register(pending.email(), hash, clock.instant());
         IdentityAccount account = result.account();
-        if (result.created()) {
-            provisioningEvents.publish(account.userId(), null);
-            sendAction(account, "VERIFY_EMAIL", verificationTtl);
-        } else {
-            // Neither registrant has proved mailbox ownership. Kill the old password and every
-            // VERIFY_EMAIL link (a verify link would otherwise attach the first registrant's password
-            // to the verified mailbox). RESET_PASSWORD links only reach the mailbox owner, so they
-            // stay valid: repeated registrations cannot invalidate the link the owner is using.
-            store.disableUnverifiedCredential(account.userId(), passwords.encode(tokens.opaque()), clock.instant());
-            account = store.lockUser(account.userId()).orElseThrow();
-            if (!store.actionRecentlySent(
-                    account.userId(), "RESET_PASSWORD", clock.instant().minusSeconds(60)))
-                sendAction(account, "RESET_PASSWORD", resetTtl);
-        }
+        store.verifyEmail(account.userId(), clock.instant());
+        store.consumeRegistrations(pending.email());
+        if (result.created()) provisioningEvents.publish(account.userId(), null);
         return new Registration(account.userId(), account.accountId());
     }
 
@@ -123,7 +124,7 @@ public final class AuthenticationUseCase implements AuthOperations {
 
     @Override
     public void requestVerification(String email) {
-        request(email, "VERIFY_EMAIL", verificationTtl);
+        register(email);
     }
 
     @Override
@@ -134,9 +135,7 @@ public final class AuthenticationUseCase implements AuthOperations {
     private void request(String email, String purpose, Duration ttl) {
         store.lockByEmail(EmailIdentifierNormalizer.normalize(email).normalized())
                 .ifPresent(account -> {
-                    if (!account.active()
-                            || account.passwordHash() == null
-                            || (purpose.equals("VERIFY_EMAIL") && account.verified())) return;
+                    if (!account.active() || account.passwordHash() == null) return;
                     if (store.actionRecentlySent(
                             account.userId(), purpose, clock.instant().minusSeconds(60))) return;
                     sendAction(account, purpose, ttl);
@@ -159,9 +158,8 @@ public final class AuthenticationUseCase implements AuthOperations {
 
     @Override
     public void verify(String raw) {
-        ActionToken action = lockAction(raw, "VERIFY_EMAIL");
-        store.consumeAction(action.hash());
-        store.verifyEmail(action.userId(), clock.instant());
+        // Legacy links must never activate a password chosen before proof of email ownership.
+        throw new AuthFailure(INVALID_TOKEN);
     }
 
     @Override

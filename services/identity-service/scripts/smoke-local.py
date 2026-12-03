@@ -54,9 +54,9 @@ def mail_token(email, subject):
 
 
 def register(email, password):
-    user = call("POST", "/api/v1/auth/register", {"email": email, "password": password}, expected=201, api="02")
+    call("POST", "/api/v1/auth/register", {"email": email}, expected=202, api="02")
     call("POST", "/api/v1/auth/email-verifications/resend", {"email": email}, expected=202, api="04")
-    call("POST", "/api/v1/auth/email-verifications/confirm", {"token": mail_token(email, "verify")}, expected=204, api="03")
+    user = call("POST", "/api/v1/auth/registrations/complete", {"token": mail_token(email, "finish registration"), "password": password}, expected=200, api="03")
     return user["userId"]
 
 

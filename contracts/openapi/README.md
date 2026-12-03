@@ -17,8 +17,8 @@ This directory holds OpenAPI (Swagger) specifications for TutorNET services wher
 
 ## Current State
 
-No OpenAPI contracts have been published yet.
-Populate this directory when the first stable service API is ready for publication.
+[Identity Service](identity-service/README.md) publishes v2 (email-first registration)
+and retains v1 as a historical migration reference.
 
 ## Profile Service conversion
 

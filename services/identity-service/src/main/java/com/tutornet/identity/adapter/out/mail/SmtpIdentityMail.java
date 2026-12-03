@@ -19,7 +19,9 @@ public final class SmtpIdentityMail implements IdentityMailTransport {
 
     @Override
     public void send(String email, String purpose, String token) {
-        boolean verify = purpose.equals("VERIFY_EMAIL") || purpose.equals("CHANGE_EMAIL");
+        boolean verify = purpose.equals("VERIFY_EMAIL")
+                || purpose.equals("CHANGE_EMAIL")
+                || purpose.equals("COMPLETE_REGISTRATION");
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(email);
@@ -29,6 +31,18 @@ public final class SmtpIdentityMail implements IdentityMailTransport {
         message.setText((verify ? verifyUrl : resetUrl) + "#token=" + token
                 + (purpose.equals("CHANGE_EMAIL") ? "&purpose=CHANGE_EMAIL" : "")
                 + "\nIf you did not request this, ignore this email.");
+        if (purpose.equals("COMPLETE_REGISTRATION")) {
+            message.setSubject("TutorNET: finish registration");
+            message.setText(verifyUrl + "#token=" + token
+                    + "\nChoose your own password to finish registration. Opening this link alone does not activate an account."
+                    + "\nIf you did not request this, ignore this email.");
+        } else if (purpose.equals("ACCOUNT_EXISTS")) {
+            message.setSubject("TutorNET: registration request");
+            message.setText(
+                    "An account already exists or cannot be registered with this email. Sign in using your existing method,"
+                            + " or request password recovery at " + resetUrl
+                            + ".\nIf you did not request this, ignore this email.");
+        }
         try {
             sender.send(message);
         } catch (MailException e) {

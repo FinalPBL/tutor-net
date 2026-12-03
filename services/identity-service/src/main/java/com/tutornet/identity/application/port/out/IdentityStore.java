@@ -8,6 +8,16 @@ import java.util.UUID;
 public interface IdentityStore {
     record RegistrationResult(IdentityAccount account, boolean created) {}
 
+    record PendingRegistration(String email, Instant expiresAt, boolean consumed) {}
+
+    boolean addRegistration(String email, String tokenHash, Instant now, Instant expiresAt);
+
+    boolean registrationEligible(String email);
+
+    Optional<PendingRegistration> lockRegistration(String tokenHash);
+
+    void consumeRegistrations(String email);
+
     RegistrationResult register(String email, String hash, Instant now);
 
     Optional<IdentityAccount> lockByEmail(String normalized);
@@ -37,12 +47,6 @@ public interface IdentityStore {
     void verifyEmail(UUID userId, Instant now);
 
     void resetPassword(UUID userId, String hash, Instant now);
-
-    /**
-     * Replaces the password of an unverified account and consumes its VERIFY_EMAIL links, without
-     * touching auth_version, so RESET_PASSWORD links already in the owner's mailbox stay usable.
-     */
-    void disableUnverifiedCredential(UUID userId, String hash, Instant now);
 
     int deleteExpiredTokens(Instant now, int batchSize);
 
