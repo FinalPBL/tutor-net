@@ -10,5 +10,7 @@ export {
   useCreateEducation, useUpdateEducation, useDeleteEducation, profileMutationOptions, PROFILE_MUTATIONS, useTutorProfileMutation, usePublicTutor, usePublicLearner, usePublicPerson, personDisplayName, safeImageUrl, useCurrentAccount, avatarRefreshDelay, isAvatarLinkFresh,
 } from '@/entities/profile/model/profileQueries'
 export { ProfileStatus } from '@/entities/profile/ui/ProfileStatus'
+export { ProfileLink } from '@/entities/profile/ui/ProfileLink'
+export { profilePathFor } from '@/entities/profile/model/profilePath'
 export { PROFILE_RULES, codePoints, textError, yearError, validatePersonalFields, validateLearnerFields, validateEducationFields, serverFieldErrors, avatarSignatureType, avatarFileError } from '@/entities/profile/model/profileValidation'
 export { LearnerCompletionDetails } from '@/entities/profile/ui/LearnerCompletionDetails'

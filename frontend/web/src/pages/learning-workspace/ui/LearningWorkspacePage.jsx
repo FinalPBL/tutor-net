@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { describeRequest, formatCreated, getMarketplaceLoadErrorMessage, groupRelationshipsByPerson, partnerAnchor, relationshipsAs, useMyRelationships, useOpportunity } from '@/entities/opportunity'
-import { personDisplayName, usePublicPerson, useSessionUserId } from '@/entities/profile'
+import { personDisplayName, ProfileLink, usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
 import { ROUTES } from '@/shared/config'
@@ -69,7 +69,6 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
   const shown = showAll ? group.relationships : group.relationships.slice(0, RECENT_MATCHES_SHOWN)
   const hiddenCount = group.relationships.length - shown.length
   const name = personDisplayName(person, copy.partnerLabel)
-  const profilePath = copy.partner === 'tutor' ? ROUTES.publicTutor(group.otherId) : ROUTES.publicLearner(group.otherId)
   const detailsId = `${partnerAnchor(group.otherId)}-matches`
   return (
     <Card as="article" padding="compact" className={`min-w-0 scroll-mt-24 ${highlighted ? 'ring-2 ring-primary/30' : ''}`}>
@@ -88,7 +87,7 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
             is always offered: whether the profile can be shown is decided by the Profile Service on
             that page (it answers 404 until the profile is published, BE-034). */}
         <div className="mt-3 flex flex-wrap gap-2 min-[480px]:pl-16">
-          <Link to={profilePath} className="inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5">View Profile</Link>
+          <ProfileLink userId={group.otherId} kind={copy.partner} />
           <PillButton onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls={detailsId}>
             <span className="inline-flex items-center gap-1">{open ? 'Hide Matched Requests' : 'View Matched Requests'}<ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} /></span>
           </PillButton>

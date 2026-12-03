@@ -612,8 +612,13 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   `AccessService.visibleOwner` (Identity must report the role) and `JpaProfileQueries.publicDetail`
   (`tutor_profiles` / `learner_profiles` row present and `Visibility` = `PUBLIC`: `fullName` plus
   `experienceYears` for a tutor, `currentGrade` for a learner). Otherwise `404 RESOURCE_NOT_FOUND`.
-  The caller and any relationship are not considered; no other endpoint returns another user's profile
-  to a non-admin.
+  The caller and any relationship are not considered.
+- **Other APIs checked (2026-12-03), none usable:** `GET /profiles/{id}/avatar` (same published-only
+  rule, `FileAccessService.view`); `GET /internal/v1/profiles/{id}` (service credential with
+  `profile.projection.read` only; denied by the Gateway and the local edge); `/admin/profiles/**`
+  (ADMIN only); Marketplace opportunities, offers and relationships carry user IDs only, no names;
+  Search `/search/tutors` indexes published tutor profiles only and is blocked by BE-027; Identity
+  exposes `/users/me` and admin endpoints only; Social Content has no profile fields.
 - **Evidence (local stack, 2026-12-03):** learner `f9d6d400…` has relationships with tutors
   `0cc66ad9…` (200, published) and `57d7ceb3…` (`404`: no `fullName`, no `tutor_profiles` row).
   Tutors `57d7ceb3…` and `0cc66ad9…` get `404` for every matched learner (`f9d6d400…`, `8e6b03b4…`,
@@ -623,6 +628,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   limited to what a matched partner may see), or a dedicated
   `GET /api/v1/learning-relationships/{id}/partner-profile`. Profile would need the relationship
   facts from Marketplace (event or gRPC); the FE must not combine data to get around the check.
-- **FE handling (FIX-14):** View Profile is shown for every partner; the profile page shows "profile
-  not available" on 404. The card says "profile not published yet" only on 404 and "Couldn't load …
+- **FE handling (FIX-14):** View Profile (shared `ProfileLink`) is shown for every partner on My
+  Learning, My Teaching, My Requests, Opportunity Detail and, for the poster, Find Requests; the
+  profile page shows "profile not available" on 404. The card says "profile not published yet" only on 404 and "Couldn't load …
   profile" with Try again on any other error. No access check is bypassed.

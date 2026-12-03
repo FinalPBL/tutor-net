@@ -6,7 +6,7 @@ import {
   describeRequest, getMarketplaceLoadErrorMessage, getOfferErrorMessage, isAbortedRequest, MARKETPLACE_OFFER_STATUS, MARKETPLACE_STATUS,
   formatCreated, partnerAnchor, useAcceptOffer, useMyOffers, useMyRelationships, useOpportunity, useOpportunityOffers, useRejectOffer, useSubmitOffer,
 } from '@/entities/opportunity'
-import { usePublicPerson, useSessionUserId } from '@/entities/profile'
+import { personDisplayName, ProfileLink, usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
 import { useSkillLookup } from '@/entities/skill'
 import { ROLES } from '@/shared/constants'
@@ -116,8 +116,7 @@ function MatchedCard({ heading, notice, partnerId, partnerKind, offer, workspace
   const person = usePublicPerson(partnerId, partnerKind)
   const matchedAt = useMatchedAt(offer.id)
   const label = partnerKind === 'tutor' ? 'Tutor' : 'Learner'
-  const name = person.name ?? (person.isPending ? 'Loading…' : `${label} (profile not public)`)
-  const profilePath = partnerKind === 'tutor' ? ROUTES.publicTutor(partnerId) : ROUTES.publicLearner(partnerId)
+  const name = personDisplayName(person, label)
   return (
     <section aria-label="Matched" data-matched-card className={SECTION}>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5">
@@ -126,14 +125,15 @@ function MatchedCard({ heading, notice, partnerId, partnerKind, offer, workspace
         <div className="mt-3 flex min-w-0 items-center gap-3">
           <Avatar name={person.name ?? ''} userId={partnerId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="md" />
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-stone-900">{name}</p>
+            <p className={`break-words text-base font-semibold ${person.name ? 'text-stone-900' : 'text-stone-500'}`}>{name}</p>
             <p className="text-sm text-stone-600">{label}{matchedAt ? ` · matched ${formatCreated(matchedAt)}` : ''}</p>
+            {person.failed && <button type="button" onClick={person.retry} className="mt-1 text-xs font-semibold text-primary underline-offset-2 hover:underline">Try again</button>}
           </div>
         </div>
         {offer.message && <blockquote className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-sm text-stone-700">{offer.message}</blockquote>}
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to={{ pathname: workspace.path, hash: partnerAnchor(partnerId) }} className={PRIMARY_LINK}>{workspace.label}</Link>
-          {!person.hidden && <Link to={profilePath} className={SECONDARY_LINK}>View {label} Profile</Link>}
+          <ProfileLink userId={partnerId} kind={partnerKind} className={SECONDARY_LINK}>View {label} Profile</ProfileLink>
         </div>
       </div>
     </section>
@@ -163,7 +163,7 @@ function MyOffer({ offer, learnerUserId }) {
 // One offer, with the tutor's name and photo from their public Profile when it is public.
 function OfferItem({ offer, canDecide, busy, onDecide }) {
   const tutor = usePublicPerson(offer.tutorUserId, 'tutor')
-  const name = tutor.name ?? `Tutor ${shortId(offer.tutorUserId)}`
+  const name = tutor.name ?? (tutor.isPending || tutor.failed ? personDisplayName(tutor, 'Tutor') : `Tutor ${shortId(offer.tutorUserId)}`)
   return (
     <li data-offer-id={offer.id} className={`rounded-xl border p-4 ${canDecide ? 'border-primary/40 bg-primary/[0.03]' : 'border-stone-200 bg-white'}`}>
       <div className="flex items-start justify-between gap-3">
@@ -171,7 +171,7 @@ function OfferItem({ offer, canDecide, busy, onDecide }) {
           <Avatar name={tutor.name ?? ''} userId={offer.tutorUserId} src={tutor.avatar.src} onError={tutor.avatar.onError} onLoad={tutor.avatar.onLoad} size="sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-stone-900">{name}</p>
-            <p className="text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}{offer.tutorUserId && !tutor.hidden && <> · <Link to={ROUTES.publicTutor(offer.tutorUserId)} className="font-semibold text-primary underline-offset-2 hover:underline">View Profile</Link></>}</p>
+            <p className="text-xs text-stone-500">Sent {formatCreated(offer.createdAt) ?? ''}{offer.tutorUserId && <> · <ProfileLink userId={offer.tutorUserId} kind="tutor" variant="text" /></>}</p>
           </div>
         </div>
         <OfferStatusBadge status={offer.status} />

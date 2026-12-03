@@ -1,8 +1,11 @@
+import { ProfileLink } from '@/entities/profile'
 import { Card, OfferStatusBadge, PillButton } from '@/shared/ui'
 import { formatOpportunityTitle } from '@/shared/utils'
 
 // One OPEN Marketplace request as a tutor sees it in Find Requests. Backend data only: the
-// contract has no poster profile, applicant count or budget range (BE-024), so none is shown.
+// contract has no poster profile, applicant count or budget range (BE-024), so none is shown; the
+// poster's profile is reachable through `learnerUserId` (the Profile page decides what is visible).
+// No profile is fetched per card.
 // `offer` is the signed-in tutor's own offer for this request (GET /offers/mine), if any.
 export function MarketplaceRequestCard({ request, view, offer, onOpen }) {
   const rows = [
@@ -32,7 +35,8 @@ export function MarketplaceRequestCard({ request, view, offer, onOpen }) {
             </div>
           ))}
         </dl>
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          <ProfileLink userId={request.learnerUserId} kind="learner">View Learner Profile</ProfileLink>
           <PillButton variant={offer ? 'outline' : 'solid'} onClick={onOpen}>{offer ? 'View request' : 'View & send offer'}</PillButton>
         </div>
       </div>

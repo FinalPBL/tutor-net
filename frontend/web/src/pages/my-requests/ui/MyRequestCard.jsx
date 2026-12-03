@@ -1,13 +1,18 @@
 import { Card, PillButton } from '@/shared/ui'
 import { formatOpportunityTitle } from '@/shared/utils'
 import { MARKETPLACE_STATUS } from '@/entities/opportunity'
-import { usePublicPerson } from '@/entities/profile'
+import { personDisplayName, ProfileLink, usePublicPerson } from '@/entities/profile'
 import { summarizeOffers } from '../model/requestView'
 
-// The tutor of the accepted offer, from the public Tutor Profile when it is public (never invented).
+// The tutor of the accepted offer, from the public Tutor Profile when it is published (never
+// invented), with View Profile always offered.
 function MatchedTutorName({ tutorUserId }) {
   const person = usePublicPerson(tutorUserId, 'tutor')
-  return <span className="truncate font-medium text-stone-900">{person.name ?? (person.isPending ? 'Loading…' : 'Tutor (profile not public)')}</span>
+  return <>
+    <span className={`truncate font-medium ${person.name ? 'text-stone-900' : 'text-stone-500'}`}>{personDisplayName(person, 'Tutor')}</span>
+    <span aria-hidden="true" className="shrink-0 text-stone-400">·</span>
+    <ProfileLink userId={tutorUserId} kind="tutor" variant="text" className="shrink-0 font-semibold text-primary underline-offset-2 hover:underline" />
+  </>
 }
 
 // Tutor Applications: one line per card whatever the number of offers
