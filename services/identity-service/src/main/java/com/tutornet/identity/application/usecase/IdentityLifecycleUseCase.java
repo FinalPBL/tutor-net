@@ -20,6 +20,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     private final IdentityProvisioningEventPublisher provisioningEvents;
     private final Clock clock;
     private final Duration accessTtl, refreshTtl, emailChangeTtl;
+    private final PasswordProofThrottle proofs;
 
     public IdentityLifecycleUseCase(
             IdentityStore identity,
@@ -33,6 +34,35 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
             Duration accessTtl,
             Duration refreshTtl,
             Duration emailChangeTtl) {
+        this(
+                identity,
+                accounts,
+                store,
+                passwords,
+                tokens,
+                mail,
+                provisioningEvents,
+                clock,
+                accessTtl,
+                refreshTtl,
+                emailChangeTtl,
+                new PasswordProofThrottle(clock));
+    }
+
+    public IdentityLifecycleUseCase(
+            IdentityStore identity,
+            AccountStore accounts,
+            IdentityLifecycleStore store,
+            PasswordHasher passwords,
+            AuthTokens tokens,
+            IdentityMail mail,
+            IdentityProvisioningEventPublisher provisioningEvents,
+            Clock clock,
+            Duration accessTtl,
+            Duration refreshTtl,
+            Duration emailChangeTtl,
+            PasswordProofThrottle proofs) {
+        this.proofs = proofs;
         this.identity = identity;
         this.accounts = accounts;
         this.store = store;
@@ -61,9 +91,7 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     }
 
     private void proof(IdentityAccount a, String password) {
-        if (a.passwordHash() == null
-                || !passwords.matches(PasswordPolicy.prepareVerificationCandidate(password), a.passwordHash()))
-            throw new AuthFailure(AuthFailure.Code.AUTHENTICATION_FAILED);
+        proofs.verify(a.userId(), a.passwordHash(), password, passwords);
     }
 
     private String usernameValue(String raw) {
@@ -98,8 +126,16 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
 
     private void sendEmail(IdentityAccount a, String email) {
         var previous = store.emailChange(a.userId());
+        // One mail per user per 60s whatever the target, so the endpoint cannot relay spam.
+        // Resending to the same address is silently absorbed; a different address is refused
+        // instead of reporting a success that sent nothing.
         if (previous.isPresent()
-                && previous.get().createdAt().isAfter(clock.instant().minusSeconds(60))) return;
+                && !previous.get().consumed()
+                && previous.get().version() == a.authVersion()
+                && previous.get().createdAt().isAfter(clock.instant().minusSeconds(60))) {
+            if (previous.get().email().equals(email)) return;
+            throw new AccountFailure(STATE_CONFLICT);
+        }
         String raw = tokens.opaque();
         store.saveEmailChange(
                 a.userId(),
@@ -175,9 +211,10 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     }
 
     public void completeGoogleLink(Caller c, GoogleIdentity.Proof p, String password) {
+        // bcrypt before the global administration lock; caller() re-checks the session under the lock.
+        proof(caller(c, false), password);
         accounts.lockAdministration();
         IdentityAccount a = caller(c);
-        proof(a, password);
         Optional<UUID> owner = store.googleUser(p.subject());
         if (owner.isPresent()) {
             if (owner.get().equals(c.userId())) return;
@@ -191,10 +228,12 @@ public final class IdentityLifecycleUseCase implements IdentityLifecycleOperatio
     }
 
     public void unlinkGoogle(Caller c, String password) {
+        IdentityAccount unlocked = caller(c, false);
+        if (unlocked.passwordHash() == null) throw new AccountFailure(STATE_CONFLICT);
+        proof(unlocked, password);
         accounts.lockAdministration();
         IdentityAccount a = caller(c);
         if (a.passwordHash() == null) throw new AccountFailure(STATE_CONFLICT);
-        proof(a, password);
         store.unlinkGoogle(c.userId());
         accounts.invalidate(c.userId(), clock.instant());
         accounts.audit(c.userId(), c.userId(), "GOOGLE_UNLINKED", null, clock.instant());

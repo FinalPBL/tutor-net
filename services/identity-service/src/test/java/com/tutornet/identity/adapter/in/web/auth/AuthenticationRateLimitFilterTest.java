@@ -45,11 +45,29 @@ class AuthenticationRateLimitFilterTest {
     }
 
     @Test
+    void rejectedClientCannotExhaustTheSharedQuota() throws Exception {
+        org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.ofEpochSecond(125));
+        assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(200);
+        assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(200);
+        for (int i = 0; i < 20; i++)
+            assertThat(post("/api/v1/auth/login", "a", "a").getStatus()).isEqualTo(429);
+        assertThat(post("/api/v1/auth/login", "b", "b").getStatus()).isEqualTo(200);
+    }
+
+    @Test
     void memoryCapacityFailsClosedAndOtherEndpointsAreUnaffected() throws Exception {
         org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.ofEpochSecond(125));
         post("/api/v1/auth/login", "a", "a");
         post("/api/v1/auth/login", "b", "b");
         assertThat(post("/api/v1/auth/login", "c", "c").getStatus()).isEqualTo(429);
         assertThat(post("/api/v1/auth/refresh", "c", "c").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void percentEncodedPathIsStillRateLimited() throws Exception {
+        org.mockito.Mockito.when(clock.instant()).thenReturn(Instant.ofEpochSecond(125));
+        assertThat(post("/api/v1/auth/login", "e", "e").getStatus()).isEqualTo(200);
+        assertThat(post("/api/v1/auth/login", "e", "e").getStatus()).isEqualTo(200);
+        assertThat(post("/api/v1/auth/l%6Fgin", "e", "e").getStatus()).isEqualTo(429);
     }
 }

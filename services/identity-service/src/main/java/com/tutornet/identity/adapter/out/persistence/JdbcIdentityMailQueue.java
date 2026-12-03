@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 public final class JdbcIdentityMailQueue implements IdentityMail, IdentityMailQueue {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(JdbcIdentityMailQueue.class);
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final IdentityMailCipher cipher;
@@ -67,24 +68,39 @@ public final class JdbcIdentityMailQueue implements IdentityMail, IdentityMailQu
     }
 
     public Optional<Delivery> claim(Instant now) {
-        UUID claim = ids.nextId();
-        return tx.execute(status -> jdbc
-                .query(
-                        """
+        // A row that cannot be decrypted (rotated key, corrupt payload) must not block the queue: before,
+        // decoding failed inside the claim transaction, the claim rolled back and the same row came first
+        // again on every run. Claim and decode are now separate; undecodable rows are dropped.
+        for (int skipped = 0; skipped < 50; skipped++) {
+            UUID claim = ids.nextId();
+            Optional<Map.Entry<UUID, byte[]>> row = tx.execute(status -> jdbc
+                    .query(
+                            """
             UPDATE identity_mail_deliveries SET claim_id=?,lease_until=?,attempts=attempts+1
             WHERE id=(SELECT id FROM identity_mail_deliveries
               WHERE available_at<=? AND expires_at>? AND (lease_until IS NULL OR lease_until<=?)
               ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED)
             RETURNING id,payload
             """,
-                        (rs, row) -> decode(rs.getObject("id", UUID.class), claim, rs.getBytes("payload")),
-                        claim,
-                        Timestamp.from(now.plusSeconds(120)),
-                        Timestamp.from(now),
-                        Timestamp.from(now),
-                        Timestamp.from(now))
-                .stream()
-                .findFirst());
+                            (rs, n) -> Map.entry(rs.getObject("id", UUID.class), rs.getBytes("payload")),
+                            claim,
+                            Timestamp.from(now.plusSeconds(120)),
+                            Timestamp.from(now),
+                            Timestamp.from(now),
+                            Timestamp.from(now))
+                    .stream()
+                    .findFirst());
+            if (row.isEmpty()) return Optional.empty();
+            UUID id = row.get().getKey();
+            try {
+                return Optional.of(decode(id, claim, row.get().getValue()));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                log.warn("Dropping undecodable identity mail delivery {}", id);
+                tx.executeWithoutResult(
+                        s -> jdbc.update("DELETE FROM identity_mail_deliveries WHERE id=? AND claim_id=?", id, claim));
+            }
+        }
+        return Optional.empty();
     }
 
     private Delivery decode(UUID id, UUID claim, byte[] payload) {

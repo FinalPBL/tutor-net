@@ -70,6 +70,18 @@ class SmtpIdentityMailTest {
     }
 
     @Test
+    void emailChangeLinkIdentifiesTheAuthenticatedConfirmationFlow() {
+        var sender = mock(JavaMailSender.class);
+        var mail = new SmtpIdentityMail(
+                sender, "identity@example.test", "https://app.example.test/verify", "https://app.example.test/reset");
+        mail.send("user@example.test", "CHANGE_EMAIL", "change-secret");
+        var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender).send(message.capture());
+        assertThat(message.getValue().getText())
+                .contains("https://app.example.test/verify#token=change-secret&purpose=CHANGE_EMAIL");
+    }
+
+    @Test
     void transportFailureDoesNotLeakSmtpCredentialsOrRecipient() {
         var sender = mock(JavaMailSender.class);
         doThrow(new MailSendException("sensitive transport details"))
