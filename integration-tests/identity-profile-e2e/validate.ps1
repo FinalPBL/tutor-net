@@ -24,6 +24,7 @@ if ($SecretsJson) { $Secrets = @($SecretsJson | ConvertFrom-Json) }
 $RequiredA04Tests = @(
     'test_harness_isolated_and_loopback_bound',
     'test_runner_has_bounded_cleanup_and_no_production_flags',
+    'test_profile_startup_regression_receipt_records_real_negative_and_positive_processes',
     'test_suite_asserts_real_service_processes',
     'test_real_identity_outbox_kafka_profile_pending_and_onboarding',
     'test_legacy_and_replay_are_idempotent_and_never_downgrade',
@@ -169,6 +170,26 @@ function Assert-A04StartupDiagnostic([string]$Path) {
     }
 }
 
+function Assert-A04ProfileStartupRegression([string]$Path) {
+    try { $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json } catch { throw 'A04 Profile startup regression receipt is malformed' }
+    $rootProperties = @($document.PSObject.Properties.Name | Sort-Object)
+    $negativeProperties = @($document.negativeControl.PSObject.Properties.Name | Sort-Object)
+    $fixedProperties = @($document.fixedProcess.PSObject.Properties.Name | Sort-Object)
+    if (($rootProperties -join ',') -ne 'fixedProcess,negativeControl,schemaVersion' -or
+        ($negativeProperties -join ',') -ne 'exceptionClass,expectedKafkaValidatorFailure,processExited,stackFrame' -or
+        ($fixedProperties -join ',') -ne 'activeProfile,healthStatus,jwtIssuerConfigured,kafkaSecurityProtocol,securityMode' -or
+        $document.schemaVersion -ne 1 -or
+        $document.negativeControl.processExited -isnot [bool] -or -not $document.negativeControl.processExited -or
+        $document.negativeControl.expectedKafkaValidatorFailure -isnot [bool] -or -not $document.negativeControl.expectedKafkaValidatorFailure -or
+        $document.negativeControl.exceptionClass -ne 'com.tutornet.profile.platform.web.error.ConfigurationException' -or
+        $document.negativeControl.stackFrame -ne 'com.tutornet.profile.platform.configuration.StartupConfigurationValidator.validateKafkaSecurity' -or
+        $document.fixedProcess.healthStatus -ne 200 -or $document.fixedProcess.activeProfile -ne 'test' -or
+        $document.fixedProcess.securityMode -ne 'JWT' -or $document.fixedProcess.jwtIssuerConfigured -isnot [bool] -or
+        -not $document.fixedProcess.jwtIssuerConfigured -or $document.fixedProcess.kafkaSecurityProtocol -ne 'PLAINTEXT') {
+        throw 'A04 Profile startup regression receipt does not record the expected real-process behavior and security modes'
+    }
+}
+
 function Assert-A04SafeArtifacts([string]$Directory) {
     if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw "Sanitized artifact directory is missing: $Directory" }
     $files = @(Get-ChildItem -LiteralPath $Directory -File -Recurse)
@@ -221,6 +242,12 @@ function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$
     if (Test-Path -LiteralPath $recoveryEvidence -PathType Leaf) {
         New-Item -ItemType Directory -Force -Path (Join-Path $Directory 'evidence') | Out-Null
         Copy-Item -LiteralPath $recoveryEvidence -Destination (Join-Path $Directory 'evidence/kafka-outage-recovery.json') -Force
+    }
+    $profileStartupEvidence = Join-Path $SourceArtifacts 'evidence/profile-startup-regression.json'
+    if (Test-Path -LiteralPath $profileStartupEvidence -PathType Leaf) {
+        Assert-A04ProfileStartupRegression $profileStartupEvidence
+        New-Item -ItemType Directory -Force -Path (Join-Path $Directory 'evidence') | Out-Null
+        Copy-Item -LiteralPath $profileStartupEvidence -Destination (Join-Path $Directory 'evidence/profile-startup-regression.json') -Force
     }
     Assert-A04SafeArtifacts $Directory
     if ($junitError) { throw $junitError }

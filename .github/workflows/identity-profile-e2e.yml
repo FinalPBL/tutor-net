@@ -74,6 +74,7 @@ jobs:
             integration-tests/identity-profile-e2e/artifacts/ci-safe/logs/**
             integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/kafka-outage-recovery.json
             integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/startup-diagnostics.json
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/profile-startup-regression.json
           if-no-files-found: warn
           retention-days: 7
 

@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import os
 import subprocess
 import tempfile
 
@@ -21,6 +22,27 @@ def test_runner_has_bounded_cleanup_and_no_production_flags():
     assert "Stop-Process" in runner
     assert "IDENTITY_AUTH_ENABLED = 'true'" in runner
     assert "SPRING_PROFILES_ACTIVE=prod" not in runner
+
+
+def test_profile_startup_regression_receipt_records_real_negative_and_positive_processes():
+    evidence = Path(os.environ["A04_EVIDENCE_DIR"])
+    receipt = json.loads((evidence / "profile-startup-regression.json").read_text())
+    assert receipt == {
+        "schemaVersion": 1,
+        "negativeControl": {
+            "processExited": True,
+            "expectedKafkaValidatorFailure": True,
+            "exceptionClass": "com.tutornet.profile.platform.web.error.ConfigurationException",
+            "stackFrame": "com.tutornet.profile.platform.configuration.StartupConfigurationValidator.validateKafkaSecurity",
+        },
+        "fixedProcess": {
+            "healthStatus": 200,
+            "activeProfile": "test",
+            "securityMode": "JWT",
+            "jwtIssuerConfigured": True,
+            "kafkaSecurityProtocol": "PLAINTEXT",
+        },
+    }
 
 
 def test_suite_asserts_real_service_processes():
@@ -273,6 +295,7 @@ def test_ci_artifact_allowlist_excludes_sensitive_paths():
 REQUIRED_TESTS = {
     "test_harness_isolated_and_loopback_bound",
     "test_runner_has_bounded_cleanup_and_no_production_flags",
+    "test_profile_startup_regression_receipt_records_real_negative_and_positive_processes",
     "test_suite_asserts_real_service_processes",
     "test_real_identity_outbox_kafka_profile_pending_and_onboarding",
     "test_legacy_and_replay_are_idempotent_and_never_downgrade",
