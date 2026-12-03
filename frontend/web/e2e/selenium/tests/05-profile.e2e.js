@@ -269,19 +269,18 @@ e2eTest('PRO-007', 'Educations CRUD và xóa avatar theo contract', 'Qua API cli
   return result
 })
 
-e2eTest('PRO-008', 'Tutor chưa hỗ trợ, không cấp role giả', 'PATCH tutor bị Profile từ chối 403 FORBIDDEN; JWT vẫn LEARNER; /me không có badge TUTOR; Become a Tutor chỉ là Demo Mode.', async b => {
+e2eTest('PRO-008', 'Learner saves a Tutor draft', 'Profile stores DRAFT and Identity JWT still contains only LEARNER.', async b => {
   const account = await fresh('tutor')
   await uiLoginSuccess(b, account.email)
   await waitProvisioned(await browserToken(b))
-  const result = await inPage(b, 'return await profile.updateMyProfile({ tutor: { experienceYears: 2 } })')
-  assert.deepEqual([result.status, result.code], [403, 'FORBIDDEN'])
+  const result = await inPage(b, 'return await profile.updateMyProfile({ fullName: "Tutor applicant", tutor: { experienceYears: 2, teachingMode: "ONLINE" } })')
+  assert.equal(result.tutor?.verificationStatus, 'DRAFT')
   assert.deepEqual(rolesOf(await browserToken(b)), ['LEARNER'])
   await b.go('/me')
-  await b.waitText('0 of 2 required details', 15000)
-  assert.doesNotMatch(await b.text(), /\bTUTOR\b/)
+  await b.waitText('Application: Draft', 15000)
   await b.go('/become-a-tutor')
-  await b.waitText('Demo Mode')
-  return { tutorPatch: [result.status, result.code], roles: rolesOf(await browserToken(b)) }
+  await b.waitText('Submit for review')
+  return { verificationStatus: result.tutor.verificationStatus, roles: rolesOf(await browserToken(b)) }
 })
 
 e2eTest('PRO-009', 'Profile không truy cập được: trạng thái lỗi, không fallback', 'Chặn /api/v1/profiles/* trong trình duyệt: /me hiện lỗi + Try again, không có dữ liệu giả; bỏ chặn → Try again tải Profile thật.', async b => {

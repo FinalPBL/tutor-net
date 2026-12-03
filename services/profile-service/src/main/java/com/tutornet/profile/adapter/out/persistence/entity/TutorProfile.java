@@ -22,6 +22,9 @@ public class TutorProfile {
     @Column(name = "verification_status", length = 32, nullable = false)
     public String verificationStatus;
 
+    @Column(name = "explicit_application", nullable = false)
+    public boolean explicitApplication;
+
     @Column(name = "created_at", nullable = false)
     public Instant createdAt;
 

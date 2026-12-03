@@ -2,6 +2,7 @@ package com.tutornet.profile.adapter.out.messaging;
 
 import com.tutornet.profile.application.port.out.EventJournal;
 import com.tutornet.profile.domain.shared.ProfileChanged;
+import com.tutornet.profile.domain.shared.TutorVerificationDecided;
 import com.tutornet.profile.platform.messaging.EventEnvelopeFactory;
 import com.tutornet.profile.platform.persistence.outbox.OutboxService;
 import java.util.Map;
@@ -25,6 +26,7 @@ public class ProfileEventJournal implements EventJournal {
         this.topic = topic;
     }
 
+    @Override
     public void append(ProfileChanged event) {
         outbox.enqueue(
                 topic,
@@ -34,5 +36,11 @@ public class ProfileEventJournal implements EventJournal {
                         1,
                         null,
                         Map.of("userId", event.userId())));
+    }
+
+    @Override
+    public void appendDecision(TutorVerificationDecided event) {
+        outbox.enqueue(
+                topic, event.userId().toString(), factory.create("profile.tutor.verification.decided", 1, null, event));
     }
 }

@@ -28,6 +28,8 @@ public class ProfileNotificationConsumer {
             var event = json.readTree(record.value());
             UUID.fromString(event.path("eventId").asText());
             Instant.parse(event.path("occurredAt").asText());
+            if ("profile.tutor.verification.decided"
+                    .equals(event.path("eventType").asText())) return;
             if (!event.path("eventVersion").isIntegralNumber()
                     || !event.path("eventVersion").canConvertToInt()
                     || event.path("eventVersion").asInt() != 1

@@ -1,7 +1,7 @@
 # Profile Service events
 
-> **Status: PROPOSED.** Written by Identity as a consumer-driven contract for "Become a Tutor".
-> Profile does not publish this event yet; the Profile owner must approve and implement it.
+> **Status: implemented on the Become a Tutor integration branch.** Profile publishes the
+> decision and Identity consumes it when tutor verification, Kafka and the Inbox are enabled.
 
 ## `profile.tutor.verification.decided` v1
 
@@ -18,11 +18,11 @@ Published when an ADMIN decides a tutor verification
 
 ```json
 {
-  "eventId": "6f0c…", "eventType": "profile.tutor.verification.decided", "eventVersion": 1,
+  "eventId": "6f0câ€¦", "eventType": "profile.tutor.verification.decided", "eventVersion": 1,
   "occurredAt": "2026-12-03T08:00:00Z", "producer": "profile-service",
   "payload": {
-    "userId": "b1d2…", "status": "VERIFIED",
-    "decidedBy": "a9e1…", "decidedAt": "2026-12-03T08:00:00Z"
+    "userId": "b1d2â€¦", "status": "VERIFIED",
+    "decidedBy": "a9e1â€¦", "decidedAt": "2026-12-03T08:00:00Z"
   }
 }
 ```
@@ -37,9 +37,3 @@ Published when an ADMIN decides a tutor verification
 Repeated decisions are no-ops. Each `eventId` is applied once (Identity inbox). Malformed events,
 an unknown `status` or a key different from `userId` go to `profile.events.v1.DLT` after retries.
 Identity audits the change as `ROLE_GRANTED:TUTOR` / `ROLE_REVOKED:TUTOR` with `decidedBy` as actor.
-
-### What Profile must change (BACKEND_CONTRACT_GAP)
-
-1. Let a LEARNER create the tutor draft, upload certificates and submit
-   `POST /api/v1/profiles/me/tutor/verification-requests`; these endpoints require `TUTOR` today.
-2. Publish this event from the admin decision, in the same transaction as the decision (outbox).

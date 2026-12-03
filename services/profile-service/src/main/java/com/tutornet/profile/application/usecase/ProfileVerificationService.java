@@ -3,6 +3,7 @@ package com.tutornet.profile.application.usecase;
 import com.tutornet.profile.application.port.out.EventJournal;
 import com.tutornet.profile.application.port.out.ProfileQueries;
 import com.tutornet.profile.application.port.out.ProfileRepository;
+import com.tutornet.profile.domain.shared.TutorVerificationDecided;
 import com.tutornet.profile.domain.shared.Values.VerificationStatus;
 import java.time.*;
 import java.util.*;
@@ -34,9 +35,10 @@ public class ProfileVerificationService
     @Transactional
     public Object decide(UUID actor, UUID user, VerificationStatus status) {
         var p = profiles.lock(user);
-        p.requireTutor();
-        p.decide(status, Instant.now(clock));
+        var decidedAt = clock.instant();
+        p.decide(status, decidedAt);
         profiles.save(p);
+        events.appendDecision(new TutorVerificationDecided(user, status, actor, decidedAt));
         p.events().forEach(events::append);
         return queries.adminDetail(user);
     }

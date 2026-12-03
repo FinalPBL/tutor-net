@@ -2,6 +2,7 @@ package com.tutornet.profile.adapter.out.messaging;
 
 import com.tutornet.profile.application.port.out.EventJournal;
 import com.tutornet.profile.domain.shared.ProfileChanged;
+import com.tutornet.profile.domain.shared.TutorVerificationDecided;
 import com.tutornet.profile.platform.web.error.ConfigurationException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -11,7 +12,16 @@ import org.springframework.stereotype.Component;
 public class NoopEventJournal implements EventJournal {
     @Override
     public void append(ProfileChanged event) {
-        throw new ConfigurationException(
+        throw publicationDisabled();
+    }
+
+    @Override
+    public void appendDecision(TutorVerificationDecided event) {
+        throw publicationDisabled();
+    }
+
+    private ConfigurationException publicationDisabled() {
+        return new ConfigurationException(
                 "Profile event publication is required but disabled; platform.messaging.outbox.enabled=true is required.");
     }
 }

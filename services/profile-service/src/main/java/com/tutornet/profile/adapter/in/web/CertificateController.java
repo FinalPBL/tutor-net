@@ -25,20 +25,20 @@ public class CertificateController {
         this.json = json;
     }
 
-    private UUID owner(Jwt jwt, boolean tutor) {
+    private UUID owner(Jwt jwt) {
         UUID id = policy.user(jwt);
-        policy.owner(id, tutor ? "TUTOR" : null);
+        policy.reader(id);
         return id;
     }
 
     @GetMapping("/api/v1/profiles/me/tutor/certificates")
     public Object list(@AuthenticationPrincipal Jwt jwt) {
-        return files.certificates(owner(jwt, true), null);
+        return files.certificates(owner(jwt), null);
     }
 
     @GetMapping("/api/v1/profiles/me/tutor/certificates/{id}")
     public Object get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        return files.certificates(owner(jwt, true), id);
+        return files.certificates(owner(jwt), id);
     }
 
     @PostMapping(value = "/api/v1/profiles/me/tutor/certificates", consumes = "multipart/form-data")
@@ -46,7 +46,7 @@ public class CertificateController {
             @AuthenticationPrincipal Jwt jwt,
             @RequestPart("metadata") String metadata,
             @RequestPart("file") MultipartFile file) {
-        UUID user = owner(jwt, true);
+        UUID user = owner(jwt);
         JsonNode body;
         try {
             body = json.readTree(metadata);
@@ -59,18 +59,18 @@ public class CertificateController {
 
     @PatchMapping(value = "/api/v1/profiles/me/tutor/certificates/{id}", consumes = "application/merge-patch+json")
     public Object metadata(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody JsonNode body) {
-        return files.metadata(owner(jwt, true), id, CommandParser.certificate(body));
+        return files.metadata(owner(jwt), id, CommandParser.certificate(body));
     }
 
     @PutMapping(value = "/api/v1/profiles/me/tutor/certificates/{id}/file", consumes = "multipart/form-data")
     public Object replace(
             @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestPart("file") MultipartFile file) {
-        return files.replace(owner(jwt, true), id, new WebUpload(file));
+        return files.replace(owner(jwt), id, new WebUpload(file));
     }
 
     @DeleteMapping("/api/v1/profiles/me/tutor/certificates/{id}")
     public ResponseEntity<?> delete(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
-        files.delete(owner(jwt, true), id);
+        files.delete(owner(jwt), id);
         return ResponseEntity.noContent().build();
     }
 
