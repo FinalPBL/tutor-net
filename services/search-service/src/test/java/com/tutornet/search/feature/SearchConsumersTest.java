@@ -72,6 +72,14 @@ class SearchConsumersTest {
         verifyNoInteractions(operations);
     }
 
+    @Test
+    void skipsTutorVerificationDecisionsOwnedByIdentity() throws Exception {
+        var event = event();
+        event.put("eventType", "profile.tutor.verification.decided");
+        new ProfileNotificationConsumer(json, operations).consume(record("profile.events.v1", TUTOR.toString(), event));
+        verifyNoInteractions(operations);
+    }
+
     private Map<String, Object> event() {
         return new HashMap<>(Map.of(
                 "eventId",

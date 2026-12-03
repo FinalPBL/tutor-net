@@ -381,6 +381,7 @@ class ProfileApiIT {
         var ref = new org.springframework.jdbc.core.JdbcTemplate(
                 new org.springframework.jdbc.datasource.DriverManagerDataSource(
                         reference.getJdbcUrl(), reference.getUsername(), reference.getPassword()));
+        ref.execute("ALTER TABLE tutor_profiles ADD COLUMN explicit_application BOOLEAN NOT NULL DEFAULT FALSE");
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'", Integer.class))
                 .isEqualTo(11);
@@ -519,7 +520,7 @@ class ProfileApiIT {
                             token(b),
                             method.equals("PATCH") ? "{\"title\":\"Stolen\"}" : null),
                     404);
-        expect(request("PATCH", me, token(l), "{\"fullName\":\"No save\",\"tutor\":{}}"), 403);
+        expect(request("PATCH", me, token(l), "{\"tutor\":{\"verificationStatus\":\"VERIFIED\"}}"), 422);
         for (String field : List.of("userId", "roles", "visibility", "profileId"))
             expect(request("PATCH", me, token(a), "{\"" + field + "\":null}"), 422);
         expect(request("PATCH", me, token(a), "{\"tutor\":{\"verificationStatus\":\"VERIFIED\"}}"), 422);
@@ -623,6 +624,129 @@ class ProfileApiIT {
                         .at("/tutor/verificationStatus")
                         .asString())
                 .isEqualTo("PENDING");
+    }
+
+    @Test
+    void learnerSubmitsPrivateApplicationAndReceivesDecisionEventsAfterResubmission() throws Exception {
+        UUID learner = user("LEARNER"), observer = user("LEARNER"), administrator = user("ADMIN");
+        provision(learner);
+        String owner = token(learner), other = token(observer), admin = token(administrator);
+        String submit = me + "/tutor/verification-requests";
+        String decision = "/api/v1/admin/tutors/" + learner + "/verification";
+        String publicProfile = "/api/v1/tutors/" + learner;
+        String verified = "{\"status\":\"VERIFIED\"}";
+        String rejected = "{\"status\":\"REJECTED\"}";
+
+        var draft = expect(
+                request(
+                        "PATCH",
+                        me,
+                        owner,
+                        "{\"fullName\":\"New applicant\",\"tutor\":{\"experienceYears\":2,\"teachingMode\":\"ONLINE\"}}"),
+                200);
+        assertThat(draft.at("/tutor/verificationStatus").asString()).isEqualTo("DRAFT");
+        assertThat(draft.at("/tutor/visibility").asString()).isEqualTo("HIDDEN");
+        String certificate = expect(
+                        upload(
+                                "POST",
+                                me + "/tutor/certificates",
+                                owner,
+                                png(),
+                                "{\"certificateName\":\"Applicant certificate\"}"),
+                        201)
+                .path("id")
+                .asString();
+        String file = publicProfile + "/certificates/" + certificate + "/file";
+        expect(request("GET", file, owner, null), 200);
+        expect(request("GET", file, other, null), 404);
+        expect(request("GET", publicProfile, other, null), 404);
+        expect(request("POST", decision, admin, verified), 409);
+        assertThat(expect(request("GET", "/api/v1/admin/profiles?status=PENDING", admin, null), 200)
+                        .path("items")
+                        .toString())
+                .doesNotContain(learner.toString());
+
+        expect(request("POST", submit, owner, null), 200);
+        expect(request("POST", submit, owner, null), 409);
+        expect(request("POST", decision, other, verified), 403);
+        assertThat(expect(request("GET", "/api/v1/admin/profiles?status=PENDING", admin, null), 200)
+                        .path("items")
+                        .toString())
+                .contains(learner.toString());
+        expect(request("PATCH", me, owner, "{\"tutor\":{\"experienceYears\":3}}"), 409);
+        assertThat(decisionCount(learner)).isZero();
+
+        expect(request("POST", decision, admin, rejected), 200);
+        assertThat(expect(request("GET", me, owner, null), 200)
+                        .at("/tutor/verificationStatus")
+                        .asString())
+                .isEqualTo("REJECTED");
+        expect(request("GET", publicProfile, other, null), 404);
+        expect(request("PATCH", me, owner, "{\"tutor\":{\"experienceYears\":3}}"), 200);
+        expect(request("POST", decision, admin, verified), 409);
+        expect(request("POST", submit, owner, null), 200);
+        assertThat(decisionCount(learner)).isEqualTo(1);
+        expect(request("POST", decision, admin, verified), 200);
+        expect(request("POST", decision, admin, verified), 409);
+        assertThat(expect(request("GET", me, owner, null), 200)
+                        .at("/tutor/verificationStatus")
+                        .asString())
+                .isEqualTo("VERIFIED");
+        expect(request("GET", publicProfile, other, null), 404);
+        assertThat(decisionCount(learner)).isEqualTo(2);
+        publisher.publishBatch();
+
+        var props = new Properties();
+        props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "tutor-application-test-" + UUID.randomUUID());
+        props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+        props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, "false");
+        var statuses = new ArrayList<String>();
+        var eventIds = new HashSet<String>();
+        try (var consumer =
+                new KafkaConsumer<String, String>(props, new StringDeserializer(), new StringDeserializer())) {
+            consumer.subscribe(List.of("profile.events.v1"));
+            await().atMost(Duration.ofSeconds(30)).until(() -> {
+                for (var record : consumer.poll(Duration.ofMillis(500))) {
+                    if (!learner.toString().equals(record.key())) continue;
+                    var event = JSON.readTree(record.value());
+                    if (!"profile.tutor.verification.decided"
+                            .equals(event.path("eventType").asString())) continue;
+                    assertThat(event.path("eventVersion").asInt()).isEqualTo(1);
+                    assertThat(event.path("producer").asString()).isEqualTo("profile-service");
+                    assertThat(event.at("/payload/userId").asString()).isEqualTo(record.key());
+                    assertThat(event.at("/payload/decidedBy").asString()).isEqualTo(administrator.toString());
+                    assertThat(Instant.parse(event.at("/payload/decidedAt").asString()))
+                            .isNotNull();
+                    if (eventIds.add(event.path("eventId").asString()))
+                        statuses.add(event.at("/payload/status").asString());
+                }
+                return statuses.size() >= 2;
+            });
+        }
+        assertThat(statuses).containsExactly("REJECTED", "VERIFIED");
+
+        // The stub now represents Identity after granting the approved role.
+        identities.put(
+                learner.toString(),
+                Map.of(
+                        "userId",
+                        learner.toString(),
+                        "roles",
+                        List.of("LEARNER", "TUTOR"),
+                        "accountEnabled",
+                        true,
+                        "version",
+                        2));
+        expect(request("GET", publicProfile, other, null), 200);
+    }
+
+    private int decisionCount(UUID learner) {
+        return jdbc.queryForObject(
+                "select count(*) from platform_outbox_event where event_type=? and message_key=?",
+                Integer.class,
+                "profile.tutor.verification.decided",
+                learner.toString());
     }
 
     @Test

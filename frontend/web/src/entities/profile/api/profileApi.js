@@ -4,6 +4,19 @@ import { api } from '@/shared/api'
 // VITE_API_URL. Every call accepts an AbortSignal so a session change can cancel it.
 const MERGE_PATCH = { 'Content-Type': 'application/merge-patch+json' }
 const PROFILE_PATH = '/api/v1/profiles/me'
+const TUTOR_PATH = PROFILE_PATH + '/tutor'
+
+export async function submitTutorApplication() {
+  return (await api.post(TUTOR_PATH + '/verification-requests')).data
+}
+
+export async function uploadTutorCertificate(file, certificateName) {
+  const body = new FormData()
+  body.append('metadata', JSON.stringify({ certificateName }))
+  body.append('file', file)
+  return (await api.post(TUTOR_PATH + '/certificates', body)).data
+}
+
 const EDUCATIONS_PATH = `${PROFILE_PATH}/educations`
 // Avatar links are API paths of the Profile Service, never arbitrary URLs.
 const AVATAR_PATH = /^\/api\/v1\/profiles\/[0-9a-fA-F-]{36}\/avatar$/

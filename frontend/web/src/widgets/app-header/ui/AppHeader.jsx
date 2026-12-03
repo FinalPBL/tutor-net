@@ -142,7 +142,6 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
             </button>
             {accountMenuOpen && (
               <div role="menu" aria-label="Account menu" className="account-dropdown absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
-                {account.localApplication && <p className="px-3 py-2 text-xs text-stone-500">Demo Mode — local application only</p>}
                 <button
                   type="button"
                   role="menuitem"

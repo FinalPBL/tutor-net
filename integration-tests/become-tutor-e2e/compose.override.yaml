@@ -1,0 +1,27 @@
+name: tutornet-identity-become-tutor
+
+services:
+  identity-postgres:
+    ports: !override ["127.0.0.1:46432:5432"]
+  profile-postgres:
+    ports: !override ["127.0.0.1:46433:5432"]
+  kafka:
+    ports: !override ["127.0.0.1:49094:9092"]
+    environment:
+      CLUSTER_ID: vtsWzE8VQUuhlDVeOwQnXQ
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+      KAFKA_ADVERTISED_LISTENERS: HOST://127.0.0.1:49094,INTERNAL://kafka:19092
+    healthcheck:
+      test: ["CMD", "bash", "-c", "true < /dev/tcp/127.0.0.1/19092"]
+      timeout: 10s
+  mailpit:
+    ports: !override ["127.0.0.1:41025:1025", "127.0.0.1:48025:8025"]
+  silo:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    ports: !override ["127.0.0.1:49000:9000"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:9000/minio/health/ready"]
+      timeout: 10s
+  redis:
+    image: redis:7.4.2-alpine
+    ports: ["127.0.0.1:46379:6379"]

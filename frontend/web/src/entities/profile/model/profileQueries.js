@@ -21,15 +21,25 @@ export const profileKeys = Object.freeze({
   locations: () => [PROFILE_ROOT, 'locations'],
 })
 
-export function getTokenSubject(token) {
+function tokenClaims(token) {
   if (typeof token !== 'string') return null
   const part = token.split('.')[1]
   if (!part) return null
   try {
-    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')))
-    return typeof json.sub === 'string' && json.sub ? json.sub : null
+    return JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')))
   } catch { return null }
 }
+
+export function getTokenSubject(token) {
+  const sub = tokenClaims(token)?.sub
+  return typeof sub === 'string' && sub ? sub : null
+}
+
+export const hasTutorAccessToken = () => {
+  const roles = tokenClaims(tokenStore.access)?.roles
+  return Array.isArray(roles) && roles.includes('TUTOR')
+}
+export const useTutorToken = () => useSyncExternalStore(subscribeSession, hasTutorAccessToken, () => false)
 
 export const getSessionUserId = () => getTokenSubject(tokenStore.access)
 const subscribeSession = listener => tokenStore.subscribe(listener)
@@ -50,7 +60,7 @@ export function bindProfileSession(queryClient) {
   let subject = getSessionUserId()
   return tokenStore.subscribe(cause => {
     const next = getSessionUserId()
-    if (cause === 'storage' && next === subject) return // refresh rotation in another tab
+    if ((cause === 'rotate' || cause === 'storage') && next === subject) return
     subject = next
     for (const controller of inFlight) controller.abort()
     inFlight.clear()
@@ -80,7 +90,7 @@ export function useCurrentAccount() {
   }, appQueryClient)
 }
 
-export function useMyProfile() {
+export function useMyProfile({ watchTutorApplication = false } = {}) {
   const userId = useSessionUserId()
   const query = useQuery({
     queryKey: profileKeys.me(userId),
@@ -89,6 +99,9 @@ export function useMyProfile() {
     retry: profileRetry,
     retryDelay: profileRetryDelay,
     staleTime: 30_000,
+    refetchInterval: watchTutorApplication
+      ? ({ state }) => state.data?.tutor?.verificationStatus === 'PENDING' ? 3000 : false
+      : false,
   }, appQueryClient)
   const provisioning = (query.isPending && isProfileNotReady(query.failureReason)) || isProfileNotReady(query.error)
   return { ...query, userId, profile: query.data ?? null, provisioning }

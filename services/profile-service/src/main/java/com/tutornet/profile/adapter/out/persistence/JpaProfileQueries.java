@@ -130,7 +130,10 @@ public class JpaProfileQueries implements ProfileQueries {
                 ? Visibility.tutor(
                         (String) p.get("fullName"),
                         (Integer) e.get("experienceYears"),
-                        allowed && Set.of("ONLINE", "OFFLINE", "BOTH").contains(e.get("teachingMode")))
+                        allowed
+                                && Set.of("ONLINE", "OFFLINE", "BOTH").contains(e.get("teachingMode"))
+                                && (!Boolean.TRUE.equals(e.get("explicitApplication"))
+                                        || "VERIFIED".equals(e.get("verificationStatus"))))
                 : Visibility.learner((String) p.get("fullName"), (String) e.get("currentGrade"), allowed);
     }
 
