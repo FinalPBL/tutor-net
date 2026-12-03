@@ -5,14 +5,9 @@ platform:
     kafka:
       enabled: false
 
-spring:
-  kafka:
-    properties:
-      security.protocol: PLAINTEXT
-
 social-content:
   storage:
-    enabled: ${S3_ENABLED:false}
+    enabled: ${MINIO_ENABLED:false}
 
 springdoc:
   api-docs:

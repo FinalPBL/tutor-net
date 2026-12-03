@@ -133,8 +133,10 @@ public class SocialContentUseCase {
         findPost(postId, false);
         store.requireActivePost(postId);
         var now = clock.instant();
-        return store.saveComment(
+        Comment saved = store.saveComment(
                 new Comment(ids.nextId(), postId, actor, requireContent(content), Status.ACTIVE, now, now));
+        events.postEngagementUpdated(findPost(postId, false));
+        return saved;
     }
 
     @Transactional
@@ -160,6 +162,7 @@ public class SocialContentUseCase {
         Comment current = findComment(id);
         requireOwner(current.authorUserId(), actor);
         if (!store.deleteComment(id)) throw notFound("Comment not found");
+        events.postEngagementUpdated(findPost(current.postId(), true));
     }
 
     @Transactional
@@ -176,6 +179,7 @@ public class SocialContentUseCase {
                 status,
                 current.createdAt(),
                 clock.instant()));
+        events.postEngagementUpdated(findPost(current.postId(), true));
         store.recordModeration(admin, "COMMENT", id, hidden ? "HIDE" : "RESTORE", clock.instant());
         return saved;
     }
@@ -203,6 +207,7 @@ public class SocialContentUseCase {
         UUID actor = actorId(requireRole(AUTHOR_ROLES));
         findPost(postId, false);
         boolean liked = store.toggleLike(postId, actor, clock.instant());
+        events.postEngagementUpdated(findPost(postId, false));
         return new LikeResult(liked, store.countLikes(postId));
     }
 
@@ -217,6 +222,7 @@ public class SocialContentUseCase {
         UUID actor = actorId(requireRole(AUTHOR_ROLES));
         findPost(postId, false);
         store.setLike(postId, actor, liked, clock.instant());
+        events.postEngagementUpdated(findPost(postId, false));
         return new LikeResult(liked, store.countLikes(postId));
     }
 

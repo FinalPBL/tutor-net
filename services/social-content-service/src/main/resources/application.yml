@@ -32,14 +32,6 @@ spring:
       timeout: 2s
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
-    properties:
-      security.protocol: ${KAFKA_SECURITY_PROTOCOL:SASL_SSL}
-      sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-256}
-      sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
-      ssl.truststore.location: ${KAFKA_SSL_TRUSTSTORE_LOCATION:}
-      ssl.truststore.password: ${KAFKA_SSL_TRUSTSTORE_PASSWORD:}
-      ssl.truststore.type: ${KAFKA_SSL_TRUSTSTORE_TYPE:PKCS12}
-      ssl.endpoint.identification.algorithm: ${KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM:HTTPS}
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -138,15 +130,11 @@ social-content:
   events:
     topic: ${SOCIAL_CONTENT_EVENTS_TOPIC:social-content.events}
   storage:
-    enabled: ${S3_ENABLED:false}
-    endpoint: ${S3_ENDPOINT:}
-    public-endpoint: ${S3_PUBLIC_ENDPOINT:}
-    bucket: ${S3_BUCKET:social-content}
-    access-key: ${S3_ACCESS_KEY:}
-    secret-key: ${S3_SECRET_KEY:}
-    region: ${S3_REGION:${AWS_REGION:us-east-1}}
-    path-style-access: ${S3_PATH_STYLE_ACCESS:false}
-    create-if-missing: ${S3_CREATE_BUCKET:false}
-    presign-duration: ${S3_PRESIGN_DURATION:10m}
-    max-upload-bytes: ${S3_MAX_UPLOAD_BYTES:10485760}
-    allowed-content-types: ${S3_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp}
+    enabled: ${MINIO_ENABLED:false}
+    endpoint: ${MINIO_ENDPOINT:}
+    bucket: ${MINIO_BUCKET:social-content}
+    access-key: ${MINIO_ACCESS_KEY:}
+    secret-key: ${MINIO_SECRET_KEY:}
+    presign-duration: ${MINIO_PRESIGN_DURATION:10m}
+    max-upload-bytes: ${MINIO_MAX_UPLOAD_BYTES:10485760}
+    allowed-content-types: ${MINIO_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp}
