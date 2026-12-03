@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { verifyEmail, confirmEmailChange, isLoggedIn } from '@/entities/session'
+import { verifyEmail } from '@/entities/session'
 import { getVerificationErrorStatus } from '@/shared/api'
 import { VerificationStatus } from './VerificationStatus'
 
@@ -20,18 +20,16 @@ function extractToken(location) {
 export function VerificationResult() {
   const location = useLocation()
   const token = extractToken(location)
-  const emailChange = new URLSearchParams(location.hash.replace(/^#/, '')).get('purpose') === 'CHANGE_EMAIL'
-  const needsLogin = emailChange && !isLoggedIn()
   const wellFormed = typeof token === 'string' && VERIFICATION_TOKEN_PATTERN.test(token)
 
   const realQuery = useQuery({
-    queryKey: ['email-verification', emailChange, token],
+    queryKey: ['email-verification', token],
     queryFn: async () => {
-      await (emailChange ? confirmEmailChange(token) : verifyEmail(token))
+      await verifyEmail(token)
       return 'success'
     },
     // Single-use token: never re-send automatically (Strict Mode remounts, focus, reconnect).
-    enabled: wellFormed && !needsLogin,
+    enabled: wellFormed,
     retry: false,
     staleTime: Infinity,
     refetchOnMount: false,
@@ -43,8 +41,6 @@ export function VerificationResult() {
   if (!wellFormed) {
     // Missing or malformed token: no request is made.
     status = 'invalid'
-  } else if (needsLogin && realQuery.data !== 'success') {
-    status = 'login-required'
   } else if (realQuery.isFetching || realQuery.isPending) {
     status = 'verifying'
   } else if (realQuery.isError) {
@@ -59,7 +55,6 @@ export function VerificationResult() {
   return (
     <VerificationStatus
       status={status}
-      emailChange={emailChange}
       email={email}
       onRetry={() => realQuery.refetch()}
     />

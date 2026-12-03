@@ -12,15 +12,9 @@ const COPY = {
   failed: { title: 'Verification Failed', description: "We couldn't verify your email. Please try again or request a new verification email." },
 }
 
-export function VerificationStatus({ status, email = '', onRetry, emailChange = false }) {
+export function VerificationStatus({ status, email = '', onRetry }) {
   const heading = useRef(null)
-  const changeCopy = {
-    success: { title: 'Email changed successfully', description: 'Sign in again using your new email address.' },
-    'login-required': { title: 'Sign in to confirm your email change', description: 'Sign in with your current email, then reopen this email link in the same browser.' },
-    invalid: { title: 'Invalid email change link', description: 'This link is invalid, expired or already used. Request a new email change from your account.' },
-    failed: { title: 'Email change failed', description: 'Sign in to the account that requested this change and reopen the link, or try again.' },
-  }
-  const copy = (emailChange && changeCopy[status]) || COPY[status] || COPY.invalid
+  const copy = COPY[status] ?? COPY.invalid
   const loading = status === 'verifying'
   useEffect(() => { heading.current?.focus() }, [status])
 
@@ -38,7 +32,7 @@ export function VerificationStatus({ status, email = '', onRetry, emailChange = 
       {!loading && status !== 'success' && <>
         {status === 'failed' && <button type="button" onClick={onRetry}
           className={getPillButtonClassName({ variant: 'solid', className: 'mb-3 h-12 w-full' })}>Try again</button>}
-        {!emailChange && <Link to={ROUTES.verify} state={{ email }} className={getPillButtonClassName({ variant: status === 'failed' ? 'outline' : 'solid', className: 'flex min-h-12 w-full items-center justify-center text-center' })}>Request a new verification email</Link>}
+        <Link to={ROUTES.verify} state={{ email }} className={getPillButtonClassName({ variant: status === 'failed' ? 'outline' : 'solid', className: 'flex min-h-12 w-full items-center justify-center text-center' })}>Request a new verification email</Link>
         <Link to={ROUTES.login} className="mt-6 self-center text-sm text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary">Back to Login</Link>
       </>}
     </section>

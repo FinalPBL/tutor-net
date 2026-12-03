@@ -192,11 +192,3 @@ the uncommitted Learner Profile work.
 [BE-007]: ../BACKEND_ISSUES.md#be-007
 [BE-008]: ../BACKEND_ISSUES.md#be-008
 [BE-017]: ../BACKEND_ISSUES.md#be-017
-
-### Identity recovery and email-change fixes
-
-- Re-registering an unverified address sends a password-reset link; the mailbox owner
-  must choose a password through the existing reset page before signing in.
-- Verification links with fragment `purpose=CHANGE_EMAIL` use the authenticated
-  `POST /api/v1/users/me/email-changes/confirm` endpoint. Guests sign in with their
-  current email and reopen the link. Successful confirmation clears the revoked local session.

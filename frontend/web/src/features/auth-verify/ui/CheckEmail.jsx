@@ -58,10 +58,10 @@ export function CheckEmail({ initialEmail = '' }) {
       <EmailIcon className="mb-5 size-12 text-primary" />
       <h2 id="check-email-title" className="text-3xl font-medium">Check your email</h2>
       <p className="mb-3 mt-2 text-sm leading-relaxed text-neutral-600">
-        {initialEmail ? "Check your email for the next step to finish registration." : 'Enter your email address to receive a new verification link.'}
+        {initialEmail ? "We've sent a verification link to your email address." : 'Enter your email address to receive a new verification link.'}
       </p>
       {initialEmail && <p className="mb-3 break-all font-medium text-primary">{initialEmail}</p>}
-      <p className="mb-5 text-sm leading-relaxed text-neutral-600">Check your Inbox and Spam/Junk folders. Follow the link in the latest email. If you registered this address before, use the password-reset link to choose your password.</p>
+      <p className="mb-5 text-sm leading-relaxed text-neutral-600">Check your Inbox and Spam/Junk folders. Open the link to verify your email.</p>
       <form onSubmit={submit} className="flex flex-col gap-4" aria-busy={request.isPending} noValidate>
         {!initialEmail && (
           <TextField id="verification-email" label="Email" type="email" autoComplete="email"
