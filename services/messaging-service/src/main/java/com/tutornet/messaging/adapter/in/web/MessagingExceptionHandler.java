@@ -29,6 +29,8 @@ public class MessagingExceptionHandler {
     ResponseEntity<ProblemDetail> domain(DomainException e, HttpServletRequest request) {
         HttpStatus status =
                 switch (e.code()) {
+                    case "NOT_FOUND" -> HttpStatus.NOT_FOUND;
+                    case "CONFLICT" -> HttpStatus.CONFLICT;
                     case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
                     case "DEPENDENCY_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
                     default -> HttpStatus.UNPROCESSABLE_CONTENT;

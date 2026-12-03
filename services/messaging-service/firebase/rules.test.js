@@ -42,16 +42,15 @@ test('nobody but the service creates or changes rooms', async () => {
   await assertFails(setDoc(doc(db(stranger), 'conversations/c2'), { members: [stranger, tutor] }));
 });
 
-test('members send messages as themselves only', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
-  await assertSucceeds(getDoc(doc(db(tutor), `${room}/messages/m1`)));
+test('clients cannot write messages, even when they are members', async () => {
+  await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m2`), message(tutor)));
   await assertFails(setDoc(doc(db(stranger), `${room}/messages/m3`), message(stranger)));
   await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
 });
 
 test('a message id is used once and messages are immutable', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
+  await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner, 'edited')));
 });
 

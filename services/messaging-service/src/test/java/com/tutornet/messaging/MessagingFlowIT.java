@@ -13,6 +13,10 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.cloud.FirestoreClient;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
+import com.tutornet.messaging.adapter.out.messaging.FirestoreDispatchRecovery;
+import com.tutornet.messaging.application.usecase.MessagingEventIdentity;
+import com.tutornet.messaging.domain.ChatMessage;
+import com.tutornet.messaging.domain.Conversation;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -54,7 +58,13 @@ import org.testcontainers.utility.DockerImageName;
  * so custom tokens are signed locally.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.security.mode=JWT", "messaging.firebase.enabled=true"})
+@SpringBootTest(
+        properties = {
+            "platform.security.mode=JWT",
+            "messaging.firebase.enabled=true",
+            "platform.messaging.outbox.poll-interval=3600000",
+            "platform.messaging.outbox.firestore-recovery-interval=3600000"
+        })
 class MessagingFlowIT {
 
     @Container
@@ -100,6 +110,9 @@ class MessagingFlowIT {
 
     @Autowired
     private FirebaseApp firebaseApp;
+
+    @Autowired
+    private FirestoreDispatchRecovery dispatchRecovery;
 
     private MockMvc mvc;
     private final UUID learner = UUID.randomUUID();
@@ -190,12 +203,163 @@ class MessagingFlowIT {
         assertThat(JsonPath.<String>read(claims, "$.uid")).isEqualTo(learner.toString());
     }
 
+    @Test
+    void sendIsIdempotentAndChangedMessagePayloadConflictsWithoutPublishingText() throws Exception {
+        allowChat(learner, tutor);
+        UUID conversationId = UUID.fromString(JsonPath.read(
+                open(learner, tutor)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id"));
+        UUID messageId = UUID.randomUUID();
+        String text = "private-message-" + UUID.randomUUID();
+
+        send(learner, conversationId, messageId, text)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.messageId").value(messageId.toString()));
+
+        var db = FirestoreClient.getFirestore(firebaseApp);
+        var message = db.collection("conversations")
+                .document(conversationId.toString())
+                .collection("messages")
+                .document(messageId.toString())
+                .get()
+                .get();
+        var dispatch = db.collection("conversations")
+                .document(conversationId.toString())
+                .collection("dispatches")
+                .document(messageId.toString())
+                .get()
+                .get();
+        assertThat(message.getString("senderId")).isEqualTo(learner.toString());
+        assertThat(message.getString("text")).isEqualTo(text);
+        assertThat(message.getTimestamp("sentAt")).isNotNull();
+        assertThat(dispatch.getString("eventId"))
+                .isEqualTo(MessagingEventIdentity.messageSentId(
+                                Conversation.between(conversationId, learner, tutor, Instant.EPOCH),
+                                new ChatMessage(
+                                        messageId,
+                                        conversationId,
+                                        learner,
+                                        text,
+                                        Instant.ofEpochSecond(
+                                                message.getTimestamp("sentAt").getSeconds(),
+                                                message.getTimestamp("sentAt").getNanos())))
+                        .toString());
+
+        String eventId = dispatch.getString("eventId");
+        String outboxPayload = jdbc.queryForObject(
+                "SELECT payload FROM platform_outbox_event WHERE id = ?", String.class, UUID.fromString(eventId));
+        assertThat(outboxPayload).contains(messageId.toString()).doesNotContain(text);
+
+        send(learner, conversationId, messageId, text).andExpect(status().isOk());
+        assertThat(outboxRows(eventId)).isEqualTo(1);
+        send(learner, conversationId, messageId, text + " changed").andExpect(status().isConflict());
+        send(UUID.randomUUID(), conversationId, UUID.randomUUID(), "unauthorized")
+                .andExpect(status().isForbidden());
+        assertThat(db.collection("conversations")
+                        .document(conversationId.toString())
+                        .collection("messages")
+                        .document(messageId.toString())
+                        .get()
+                        .get()
+                        .getString("text"))
+                .isEqualTo(text);
+
+        dispatchRecovery.recover();
+        assertThat(db.collection("conversations")
+                        .document(conversationId.toString())
+                        .collection("dispatches")
+                        .document(messageId.toString())
+                        .get()
+                        .get()
+                        .getString("status"))
+                .isEqualTo("OUTBOXED");
+        assertThat(outboxRows(eventId)).isEqualTo(1);
+    }
+
+    @Test
+    void firestoreDispatchRecoversWhenPostgresOutboxInsertFailsAfterMessageCommit() throws Exception {
+        allowChat(learner, tutor);
+        UUID conversationId = UUID.fromString(JsonPath.read(
+                open(learner, tutor)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id"));
+        UUID messageId = UUID.randomUUID();
+        String text = "recovery-message-" + UUID.randomUUID();
+        var db = FirestoreClient.getFirestore(firebaseApp);
+
+        jdbc.execute("""
+                CREATE OR REPLACE FUNCTION reject_messaging_outbox_insert()
+                RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'injected outbox failure'; END
+                $$
+                """);
+        jdbc.execute("""
+                CREATE TRIGGER reject_messaging_outbox_insert
+                BEFORE INSERT ON platform_outbox_event
+                FOR EACH ROW EXECUTE FUNCTION reject_messaging_outbox_insert()
+                """);
+        try {
+            send(learner, conversationId, messageId, text).andExpect(status().isInternalServerError());
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS reject_messaging_outbox_insert ON platform_outbox_event");
+            jdbc.execute("DROP FUNCTION IF EXISTS reject_messaging_outbox_insert()");
+        }
+
+        var message = db.collection("conversations")
+                .document(conversationId.toString())
+                .collection("messages")
+                .document(messageId.toString())
+                .get()
+                .get();
+        var dispatchRef = db.collection("conversations")
+                .document(conversationId.toString())
+                .collection("dispatches")
+                .document(messageId.toString());
+        var dispatch = dispatchRef.get().get();
+        assertThat(message.getString("text")).isEqualTo(text);
+        assertThat(dispatch.getString("status")).isEqualTo("PENDING");
+        String eventId = dispatch.getString("eventId");
+        assertThat(outboxRows(eventId)).isZero();
+
+        dispatchRecovery.recover();
+
+        assertThat(outboxRows(eventId)).isEqualTo(1);
+        assertThat(dispatchRef.get().get().getString("status")).isEqualTo("OUTBOXED");
+        send(learner, conversationId, messageId, text).andExpect(status().isOk());
+        assertThat(outboxRows(eventId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload FROM platform_outbox_event WHERE id = ?",
+                        String.class,
+                        UUID.fromString(eventId)))
+                .doesNotContain(text);
+    }
+
     private ResultActions open(UUID user, UUID peer) throws Exception {
         return call(
                 post("/api/v1/conversations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"peerUserId\":\"" + peer + "\"}"),
                 user);
+    }
+
+    private ResultActions send(UUID user, UUID conversationId, UUID messageId, String text) throws Exception {
+        return call(
+                post("/api/v1/conversations/{conversationId}/messages", conversationId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"messageId\":\"" + messageId + "\",\"text\":\"" + text + "\"}"),
+                user);
+    }
+
+    private long outboxRows(String eventId) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM platform_outbox_event WHERE id = ?", Long.class, UUID.fromString(eventId));
     }
 
     private ResultActions call(

@@ -35,6 +35,21 @@ Keep the call in the same local transaction as the mutation. Consumers that need
 `InboxService.executeOnce(consumer, eventId, action)`. Do not add an ad-hoc database-then-Kafka
 sequence, 2PC, or an exactly-once claim without an explicit service design.
 
+## Messaging service Firestore dispatch
+
+Firestore and PostgreSQL are separate stores and do not participate in one transaction. For chat
+messages, a Firestore transaction writes the message and a `PENDING` dispatch record together. The
+dispatch ID is derived deterministically from the conversation ID and client message ID. Repeating
+the same ID and immutable message content returns the existing message; changing content for that ID
+is a conflict.
+
+The recovery worker claims pending records with a token and lease, then enqueues an IDs-only event in
+the PostgreSQL outbox. It marks the Firestore dispatch `OUTBOXED` only after the PostgreSQL enqueue
+returns successfully. A failed enqueue leaves the dispatch recoverable; an expired lease can be
+reclaimed with a new fencing token. `OUTBOXED` means durable acceptance by PostgreSQL, not Kafka
+delivery. Kafka publication remains at-least-once and uses the state machine above. Message text stays
+in Firestore and is never included in the event payload.
+
 ## Schema
 
 - `db/migration/optional/outbox/V1__create_outbox_table.sql` establishes the outbox table schema (`platform_outbox_event`) including claim-token and lease-until fencing.
