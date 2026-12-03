@@ -16,11 +16,18 @@ service cloud.firestore {
       allow read: if request.auth != null && request.auth.uid in resource.data.members;
       allow write: if false;
 
-      // Messages are written only by messaging-service (POST /api/v1/conversations/{id}/messages, Admin SDK), so
-      // every message also notifies the other member. Clients read them live; nobody edits or deletes them.
+      // Members write their own messages (create only; the id is the client's messageId, so a retry
+      // cannot duplicate), then call POST .../messages/{messageId}/notify. Nobody edits or deletes them.
       match /messages/{messageId} {
         allow read: if isMember(conversationId);
-        allow write: if false;
+        allow create: if isMember(conversationId)
+            && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt'])
+            && request.resource.data.senderId == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.trim().size() > 0
+            && request.resource.data.text.size() <= 4000
+            && request.resource.data.sentAt == request.time;
+        allow update, delete: if false;
       }
 
       // Read state per member (FR-MS-06): messages with sentAt <= lastReadAt are read. Server time only.

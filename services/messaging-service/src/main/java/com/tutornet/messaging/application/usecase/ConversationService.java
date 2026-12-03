@@ -58,7 +58,8 @@ public class ConversationService implements ConversationServicePort {
         Conversation conversation = conversations
                 .findBetween(wanted.participantA(), wanted.participantB())
                 .orElseThrow();
-        // Inside the transaction: if Firestore fails the new row rolls back, and a retry re-syncs the room.
+        // Inside the transaction: if Firestore fails the new row rolls back, and a retry re-syncs the
+        // room.
         chatStore.ensureRoom(conversation);
         return new Opened(conversation, created);
     }
@@ -75,18 +76,17 @@ public class ConversationService implements ConversationServicePort {
     }
 
     @Override
-    @Transactional
-    public Sent send(UUID senderUserId, UUID conversationId, UUID messageId, String text) {
+    public void notifySent(UUID callerUserId, UUID conversationId, UUID messageId) {
         Conversation conversation = conversations
                 .findById(conversationId)
                 .orElseThrow(() -> DomainException.missing("Conversation not found"));
-        conversation.requireMember(senderUserId);
-        ChatMessage message = new ChatMessage(messageId, conversationId, senderUserId, text, clock.instant());
-        // Firestore first: if it fails nothing is announced. The outbox row then commits with this transaction.
-        // shortcut: if the commit itself fails after Firestore accepted the message, a retry sees the message as
-        // already stored and announces nothing (one lost notification); fine until messages move to Postgres.
-        boolean created = chatStore.addMessage(message);
-        if (created) events.messageSent(conversation, message);
-        return new Sent(message, created);
+        conversation.requireMember(callerUserId);
+        ChatMessage message = chatStore
+                .findMessage(conversationId, messageId)
+                .orElseThrow(() -> DomainException.missing("Message not found"));
+        if (!message.senderUserId().equals(callerUserId)) {
+            throw DomainException.forbidden("You can only announce your own messages");
+        }
+        events.messageSent(conversation, message);
     }
 }

@@ -1,8 +1,8 @@
 package com.tutornet.messaging.domain;
 
 /**
- * Business rule violation. The web adapter maps {@link #code()} to an HTTP status, same convention as
- * profile-service.
+ * Business rule violation. The web adapter maps {@link #code()} to an HTTP status, same convention
+ * as profile-service.
  */
 public final class DomainException extends RuntimeException {
     private final String code;
@@ -34,7 +34,7 @@ public final class DomainException extends RuntimeException {
         return new DomainException("FORBIDDEN", message, null);
     }
 
-    /** A dependency (Marketplace, Firebase) failed: refuse rather than allow (fail-closed, BR-MS-03). */
+    /** A dependency (Marketplace, Firebase) failed: refuse rather than allow (fail-closed). */
     public static DomainException unavailable(String message) {
         return new DomainException("DEPENDENCY_UNAVAILABLE", message, null);
     }

@@ -190,62 +190,6 @@ class MessagingFlowIT {
         assertThat(JsonPath.<String>read(claims, "$.uid")).isEqualTo(learner.toString());
     }
 
-    @Test
-    void sentMessagesAreStoredOnceAndAnnouncedToTheOtherMemberWithoutText() throws Exception {
-        allowChat(learner, tutor);
-        String id = JsonPath.read(open(learner, tutor).andReturn().getResponse().getContentAsString(), "$.id");
-        UUID messageId = UUID.randomUUID();
-
-        send(learner, id, messageId, "Xin chào thầy")
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").value(messageId.toString()))
-                .andExpect(jsonPath("$.conversationId").value(id))
-                .andExpect(jsonPath("$.senderUserId").value(learner.toString()));
-
-        var stored = FirestoreClient.getFirestore(firebaseApp)
-                .collection("conversations")
-                .document(id)
-                .collection("messages")
-                .document(messageId.toString())
-                .get()
-                .get();
-        assertThat(stored.getString("text")).isEqualTo("Xin chào thầy");
-        assertThat(stored.getString("senderId")).isEqualTo(learner.toString());
-
-        // A retry of the same send (same messageId) is answered 200 and stores/announces nothing new.
-        send(learner, id, messageId, "Xin chào thầy").andExpect(status().isOk());
-
-        List<String> events = outboxEvents(id);
-        assertThat(events).hasSize(1);
-        String event = events.get(0);
-        assertThat(JsonPath.<String>read(event, "$.eventType")).isEqualTo("messaging.message.sent");
-        assertThat(JsonPath.<String>read(event, "$.payload.messageId")).isEqualTo(messageId.toString());
-        assertThat(JsonPath.<String>read(event, "$.payload.senderUserId")).isEqualTo(learner.toString());
-        assertThat(JsonPath.<String>read(event, "$.payload.recipientUserId")).isEqualTo(tutor.toString());
-        assertThat(event).as("the text stays in Firestore").doesNotContain("Xin chào");
-    }
-
-    @Test
-    void onlyMembersSendValidMessagesToExistingConversations() throws Exception {
-        allowChat(learner, tutor);
-        String id = JsonPath.read(open(learner, tutor).andReturn().getResponse().getContentAsString(), "$.id");
-
-        send(UUID.randomUUID(), id, UUID.randomUUID(), "hi").andExpect(status().isForbidden());
-        send(learner, UUID.randomUUID().toString(), UUID.randomUUID(), "hi").andExpect(status().isNotFound());
-        send(learner, id, UUID.randomUUID(), "   ").andExpect(status().isUnprocessableContent());
-        send(learner, id, UUID.randomUUID(), "x".repeat(4001)).andExpect(status().isUnprocessableContent());
-        assertThat(outboxEvents(id)).isEmpty();
-    }
-
-    private ResultActions send(UUID user, String conversationId, UUID messageId, String text) throws Exception {
-        String json = "{\"messageId\":\"" + messageId + "\",\"text\":\"" + text + "\"}";
-        return call(
-                post("/api/v1/conversations/" + conversationId + "/messages")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(json),
-                user);
-    }
-
     /** Full event envelopes written to the outbox for one conversation (its id is the Kafka key). */
     private List<String> outboxEvents(String conversationId) {
         return jdbc.queryForList(

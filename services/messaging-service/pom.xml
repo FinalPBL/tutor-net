@@ -103,8 +103,10 @@
             <version>${springdoc.version}</version>
         </dependency>
 
-        <!-- Tests -->
+        <!-- Firebase: Firestore chat rooms and messages, chat sign-in tokens -->
         <dependency><groupId>com.google.firebase</groupId><artifactId>firebase-admin</artifactId><version>9.11.0</version></dependency>
+
+        <!-- Tests -->
 
         <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
         <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>

@@ -2,9 +2,7 @@ package com.tutornet.messaging.adapter.in.web;
 
 import com.tutornet.messaging.adapter.in.web.dto.MessagingDto.ChatTokenResponse;
 import com.tutornet.messaging.adapter.in.web.dto.MessagingDto.ConversationResponse;
-import com.tutornet.messaging.adapter.in.web.dto.MessagingDto.MessageResponse;
 import com.tutornet.messaging.adapter.in.web.dto.MessagingDto.OpenConversationRequest;
-import com.tutornet.messaging.adapter.in.web.dto.MessagingDto.SendMessageRequest;
 import com.tutornet.messaging.application.port.in.ConversationServicePort;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -17,7 +15,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Conversations, sending messages and Firebase sign-in. Clients read messages live from Firestore. */
+// Conversations, message announcements and Firebase sign-in. Clients write and read messages in
+// Firestore.
 @RestController
 public class ConversationController {
 
@@ -50,12 +49,10 @@ public class ConversationController {
         return new ChatTokenResponse(service.chatToken(currentUser.id()));
     }
 
-    /** 201 for a new message, 200 when the same messageId was already sent. Clients read messages from Firestore. */
-    @PostMapping("/api/v1/conversations/{conversationId}/messages")
-    public ResponseEntity<MessageResponse> send(
-            @PathVariable UUID conversationId, @Valid @RequestBody SendMessageRequest request) {
-        var sent = service.send(currentUser.id(), conversationId, request.messageId(), request.text());
-        return ResponseEntity.status(sent.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(MessageResponse.of(sent.message()));
+    // 202 once the message is announced. The client writes the message to Firestore first.
+    @PostMapping("/api/v1/conversations/{conversationId}/messages/{messageId}/notify")
+    public ResponseEntity<Void> notifySent(@PathVariable UUID conversationId, @PathVariable UUID messageId) {
+        service.notifySent(currentUser.id(), conversationId, messageId);
+        return ResponseEntity.accepted().build();
     }
 }

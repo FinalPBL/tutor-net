@@ -8,12 +8,12 @@ Firebase so they can read messages live.
 |---|---|
 | `POST /api/v1/conversations` `{peerUserId}` | Opens (201) or returns (200) the pair's conversation. 403 if Marketplace says they are not matched, 503 if Marketplace or Firebase is down. |
 | `GET /api/v1/conversations` | The caller's conversations: `id`, `peerUserId`, `createdAt`. |
-| `POST /api/v1/conversations/{id}/messages` `{messageId, text}` | Sends a message (201), or 200 if that `messageId` was already sent. 403 for non-members, 404 for an unknown conversation, 422 for blank or > 4000-character text. Emits `messaging.message.sent` (ids only, no text) for Notification. |
+| `POST /api/v1/conversations/{id}/messages/{messageId}/notify` | Announces a message the caller already wrote to Firestore (202). 403 if the caller is not a member or not its sender, 404 for an unknown conversation or a message not in Firestore. Emits `messaging.message.sent` (ids only, no text) for Notification. |
 | `POST /api/v1/chat-token` | `{token}` for Firebase `signInWithCustomToken`. |
 
-Client flow: send with `POST .../messages` (a new UUID per message as `messageId`, reused on retry). Read with a
-live Firestore listener on `conversations/{id}/messages` after signing in with the chat token; clients cannot
-write messages there. Clients keep their read marker in `conversations/{id}/reads/{uid}` (`lastReadAt`). The
+Client flow: sign in with the chat token, write the message to `conversations/{id}/messages/{messageId}` (a new
+UUID per message, reused on retry), then call notify. Read with a live Firestore listener on
+`conversations/{id}/messages`. Clients keep their read marker in `conversations/{id}/reads/{uid}` (`lastReadAt`). The
 [rules](firebase/firestore.rules) say exactly what is allowed. Events: `contracts/events/messaging-service/`.
 
 Config: `FIREBASE_ENABLED=true`, `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_FILE` (service-account JSON, or

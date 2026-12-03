@@ -141,7 +141,7 @@ platform:
     kafka:
       enabled: ${KAFKA_ENABLED:false}
     outbox:
-      # On: sending a message records messaging.message.sent for Notification (published when Kafka is on).
+      # On: announcing a message (POST .../notify) records messaging.message.sent for Notification (published when Kafka is on).
       enabled: ${OUTBOX_ENABLED:true}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:

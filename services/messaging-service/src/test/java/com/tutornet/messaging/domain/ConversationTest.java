@@ -47,19 +47,8 @@ class ConversationTest {
     }
 
     @Test
-    void aMessageNeedsAnIdAndNonBlankTextUpToTheLimit() {
-        UUID conversation = UUID.randomUUID();
-        String max = "x".repeat(ChatMessage.TEXT_MAX);
-        assertThat(new ChatMessage(UUID.randomUUID(), conversation, low, max, Instant.EPOCH).text())
-                .hasSize(ChatMessage.TEXT_MAX);
-
-        assertThatThrownBy(() -> new ChatMessage(UUID.randomUUID(), conversation, low, max + "x", Instant.EPOCH))
-                .extracting("field")
-                .isEqualTo("text");
-        assertThatThrownBy(() -> new ChatMessage(UUID.randomUUID(), conversation, low, "  ", Instant.EPOCH))
-                .extracting("field")
-                .isEqualTo("text");
-        assertThatThrownBy(() -> new ChatMessage(null, conversation, low, "hi", Instant.EPOCH))
+    void aMessageNeedsAnId() {
+        assertThatThrownBy(() -> new ChatMessage(null, UUID.randomUUID(), low, Instant.EPOCH))
                 .extracting("field")
                 .isEqualTo("messageId");
     }

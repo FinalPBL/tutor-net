@@ -8,7 +8,7 @@ in order in one partition. The producer is `messaging-service`; each record uses
 
 | Event | Transactional point | Payload | Key |
 |---|---|---|---|
-| `messaging.message.sent` | a new message was stored (a resend of the same `messageId` emits nothing) | `conversationId`, `messageId`, `senderUserId`, `recipientUserId`, `sentAt` | `conversationId` |
+| `messaging.message.sent` | the sender announced a message after writing it to Firestore (a repeated announce emits it again) | `conversationId`, `messageId`, `senderUserId`, `recipientUserId`, `sentAt` | `conversationId` |
 
 The message **text is never included**: it lives only in Firestore. Consumers that need it (none today) must
 read it with the member's own Firebase access.

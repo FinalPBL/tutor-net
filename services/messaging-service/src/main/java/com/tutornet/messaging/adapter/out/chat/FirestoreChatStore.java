@@ -1,8 +1,7 @@
 package com.tutornet.messaging.adapter.out.chat;
 
 import com.google.cloud.Timestamp;
-import com.google.cloud.firestore.DocumentReference;
-import com.google.cloud.firestore.Firestore;
+import com.google.cloud.firestore.DocumentSnapshot;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.cloud.FirestoreClient;
@@ -10,17 +9,20 @@ import com.tutornet.messaging.application.port.out.ChatStorePort;
 import com.tutornet.messaging.domain.ChatMessage;
 import com.tutornet.messaging.domain.Conversation;
 import com.tutornet.messaging.domain.DomainException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 /**
- * Firestore room documents, messages and Firebase sign-in tokens. The room's {@code members} field is what
- * firebase/firestore.rules checks for reading, so keep the two in step. Messages are written only here (Admin SDK);
- * clients only read them. Without messaging.firebase.enabled every call is 503.
+ * Firestore room documents, messages and Firebase sign-in tokens. The room's {@code members} field
+ * is what firebase/firestore.rules checks, so keep the two in step. Clients write messages (see
+ * firestore.rules); this class only reads them back to announce them. Without
+ * messaging.firebase.enabled every call is 503.
  */
 @Component
 public class FirestoreChatStore implements ChatStorePort {
@@ -31,6 +33,7 @@ public class FirestoreChatStore implements ChatStorePort {
         this.firebase = firebase;
     }
 
+    // Create a document about the chat room in Firestore
     @Override
     public void ensureRoom(Conversation c) {
         Map<String, Object> room = Map.of(
@@ -53,31 +56,27 @@ public class FirestoreChatStore implements ChatStorePort {
     }
 
     @Override
-    public boolean addMessage(ChatMessage m) {
-        Map<String, Object> doc = Map.of(
-                "senderId", m.senderUserId().toString(),
-                "text", m.text(),
-                "sentAt",
-                        Timestamp.ofTimeSecondsAndNanos(
-                                m.sentAt().getEpochSecond(), m.sentAt().getNano()));
+    public Optional<ChatMessage> findMessage(UUID conversationId, UUID messageId) {
         try {
-            Firestore db = FirestoreClient.getFirestore(app());
-            DocumentReference ref = db.collection("conversations")
-                    .document(m.conversationId().toString())
+            DocumentSnapshot doc = FirestoreClient.getFirestore(app())
+                    .collection("conversations")
+                    .document(conversationId.toString())
                     .collection("messages")
-                    .document(m.id().toString());
-            // Read-then-create in one Firestore transaction: a retried send with the same id writes nothing.
-            return db.runTransaction(tx -> {
-                        if (tx.get(ref).get().exists()) return false;
-                        tx.create(ref, doc);
-                        return true;
-                    })
+                    .document(messageId.toString())
+                    .get()
                     .get(10, TimeUnit.SECONDS);
+            if (!doc.exists()) return Optional.empty();
+            Timestamp sentAt = doc.getTimestamp("sentAt");
+            return Optional.of(new ChatMessage(
+                    messageId,
+                    conversationId,
+                    UUID.fromString(doc.getString("senderId")),
+                    Instant.ofEpochSecond(sentAt.getSeconds(), sentAt.getNanos())));
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            throw DomainException.unavailable("Could not deliver the message");
+            throw DomainException.unavailable("Could not read the message");
         }
     }
 

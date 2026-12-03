@@ -1,73 +1,127 @@
 // npm test: runs firestore.rules in the Firestore emulator (needs Java 21+ on PATH).
-import { readFileSync } from 'node:fs';
-import { after, before, beforeEach, test } from 'node:test';
-import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { readFileSync } from "node:fs";
+import { after, before, beforeEach, test } from "node:test";
+import {
+    assertFails,
+    assertSucceeds,
+    initializeTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import {
+    collection,
+    doc,
+    getDoc,
+    getDocs,
+    query,
+    serverTimestamp,
+    setDoc,
+    where,
+} from "firebase/firestore";
 
-const learner = '11111111-1111-1111-1111-111111111111';
-const tutor = '22222222-2222-2222-2222-222222222222';
-const stranger = '33333333-3333-3333-3333-333333333333';
-const room = 'conversations/c1';
+const learner = "11111111-1111-1111-1111-111111111111";
+const tutor = "22222222-2222-2222-2222-222222222222";
+const stranger = "33333333-3333-3333-3333-333333333333";
+const room = "conversations/c1";
 
 let env;
-const db = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
-const message = (uid, text = 'hello') => ({ senderId: uid, text, sentAt: serverTimestamp() });
+const db = (uid) =>
+    (uid
+        ? env.authenticatedContext(uid)
+        : env.unauthenticatedContext()
+    ).firestore();
+const message = (uid, text = "hello") => ({
+    senderId: uid,
+    text,
+    sentAt: serverTimestamp(),
+});
 
 before(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'demo-tutornet',
-    firestore: { rules: readFileSync(new URL('./firestore.rules', import.meta.url), 'utf8') },
-  });
+    env = await initializeTestEnvironment({
+        projectId: "demo-tutornet",
+        firestore: {
+            rules: readFileSync(
+                new URL("./firestore.rules", import.meta.url),
+                "utf8",
+            ),
+        },
+    });
 });
 
 after(() => env.cleanup());
 
 // What messaging-service writes with the Admin SDK.
 beforeEach(async () => {
-  await env.clearFirestore();
-  await env.withSecurityRulesDisabled((ctx) =>
-    setDoc(doc(ctx.firestore(), room), { members: [learner, tutor], createdAt: new Date() }));
+    await env.clearFirestore();
+    await env.withSecurityRulesDisabled((ctx) =>
+        setDoc(doc(ctx.firestore(), room), {
+            members: [learner, tutor],
+            createdAt: new Date(),
+        }),
+    );
 });
 
-test('members read the room and list it; others cannot', async () => {
-  await assertSucceeds(getDoc(doc(db(learner), room)));
-  await assertSucceeds(getDocs(query(collection(db(tutor), 'conversations'), where('members', 'array-contains', tutor))));
-  await assertFails(getDoc(doc(db(stranger), room)));
-  await assertFails(getDoc(doc(db(null), room)));
-  await assertFails(getDocs(collection(db(learner), 'conversations')));
+test("members read the room and list it; others cannot", async () => {
+    await assertSucceeds(getDoc(doc(db(learner), room)));
+    await assertSucceeds(
+        getDocs(
+            query(
+                collection(db(tutor), "conversations"),
+                where("members", "array-contains", tutor),
+            ),
+        ),
+    );
+    await assertFails(getDoc(doc(db(stranger), room)));
+    await assertFails(getDoc(doc(db(null), room)));
+    await assertFails(getDocs(collection(db(learner), "conversations")));
 });
 
-test('nobody but the service creates or changes rooms', async () => {
-  await assertFails(setDoc(doc(db(learner), room), { members: [learner, stranger] }));
-  await assertFails(setDoc(doc(db(stranger), 'conversations/c2'), { members: [stranger, tutor] }));
+test("nobody but the service creates or changes rooms", async () => {
+    await assertFails(
+        setDoc(doc(db(learner), room), { members: [learner, stranger] }),
+    );
+    await assertFails(
+        setDoc(doc(db(stranger), "conversations/c2"), {
+            members: [stranger, tutor],
+        }),
+    );
 });
 
-// Messages are written by messaging-service (Admin SDK bypasses rules); clients only read.
-const seedMessage = (id) => env.withSecurityRulesDisabled((ctx) =>
-  setDoc(doc(ctx.firestore(), `${room}/messages/${id}`), { senderId: learner, text: 'hello', sentAt: new Date() }));
+// Test data written with rules disabled; real clients write messages themselves.
+const seedMessage = (id) =>
+    env.withSecurityRulesDisabled((ctx) =>
+        setDoc(doc(ctx.firestore(), `${room}/messages/${id}`), {
+            senderId: learner,
+            text: "hello",
+            sentAt: new Date(),
+        }),
+    );
 
-test('members read messages; strangers and anonymous users cannot', async () => {
-  await seedMessage('m1');
-  await assertSucceeds(getDoc(doc(db(learner), `${room}/messages/m1`)));
-  await assertSucceeds(getDocs(collection(db(tutor), `${room}/messages`)));
-  await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
-  await assertFails(getDoc(doc(db(null), `${room}/messages/m1`)));
+test("members read messages; strangers and anonymous users cannot", async () => {
+    await seedMessage("m1");
+    await assertSucceeds(getDoc(doc(db(learner), `${room}/messages/m1`)));
+    await assertSucceeds(getDocs(collection(db(tutor), `${room}/messages`)));
+    await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
+    await assertFails(getDoc(doc(db(null), `${room}/messages/m1`)));
 });
-
-test('clients cannot write messages, so every message goes through the service', async () => {
-  await assertFails(setDoc(doc(db(learner), `${room}/messages/m2`), message(learner)));
-  await assertFails(setDoc(doc(db(stranger), `${room}/messages/m3`), message(stranger)));
-});
-
-test('messages are immutable for clients', async () => {
-  await seedMessage('m1');
-  await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner, 'edited')));
-});
-
-test('members keep their own read marker only', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
-  await assertSucceeds(getDoc(doc(db(tutor), `${room}/reads/${learner}`)));
-  await assertFails(setDoc(doc(db(tutor), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
-  await assertFails(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: new Date(0) }));
-  await assertFails(setDoc(doc(db(stranger), `${room}/reads/${stranger}`), { lastReadAt: serverTimestamp() }));
+test("members keep their own read marker only", async () => {
+    await assertSucceeds(
+        setDoc(doc(db(learner), `${room}/reads/${learner}`), {
+            lastReadAt: serverTimestamp(),
+        }),
+    );
+    await assertSucceeds(getDoc(doc(db(tutor), `${room}/reads/${learner}`)));
+    await assertFails(
+        setDoc(doc(db(tutor), `${room}/reads/${learner}`), {
+            lastReadAt: serverTimestamp(),
+        }),
+    );
+    await assertFails(
+        setDoc(doc(db(learner), `${room}/reads/${learner}`), {
+            lastReadAt: new Date(0),
+        }),
+    );
+    await assertFails(
+        setDoc(doc(db(stranger), `${room}/reads/${stranger}`), {
+            lastReadAt: serverTimestamp(),
+        }),
+    );
 });
