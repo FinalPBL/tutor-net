@@ -58,7 +58,7 @@ components:
           maximum: 50
     RecommendationResponse:
       type: object
-      required: [contractVersion, eligibilityPolicyVersion, sourceRevisions, items]
+      required: [contractVersion, eligibilityPolicyVersion, sourceRevisions, items, unavailableReasons]
       additionalProperties: false
       properties:
         contractVersion:
@@ -75,6 +75,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MatchRecommendation'
+        unavailableReasons:
+          type: array
+          description: Explicitly unavailable owner data; never interpreted as a negative match.
+          items:
+            type: string
     MatchRecommendation:
       type: object
       required: [tutorId, decision, reasons, rankKey]

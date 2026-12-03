@@ -1,12 +1,12 @@
 # AI matching v1 architecture gate
 
-Status: `BLOCKED — design prepared; implementation is not authorized until the
-Service Integration Gate controller records a pass.`
+Status: `IMPLEMENTED BASELINE — deterministic owner-data retrieval is available;
+availability/timezone remains explicitly unavailable.`
 
-This design covers the TutorNET matching/recommendation boundary described by
+This implementation covers the TutorNET matching/recommendation boundary described by
 [`contracts/openapi/ai-matching/v1.yaml`](../../contracts/openapi/ai-matching/v1.yaml).
-It does not add a runtime service, route, model dependency, private messaging
-flow, or paid provider requirement.
+The runtime service is `services/ai-matching-service/`. It adds no model dependency,
+private messaging flow, or paid provider requirement.
 
 ## Contract and ownership
 
@@ -15,8 +15,8 @@ flow, or paid provider requirement.
   location, availability, and tutor rate data.
 - Opportunity/Marketplace remains authoritative for the open opportunity and its
   requirements.
-- Matching consumes published REST/event contracts only; it does not import another
-  service's entities or persistence internals.
+- Matching consumes Marketplace and Search REST contracts only; it does not import
+  another service's entities or persistence internals.
 - The response exposes source revisions and human-readable evidence so a client can
   explain every returned match.
 
@@ -62,5 +62,8 @@ Implementation may begin only after all of these are evidenced by the controller
 - Web and Android clients consume the same versioned contract and show the evidence
   fields without inventing client-side eligibility.
 
-Until these checks are recorded, AI matching is `BLOCKED`, not complete or silently
-deferred into implementation.
+The baseline returns `503 MATCHING_DEPENDENCY_UNAVAILABLE` when Marketplace or Search
+cannot be reached or is not configured. It filters only subject/grade capability,
+visible profile, and delivery mode fields actually returned by Search, and sorts by
+tutor UUID. It does not claim availability/timezone matching when those fields are
+missing and exposes `unavailableReasons` in the response.
