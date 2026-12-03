@@ -133,4 +133,4 @@ platform:
       enabled: ${OUTBOX_ENABLED:false}
       poll-interval: ${OUTBOX_POLL_INTERVAL_MS:1000}
     inbox:
-      enabled: ${INBOX_ENABLED:false}
+      enabled: ${INBOX_ENABLED:true}

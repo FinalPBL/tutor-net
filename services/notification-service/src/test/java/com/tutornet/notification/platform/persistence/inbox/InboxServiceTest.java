@@ -42,7 +42,8 @@ class InboxServiceTest {
         String expectedId = consumer + ":" + eventId;
         AtomicBoolean actionRan = new AtomicBoolean(false);
 
-        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(1);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now))
+                .thenReturn(1);
 
         boolean executed = service.executeOnce(consumer, eventId, () -> actionRan.set(true));
 
@@ -58,7 +59,8 @@ class InboxServiceTest {
         String expectedId = consumer + ":" + eventId;
         AtomicBoolean actionRan = new AtomicBoolean(false);
 
-        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(0);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now))
+                .thenReturn(0);
 
         boolean executed = service.executeOnce(consumer, eventId, () -> actionRan.set(true));
 
@@ -73,7 +75,8 @@ class InboxServiceTest {
         String consumer = "order-service";
         String expectedId = consumer + ":" + eventId;
 
-        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now)).thenReturn(1);
+        when(repository.insertIfAbsent(expectedId, consumer, eventId.toString(), now))
+                .thenReturn(1);
 
         assertThatThrownBy(() -> service.executeOnce(consumer, eventId, () -> {
                     throw new IllegalStateException("Business failure");

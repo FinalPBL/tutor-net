@@ -48,11 +48,7 @@ import org.testcontainers.kafka.KafkaContainer;
  * a mock whose subject is the token text, so "Bearer <uuid>" signs in as that user.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {
-    "platform.security.mode=JWT",
-    "platform.messaging.kafka.enabled=true",
-    "platform.messaging.inbox.enabled=true"
-})
+@SpringBootTest(properties = {"platform.security.mode=JWT", "platform.messaging.kafka.enabled=true"})
 class NotificationFlowIT {
 
     private static final String TOPIC = "marketplace.events.v1";
@@ -331,7 +327,8 @@ class NotificationFlowIT {
                         chat.toString())));
 
         call(post("/api/v1/notifications/read-all"), tutor).andExpect(status().isNoContent());
-        call(get("/api/v1/notifications/unread-count"), tutor).andExpect(jsonPath("$.count").value(0));
+        call(get("/api/v1/notifications/unread-count"), tutor)
+                .andExpect(jsonPath("$.count").value(0));
 
         long replayOffset = publishMessage(olderEvent, chat, olderMessage, learner, tutor, olderTime);
         await().atMost(Duration.ofSeconds(30)).until(() -> {
@@ -362,7 +359,8 @@ class NotificationFlowIT {
                         tutor,
                         chat.toString()))
                 .isNotNull();
-        call(get("/api/v1/notifications/unread-count"), tutor).andExpect(jsonPath("$.count").value(0));
+        call(get("/api/v1/notifications/unread-count"), tutor)
+                .andExpect(jsonPath("$.count").value(0));
     }
 
     private List<String> deadLetters() {

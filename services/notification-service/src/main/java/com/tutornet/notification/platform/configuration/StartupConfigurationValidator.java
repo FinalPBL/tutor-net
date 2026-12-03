@@ -46,6 +46,11 @@ public class StartupConfigurationValidator implements ApplicationRunner {
         requirePositive(idempotency.ttl(), "platform.idempotency.ttl");
         requirePositive(idempotency.maxBodyBytes(), "platform.idempotency.max-body-bytes");
         requirePositive(idempotency.maxResponseBytes(), "platform.idempotency.max-response-bytes");
+        boolean kafkaEnabled = environment.getProperty("platform.messaging.kafka.enabled", Boolean.class, false);
+        boolean inboxEnabled = environment.getProperty("platform.messaging.inbox.enabled", Boolean.class, false);
+        if (kafkaEnabled && !inboxEnabled) {
+            throw new ConfigurationException("Kafka consumers require platform.messaging.inbox.enabled=true");
+        }
         List<String> activeProfiles = Arrays.asList(environment.getActiveProfiles());
         boolean isPermitAll = security.mode() == SecurityProperties.Mode.PERMIT_ALL;
         boolean hasProd =
