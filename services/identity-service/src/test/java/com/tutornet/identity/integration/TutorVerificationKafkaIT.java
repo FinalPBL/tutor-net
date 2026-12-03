@@ -2,8 +2,11 @@ package com.tutornet.identity.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 
 import com.tutornet.identity.application.port.in.AuthOperations;
+import com.tutornet.identity.application.port.in.IdentityMailDelivery;
 import com.tutornet.identity.application.port.out.IdentityMailTransport;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +22,7 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -91,6 +95,9 @@ class TutorVerificationKafkaIT {
     AuthOperations auth;
 
     @Autowired
+    IdentityMailDelivery mailDelivery;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     @Autowired
@@ -98,8 +105,8 @@ class TutorVerificationKafkaIT {
 
     @Test
     void verifiedDecisionGrantsTutorOnceAndRejectionRevokesIt() throws Exception {
-        UUID learner = auth.register(email(), PASSWORD).userId();
-        UUID admin = auth.register(email(), PASSWORD).userId();
+        UUID learner = completedUser(email());
+        UUID admin = completedUser(email());
         UUID verified = UUID.randomUUID();
 
         send(learner, event(verified, learner, "VERIFIED", admin));
@@ -123,7 +130,7 @@ class TutorVerificationKafkaIT {
 
     @Test
     void malformedDecisionGoesToTheDeadLetterTopicWithoutChangingRoles() throws Exception {
-        UUID learner = auth.register(email(), PASSWORD).userId();
+        UUID learner = completedUser(email());
         send(learner, event(UUID.randomUUID(), learner, "MAYBE", UUID.randomUUID()));
 
         Properties properties = new Properties();
@@ -151,6 +158,15 @@ class TutorVerificationKafkaIT {
              "occurredAt":"2026-12-03T00:00:00Z","producer":"profile-service",
              "payload":{"userId":"%s","status":"%s","decidedBy":"%s","decidedAt":"2026-12-03T00:00:00Z"}}
             """.formatted(eventId, user, status, admin);
+    }
+
+    /** Email-first registration: the mailbox owner completes it with the token from the registration mail. */
+    private UUID completedUser(String email) {
+        auth.register(email);
+        mailDelivery.deliverBatch();
+        var token = ArgumentCaptor.forClass(String.class);
+        verify(identityMailTransport).send(eq(email), eq("COMPLETE_REGISTRATION"), token.capture());
+        return auth.completeRegistration(token.getValue(), PASSWORD).userId();
     }
 
     private List<String> roles(UUID user) {
