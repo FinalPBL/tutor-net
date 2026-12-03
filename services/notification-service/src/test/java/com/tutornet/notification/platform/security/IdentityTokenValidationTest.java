@@ -6,8 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.sun.net.httpserver.HttpServer;
 import com.tutornet.notification.platform.configuration.SecurityProperties;
 import com.tutornet.notification.platform.web.error.ConfigurationException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.interfaces.RSAPrivateKey;
@@ -44,6 +47,11 @@ class IdentityTokenValidationTest {
     }
 
     private static String sign(KeyPair keys, Consumer<JwtClaimsSet.Builder> claims) {
+        return sign(keys, "at+jwt", claims);
+    }
+
+    /** Identity sends its access tokens with the header typ "at+jwt". */
+    private static String sign(KeyPair keys, String type, Consumer<JwtClaimsSet.Builder> claims) {
         RSAKey key = new RSAKey.Builder((RSAPublicKey) keys.getPublic())
                 .privateKey((RSAPrivateKey) keys.getPrivate())
                 .keyID("test-key")
@@ -59,12 +67,13 @@ class IdentityTokenValidationTest {
         claims.accept(builder);
         return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(key)))
                 .encode(JwtEncoderParameters.from(
-                        JwsHeader.with(SignatureAlgorithm.RS256).build(), builder.build()))
+                        JwsHeader.with(SignatureAlgorithm.RS256).type(type).build(), builder.build()))
                 .getTokenValue();
     }
 
     private static Jwt decode(String token) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) identityKeys.getPublic())
+                .validateType(false)
                 .build();
         decoder.setJwtValidator(SecurityConfiguration.tokenValidator(ISSUER, AUDIENCE));
         return decoder.decode(token);
@@ -111,6 +120,44 @@ class IdentityTokenValidationTest {
         assertThatThrownBy(() -> decode(sign(identityKeys, c -> c.claims(m -> m.remove("sub")))))
                 .isInstanceOf(JwtException.class)
                 .hasMessageContaining("sub");
+    }
+
+    @Test
+    void rejectsTokenThatIsNotAnAccessToken() {
+        assertThatThrownBy(() -> decode(sign(identityKeys, "JWT", c -> {})))
+                .isInstanceOf(JwtException.class)
+                .hasMessageContaining("at+jwt");
+    }
+
+    /** The real decoder bean, with keys fetched from a JWKS URL like Identity's, accepts at+jwt tokens. */
+    @Test
+    void productionDecoderAcceptsIdentityAccessTokens() throws Exception {
+        byte[] jwks = new JWKSet(new RSAKey.Builder((RSAPublicKey) identityKeys.getPublic())
+                        .keyID("test-key")
+                        .build())
+                .toString()
+                .getBytes(StandardCharsets.UTF_8);
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/.well-known/jwks.json", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, jwks.length);
+            exchange.getResponseBody().write(jwks);
+            exchange.close();
+        });
+        server.start();
+        try {
+            String jwksUri = "http://127.0.0.1:" + server.getAddress().getPort() + "/.well-known/jwks.json";
+            var decoder = new SecurityConfiguration()
+                    .jwtDecoder(new SecurityProperties(
+                            SecurityProperties.Mode.JWT, false, List.of(), ISSUER, false, jwksUri, AUDIENCE));
+
+            assertThat(decoder.decode(sign(identityKeys, c -> {})).getSubject())
+                    .isEqualTo("7d4f3c1e-0000-4000-8000-000000000001");
+            assertThatThrownBy(() -> decoder.decode(sign(identityKeys, "JWT", c -> {})))
+                    .isInstanceOf(JwtException.class);
+        } finally {
+            server.stop(0);
+        }
     }
 
     @Test

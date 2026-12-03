@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -161,6 +162,146 @@ class NotificationFlowIT {
 
         call(get("/api/v1/notifications?size=51"), tutor).andExpect(status().isUnprocessableContent());
         mvc.perform(get("/api/v1/notifications")).andExpect(status().isUnauthorized());
+    }
+
+    /** Same JSON messaging-service's outbox writes (contracts/events/messaging-service/). Ids only, no text. */
+    private long publishMessage(
+            UUID eventId, UUID conversation, UUID messageId, UUID sender, UUID recipient, Instant sentAt)
+            throws Exception {
+        String json = """
+                {"eventId":"%s","eventType":"messaging.message.sent","eventVersion":1,
+                 "occurredAt":"2026-11-02T08:00:00Z","producer":"messaging-service","traceId":null,
+                 "correlationId":null,"causationId":null,
+                 "payload":{"conversationId":"%s","messageId":"%s","senderUserId":"%s","recipientUserId":"%s",
+                            "sentAt":"%s"}}
+                """.formatted(eventId, conversation, messageId, sender, recipient, sentAt);
+        return kafkaTemplate
+                .send("messaging.events.v1", conversation.toString(), json)
+                .get()
+                .getRecordMetadata()
+                .offset();
+    }
+
+    private long publishMessage(UUID eventId, UUID conversation, UUID sender, UUID recipient) throws Exception {
+        return publishMessage(
+                eventId, conversation, UUID.randomUUID(), sender, recipient, Instant.parse("2026-11-02T08:00:00Z"));
+    }
+
+    private long chatRows(UUID user, UUID conversation) {
+        return jdbc.queryForObject(
+                "SELECT count(*) FROM notifications WHERE recipient_user_id = ? AND notification_type = 'NEW_MESSAGE'"
+                        + " AND payload ->> 'conversationId' = ?",
+                Long.class,
+                user,
+                conversation.toString());
+    }
+
+    @Test
+    void chatMessagesKeepOneUnreadNotificationPerConversation() throws Exception {
+        UUID chat = UUID.randomUUID();
+        UUID otherChat = UUID.randomUUID();
+        UUID first = UUID.randomUUID();
+
+        publishMessage(first, chat, learner, tutor);
+        publishMessage(first, chat, learner, tutor); // redelivery
+        publishMessage(UUID.randomUUID(), chat, learner, tutor);
+        UUID last = UUID.randomUUID();
+        publishMessage(last, chat, learner, tutor);
+        publishMessage(UUID.randomUUID(), otherChat, learner, tutor);
+
+        await().atMost(Duration.ofSeconds(30))
+                .ignoreExceptions() // the row does not exist until the first event is consumed
+                .until(() -> chatRows(tutor, otherChat) == 1
+                        && last.equals(jdbc.queryForObject(
+                                "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                        + " AND payload ->> 'conversationId' = ?",
+                                UUID.class,
+                                tutor,
+                                chat.toString())));
+        assertThat(chatRows(tutor, chat))
+                .as("three messages, one unread notification")
+                .isEqualTo(1);
+        assertThat(stored(learner)).as("the sender is never notified").isZero();
+
+        String inbox = call(get("/api/v1/notifications"), tutor)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].type").value("NEW_MESSAGE"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(inbox).doesNotContain("\"text\"");
+
+        // Once read, the next message in that chat starts a new unread notification.
+        call(post("/api/v1/notifications/read-all"), tutor).andExpect(status().isNoContent());
+        publishMessage(UUID.randomUUID(), chat, learner, tutor);
+        await().atMost(Duration.ofSeconds(30)).until(() -> chatRows(tutor, chat) == 2);
+        call(get("/api/v1/notifications/unread-count"), tutor)
+                .andExpect(jsonPath("$.count").value(1));
+    }
+
+    @Test
+    void olderMessageReplayCannotReplaceNewerUnreadNotification() throws Exception {
+        UUID chat = UUID.randomUUID();
+        UUID olderEvent = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID olderMessage = UUID.randomUUID();
+        UUID newerEvent = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID newerMessage = UUID.randomUUID();
+        Instant olderTime = Instant.parse("2026-11-02T08:00:00.123456789Z");
+        Instant newerTime = Instant.parse("2026-11-02T08:00:00.123456790Z");
+
+        long newerOffset = publishMessage(newerEvent, chat, newerMessage, learner, tutor, newerTime);
+        long olderOffset = publishMessage(olderEvent, chat, olderMessage, learner, tutor, olderTime);
+        assertThat(olderOffset).isGreaterThan(newerOffset);
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            try (AdminClient admin =
+                    AdminClient.create(Map.of(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()))) {
+                var offsets = admin.listConsumerGroupOffsets("notification-service")
+                        .partitionsToOffsetAndMetadata()
+                        .get();
+                var partition = offsets.keySet().stream()
+                        .filter(tp -> tp.topic().equals("messaging.events.v1"))
+                        .findFirst();
+                return partition.isPresent() && offsets.get(partition.get()).offset() > olderOffset;
+            }
+        });
+
+        assertThat(chatRows(tutor, chat)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        UUID.class,
+                        tutor,
+                        chat.toString()))
+                .isEqualTo(newerEvent);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload ->> 'messageId' FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        String.class,
+                        tutor,
+                        chat.toString()))
+                .isEqualTo(newerMessage.toString());
+
+        UUID tiedLowerEvent = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        long tiedOffset = publishMessage(tiedLowerEvent, chat, UUID.randomUUID(), learner, tutor, newerTime);
+        await().atMost(Duration.ofSeconds(30)).until(() -> {
+            try (AdminClient admin =
+                    AdminClient.create(Map.of(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafka.getBootstrapServers()))) {
+                var offsets = admin.listConsumerGroupOffsets("notification-service")
+                        .partitionsToOffsetAndMetadata()
+                        .get();
+                var partition = offsets.keySet().stream()
+                        .filter(tp -> tp.topic().equals("messaging.events.v1"))
+                        .findFirst();
+                return partition.isPresent() && offsets.get(partition.get()).offset() > tiedOffset;
+            }
+        });
+        assertThat(jdbc.queryForObject(
+                        "SELECT source_event_id FROM notifications WHERE recipient_user_id = ?"
+                                + " AND payload ->> 'conversationId' = ?",
+                        UUID.class,
+                        tutor,
+                        chat.toString()))
+                .isEqualTo(newerEvent);
     }
 
     private List<String> deadLetters() {

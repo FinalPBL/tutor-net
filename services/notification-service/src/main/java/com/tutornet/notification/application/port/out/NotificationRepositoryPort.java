@@ -10,6 +10,12 @@ public interface NotificationRepositoryPort {
     /** False if a notification for the same (source event, recipient, type) already exists. */
     boolean insertIfAbsent(Notification notification);
 
+    /**
+     * If the recipient still has an unread NEW_MESSAGE for the same conversation (data.conversationId), moves it to
+     * this newer message (data, source event, time) and returns true; otherwise changes nothing and returns false.
+     */
+    boolean refreshUnreadChat(Notification latest);
+
     List<Notification> findByRecipient(UUID recipientUserId, int page, int size);
 
     long countUnread(UUID recipientUserId);

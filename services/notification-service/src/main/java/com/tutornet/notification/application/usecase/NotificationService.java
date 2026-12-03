@@ -31,8 +31,14 @@ public class NotificationService implements NotificationServicePort {
     @Transactional
     public boolean receive(IncomingEvent event) {
         return NotificationRules.forEvent(event, ids.get(), now())
-                .map(notifications::insertIfAbsent)
+                .map(this::store)
                 .orElse(false);
+    }
+
+    /** A busy chat keeps one unread notification: newer messages refresh it instead of adding rows. */
+    private boolean store(Notification n) {
+        if (n.type() == Notification.Type.NEW_MESSAGE && notifications.refreshUnreadChat(n)) return true;
+        return notifications.insertIfAbsent(n);
     }
 
     @Override

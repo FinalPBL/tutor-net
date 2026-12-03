@@ -29,6 +29,9 @@ beforeEach(async () => {
     setDoc(doc(ctx.firestore(), room), { members: [learner, tutor], createdAt: new Date() }));
 });
 
+const seedMessage = (id) => env.withSecurityRulesDisabled((ctx) =>
+  setDoc(doc(ctx.firestore(), `${room}/messages/${id}`), { senderId: learner, text: 'hello', sentAt: new Date() }));
+
 test('members read the room and list it; others cannot', async () => {
   await assertSucceeds(getDoc(doc(db(learner), room)));
   await assertSucceeds(getDocs(query(collection(db(tutor), 'conversations'), where('members', 'array-contains', tutor))));
@@ -42,16 +45,23 @@ test('nobody but the service creates or changes rooms', async () => {
   await assertFails(setDoc(doc(db(stranger), 'conversations/c2'), { members: [stranger, tutor] }));
 });
 
-test('members send messages as themselves only', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
-  await assertSucceeds(getDoc(doc(db(tutor), `${room}/messages/m1`)));
+test('clients cannot write messages, even when they are members', async () => {
+  await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m2`), message(tutor)));
   await assertFails(setDoc(doc(db(stranger), `${room}/messages/m3`), message(stranger)));
-  await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
 });
 
-test('a message id is used once and messages are immutable', async () => {
-  await assertSucceeds(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
+test('members read seeded messages; strangers and anonymous users cannot', async () => {
+  await seedMessage('m1');
+  await assertSucceeds(getDoc(doc(db(learner), `${room}/messages/m1`)));
+  await assertSucceeds(getDocs(collection(db(tutor), `${room}/messages`)));
+  await assertFails(getDoc(doc(db(stranger), `${room}/messages/m1`)));
+  await assertFails(getDoc(doc(db(null), `${room}/messages/m1`)));
+});
+
+test('clients cannot recreate or change an existing message', async () => {
+  await seedMessage('m1');
+  await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner, 'edited')));
 });
 
