@@ -15,7 +15,7 @@ import {
 } from '@/shared/api/authErrors'
 import { ROUTES } from '@/shared/config'
 import { checkNewPassword, PASSWORD_ERRORS } from '@/features/auth-register/model/passwordPolicy'
-import { logout, login, register, requestVerification, verifyEmail } from '@/entities/session'
+import { logout, login, register, requestVerification, verifyEmail, confirmEmailChange } from '@/entities/session'
 import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/userApi'
 import { resolveAccountMode } from '@/features/account-mode/model/accountMode'
 import { createClientTelemetry } from '@/shared/observability/clientTelemetry'
@@ -135,6 +135,18 @@ describe('verification error contract (H-03)', () => {
     await verifyEmail(TOKEN)
     expect(adapter.mock.calls[0][0].url).toBe('/api/v1/auth/verification/confirm')
     expect(JSON.parse(adapter.mock.calls[0][0].data)).toEqual({ token: TOKEN })
+  })
+  test('confirmEmailChange posts to the authenticated email-change endpoint and clears local sessions', async () => {
+    stubBrowserStorage()
+    tokenStore.set('access-token', 'refresh-token')
+    const adapter = vi.fn(async config => ({ config, status: 204, data: '', headers: {} }))
+    api.defaults.adapter = adapter
+    await confirmEmailChange(TOKEN)
+    expect(adapter.mock.calls[0][0].url).toBe('/api/v1/users/me/email-changes/confirm')
+    expect(adapter.mock.calls[0][0].headers.Authorization).toBe('Bearer access-token')
+    expect(JSON.parse(adapter.mock.calls[0][0].data)).toEqual({ token: TOKEN })
+    expect(tokenStore.access).toBeNull()
+    expect(tokenStore.refresh).toBeNull()
   })
 })
 

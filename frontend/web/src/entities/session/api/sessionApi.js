@@ -31,6 +31,14 @@ export async function verifyEmail(token) {
   return data
 }
 
+// Identity revokes every session after an email change. Clear the local session only
+// when the request started in the same session, so a concurrent sign-in cannot be erased.
+export async function confirmEmailChange(token) {
+  const epoch = tokenStore.epoch
+  await api.post('/api/v1/users/me/email-changes/confirm', { token: token?.trim() })
+  if (tokenStore.epoch === epoch) tokenStore.clear()
+}
+
 // Forgot password (Identity: generic 202 for every email; the same answer is returned for
 // unknown, Google-only and disabled accounts, so the UI never reveals which one it is).
 export async function requestPasswordReset(email) {
