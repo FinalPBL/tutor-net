@@ -62,4 +62,18 @@ public interface AccountOperations {
     void assignRole(Caller caller, UUID userId, String role, boolean assigned, String reason);
 
     AccessContext accessContext(UUID userId);
+
+    /** What a Profile tutor-verification decision did to the TUTOR role. */
+    enum TutorRoleChange {
+        GRANTED,
+        REVOKED,
+        UNCHANGED,
+        UNKNOWN_USER
+    }
+
+    /**
+     * Applies Profile's tutor verification decision: VERIFIED grants TUTOR, REJECTED revokes it. Granting keeps
+     * sessions, so the next token refresh carries the role; revoking ends every session at once.
+     */
+    TutorRoleChange applyTutorVerification(UUID userId, boolean verified, UUID decidedBy);
 }
