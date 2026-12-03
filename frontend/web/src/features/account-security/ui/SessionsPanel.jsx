@@ -5,7 +5,7 @@ import { listSessions, logout, revokeAllSessions, revokeOtherSessions, revokeSes
 import { useSessionUserId } from '@/entities/profile'
 import { getSessionsErrorMessage } from '@/features/account-security/model/accountSecurityErrors'
 import { ROUTES } from '@/shared/config'
-import { ConfirmDialog, PillButton } from '@/shared/ui'
+import { ConfirmDialog, ProfileButton } from '@/shared/ui'
 
 const formatDate = value => {
   const date = value ? new Date(value) : null
@@ -49,19 +49,19 @@ export function SessionsPanel() {
     <section aria-label="Signed-in sessions" className="space-y-3">
       <h3 className="text-sm font-semibold text-stone-900">Signed-in sessions</h3>
       {sessions.isPending ? <p role="status" className="text-sm text-stone-500">Loading sessions…</p>
-        : sessions.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-700">{getSessionsErrorMessage(sessions.error)}<PillButton onClick={() => sessions.refetch()}>Try again</PillButton></div>
+        : sessions.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-700">{getSessionsErrorMessage(sessions.error)}<ProfileButton onClick={() => sessions.refetch()}>Try again</ProfileButton></div>
           : <ul className="space-y-2">{list.map(session => (
             <li key={session.sessionId} data-session-id={session.sessionId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 p-3 text-sm">
               <div>
                 <p className="font-medium text-stone-900">{session.current ? 'This device' : 'Other session'}</p>
                 <p className="text-xs text-stone-500">Signed in {formatDate(session.createdAt)} · last active {formatDate(session.lastUsedAt)}</p>
               </div>
-              {!session.current && <PillButton disabled={revoke.isPending} onClick={() => signOutOne(session.sessionId)}>Sign out</PillButton>}
+              {!session.current && <ProfileButton disabled={revoke.isPending} onClick={() => signOutOne(session.sessionId)}>Sign out</ProfileButton>}
             </li>
           ))}</ul>}
       <div aria-live="polite">{error && <p role="alert" className="text-sm text-red-700">{error}</p>}{notice && <p role="status" className="text-sm text-primary">{notice}</p>}</div>
-      <div className="flex flex-wrap justify-end gap-2">{list.some(session => !session.current) && <PillButton disabled={revokeOthers.isPending || revokeAll.isPending} onClick={signOutOthers}>{revokeOthers.isPending ? 'Signing out…' : 'Sign out other sessions'}</PillButton>}<PillButton disabled={revokeAll.isPending || !sessions.isSuccess} onClick={() => setConfirmAll(true)}>{revokeAll.isPending ? 'Signing out…' : 'Sign out everywhere'}</PillButton></div>
-      <ConfirmDialog open={confirmAll} title="Sign out of every session, including this one?" confirmLabel="Sign out everywhere" cancelLabel="Cancel" onCancel={() => setConfirmAll(false)} onConfirm={signOutEverywhere} />
+      <div className="flex flex-wrap justify-end gap-2">{list.some(session => !session.current) && <ProfileButton disabled={revokeOthers.isPending || revokeAll.isPending} onClick={signOutOthers}>{revokeOthers.isPending ? 'Signing out…' : 'Sign out other sessions'}</ProfileButton>}<ProfileButton disabled={revokeAll.isPending || !sessions.isSuccess} onClick={() => setConfirmAll(true)}>{revokeAll.isPending ? 'Signing out…' : 'Sign out everywhere'}</ProfileButton></div>
+      <ConfirmDialog buttonComponent={ProfileButton} open={confirmAll} title="Sign out of every session, including this one?" confirmLabel="Sign out everywhere" cancelLabel="Cancel" onCancel={() => setConfirmAll(false)} onConfirm={signOutEverywhere} />
     </section>
   )
 }

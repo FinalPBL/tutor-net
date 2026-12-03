@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MultiSelectField, PillButton } from '@/shared/ui'
+import { MultiSelectField, ProfileButton } from '@/shared/ui'
 import { describeCatalogRef, splitTeachingPairs, toTeachingPairs, useDeclareSkills, useDeclareTeachingPairs, useGrades, useSkillCatalog, useSkillLookup, useSubjects, useTutorCapability } from '@/entities/skill'
 import { getSkillErrorMessage } from '@/features/edit-tutor-profile/model/skillErrors'
 import { QueryNotice, TutorFields, TutorSection } from '@/features/edit-tutor-profile/ui/TutorSection'
@@ -16,9 +16,9 @@ export function TeachingCapabilitySection({ tutorUserId }) {
   const skillIds = Array.isArray(capability.data?.skillIds) ? capability.data.skillIds : []
   const skillNames = skillIds.map(id => allSkills.data?.find(item => item.id === id)?.name ?? 'Unknown skill').join(', ')
   const names = (ids, catalog, noun) => ids.map(id => describeCatalogRef(catalog, id, noun).label).join(', ')
-  return <TutorSection title="Teaching capabilities" action={capability.isSuccess && !editing ? <PillButton onClick={() => { setEditing(true); setNotice('') }}>Edit</PillButton> : null}>
+  return <TutorSection title="Teaching capabilities" action={capability.isSuccess && !editing ? <ProfileButton onClick={() => { setEditing(true); setNotice('') }}>Edit</ProfileButton> : null}>
     {capability.isPending ? <p role="status" className="text-sm text-stone-500">Loading subjects and grades…</p>
-      : capability.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">{getSkillErrorMessage(capability.error)}<PillButton onClick={() => capability.refetch()}>Try again</PillButton></div>
+      : capability.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">{getSkillErrorMessage(capability.error)}<ProfileButton onClick={() => capability.refetch()}>Try again</ProfileButton></div>
         : editing ? <CapabilityForm tutorUserId={tutorUserId} subjectIds={subjectIds} gradeIds={gradeIds} skillIds={skillIds} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setNotice('Teaching capabilities saved.') }} />
           : <TutorFields fields={[['Subjects', lookup.subjects ? names(subjectIds, lookup.subjects, 'subject') : ''], ['Grades', lookup.grades ? names(gradeIds, lookup.grades, 'grade') : ''], ['Skills', allSkills.data ? skillNames : '']]} />}
     <QueryNotice notice={notice} />
@@ -54,7 +54,7 @@ function CapabilityForm({ tutorUserId, subjectIds, gradeIds, skillIds, onClose, 
     } catch (failure) { setError(getSkillErrorMessage(failure)) }
   }
   if (subjects.isPending || grades.isPending) return <p role="status" className="text-sm text-stone-500">Loading the subject catalog…</p>
-  if (subjects.isError || grades.isError) return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">{getSkillErrorMessage(subjects.error ?? grades.error)}<PillButton onClick={() => { subjects.refetch(); grades.refetch() }}>Try again</PillButton></div>
+  if (subjects.isError || grades.isError) return <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-600">{getSkillErrorMessage(subjects.error ?? grades.error)}<ProfileButton onClick={() => { subjects.refetch(); grades.refetch() }}>Try again</ProfileButton></div>
   return <form noValidate aria-label="Teaching capabilities" aria-busy={declare.isPending} onSubmit={submit}>
     <MultiSelectField id="capability-subjects" label="Subjects you teach" options={subjects.data} values={selected.subjects} onToggle={id => toggle('subjects', id)} disabled={declare.isPending} />
     <MultiSelectField id="capability-grades" label="Grades" options={grades.data} values={selected.grades} onToggle={id => toggle('grades', id)} disabled={declare.isPending} />
@@ -64,8 +64,8 @@ function CapabilityForm({ tutorUserId, subjectIds, gradeIds, skillIds, onClose, 
     {skills.isError && <p className="mb-5 text-xs text-stone-500">Skills are unavailable right now; subjects and grades can still be saved.</p>}
     {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
     <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-4">
-      <PillButton type="submit" variant="solid" disabled={declare.isPending}>{declare.isPending ? 'Saving…' : 'Save capabilities'}</PillButton>
-      <PillButton disabled={declare.isPending} onClick={onClose}>Cancel</PillButton>
+      <ProfileButton type="submit" variant="solid" disabled={declare.isPending}>{declare.isPending ? 'Saving…' : 'Save capabilities'}</ProfileButton>
+      <ProfileButton disabled={declare.isPending} onClick={onClose}>Cancel</ProfileButton>
     </div>
   </form>
 }

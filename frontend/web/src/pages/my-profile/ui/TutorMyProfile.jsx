@@ -1,3 +1,4 @@
+import { ProfileSecurityLinks } from '@/shared/ui'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
@@ -9,7 +10,7 @@ import { ChangeAvatar } from '@/features/edit-profile/ui/ChangeAvatar'
 import { EducationSection } from '@/features/edit-education'
 import { CertificatesSection, ExperienceSection, RatesSection, TeachingCapabilitySection, TeachingDetailsSection, VerificationCard } from '@/features/edit-tutor-profile'
 import { ROUTES } from '@/shared/config'
-import { Avatar, Badge, Dialog, PillButton } from '@/shared/ui'
+import { Avatar, Badge, Dialog, ProfileButton } from '@/shared/ui'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { ProfileFacts, ProfileHero, ProfilePageShell, ProfileSection } from '@/widgets/profile-page'
 import logo from '@/shared/assets/logo.png'
@@ -37,7 +38,7 @@ export function TutorMyProfile({ account }) {
     {profile && <VerificationCard tutor={tutor} />}
     <LearningRelationshipsCard role="tutor" title="My learners" />
     <ProfileSection title="Account & Security">
-      <div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>
+      <ProfileSecurityLinks onSelect={setSecurity} />
     </ProfileSection>
   </>
   return <>
@@ -48,8 +49,8 @@ export function TutorMyProfile({ account }) {
         meta={<span className="break-all">{email || (identity.isPending ? 'Loading email…' : '')}</span>}
         badges={account.user.roles.map(role => <Badge key={role}>{role.toUpperCase()}</Badge>)}
         actions={profile && <>
-          {tutor && <Link to={ROUTES.publicTutor(profile.userId)} className="inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">View public profile</Link>}
-          {!editing && <PillButton onClick={() => { setEditing(true); setMessage(null) }}>Edit Profile</PillButton>}
+          {tutor && <Link to={ROUTES.publicTutor(profile.userId)} className="inline-flex min-h-10 items-center rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">View public profile</Link>}
+          {!editing && <ProfileButton onClick={() => { setEditing(true); setMessage(null) }}>Edit Profile</ProfileButton>}
           {!editing && profile.avatarUrl && <RemovePhotoButton onRemoved={() => setMessage({ ok: true, text: 'Photo removed.' })} onError={text => setMessage({ ok: false, text })} />}
         </>}
       >
@@ -72,7 +73,7 @@ export function TutorMyProfile({ account }) {
     </ProfilePageShell>
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
       {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <AccountSettings /> : null}
-      {security && security !== 'Change Password' && <PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton>}
+      {security && security !== 'Change Password' && <ProfileButton className="mt-5" onClick={() => setSecurity('')}>Close</ProfileButton>}
     </Dialog>
   </>
 }

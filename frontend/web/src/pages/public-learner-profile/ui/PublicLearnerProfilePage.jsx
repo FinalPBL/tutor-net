@@ -1,6 +1,7 @@
+import { ProfileItem } from '@/shared/ui'
 import { useNavigate, useParams } from 'react-router-dom'
 import { formatLocation, getProfileErrorMessage, initialsOf, useAvatarImage, usePublicLearner } from '@/entities/profile'
-import { Avatar, Badge, PillButton } from '@/shared/ui'
+import { Avatar, Badge, ProfileButton } from '@/shared/ui'
 import { ProfileBackLink, ProfileHero, ProfilePageShell, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
 import { AppHeader } from '@/widgets/app-header'
 import logo from '@/shared/assets/logo.png'
@@ -21,7 +22,7 @@ export function PublicLearnerProfilePage() {
     <ProfilePageShell header={<AppHeader logoSrc={logo} />} back={<ProfileBackLink onClick={() => navigate(-1)}>Back</ProfileBackLink>}>
       {notFound ? <ProfileUnavailable title="Learner profile not available" />
         : query.isPending ? <p role="status" className="text-sm text-stone-500">Loading learner profile…</p>
-          : query.isError ? <div role="alert" className="text-sm text-red-600"><p>{getProfileErrorMessage(query.error)}</p><PillButton className="mt-3" onClick={() => query.refetch()}>Try again</PillButton></div>
+          : query.isError ? <div role="alert" className="text-sm text-red-600"><p>{getProfileErrorMessage(query.error)}</p><ProfileButton className="mt-3" onClick={() => query.refetch()}>Try again</ProfileButton></div>
             : <>
               <ProfileHero
                 avatar={<Avatar initials={initialsOf(data.fullName)} name={data.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
@@ -31,7 +32,7 @@ export function PublicLearnerProfilePage() {
               >
                 {data.bio && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-stone-800">{data.bio}</p>}
               </ProfileHero>
-              {data.educations?.length > 0 && <ProfileSection title="Education"><ul className="divide-y divide-stone-200">{data.educations.map(item => <li key={item.id} className="py-3 text-sm first:pt-0 last:pb-0"><p className="font-medium text-stone-900">{item.institutionName}</p>{(item.degree || item.fieldOfStudy) && <p className="text-stone-600">{[item.degree, item.fieldOfStudy].filter(Boolean).join(' · ')}</p>}</li>)}</ul></ProfileSection>}
+              {data.educations?.length > 0 && <ProfileSection title="Education"><ul className="divide-y divide-stone-200">{data.educations.map(item => <ProfileItem key={item.id}><div className="min-w-0"><p className="font-medium text-stone-900">{item.institutionName}</p>{(item.degree || item.fieldOfStudy) && <p className="text-stone-600">{[item.degree, item.fieldOfStudy].filter(Boolean).join(' · ')}</p>}</div></ProfileItem>)}</ul></ProfileSection>}
             </>}
     </ProfilePageShell>
   )

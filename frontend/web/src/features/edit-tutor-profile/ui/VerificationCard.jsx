@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, PillButton } from '@/shared/ui'
+import { ProfileVerificationBadge, ProfileButton } from '@/shared/ui'
 import { VERIFICATION_STATUS } from '@/shared/constants'
 import { getTutorProfileErrorMessage, useTutorProfileMutation } from '@/entities/profile'
 import { VERIFICATION_COPY } from '@/features/edit-tutor-profile/model/tutorProfile'
@@ -20,11 +20,11 @@ export function VerificationCard({ tutor }) {
   }
   return <TutorSection title="Verification">
     {!tutor ? <p className="text-sm text-stone-500">Create your tutor profile to start verification.</p> : <>
-      <Badge>{copy?.label ?? 'Status unavailable'}</Badge>
+      <ProfileVerificationBadge status={status}>{copy?.label ?? 'Status unavailable'}</ProfileVerificationBadge>
       {copy && <p className="mt-2 text-sm text-stone-600">{copy.text}</p>}
       <p className="mt-3 text-sm text-stone-600">Public profile: <span className="font-medium text-stone-800">{tutor.visibility === 'PUBLIC' ? 'Visible to learners' : 'Hidden'}</span></p>
       {tutor.visibility !== 'PUBLIC' && Array.isArray(tutor.missingFields) && tutor.missingFields.length > 0 && <p className="mt-1 text-xs text-stone-500">To show it, add: {tutor.missingFields.map(field => ({ fullName: 'full name', experienceYears: 'years of experience', teachingMode: 'teaching mode' }[field] ?? field)).join(', ')}.</p>}
-      {status === VERIFICATION_STATUS.REJECTED && <PillButton className="mt-3" variant="solid" disabled={request.isPending} onClick={resubmit}>{request.isPending ? 'Requesting…' : 'Request verification again'}</PillButton>}
+      {status === VERIFICATION_STATUS.REJECTED && <ProfileButton className="mt-3" variant="solid" disabled={request.isPending} onClick={resubmit}>{request.isPending ? 'Requesting…' : 'Request verification again'}</ProfileButton>}
     </>}
     <QueryNotice notice={notice} error={error} />
   </TutorSection>

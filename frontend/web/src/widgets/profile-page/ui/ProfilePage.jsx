@@ -1,6 +1,6 @@
 // The test renderer uses the classic JSX runtime.
 // eslint-disable-next-line no-unused-vars
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftIcon, Card } from '@/shared/ui'
 
@@ -12,6 +12,19 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 // Navbar + one content column, or content + a side column that stays in view on wide screens.
 export function ProfilePageShell({ header, back = null, aside = null, children }) {
+  const hasAside = Boolean(aside)
+  const asideRef = useRef(null)
+  const [fits, setFits] = useState(false)
+  useEffect(() => {
+    const node = asideRef.current
+    if (!node) return
+    const measure = () => setFits(node.getBoundingClientRect().height <= window.innerHeight - 112)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    window.addEventListener('resize', measure)
+    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
+  }, [hasAside])
   return (
     <div className="min-h-screen bg-stone-100">
       {header}
@@ -21,7 +34,7 @@ export function ProfilePageShell({ header, back = null, aside = null, children }
           {children}
         </main>
         {aside && (
-          <aside aria-label="Profile side panel" className="min-w-0 space-y-4 lg:sticky lg:top-[5.5rem] lg:-m-1 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:p-1 lg:[scrollbar-width:thin]">
+          <aside ref={asideRef} aria-label="Profile side panel" className={`min-w-0 space-y-4 ${fits ? 'lg:sticky lg:top-[5.5rem]' : ''}`}>
             {aside}
           </aside>
         )}
@@ -57,17 +70,7 @@ export function ProfileHero({ avatar, name, meta = null, badges = null, actions 
   )
 }
 
-export function ProfileSection({ title, action = null, id, children }) {
-  return (
-    <Card as="section" padding="compact" className="sm:p-5" aria-labelledby={id}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="text-lg font-semibold text-stone-900">{title}</h2>
-        {action}
-      </div>
-      <div className="mt-3">{children}</div>
-    </Card>
-  )
-}
+export { ProfileSection } from '@/shared/ui/molecules/ProfileSections'
 
 // Label/value pairs; `wide` items take the whole row (About me, bio).
 export function ProfileFacts({ fields, empty = 'Not added yet' }) {

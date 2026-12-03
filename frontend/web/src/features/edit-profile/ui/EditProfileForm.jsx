@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TextField, TextAreaField, PillButton, ConfirmDialog, SelectField } from '@/shared/ui'
+import { TextField, TextAreaField, ProfileButton, ConfirmDialog, SelectField } from '@/shared/ui'
 import { getFieldErrors, getProfileErrorMessage, serverFieldErrors, toLocationOptions, toPersonalPatch, useLocations, useUpdateMyProfile, validatePersonalFields } from '@/entities/profile'
 import { useUnsavedNavigation } from '@/shared/model/useUnsavedNavigation'
 
@@ -45,8 +45,8 @@ export function EditProfileForm({ initialValues, onClose, onSaved }) {
     {locations.isError && <p role="alert" className="text-xs text-red-600">{getProfileErrorMessage(locations.error)}</p>}
     <TextAreaField id="profile-bio" label="About me (optional)" value={values.bio} onChange={change('bio')} error={fieldErrors.bio} hint="Up to 500 characters." />
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-    <div className="flex flex-wrap gap-3 border-t border-stone-200 pt-4"><PillButton className="min-h-11 px-5" type="submit" variant="solid" disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save Profile'}</PillButton><PillButton className="min-h-11 px-5" disabled={update.isPending} onClick={() => dirty ? setCancel(true) : onClose()}>Cancel</PillButton></div>
-    <ConfirmDialog open={cancel || blocker.state === 'blocked'} title="Discard unsaved profile changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+    <div className="flex flex-wrap gap-3 border-t border-stone-200 pt-4"><ProfileButton type="submit" variant="solid" disabled={update.isPending}>{update.isPending ? 'Saving…' : 'Save Profile'}</ProfileButton><ProfileButton disabled={update.isPending} onClick={() => dirty ? setCancel(true) : onClose()}>Cancel</ProfileButton></div>
+    <ConfirmDialog buttonComponent={ProfileButton} open={cancel || blocker.state === 'blocked'} title="Discard unsaved profile changes?" confirmLabel="Discard" cancelLabel="Keep editing"
       onCancel={() => { setCancel(false); blocker.reset?.() }} onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed(); else onClose() }} />
     {blocker.guard}
   </form>

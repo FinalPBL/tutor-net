@@ -1,5 +1,6 @@
+import { ProfileItem, ProfileAddButton, ProfileIconButton, ProfileVerificationBadge, FileIcon } from '@/shared/ui'
 import { useState } from 'react'
-import { Badge, ConfirmDialog, PillButton, TextField } from '@/shared/ui'
+import { ConfirmDialog, ProfileButton, TextField } from '@/shared/ui'
 import { getTutorProfileErrorMessage, profileApi, safeImageUrl, useTutorProfileMutation } from '@/entities/profile'
 import { CERTIFICATE_ACCEPT, CERTIFICATE_STATUS_LABELS, certificateFileError, validateCertificate } from '@/features/edit-tutor-profile/model/tutorProfile'
 import { QueryNotice, TutorSection } from '@/features/edit-tutor-profile/ui/TutorSection'
@@ -45,30 +46,30 @@ export function CertificatesSection({ tutor }) {
     try { await remove.mutateAsync(target.id); setNotice('Certificate removed.') } catch (failure) { setError(getTutorProfileErrorMessage(failure)) }
   }
 
-  return <TutorSection title="Certificates" action={tutor && !editing ? <PillButton disabled={busy} onClick={() => open('new')}>Add certificate</PillButton> : null}>
+  return <TutorSection title="Certificates" action={tutor && !editing ? <ProfileAddButton disabled={busy} onClick={() => open('new')}>Add certificate</ProfileAddButton> : null}>
     {!tutor ? <p className="text-sm text-stone-500">Create your tutor profile first.</p> : <>
       {!items.length && editing !== 'new' && <p className="text-sm text-stone-500">No certificates added yet.</p>}
       {items.length > 0 && <ul className="divide-y divide-stone-200">{items.map(item => editing === item.id
         ? <li key={item.id} className="py-3"><CertificateForm certificate={item} update={update} replace={replace} onClose={() => setEditing(null)} onSaved={text => { setEditing(null); setLinks(current => ({ ...current, [item.id]: null })); setNotice(text) }} /></li>
-        : <li key={item.id} data-certificate-id={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+        : <ProfileItem key={item.id} data-certificate-id={item.id}>
           <div className="min-w-0 text-sm">
             <p className="break-words font-medium text-stone-900">{item.certificateName}</p>
             {item.issuer && <p className="mt-1 break-words text-stone-600">{item.issuer}</p>}
-            <div className="mt-2"><Badge>{CERTIFICATE_STATUS_LABELS[item.verificationStatus] ?? 'Status unavailable'}</Badge></div>
+            <div className="mt-2"><ProfileVerificationBadge status={item.verificationStatus}>{CERTIFICATE_STATUS_LABELS[item.verificationStatus] ?? 'Status unavailable'}</ProfileVerificationBadge></div>
           </div>
           {!editing && <div className="flex shrink-0 flex-wrap gap-2">
             {links[item.id]?.url
-              ? <a href={links[item.id].url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-9 items-center rounded-full border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary/5">Open file</a>
-              : <PillButton disabled={busy || links[item.id]?.loading} aria-label={`View file: ${item.certificateName}`} onClick={() => getLink(item)}>{links[item.id]?.loading ? 'Opening…' : 'View file'}</PillButton>}
-            {item.verificationStatus === 'REJECTED' && <PillButton disabled={busy} aria-label={`Request review again: ${item.certificateName}`} onClick={() => requestReview(item)}>Request review again</PillButton>}
-            <PillButton disabled={busy} aria-label={`Edit certificate: ${item.certificateName}`} onClick={() => open(item.id)}>Edit</PillButton>
-            <PillButton disabled={busy} aria-label={`Delete certificate: ${item.certificateName}`} onClick={() => setPendingDelete(item)}>Delete</PillButton>
+              ? <a href={links[item.id].url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-stone-300 px-3 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><FileIcon className="mr-2 h-4 w-4" />Open file</a>
+              : <ProfileButton disabled={busy || links[item.id]?.loading} aria-label={`View file: ${item.certificateName}`} onClick={() => getLink(item)}><FileIcon className="h-4 w-4" />{links[item.id]?.loading ? 'Opening…' : 'View file'}</ProfileButton>}
+            {item.verificationStatus === 'REJECTED' && <ProfileButton disabled={busy} aria-label={`Request review again: ${item.certificateName}`} onClick={() => requestReview(item)}>Request review again</ProfileButton>}
+            <ProfileIconButton disabled={busy} aria-label={`Edit certificate: ${item.certificateName}`} onClick={() => open(item.id)}>Edit</ProfileIconButton>
+            <ProfileIconButton disabled={busy} aria-label={`Delete certificate: ${item.certificateName}`} onClick={() => setPendingDelete(item)}>Delete</ProfileIconButton>
           </div>}
-        </li>)}</ul>}
+        </ProfileItem>)}</ul>}
       {editing === 'new' && <CertificateForm create={create} onClose={() => setEditing(null)} onSaved={text => { setEditing(null); setNotice(text) }} />}
     </>}
     <QueryNotice notice={notice} error={error} />
-    <ConfirmDialog open={Boolean(pendingDelete)} title={`Delete ${pendingDelete?.certificateName ?? 'this certificate'}?`} confirmLabel="Delete" cancelLabel="Keep" onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />
+    <ConfirmDialog buttonComponent={ProfileButton} open={Boolean(pendingDelete)} title={`Delete ${pendingDelete?.certificateName ?? 'this certificate'}?`} confirmLabel="Delete" cancelLabel="Keep" onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />
   </TutorSection>
 }
 
@@ -111,14 +112,14 @@ function CertificateForm({ certificate, create, update, replace, onClose, onSave
       <TextField id="certificate-issuer" label="Issuer (optional)" value={values.issuer} error={errors.issuer} onChange={event => setValues(current => ({ ...current, issuer: event.target.value }))} />
       <div>
         <label htmlFor="certificate-file" className="mb-2 block text-sm font-medium">{certificate ? 'Replace file (optional)' : 'File'}{!certificate && <span className="ml-1 text-red-600">*</span>}</label>
-        <input id="certificate-file" type="file" accept={CERTIFICATE_ACCEPT} aria-describedby="certificate-file-hint" aria-invalid={errors.file ? true : undefined} onChange={event => { setFile(event.target.files?.[0] ?? null); setErrors(current => ({ ...current, file: undefined })) }} className="block w-full text-sm text-stone-700 file:mr-3 file:rounded-full file:border file:border-primary file:bg-white file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary" />
+        <input id="certificate-file" type="file" accept={CERTIFICATE_ACCEPT} aria-describedby="certificate-file-hint" aria-invalid={errors.file ? true : undefined} onChange={event => { setFile(event.target.files?.[0] ?? null); setErrors(current => ({ ...current, file: undefined })) }} className="block w-full text-sm text-stone-700 file:mr-3 file:rounded-lg file:border file:border-primary file:bg-white file:px-4 file:py-2 file:text-sm file:font-semibold file:text-primary" />
         <p id="certificate-file-hint" className={`mt-1.5 text-xs ${errors.file ? 'text-red-600' : 'text-neutral-500'}`}>{errors.file || 'PDF, JPG or PNG, up to 10 MB.'}</p>
       </div>
     </fieldset>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-4">
-      <PillButton type="submit" variant="solid" disabled={busy}>{busy ? 'Saving…' : certificate ? 'Save certificate' : 'Upload certificate'}</PillButton>
-      <PillButton disabled={busy} onClick={onClose}>Cancel</PillButton>
+      <ProfileButton type="submit" variant="solid" disabled={busy}>{busy ? 'Saving…' : certificate ? 'Save certificate' : 'Upload certificate'}</ProfileButton>
+      <ProfileButton disabled={busy} onClick={onClose}>Cancel</ProfileButton>
     </div>
   </form>
 }

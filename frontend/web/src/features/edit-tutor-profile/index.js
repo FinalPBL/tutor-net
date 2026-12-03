@@ -4,4 +4,4 @@ export { ExperienceSection } from '@/features/edit-tutor-profile/ui/ExperienceSe
 export { CertificatesSection } from '@/features/edit-tutor-profile/ui/CertificatesSection'
 export { RatesSection } from '@/features/edit-tutor-profile/ui/RatesSection'
 export { VerificationCard } from '@/features/edit-tutor-profile/ui/VerificationCard'
-export { formatApiTeachingMode, formatRate, formatTeachingAreas, formatExperienceDates, CERTIFICATE_STATUS_LABELS, VERIFICATION_COPY } from '@/features/edit-tutor-profile/model/tutorProfile'
+export { RATE_UNIT_LABELS, formatApiTeachingMode, formatRate, formatTeachingAreas, formatExperienceDates, CERTIFICATE_STATUS_LABELS, VERIFICATION_COPY } from '@/features/edit-tutor-profile/model/tutorProfile'

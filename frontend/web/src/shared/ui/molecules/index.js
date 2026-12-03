@@ -16,3 +16,5 @@ export { Dialog } from '@/shared/ui/molecules/Dialog'
 export { ScrollFade } from '@/shared/ui/molecules/ScrollFade'
 export { PageHeaderCard } from '@/shared/ui/molecules/PageHeaderCard'
 export { FeatureUnavailable } from '@/shared/ui/molecules/FeatureUnavailable'
+
+export * from './ProfileSections'

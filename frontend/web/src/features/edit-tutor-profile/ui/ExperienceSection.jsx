@@ -1,5 +1,6 @@
+import { ProfileItem, ProfileAddButton, ProfileIconButton } from '@/shared/ui'
 import { useState } from 'react'
-import { ConfirmDialog, PillButton, TextAreaField, TextField } from '@/shared/ui'
+import { ConfirmDialog, ProfileButton, TextAreaField, TextField } from '@/shared/ui'
 import { getFieldErrors, getTutorProfileErrorMessage, serverFieldErrors, useTutorProfileMutation } from '@/entities/profile'
 import { useUnsavedNavigation } from '@/shared/model/useUnsavedNavigation'
 import { EMPTY_EXPERIENCE, formatExperienceDates, toExperiencePayload, toExperienceValues, validateExperience } from '@/features/edit-tutor-profile/model/tutorProfile'
@@ -23,12 +24,12 @@ export function ExperienceSection({ tutor }) {
     setPendingDelete(null); setNotice(''); setError('')
     try { await remove.mutateAsync(target.id); setNotice('Experience removed.') } catch (failure) { setError(getTutorProfileErrorMessage(failure)) }
   }
-  return <TutorSection title="Experience" action={tutor && !editing ? <PillButton disabled={busy} onClick={() => open('new')}>Add experience</PillButton> : null}>
+  return <TutorSection title="Experience" action={tutor && !editing ? <ProfileAddButton disabled={busy} onClick={() => open('new')}>Add experience</ProfileAddButton> : null}>
     {!tutor ? <p className="text-sm text-stone-500">Create your tutor profile first.</p> : <>
       {!items.length && editing !== 'new' && <p className="text-sm text-stone-500">No experience added yet.</p>}
       {items.length > 0 && <ul className="divide-y divide-stone-200">{items.map(item => editing === item.id
         ? <li key={item.id} className="py-3"><ExperienceForm id={item.id} initialValues={toExperienceValues(item)} mutation={update} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice('Experience updated.') }} /></li>
-        : <li key={item.id} data-experience-id={item.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-start sm:justify-between">
+        : <ProfileItem key={item.id} data-experience-id={item.id}>
           <div className="min-w-0 text-sm">
             <p className="break-words font-medium text-stone-900">{item.title || 'Untitled experience'}</p>
             {item.organization && <p className="mt-1 break-words text-stone-600">{item.organization}</p>}
@@ -36,14 +37,14 @@ export function ExperienceSection({ tutor }) {
             {item.description && <p className="mt-2 whitespace-pre-wrap break-words text-stone-700">{item.description}</p>}
           </div>
           {!editing && <div className="flex shrink-0 gap-2">
-            <PillButton disabled={busy} aria-label={`Edit experience: ${item.title}`} onClick={() => open(item.id)}>Edit</PillButton>
-            <PillButton disabled={busy} aria-label={`Delete experience: ${item.title}`} onClick={() => setPendingDelete(item)}>Delete</PillButton>
+            <ProfileIconButton disabled={busy} aria-label={`Edit experience: ${item.title}`} onClick={() => open(item.id)}>Edit</ProfileIconButton>
+            <ProfileIconButton disabled={busy} aria-label={`Delete experience: ${item.title}`} onClick={() => setPendingDelete(item)}>Delete</ProfileIconButton>
           </div>}
-        </li>)}</ul>}
+        </ProfileItem>)}</ul>}
       {editing === 'new' && <ExperienceForm initialValues={EMPTY_EXPERIENCE} mutation={create} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setNotice('Experience added.') }} />}
     </>}
     <QueryNotice notice={notice} error={error} />
-    <ConfirmDialog open={Boolean(pendingDelete)} title={`Delete ${pendingDelete?.title || 'this experience'}?`} confirmLabel="Delete" cancelLabel="Keep" onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />
+    <ConfirmDialog buttonComponent={ProfileButton} open={Boolean(pendingDelete)} title={`Delete ${pendingDelete?.title || 'this experience'}?`} confirmLabel="Delete" cancelLabel="Keep" onCancel={() => setPendingDelete(null)} onConfirm={confirmDelete} />
   </TutorSection>
 }
 
@@ -83,10 +84,10 @@ function ExperienceForm({ id, initialValues, mutation, onClose, onSaved }) {
     </fieldset>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-4">
-      <PillButton type="submit" variant="solid" disabled={mutation.isPending}>{mutation.isPending ? 'Saving…' : 'Save experience'}</PillButton>
-      <PillButton disabled={mutation.isPending} onClick={() => (dirty ? setCancel(true) : onClose())}>Cancel</PillButton>
+      <ProfileButton type="submit" variant="solid" disabled={mutation.isPending}>{mutation.isPending ? 'Saving…' : 'Save experience'}</ProfileButton>
+      <ProfileButton disabled={mutation.isPending} onClick={() => (dirty ? setCancel(true) : onClose())}>Cancel</ProfileButton>
     </div>
-    <ConfirmDialog open={cancel || blocker.state === 'blocked'} title="Discard unsaved experience changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+    <ConfirmDialog buttonComponent={ProfileButton} open={cancel || blocker.state === 'blocked'} title="Discard unsaved experience changes?" confirmLabel="Discard" cancelLabel="Keep editing"
       onCancel={() => { setCancel(false); blocker.reset?.() }} onConfirm={() => { if (blocker.state === 'blocked') blocker.proceed(); else onClose() }} />
     {blocker.guard}
   </form>

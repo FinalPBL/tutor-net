@@ -1,3 +1,4 @@
+import { ProfileSecurityLinks } from '@/shared/ui'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
 import { useState } from 'react'
@@ -8,7 +9,7 @@ import { ChangeAvatar } from '@/features/edit-profile/ui/ChangeAvatar'
 import { EducationSection } from '@/features/edit-education'
 import { LearnerCompletionDetails, ProfileStatus, formatLocation, getLearnerCompletion, initialsOf, toPersonalValues, useAvatarImage, useCurrentAccount, useMyProfile } from '@/entities/profile'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
-import { Avatar, Badge, Dialog, GraduationCapIcon, PencilIcon, PillButton } from '@/shared/ui'
+import { Avatar, Badge, Dialog, GraduationCapIcon, PencilIcon, ProfileButton } from '@/shared/ui'
 import { ProfileFacts, ProfileHero, ProfilePageShell, ProfileSection } from '@/widgets/profile-page'
 import { ROUTES } from '@/shared/config'
 import { isLoggedIn } from '@/entities/session'
@@ -44,14 +45,14 @@ export function MyProfilePage() {
   const securityPanel = (
     <ProfileSection title="Account & Security">
       <p className="text-sm text-stone-600">Change your password or review where your account is signed in.</p>
-      <div className="mt-3 flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div>
+      <ProfileSecurityLinks onSelect={setSecurity} />
     </ProfileSection>
   )
   // Tutor registration has no API yet (BE-012): this only leads to the Become a Tutor page.
   const becomeTutor = account.applicationLabel && (
     <ProfileSection title={applicationLabel}>
       <p className="text-sm leading-relaxed text-stone-600">Share your knowledge and teach learners on TutorNET, with the account you already use.</p>
-      <button type="button" onClick={openTutorApplication} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><GraduationCapIcon className="h-4 w-4" />{applicationLabel}</button>
+      <button type="button" onClick={openTutorApplication} className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><GraduationCapIcon className="h-4 w-4" />{applicationLabel}</button>
     </ProfileSection>
   )
   return <>
@@ -62,7 +63,7 @@ export function MyProfilePage() {
         meta={<span className="break-all">{emailText}</span>}
         badges={user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}
         actions={editable && !editing && <>
-          <PillButton className="inline-flex items-center gap-2" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</PillButton>
+          <ProfileButton className="inline-flex items-center gap-2" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</ProfileButton>
           {profile.avatarUrl && <RemovePhotoButton onRemoved={() => setPhotoMessage({ ok: true, text: 'Photo removed.' })} onError={text => setPhotoMessage({ ok: false, text })} />}
         </>}
       >
@@ -75,7 +76,7 @@ export function MyProfilePage() {
           : <ProfileFacts fields={[{ label: 'Full name', value: personal.fullName }, { label: 'Location', value: personal.location }, { label: 'About me', value: personal.bio, wide: true }]} />}
         {updated && <p role="status" className="mt-3 text-sm text-primary">Profile updated.</p>}
       </ProfileSection>
-      {account.mode === 'learner' && <ProfileSection title="Learner Profile" action={<span className="shrink-0 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{completion.summary}</span>}>
+      {account.mode === 'learner' && <ProfileSection title="Learner Profile" action={<span className="shrink-0 rounded-lg bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">{completion.summary}</span>}>
         <p className="text-sm text-stone-600">{completion.status}{completion.complete ? '. Find Tutors and Post Learning Request are available.' : ''}</p>
         {editable && <LearnerCompletionDetails completion={completion} className="mt-3" />}
         {editable && profile.learner && <div className="mt-4"><ProfileFacts fields={[{ label: 'Grade', value: profile.learner.currentGrade }, { label: 'Location', value: personal.location }]} /></div>}
@@ -85,7 +86,7 @@ export function MyProfilePage() {
     </ProfilePageShell>
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
       {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <AccountSettings /> : null}
-      {security && security !== 'Change Password' && <PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton>}
+      {security && security !== 'Change Password' && <ProfileButton className="mt-5" onClick={() => setSecurity('')}>Close</ProfileButton>}
     </Dialog>
   </>
 }

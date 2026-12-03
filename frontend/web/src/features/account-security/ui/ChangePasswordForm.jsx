@@ -4,7 +4,7 @@ import { changePassword, logout } from '@/entities/session'
 import { checkNewPassword, getPasswordErrorMessage } from '@/features/auth-register/model/passwordPolicy'
 import { getChangePasswordErrorMessage } from '@/features/account-security/model/accountSecurityErrors'
 import { ROUTES } from '@/shared/config'
-import { PillButton, TextField } from '@/shared/ui'
+import { ProfileButton, TextField } from '@/shared/ui'
 
 // POST /api/v1/users/me/password. The new password follows the same policy as registration and
 // reset. A successful change ends every session (Identity bumps the account's auth version), so the
@@ -50,7 +50,7 @@ export function ChangePasswordForm({ onCancel }) {
   if (done) return (
     <div className="space-y-4">
       <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Your password was changed. For your security, every session was signed out — sign in again with your new password.</p>
-      <div className="flex justify-end"><PillButton variant="solid" onClick={signInAgain}>Sign in again</PillButton></div>
+      <div className="flex justify-end"><ProfileButton variant="solid" onClick={signInAgain}>Sign in again</ProfileButton></div>
     </div>
   )
   return (
@@ -62,8 +62,8 @@ export function ChangePasswordForm({ onCancel }) {
       </fieldset>
       <div aria-live="polite">{error && <p role="alert" className="text-sm text-red-700">{error}</p>}</div>
       <div className="flex justify-end gap-2">
-        <PillButton disabled={pending} onClick={onCancel}>Cancel</PillButton>
-        <PillButton type="submit" variant="solid" disabled={pending}>{pending ? 'Changing…' : 'Change password'}</PillButton>
+        <ProfileButton disabled={pending} onClick={onCancel}>Cancel</ProfileButton>
+        <ProfileButton type="submit" variant="solid" disabled={pending}>{pending ? 'Changing…' : 'Change password'}</ProfileButton>
       </div>
     </form>
   )

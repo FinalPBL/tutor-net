@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Chip, PillButton, TextField } from '@/shared/ui'
+import { Chip, ProfileButton, TextField } from '@/shared/ui'
 import { TEACHING_MODES, TEACHING_MODE_OPTIONS } from '@/shared/constants'
 import { formatLocation, getFieldErrors, getTutorProfileErrorMessage, serverFieldErrors, useLocations, useTutorProfileMutation } from '@/entities/profile'
 import { MAX_EXPERIENCE_YEARS, formatApiTeachingMode, formatTeachingAreas, fromApiTeachingMode, toApiTeachingMode, validateTeachingDetails } from '@/features/edit-tutor-profile/model/tutorProfile'
@@ -16,7 +16,7 @@ export function TeachingDetailsSection({ tutor }) {
     ['Teaching mode', formatApiTeachingMode(tutor.teachingMode)],
     ['Teaching areas', fromApiTeachingMode(tutor.teachingMode) === TEACHING_MODES.ONLINE ? 'Online only' : formatTeachingAreas(tutor.teachingAreas)],
   ]} /> : null
-  return <TutorSection title="Teaching information" action={tutor && !editing ? <PillButton onClick={() => { setEditing(true); setNotice('') }}>Edit</PillButton> : null}>
+  return <TutorSection title="Teaching information" action={tutor && !editing ? <ProfileButton onClick={() => { setEditing(true); setNotice('') }}>Edit</ProfileButton> : null}>
     {!tutor && <p className="mb-3 text-sm text-stone-600">Start your tutor profile with your teaching experience and mode. Experience, certificates and rates can be added after that.</p>}
     {editing ? <TeachingDetailsForm tutor={tutor} onClose={tutor ? () => setEditing(false) : null} onSaved={() => { setEditing(false); setNotice(tutor ? 'Teaching information updated.' : 'Tutor profile created.') }} /> : view}
     {notice && <p role="status" className="mt-3 text-sm text-primary">{notice}</p>}
@@ -67,14 +67,14 @@ function TeachingDetailsForm({ tutor, onClose, onSaved }) {
         <p className="mb-2 block text-sm font-medium">Teaching areas</p>
         <p className="mb-3 text-xs text-neutral-500">Select the areas where you can teach in person.</p>
         {locations.isPending ? <p role="status" className="text-sm text-stone-500">Loading areas…</p>
-          : locations.isError ? <div role="alert" className="text-sm text-red-600">{getTutorProfileErrorMessage(locations.error)} <PillButton onClick={() => locations.refetch()}>Try again</PillButton></div>
+          : locations.isError ? <div role="alert" className="text-sm text-red-600">{getTutorProfileErrorMessage(locations.error)} <ProfileButton onClick={() => locations.refetch()}>Try again</ProfileButton></div>
             : <div className="flex flex-wrap gap-2">{options.map(area => <Chip key={area.id} value={area.id} selected={values.areas.includes(area.id)} onClick={() => toggleArea(area.id)}>{area.name}</Chip>)}</div>}
       </div>}
     </fieldset>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-4">
-      <PillButton type="submit" variant="solid" disabled={busy}>{busy ? 'Saving…' : tutor ? 'Save teaching information' : 'Create tutor profile'}</PillButton>
-      {onClose && <PillButton disabled={busy} onClick={onClose}>Cancel</PillButton>}
+      <ProfileButton type="submit" variant="solid" disabled={busy}>{busy ? 'Saving…' : tutor ? 'Save teaching information' : 'Create tutor profile'}</ProfileButton>
+      {onClose && <ProfileButton disabled={busy} onClick={onClose}>Cancel</ProfileButton>}
     </div>
   </form>
 }

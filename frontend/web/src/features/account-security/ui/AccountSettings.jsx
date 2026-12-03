@@ -6,7 +6,7 @@ import { useSessionUserId } from '@/entities/profile'
 import { getAccountSettingsErrorMessage, getSessionsErrorMessage } from '@/features/account-security/model/accountSecurityErrors'
 import { SessionsPanel } from '@/features/account-security/ui/SessionsPanel'
 import { ROUTES } from '@/shared/config'
-import { ConfirmDialog, PillButton, TextField } from '@/shared/ui'
+import { ConfirmDialog, ProfileButton, TextField } from '@/shared/ui'
 
 // Identity rule (domain `Username`): starts with a letter, then letters, digits or "_", 3–32 long.
 const USERNAME = /^[a-z][a-z0-9_]{2,31}$/
@@ -34,7 +34,7 @@ function SignInMethods() {
   const methods = useQuery({ queryKey: ['identity', userId, 'sign-in-methods'], enabled: Boolean(userId), queryFn: ({ signal }) => listSignInMethods({ signal }), retry: false })
   return <Block title="Sign-in methods">
     {methods.isPending ? <p role="status" className="text-sm text-stone-500">Loading…</p>
-      : methods.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-700">{getSessionsErrorMessage(methods.error)}<PillButton onClick={() => methods.refetch()}>Try again</PillButton></div>
+      : methods.isError ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-red-700">{getSessionsErrorMessage(methods.error)}<ProfileButton onClick={() => methods.refetch()}>Try again</ProfileButton></div>
         : <ul className="space-y-1 text-sm text-stone-700">{methods.data.map(item => <li key={item.accountId}>{PROVIDER_LABELS[item.provider] ?? item.provider}</li>)}</ul>}
   </Block>
 }
@@ -67,7 +67,7 @@ function UsernameForm() {
     setPending(true); setError('')
     try { await changeUsername({ username: value, currentPassword: password }); setPassword(''); setDone(true) } catch (failure) { setError(getAccountSettingsErrorMessage(failure, 'Your username was not changed')) } finally { setPending(false) }
   }
-  if (done) return <Block title="Username"><p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Your username is now <strong>{value}</strong>. Every session was signed out — sign in again.</p><div className="flex justify-end"><PillButton variant="solid" onClick={() => endSession(navigate)}>Sign in again</PillButton></div></Block>
+  if (done) return <Block title="Username"><p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">Your username is now <strong>{value}</strong>. Every session was signed out — sign in again.</p><div className="flex justify-end"><ProfileButton variant="solid" onClick={() => endSession(navigate)}>Sign in again</ProfileButton></div></Block>
   return <Block title="Username">
     <p className="text-xs text-stone-500">You can sign in with your username or email. Changing it signs you out everywhere.</p>
     <form noValidate onSubmit={submit} aria-busy={pending} className="space-y-3">
@@ -77,7 +77,7 @@ function UsernameForm() {
         <TextField id="account-username-password" label="Current password" type="password" autoComplete="current-password" value={password} onChange={event => { setPassword(event.target.value); setError('') }} />
       </fieldset>
       <Message error={error} />
-      <div className="flex flex-wrap justify-end gap-2"><PillButton disabled={pending} onClick={check}>Check availability</PillButton><PillButton type="submit" variant="solid" disabled={pending || availability?.available === false}>{pending ? 'Saving…' : 'Change username'}</PillButton></div>
+      <div className="flex flex-wrap justify-end gap-2"><ProfileButton disabled={pending} onClick={check}>Check availability</ProfileButton><ProfileButton type="submit" variant="solid" disabled={pending || availability?.available === false}>{pending ? 'Saving…' : 'Change username'}</ProfileButton></div>
     </form>
   </Block>
 }
@@ -105,14 +105,14 @@ function EmailChangeForm() {
     {sent ? <>
       <p role="status" className="rounded-lg bg-primary/5 p-3 text-sm text-stone-700">We sent a confirmation link to <strong className="break-all">{sent}</strong>. Open it in this browser while signed in. Your email changes only after you confirm, and then every session is signed out.</p>
       <Message notice={notice} error={error} />
-      <div className="flex flex-wrap justify-end gap-2"><PillButton disabled={pending} onClick={() => setSent('')}>Use another address</PillButton><PillButton disabled={pending} onClick={resend}>{pending ? 'Sending…' : 'Resend link'}</PillButton></div>
+      <div className="flex flex-wrap justify-end gap-2"><ProfileButton disabled={pending} onClick={() => setSent('')}>Use another address</ProfileButton><ProfileButton disabled={pending} onClick={resend}>{pending ? 'Sending…' : 'Resend link'}</ProfileButton></div>
     </> : <form noValidate onSubmit={submit} aria-busy={pending} className="space-y-3">
       <fieldset disabled={pending} className="space-y-3">
         <TextField id="account-new-email" label="New email" type="email" autoComplete="email" value={email} onChange={event => { setEmail(event.target.value); setError('') }} />
         <TextField id="account-email-password" label="Current password" type="password" autoComplete="current-password" value={password} onChange={event => { setPassword(event.target.value); setError('') }} />
       </fieldset>
       <Message error={error} />
-      <div className="flex justify-end"><PillButton type="submit" variant="solid" disabled={pending}>{pending ? 'Sending…' : 'Send confirmation link'}</PillButton></div>
+      <div className="flex justify-end"><ProfileButton type="submit" variant="solid" disabled={pending}>{pending ? 'Sending…' : 'Send confirmation link'}</ProfileButton></div>
     </form>}
   </Block>
 }
@@ -134,7 +134,7 @@ function DisableAccount() {
     <p className="text-xs text-stone-500">Disabling signs you out everywhere. Only an administrator can enable the account again.</p>
     <TextField id="account-disable-password" label="Current password" type="password" autoComplete="current-password" value={password} disabled={pending} onChange={event => { setPassword(event.target.value); setError('') }} />
     <Message error={error} />
-    <div className="flex justify-end"><PillButton disabled={pending || !password} onClick={() => setConfirm(true)}>{pending ? 'Disabling…' : 'Disable my account'}</PillButton></div>
-    <ConfirmDialog open={confirm} title="Disable your TutorNET account? You will be signed out and cannot sign in until an administrator enables it." confirmLabel="Disable account" cancelLabel="Cancel" onCancel={() => setConfirm(false)} onConfirm={disable} />
+    <div className="flex justify-end"><ProfileButton disabled={pending || !password} onClick={() => setConfirm(true)}>{pending ? 'Disabling…' : 'Disable my account'}</ProfileButton></div>
+    <ConfirmDialog buttonComponent={ProfileButton} open={confirm} title="Disable your TutorNET account? You will be signed out and cannot sign in until an administrator enables it." confirmLabel="Disable account" cancelLabel="Cancel" onCancel={() => setConfirm(false)} onConfirm={disable} />
   </Block>
 }

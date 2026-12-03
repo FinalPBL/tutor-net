@@ -1,3 +1,16 @@
+> **UI-06 update (2026-12-04).** Profile sections now share `ProfileSection` and
+> `ProfileItem` presentation across owner and public pages. Owner sections use compact
+> rates, plus Add actions, labelled Edit/Delete icons with native tooltips, and existing
+> delete confirmations. Profile buttons use 8px corners and a 40px minimum height;
+> Account & Security uses navigation rows. Verification colors follow the API status:
+> VERIFIED green, PENDING amber, REJECTED red; unknown values remain neutral.
+> Public pages retain their existing data boundary and never offer owner CRUD or
+> private certificate file actions. The sidebar sticks only when it fits below the header;
+> longer sidebars scroll with the document. API calls, upload, permissions and mutations
+> are unchanged. Visual QA is **NOT VERIFIED**: the running Vite instance on port 5173
+> serves `tutor-net-fe-social`, not this workspace. Verify both roles and public profiles at
+> 390, 768, 1024 and 1440px against this workspace before visual sign-off.
+
 # My Profile and Tutor Application UI preview
 
 > **Status update (2026-11-24, Identity hardening).** This document predates the removal of
