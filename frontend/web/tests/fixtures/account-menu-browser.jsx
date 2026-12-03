@@ -93,7 +93,7 @@ async function run() {
     button('Log out').click(); await pause()
     assert(router.state.location.pathname === '/login' && !localStorage.getItem('access_token'), 'logout ends the session')
     assert(getMockOnboarding() === null, 'logout ends the workspace')
-    localStorage.setItem('access_token', SESSION_MARKER)
+    localStorage.setItem('access_token', SESSION_TOKEN)
     await router.navigate('/become-a-tutor'); await pause(); await pause()
     assert(button('Apply to Become a Tutor') && getMockOnboarding().tutorApplication === 'NONE', 'a new session does not inherit the previous workspace')
     localStorage.clear(); sessionStorage.clear(); resetMockOnboarding()
