@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { env } from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: local tutor application never grants Tutor mode', async () => {
+test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: pending tutor application uses Profile and never grants Tutor mode', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'tutornet-email-verification-'))
   try {
     await build({
@@ -34,7 +34,7 @@ test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: local tutor applic
     const result = JSON.parse(match[1].replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&'))
     expect(result, result.error).toMatchObject({ success: true })
     expect(result.checks).toEqual([390, 768, 1440])
-    expect(result.requests).toBe(0)
+    expect(result.writes).toBe(6)
   } finally {
     rmSync(directory, { force: true, recursive: true })
   }

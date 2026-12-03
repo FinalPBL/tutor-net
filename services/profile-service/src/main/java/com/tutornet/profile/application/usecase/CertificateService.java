@@ -50,7 +50,7 @@ public class CertificateService implements com.tutornet.profile.application.port
     @Transactional
     public Object create(UUID user, CertificatePatch c, UploadFile file) {
         var p = profiles.lock(user);
-        var tid = p.requireTutor().id();
+        var tid = p.requireEditableTutor().id();
         var now = Instant.now(clock);
         String name = com.tutornet.profile.domain.shared.Values.text(
                 c.certificateName().value(), "certificateName", 255, true);
@@ -66,7 +66,7 @@ public class CertificateService implements com.tutornet.profile.application.port
     @Transactional
     public Object metadata(UUID user, UUID id, CertificatePatch c) {
         var p = profiles.lock(user);
-        var cert = certificates.owned(p.requireTutor().id(), id);
+        var cert = certificates.owned(p.requireEditableTutor().id(), id);
         if (!c.empty()) {
             var s = cert.snapshot();
             cert.metadata(
@@ -80,7 +80,7 @@ public class CertificateService implements com.tutornet.profile.application.port
     @Transactional
     public Object replace(UUID user, UUID id, UploadFile file) {
         var p = profiles.lock(user);
-        var cert = certificates.owned(p.requireTutor().id(), id);
+        var cert = certificates.owned(p.requireEditableTutor().id(), id);
         String key = storage.upload(user, file, true, cert.snapshot().objectKey());
         cert.replace(new ObjectKey(key), Instant.now(clock));
         certificates.save(cert);
@@ -91,7 +91,7 @@ public class CertificateService implements com.tutornet.profile.application.port
     @Transactional
     public void delete(UUID user, UUID id) {
         var p = profiles.lock(user);
-        var cert = certificates.owned(p.requireTutor().id(), id);
+        var cert = certificates.owned(p.requireEditableTutor().id(), id);
         certificates.delete(cert);
         storage.deleteAfterCommit(cert.snapshot().objectKey());
         events.append(cert.changed(user));

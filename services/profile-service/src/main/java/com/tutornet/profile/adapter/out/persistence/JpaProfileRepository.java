@@ -47,6 +47,7 @@ public class JpaProfileRepository implements com.tutornet.profile.application.po
                     (Integer) x.get("experienceYears"),
                     TeachingMode.valueOf((String) x.get("teachingMode")),
                     VerificationStatus.valueOf((String) x.get("verificationStatus")),
+                    Boolean.TRUE.equals(x.get("explicitApplication")),
                     time(x.get("createdAt")),
                     time(x.get("updatedAt")));
         }
@@ -163,6 +164,7 @@ public class JpaProfileRepository implements com.tutornet.profile.application.po
             e.experienceYears = x.experienceYears();
             e.teachingMode = x.teachingMode().name();
             e.verificationStatus = x.verificationStatus().name();
+            e.explicitApplication = x.application();
             e.createdAt = x.createdAt();
             e.updatedAt = x.updatedAt();
             if (fresh) em.persist(e);

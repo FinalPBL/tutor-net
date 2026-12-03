@@ -24,8 +24,10 @@ public final class CommandParser {
         MergePatch.allowed(j, "fullName", "bio", "locationId", "learner", "tutor");
         for (String section : List.of("learner", "tutor"))
             if (j.has(section)) {
-                if (!access.permits(section.toUpperCase(Locale.ROOT)))
-                    throw new ApiException(403, "FORBIDDEN", "Role required", section);
+                boolean permitted = section.equals("tutor")
+                        ? access.permits("TUTOR") || access.permits("LEARNER")
+                        : access.permits("LEARNER");
+                if (!permitted) throw new ApiException(403, "FORBIDDEN", "Role required", section);
                 if (!j.get(section).isObject()) throw ApiException.invalid(section, "Must be an object");
             }
         PatchField<LearnerPatch> l = PatchField.absent();
