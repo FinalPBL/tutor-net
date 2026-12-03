@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -141,8 +142,13 @@ public class MatchingService {
 
     private String bearerToken() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof JwtAuthenticationToken jwt)
+        if (authentication instanceof JwtAuthenticationToken jwt) {
+            boolean learner = authentication.getAuthorities().stream()
+                    .anyMatch(authority -> "ROLE_LEARNER".equals(authority.getAuthority())
+                            || "LEARNER".equals(authority.getAuthority()));
+            if (!learner) throw new AccessDeniedException("LEARNER role is required for matching recommendations");
             return "Bearer " + jwt.getToken().getTokenValue();
+        }
         throw new MatchingDependencyUnavailableException("authenticated session");
     }
 
