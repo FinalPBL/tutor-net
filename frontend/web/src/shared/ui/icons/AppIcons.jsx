@@ -105,6 +105,12 @@ export const MoreIcon = createIcon(
     <circle cx="19" cy="12" r="1" />
   </>,
 );
+export const CalendarIcon = createIcon(
+  <>
+    <rect x="4" y="5" width="16" height="16" rx="2" />
+    <path d="M8 3v4M16 3v4M4 10h16" />
+  </>,
+)
 export const ClockIcon = createIcon(
   <>
     <circle cx="12" cy="12" r="9" />

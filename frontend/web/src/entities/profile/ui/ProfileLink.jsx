@@ -7,8 +7,8 @@ import { profilePathFor } from '@/entities/profile/model/profilePath'
 // name could not be loaded.
 
 const VARIANTS = {
-  pill: 'inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5',
-  text: 'font-semibold text-primary underline-offset-2 hover:underline',
+  pill: 'inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+  text: 'rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
 }
 
 export function ProfileLink({ userId, kind, children = 'View Profile', variant = 'pill', className }) {

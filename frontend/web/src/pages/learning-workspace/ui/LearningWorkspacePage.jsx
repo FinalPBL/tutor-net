@@ -7,7 +7,7 @@ import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
 import { ROUTES } from '@/shared/config'
 import logoSrc from '@/shared/assets/logo.png'
-import { Avatar, BookIcon, Card, ChevronDownIcon, GraduationCapIcon, PageHeaderCard, PillButton } from '@/shared/ui'
+import { Avatar, BookIcon, CalendarIcon, Card, ChevronDownIcon, FileIcon, GraduationCapIcon, PageHeaderCard, PillButton, UsersIcon } from '@/shared/ui'
 import { formatOpportunityTitle } from '@/shared/utils'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
@@ -16,14 +16,14 @@ import { useAcceptedOffers } from '../model/useAcceptedOffers'
 
 const COPY = {
   learner: {
-    title: 'My Learning', navId: NAV_IDS.MY_LEARNING, partner: 'tutor', partnerLabel: 'Tutor', people: ['tutor', 'tutors'],
+    title: 'My Learning', overviewTitle: 'Learning Overview', PeopleIcon: GraduationCapIcon, navId: NAV_IDS.MY_LEARNING, partner: 'tutor', partnerLabel: 'Tutor', people: ['tutor', 'tutors'],
     subtitle: 'Tutors you are matched with through accepted offers.',
     empty: 'When you accept a tutor’s offer on one of your requests, the tutor appears here.',
     emptyAction: { to: ROUTES.myRequests, label: 'Go to My Requests' },
     Icon: BookIcon,
   },
   tutor: {
-    title: 'My Teaching', navId: NAV_IDS.MY_TEACHING, partner: 'learner', partnerLabel: 'Learner', people: ['learner', 'learners'],
+    title: 'My Teaching', overviewTitle: 'Teaching Overview', PeopleIcon: UsersIcon, navId: NAV_IDS.MY_TEACHING, partner: 'learner', partnerLabel: 'Learner', people: ['learner', 'learners'],
     subtitle: 'Learners who accepted your offers.',
     empty: 'When a learner accepts one of your offers, the learner appears here.',
     emptyAction: { to: ROUTES.findRequests, label: 'Find Requests' },
@@ -53,7 +53,7 @@ function RelationshipDetail({ relationship, offer, lookup }) {
       )}
       {offer?.message && <p className="mt-2 whitespace-pre-wrap break-words rounded-md bg-stone-50 p-2.5 text-sm text-stone-700">{offer.message}</p>}
       {!offer && <p className="mt-1 text-xs text-stone-500">The request of this match is not available from the API.</p>}
-      {offer?.opportunityId && <Link to={ROUTES.opportunityDetail(offer.opportunityId)} className="mt-2 inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline">View Request</Link>}
+      {offer?.opportunityId && <Link to={ROUTES.opportunityDetail(offer.opportunityId)} className="mt-2 inline-flex rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">View Request</Link>}
     </li>
   )
 }
@@ -71,7 +71,9 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
   const name = personDisplayName(person, copy.partnerLabel)
   const detailsId = `${partnerAnchor(group.otherId)}-matches`
   return (
-    <Card as="article" padding="compact" className={`min-w-0 scroll-mt-24 ${highlighted ? 'ring-2 ring-primary/30' : ''}`}>
+    // Same 1px stone border open or closed, and when opened from a link (#person-…): that card is
+    // opened and scrolled into view, never outlined. Keyboard focus shows on the controls inside.
+    <Card as="article" padding="compact" className="min-w-0 scroll-mt-24">
       <div id={partnerAnchor(group.otherId)} data-person-id={group.otherId} className="min-w-0">
         <div className="flex min-w-0 items-start gap-4">
           <Avatar name={person.name ?? ''} userId={group.otherId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="md" />
@@ -80,7 +82,7 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
             <p className="text-sm text-stone-500">
               {copy.partnerLabel} · last matched {formatCreated(group.latest) ?? ''} · <span className="font-medium text-stone-700">{matchedRequestsLabel(group.count)}</span>
             </p>
-            {person.failed && <button type="button" onClick={person.retry} className="mt-1 text-xs font-semibold text-primary underline-offset-2 hover:underline">Try again</button>}
+            {person.failed && <button type="button" onClick={person.retry} className="mt-1 rounded-sm text-xs font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Try again</button>}
           </div>
         </div>
         {/* Actions sit below the person so the name and details keep the full card width. View Profile
@@ -101,7 +103,7 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
             ))}
           </ul>
           {group.relationships.length > RECENT_MATCHES_SHOWN && (
-            <button type="button" onClick={() => setShowAll(value => !value)} aria-expanded={showAll} className="mt-3 text-sm font-semibold text-primary underline-offset-2 hover:underline">
+            <button type="button" onClick={() => setShowAll(value => !value)} aria-expanded={showAll} className="mt-3 rounded-sm text-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
               {showAll ? 'Show recent only' : `View All (${hiddenCount} more)`}
             </button>
           )}
@@ -111,15 +113,38 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
   )
 }
 
-function Overview({ groups, total, copy }) {
+// Right-rail summary shared by My Learning and My Teaching: two balanced stat tiles (people,
+// matched requests — never lessons) and the latest match below a light divider. Same real data.
+function OverviewStat({ Icon, label, value }) {
   return (
-    <Card padding="compact">
-      <h2 className="text-lg font-semibold text-stone-900">Overview</h2>
-      <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-        <div><dt className="text-stone-500">{copy.people[1][0].toUpperCase() + copy.people[1].slice(1)}</dt><dd className="font-semibold">{groups.length}</dd></div>
-        <div><dt className="text-stone-500">Matched Requests</dt><dd className="font-semibold">{total}</dd></div>
-        {groups[0] && <div className="col-span-2"><dt className="text-stone-500">Latest match</dt><dd className="font-semibold">{formatCreated(groups[0].latest) ?? ''}</dd></div>}
+    // Icon on its own line and labels wrapping only between words, so a narrow rail (1024 px) never
+    // splits a word; the value sits at the bottom so both tiles line up whatever the label length.
+    <div className="flex min-w-0 flex-col justify-between gap-2 rounded-lg border border-stone-200 p-3">
+      <dt className="flex min-w-0 flex-col gap-1 text-xs font-medium leading-tight text-stone-500">
+        <Icon className="h-4 w-4 shrink-0 text-primary" />
+        <span className="min-w-0 hyphens-none">{label}</span>
+      </dt>
+      <dd className="text-2xl font-semibold leading-none tabular-nums text-primary">{value}</dd>
+    </div>
+  )
+}
+
+function Overview({ groups, total, copy }) {
+  const people = copy.people[1][0].toUpperCase() + copy.people[1].slice(1)
+  return (
+    <Card as="section" padding="compact">
+      <h2 className="text-base font-semibold text-stone-900">{copy.overviewTitle}</h2>
+      <dl className="mt-3 grid grid-cols-2 gap-2">
+        <OverviewStat Icon={copy.PeopleIcon} label={people} value={groups.length} />
+        <OverviewStat Icon={FileIcon} label="Matched Requests" value={total} />
       </dl>
+      {groups[0] && (
+        <p className="mt-3 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-stone-100 pt-3 text-sm">
+          <CalendarIcon className="h-4 w-4 shrink-0 text-stone-400" />
+          <span className="text-stone-500">Latest match</span>
+          <span className="font-semibold text-stone-900">{formatCreated(groups[0].latest) ?? ''}</span>
+        </p>
+      )}
     </Card>
   )
 }

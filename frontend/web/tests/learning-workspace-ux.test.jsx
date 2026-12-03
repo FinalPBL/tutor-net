@@ -50,7 +50,7 @@ describe('My Learning', () => {
     expect(markup).toContain('5 matched requests')
     expect(markup).toContain('1 matched request<')
     expect(markup).toContain('View Matched Requests')
-    expect(markup).toContain('Matched Requests</dt>')
+    expect(markup).toMatch(/Matched Requests<\/span><\/dt>/)
     expect(markup).not.toMatch(/View details|>Matches<| matches</)
     expect(markup).not.toMatch(/session|lesson/i)
   })
@@ -98,6 +98,22 @@ describe('View Profile and card layout', () => {
     expect(markup.indexOf('View Profile')).toBeGreaterThan(details)
     expect(markup.indexOf('View Matched Requests')).toBeGreaterThan(details)
     expect(markup).not.toContain('shrink-0 flex-wrap gap-2')
+  })
+})
+
+describe('Overview and card border', () => {
+  test('one Overview component titled by role, with two stat tiles and the latest match', () => {
+    const learning = render('learner', ROUTES.myLearning)
+    expect(learning).toContain('Learning Overview')
+    expect(learning).toMatch(/Tutors<\/span><\/dt><dd[^>]*text-primary[^>]*>2<\/dd>/)
+    expect(learning).toMatch(/Matched Requests<\/span><\/dt><dd[^>]*text-primary[^>]*>6<\/dd>/)
+    expect(learning).toContain('Latest match')
+    expect(render('tutor', ROUTES.myTeaching)).toContain('Teaching Overview')
+  })
+  test('a card opened from a link keeps the plain 1px border (no ring)', () => {
+    const markup = render('learner', `${ROUTES.myLearning}#person-T1`)
+    expect(markup).toContain('data-relationship-id="t1-5"')
+    expect(markup).not.toMatch(/ring-\d|ring-primary/)
   })
 })
 
