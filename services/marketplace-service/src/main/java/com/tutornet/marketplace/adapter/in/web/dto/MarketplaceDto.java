@@ -141,11 +141,16 @@ public final class MarketplaceDto {
     }
 
     public record RelationshipResponse(
-            UUID id, UUID learnerUserId, UUID tutorUserId, UUID acceptedOfferId, Instant createdAt) {
+            UUID id,
+            UUID opportunityId,
+            UUID learnerUserId,
+            UUID tutorUserId,
+            UUID acceptedOfferId,
+            Instant createdAt) {
 
         public static RelationshipResponse from(LearningRelationship r) {
             return new RelationshipResponse(
-                    r.id(), r.learnerUserId(), r.tutorUserId(), r.acceptedOfferId(), r.createdAt());
+                    r.id(), r.opportunityId(), r.learnerUserId(), r.tutorUserId(), r.acceptedOfferId(), r.createdAt());
         }
     }
 
