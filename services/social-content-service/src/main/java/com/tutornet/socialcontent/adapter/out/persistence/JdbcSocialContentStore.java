@@ -98,26 +98,30 @@ public class JdbcSocialContentStore implements SocialContentStore {
         return jdbc.update("DELETE FROM posts WHERE id = ?", postId) == 1;
     }
 
+    private static final String COMMENT_SELECT = """
+            SELECT c.*, (SELECT count(*) FROM comment_likes l WHERE l.comment_id = c.id) AS like_count,
+              EXISTS (SELECT 1 FROM comment_likes l WHERE l.comment_id = c.id AND l.user_id = ?) AS liked
+            FROM comments c
+            """;
+
     @Override
-    public Optional<Comment> findComment(UUID commentId) {
-        return jdbc.query("SELECT * FROM comments WHERE id = ?", COMMENT_MAPPER, commentId).stream()
+    public Optional<Comment> findComment(UUID commentId, UUID actorId) {
+        return jdbc.query(COMMENT_SELECT + " WHERE c.id = ?", COMMENT_MAPPER, actorId, commentId).stream()
                 .findFirst();
     }
 
     @Override
-    public Page<Comment> findComments(UUID postId, int page, int size, boolean includeHidden) {
+    public Page<Comment> findComments(UUID postId, UUID actorId, int page, int size, boolean includeHidden) {
         long total = jdbc.queryForObject(
                 "SELECT count(*) FROM comments WHERE post_id = ? AND (? OR status = 'ACTIVE')",
                 Long.class,
                 postId,
                 includeHidden);
         List<Comment> items = jdbc.query(
-                "SELECT * FROM comments WHERE post_id = ? AND (? OR status = 'ACTIVE') ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-                COMMENT_MAPPER,
-                postId,
-                includeHidden,
-                size,
-                (long) page * size);
+                COMMENT_SELECT + """
+                     WHERE c.post_id = ? AND (? OR c.status = 'ACTIVE')
+                     ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?
+                    """, COMMENT_MAPPER, actorId, postId, includeHidden, size, (long) page * size);
         return new Page<>(items, page, size, total);
     }
 
@@ -155,6 +159,19 @@ public class JdbcSocialContentStore implements SocialContentStore {
     @Override
     public boolean deleteComment(UUID commentId) {
         return jdbc.update("DELETE FROM comments WHERE id = ?", commentId) == 1;
+    }
+
+    @Override
+    public void setCommentLike(UUID commentId, UUID userId, boolean liked, Instant createdAt) {
+        if (liked) {
+            jdbc.update(
+                    "INSERT INTO comment_likes(comment_id,user_id,created_at) VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                    commentId,
+                    userId,
+                    java.sql.Timestamp.from(createdAt));
+        } else {
+            jdbc.update("DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?", commentId, userId);
+        }
     }
 
     @Override
@@ -197,6 +214,7 @@ public class JdbcSocialContentStore implements SocialContentStore {
     @Override
     public void deleteLikesByUser(UUID userId) {
         jdbc.update("DELETE FROM post_likes WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM comment_likes WHERE user_id = ?", userId);
     }
 
     private static final RowMapper<Post> POST_MAPPER = (rs, row) -> new Post(
@@ -221,6 +239,8 @@ public class JdbcSocialContentStore implements SocialContentStore {
                 rs.getString("content"),
                 Status.valueOf(rs.getString("status")),
                 rs.getTimestamp("created_at").toInstant(),
-                rs.getTimestamp("updated_at").toInstant());
+                rs.getTimestamp("updated_at").toInstant(),
+                rs.getLong("like_count"),
+                rs.getBoolean("liked"));
     }
 }

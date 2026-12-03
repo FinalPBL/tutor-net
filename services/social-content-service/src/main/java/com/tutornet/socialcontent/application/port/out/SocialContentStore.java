@@ -24,15 +24,17 @@ public interface SocialContentStore {
 
     boolean deletePost(UUID postId);
 
-    Optional<Comment> findComment(UUID commentId);
+    Optional<Comment> findComment(UUID commentId, UUID actorId);
 
-    Page<Comment> findComments(UUID postId, int page, int size, boolean includeHidden);
+    Page<Comment> findComments(UUID postId, UUID actorId, int page, int size, boolean includeHidden);
 
     Comment saveComment(Comment comment);
 
     void requireActivePost(UUID postId);
 
     boolean deleteComment(UUID commentId);
+
+    void setCommentLike(UUID commentId, UUID userId, boolean liked, Instant createdAt);
 
     boolean toggleLike(UUID postId, UUID userId, Instant createdAt);
 

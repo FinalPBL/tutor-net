@@ -124,7 +124,7 @@ public class SocialContentUseCase {
     @Transactional(readOnly = true)
     public Page<Comment> listComments(UUID postId, int page, int size) {
         findPost(postId, false);
-        return store.findComments(postId, page, checkedSize(size), false);
+        return store.findComments(postId, optionalActorId(), checkedPage(page), checkedSize(size), false);
     }
 
     @Transactional
@@ -153,7 +153,9 @@ public class SocialContentUseCase {
                 requireContent(content),
                 current.status(),
                 current.createdAt(),
-                clock.instant()));
+                clock.instant(),
+                current.likeCount(),
+                current.likedByActor()));
     }
 
     @Transactional
@@ -163,6 +165,17 @@ public class SocialContentUseCase {
         requireOwner(current.authorUserId(), actor);
         if (!store.deleteComment(id)) throw notFound("Comment not found");
         events.postEngagementUpdated(findPost(current.postId(), true));
+    }
+
+    @Transactional
+    public LikeResult setCommentLike(UUID id, boolean liked) {
+        UUID actor = actorId(requireRole(AUTHOR_ROLES));
+        Comment comment = findComment(id);
+        findPost(comment.postId(), false);
+        if (comment.status() != Status.ACTIVE) throw notFound("Comment not found");
+        store.setCommentLike(id, actor, liked, clock.instant());
+        Comment updated = store.findComment(id, actor).orElseThrow(() -> notFound("Comment not found"));
+        return new LikeResult(updated.likedByActor(), updated.likeCount());
     }
 
     @Transactional
@@ -178,7 +191,9 @@ public class SocialContentUseCase {
                 current.content(),
                 status,
                 current.createdAt(),
-                clock.instant()));
+                clock.instant(),
+                current.likeCount(),
+                current.likedByActor()));
         events.postEngagementUpdated(findPost(current.postId(), true));
         store.recordModeration(admin, "COMMENT", id, hidden ? "HIDE" : "RESTORE", clock.instant());
         return saved;
@@ -194,7 +209,7 @@ public class SocialContentUseCase {
     public Page<Comment> moderationComments(UUID postId, int page, int size) {
         UUID admin = actorId(requireRole(Set.of("ROLE_ADMIN")));
         store.findPost(postId, admin, true).orElseThrow(() -> notFound("Post not found"));
-        return store.findComments(postId, checkedPage(page), checkedSize(size), true);
+        return store.findComments(postId, admin, checkedPage(page), checkedSize(size), true);
     }
 
     private int checkedPage(int page) {
@@ -241,10 +256,10 @@ public class SocialContentUseCase {
     }
 
     private Comment findComment(UUID id) {
-        Comment comment = store.findComment(id).orElseThrow(() -> notFound("Comment not found"));
+        Comment comment = store.findComment(id, optionalActorId()).orElseThrow(() -> notFound("Comment not found"));
         findPost(comment.postId(), true);
         store.lockComment(id);
-        return store.findComment(id).orElseThrow(() -> notFound("Comment not found"));
+        return store.findComment(id, optionalActorId()).orElseThrow(() -> notFound("Comment not found"));
     }
 
     private Actor requireRole(Set<String> allowed) {

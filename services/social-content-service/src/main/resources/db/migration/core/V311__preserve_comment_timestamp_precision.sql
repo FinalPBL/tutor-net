@@ -1,0 +1,1 @@
+ALTER TABLE comments ALTER COLUMN created_at TYPE TIMESTAMPTZ(6);

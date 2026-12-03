@@ -115,6 +115,16 @@ public class SocialContentController {
         useCase.deleteComment(commentId);
     }
 
+    @PutMapping("/comments/{commentId}/like")
+    public LikeResult likeComment(@PathVariable UUID commentId) {
+        return useCase.setCommentLike(commentId, true);
+    }
+
+    @DeleteMapping("/comments/{commentId}/like")
+    public LikeResult unlikeComment(@PathVariable UUID commentId) {
+        return useCase.setCommentLike(commentId, false);
+    }
+
     @PostMapping("/comments/{commentId}/moderation/hide")
     public Comment hideComment(@PathVariable UUID commentId) {
         return useCase.moderateComment(commentId, true);

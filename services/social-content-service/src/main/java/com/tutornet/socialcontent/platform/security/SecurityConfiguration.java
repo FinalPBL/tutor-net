@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -36,7 +37,8 @@ public class SecurityConfiguration {
             HttpSecurity http,
             SecurityProperties properties,
             RestAuthenticationEntryPoint authenticationEntryPoint,
-            RestAccessDeniedHandler accessDeniedHandler)
+            RestAccessDeniedHandler accessDeniedHandler,
+            Environment environment)
             throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -54,6 +56,12 @@ public class SecurityConfiguration {
                     .accessDeniedHandler(accessDeniedHandler));
 
         http.authorizeHttpRequests(auth -> {
+            if (properties.mode() == SecurityProperties.Mode.JWT
+                    && "127.0.0.1".equals(environment.getProperty("server.address"))
+                    && environment.getProperty("springdoc.swagger-ui.enabled", Boolean.class, false)) {
+                auth.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**")
+                        .permitAll();
+            }
             auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
             auth.requestMatchers(HttpMethod.GET, "/api/v1/posts", "/api/v1/posts/**")
                     .permitAll();

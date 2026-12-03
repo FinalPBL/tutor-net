@@ -36,7 +36,7 @@ class DatabaseMigrationIT {
                 .doesNotThrowAnyException();
 
         Set<String> tableNames = getTableNames();
-        assertThat(tableNames).contains("posts", "comments", "post_likes");
+        assertThat(tableNames).contains("posts", "comments", "post_likes", "comment_likes");
         assertThat(tableNames).doesNotContain("outbox_events");
         assertThat(columnNames("posts"))
                 .contains("id", "author_user_id", "content", "image_object_key", "status", "created_at", "updated_at");
@@ -48,6 +48,8 @@ class DatabaseMigrationIT {
         assertThat(primaryKeyColumns("post_likes")).containsExactly("post_id", "user_id");
         assertThat(referencedTables("comments")).containsExactly("posts");
         assertThat(referencedTables("post_likes")).containsExactly("posts");
+        assertThat(primaryKeyColumns("comment_likes")).containsExactly("comment_id", "user_id");
+        assertThat(referencedTables("comment_likes")).containsExactly("comments");
         assertThat(tableNames)
                 .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
     }

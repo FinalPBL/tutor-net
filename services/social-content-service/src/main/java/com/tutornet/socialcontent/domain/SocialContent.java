@@ -30,5 +30,18 @@ public final class SocialContent {
             String content,
             Status status,
             Instant createdAt,
-            Instant updatedAt) {}
+            Instant updatedAt,
+            long likeCount,
+            boolean likedByActor) {
+        public Comment(
+                UUID id,
+                UUID postId,
+                UUID authorUserId,
+                String content,
+                Status status,
+                Instant createdAt,
+                Instant updatedAt) {
+            this(id, postId, authorUserId, content, status, createdAt, updatedAt, 0, false);
+        }
+    }
 }

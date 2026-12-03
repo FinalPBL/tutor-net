@@ -433,6 +433,40 @@ class SocialContentAcceptanceIT {
                         """, Long.class)).isEqualTo(1);
     }
 
+    @Test
+    void commentLikesAreIdempotentViewerScopedAndRemovedWithComment() throws Exception {
+        String owner = token(OWNER, "TUTOR");
+        String other = token(OTHER, "LEARNER");
+        String id = create(owner);
+        String comments = "/posts/" + id + "/comments";
+        String comment = JSON.readTree(expect("POST", comments, owner, "{\"content\":\"reactable\"}", 201))
+                .get("id")
+                .asText();
+        String like = "/comments/" + comment + "/like";
+
+        expect("PUT", like, null, null, 401);
+        expect("PUT", like, other, null, 200);
+        expect("PUT", like, other, null, 200);
+        var forOwner = JSON.readTree(expect("GET", comments, owner, null, 200))
+                .path("items")
+                .get(0);
+        var forOther = JSON.readTree(expect("GET", comments, other, null, 200))
+                .path("items")
+                .get(0);
+        assertThat(forOwner.path("likeCount").asLong()).isEqualTo(1);
+        assertThat(forOwner.path("likedByActor").asBoolean()).isFalse();
+        assertThat(forOther.path("likedByActor").asBoolean()).isTrue();
+
+        expect("DELETE", like, other, null, 200);
+        expect("DELETE", like, other, null, 200);
+        assertThat(count("comment_likes")).isZero();
+        expect("PUT", like, owner, null, 200);
+        expect("DELETE", "/comments/" + comment, owner, null, 204);
+        assertThat(count("comment_likes")).isZero();
+        expect("PUT", like, other, null, 404);
+        assertThat(count("platform_outbox_event")).isEqualTo(3);
+    }
+
     String create(String token) throws Exception {
         return JSON.readTree(expect("POST", "/posts", token, "{\"content\":\"original\"}", 201))
                 .get("id")

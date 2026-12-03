@@ -120,3 +120,11 @@ rejections without writes, AC-14 transactional failure/claim retry, image upload
 and AC-15's initial 50-user concurrent workload with data consistency assertions.
 It does not implement Feed's consumer/deduplication or claim exactly-once delivery.
 Feed must follow `contracts/events/social-content-events-v1.md` and deduplicate by eventId.
+
+## Comment interactions
+
+Authenticated Tutors and Learners can set or remove one like per comment using
+PUT or DELETE /api/v1/comments/{commentId}/like. The comment list reports
+likeCount and likedByActor for the current viewer. Only the author can delete
+their comment through DELETE /api/v1/comments/{commentId}; deletion removes its
+likes and updates the post's comment count through the existing engagement event.
