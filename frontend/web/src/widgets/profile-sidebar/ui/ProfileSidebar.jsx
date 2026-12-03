@@ -19,7 +19,7 @@ const RATE_SUFFIX = { HOUR: 'hour', SESSION: 'session', MONTH: 'month' }
 const formatRate = rate => `${Number(rate.amount).toLocaleString('en-US')} VND / ${RATE_SUFFIX[rate.billingUnit] ?? 'unit'}`
 const COPYRIGHT = '© 2026 TUTORNET FROM DUT'
 
-export function ProfileSidebar({ user, applications = [], applicationsActive = false, requestCount }) {
+export function ProfileSidebar({ user, applications = [], applicationsActive = false, requestCount, showConnections = true }) {
   const account = useAccountMode()
   const { profile } = useMyProfile()
   const avatar = useAvatarImage(profile)
@@ -58,11 +58,12 @@ export function ProfileSidebar({ user, applications = [], applicationsActive = f
         </div>
       </Card></div>
 
-      {isLearner && <SidebarStatCard title="My Requests" subtitle="Manage your requests" count={requestCount} active linkTarget={ROUTES.myRequests} density="compact" />}
+      {isLearner && <SidebarStatCard title="My Requests" subtitle="Manage your requests" count={requestCount} linkTarget={ROUTES.myRequests} density="compact" />}
       {!isLearner && <SidebarStatCard title="Find Requests" subtitle="Discover tutoring opportunities" linkTarget={ROUTES.findRequests} density="compact" />}
       {!isLearner && <SidebarStatCard title={listedRate ? formatRate(listedRate) : 'Rate not added yet'} subtitle="Your listed rate" />}
-      {/* Connections come from the Social Graph service, not available yet: no count is invented. */}
-      <SidebarStatCard title="Connections" subtitle="Not available yet" linkTarget={ROUTES.network} />
+      {/* Connections come from the Social Graph service, not available yet: no count is invented.
+          Pages where it adds nothing (My Learning, My Teaching) hide it. */}
+      {showConnections && <SidebarStatCard title="Connections" subtitle="Not available yet" linkTarget={ROUTES.network} />}
       {!isLearner && <ApplicationsSummaryCard applications={applications} active={applicationsActive} />}
 
       <footer className={HOME_STYLES.footer}>

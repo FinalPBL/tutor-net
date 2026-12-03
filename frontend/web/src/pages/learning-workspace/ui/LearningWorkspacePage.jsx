@@ -53,14 +53,21 @@ function RelationshipDetail({ relationship, offer, lookup }) {
       )}
       {offer?.message && <p className="mt-2 whitespace-pre-wrap break-words rounded-md bg-stone-50 p-2.5 text-sm text-stone-700">{offer.message}</p>}
       {!offer && <p className="mt-1 text-xs text-stone-500">The request of this match is not available from the API.</p>}
-      {offer?.opportunityId && <Link to={ROUTES.opportunityDetail(offer.opportunityId)} className="mt-2 inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline">Open request</Link>}
+      {offer?.opportunityId && <Link to={ROUTES.opportunityDetail(offer.opportunityId)} className="mt-2 inline-flex text-xs font-semibold text-primary underline-offset-2 hover:underline">View Request</Link>}
     </li>
   )
 }
 
+// Matched requests shown when a card is opened; the rest stay behind "View All".
+export const RECENT_MATCHES_SHOWN = 3
+const matchedRequestsLabel = count => `${count} matched ${count === 1 ? 'request' : 'requests'}`
+
 function PartnerCard({ group, copy, offers, lookup, highlighted }) {
   const person = usePublicPerson(group.otherId, copy.partner)
   const [open, setOpen] = useState(highlighted)
+  const [showAll, setShowAll] = useState(false)
+  const shown = showAll ? group.relationships : group.relationships.slice(0, RECENT_MATCHES_SHOWN)
+  const hiddenCount = group.relationships.length - shown.length
   const name = person.name ?? (person.isPending ? 'Loading…' : `${copy.partnerLabel} (profile not public)`)
   const profilePath = copy.partner === 'tutor' ? ROUTES.publicTutor(group.otherId) : ROUTES.publicLearner(group.otherId)
   const detailsId = `${partnerAnchor(group.otherId)}-matches`
@@ -69,25 +76,31 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
       <div id={partnerAnchor(group.otherId)} data-person-id={group.otherId} className="flex min-w-0 flex-wrap items-center gap-4">
         <Avatar name={person.name ?? ''} userId={group.otherId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-semibold text-stone-900">{name}</p>
+          <p className="break-words text-base font-semibold leading-snug text-stone-900" title={person.name ?? undefined}>{name}</p>
           <p className="text-sm text-stone-500">
-            {copy.partnerLabel} · matched {formatCreated(group.latest) ?? ''}
-            {group.count > 1 && <> · <span className="font-medium text-stone-700">{group.count} matches</span></>}
+            {copy.partnerLabel} · last matched {formatCreated(group.latest) ?? ''} · <span className="font-medium text-stone-700">{matchedRequestsLabel(group.count)}</span>
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {!person.hidden && <Link to={profilePath} className="inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5">View Profile</Link>}
           <PillButton onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls={detailsId}>
-            <span className="inline-flex items-center gap-1">{open ? 'Hide details' : 'View details'}<ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} /></span>
+            <span className="inline-flex items-center gap-1">{open ? 'Hide Matched Requests' : 'View Matched Requests'}<ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} /></span>
           </PillButton>
         </div>
       </div>
       {open && (
-        <ul id={detailsId} aria-label="Matches" className="mt-4 space-y-2 border-t border-stone-100 pt-4">
-          {group.relationships.map(relationship => (
-            <RelationshipDetail key={relationship.id} relationship={relationship} offer={offers.byId.get(relationship.acceptedOfferId)} lookup={lookup} />
-          ))}
-        </ul>
+        <div id={detailsId} className="mt-4 border-t border-stone-100 pt-4">
+          <ul aria-label="Matched Requests" className="space-y-2">
+            {shown.map(relationship => (
+              <RelationshipDetail key={relationship.id} relationship={relationship} offer={offers.byId.get(relationship.acceptedOfferId)} lookup={lookup} />
+            ))}
+          </ul>
+          {group.relationships.length > RECENT_MATCHES_SHOWN && (
+            <button type="button" onClick={() => setShowAll(value => !value)} aria-expanded={showAll} className="mt-3 text-sm font-semibold text-primary underline-offset-2 hover:underline">
+              {showAll ? 'Show recent only' : `View All (${hiddenCount} more)`}
+            </button>
+          )}
+        </div>
       )}
     </Card>
   )
@@ -99,7 +112,7 @@ function Overview({ groups, total, copy }) {
       <h2 className="text-lg font-semibold text-stone-900">Overview</h2>
       <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
         <div><dt className="text-stone-500">{copy.people[1][0].toUpperCase() + copy.people[1].slice(1)}</dt><dd className="font-semibold">{groups.length}</dd></div>
-        <div><dt className="text-stone-500">Matches</dt><dd className="font-semibold">{total}</dd></div>
+        <div><dt className="text-stone-500">Matched Requests</dt><dd className="font-semibold">{total}</dd></div>
         {groups[0] && <div className="col-span-2"><dt className="text-stone-500">Latest match</dt><dd className="font-semibold">{formatCreated(groups[0].latest) ?? ''}</dd></div>}
       </dl>
     </Card>
@@ -118,7 +131,8 @@ function StateCard({ title, text, role, action, Icon }) {
 }
 
 // My Learning (learner) and My Teaching (tutor): GET /learning-relationships/mine, one card per
-// tutor/learner with every match kept inside it. No schedule, sessions, chat or reviews: none of
+// tutor/learner with every match kept inside it (the newest RECENT_MATCHES_SHOWN first, the rest
+// behind "View All"). A count is of matched requests, never of lessons or sessions. No schedule, sessions, chat or reviews: none of
 // those APIs is available yet.
 export function LearningWorkspacePage({ role }) {
   const copy = COPY[role]
@@ -157,7 +171,7 @@ export function LearningWorkspacePage({ role }) {
   return (
     <HomeLayout
       header={<AppHeader logoSrc={logoSrc} activeId={copy.navId} userInitials={user.initials} />}
-      left={<ProfileSidebar user={user} />}
+      left={<ProfileSidebar user={user} showConnections={false} />}
       center={
         <section className="space-y-4" aria-label={copy.title}>
           <PageHeaderCard title={copy.title} subtitle={copy.subtitle} />
