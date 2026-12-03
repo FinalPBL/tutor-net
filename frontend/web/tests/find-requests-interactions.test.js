@@ -7,9 +7,15 @@ import { getOpportunityViewState } from '@/entities/opportunity/model/getOpportu
 import { initializeOffers, getOffers, withdrawOffer } from '@/entities/opportunity/model/offerStore'
 import { OFFER_STATUS, OPPORTUNITY_STATUS } from '@/shared/constants'
 import { OfferStatusBadge } from '@/shared/ui/atoms/OfferStatusBadge'
+import { shouldShowCreateTutorRequestCta } from '@/pages/find-requests/ui/FindRequestsPage'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
+
+test('learner mode exposes the create-request CTA while tutor mode does not', () => {
+  expect(shouldShowCreateTutorRequestCta({ mode: 'learner', user: { roles: ['learner'] } })).toBe(true)
+  expect(shouldShowCreateTutorRequestCta({ mode: 'tutor', user: { roles: ['learner', 'tutor'] } })).toBe(false)
+})
 
 const slot = { dayOfWeek: 'MONDAY', startTime: '18:00', endTime: '19:00' }
 const makeRequest = (id, overrides = {}) => ({

@@ -18,6 +18,7 @@ import { OpportunityCard } from '@/widgets/opportunity-card'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { pluralize } from '@/shared/utils'
 import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
+import { CreateTutorRequestModal, canCreateTutorRequest } from '@/features/create-tutor-request'
 
 import './findRequests.css'
 
@@ -28,6 +29,10 @@ const SORT_OPTIONS = [
   { id: REQUESTS_SORT.NEWEST, name: 'Newest' },
   { id: REQUESTS_SORT.RATE, name: 'Highest rate' },
 ]
+
+export function shouldShowCreateTutorRequestCta(account) {
+  return account?.mode === ROLES.LEARNER && canCreateTutorRequest(account.user)
+}
 
 export function FindRequestsPage() {
   const navigate = useNavigate()
@@ -74,16 +79,22 @@ export function FindRequestsPage() {
   }, [filteredRequests, sortBy, applications, user])
   const visibleRequests = sortedRequests.slice(0, visibleCount)
   const activeCount = getActiveFilterCount(filters)
+  const [requestOpen, setRequestOpen] = useState(false)
+  const [status, setStatus] = useState('')
   const clearAll = clearFilters
   const handleSearch = event => updateQuery(REQUESTS_QUERY.SEARCH, event.target.value)
   const handleFiltersChange = updateFilters
   const canApply = account.mode === ROLES.TUTOR
+  const canCreate = shouldShowCreateTutorRequestCta(account)
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.REQUESTS} userInitials={user.initials} />
-  const right = <RecommendedOpportunities title="Matching your profile" opportunities={getRecommendedOpportunities(allRequests, applications)} applications={applications} onApply={opportunity => openDetail(opportunity.id)} />
+  const right = canApply || !canCreate
+    ? <RecommendedOpportunities title="Matching your profile" opportunities={getRecommendedOpportunities(allRequests, applications)} applications={applications} onApply={opportunity => openDetail(opportunity.id)} />
+    : <Card padding="compact"><h2 className="text-lg font-semibold">Create a tutor request</h2><p className="mt-2 text-sm text-stone-500">Find the right tutor for your next learning goal.</p><PillButton variant="solid" className="mt-4 w-full" onClick={() => setRequestOpen(true)}>Create request</PillButton></Card>
 
   return (
-    <div className="find-requests-layout"><HomeLayout
+    <>
+      <div className="find-requests-layout"><HomeLayout
       header={header}
       left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={applications} /><OpportunityFilters mode="desktop" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} /></div>}
       mobileLeft={<OpportunityFilters mode="mobile" filters={filters} onChange={handleFiltersChange} onClear={clearAll} resultCount={filteredRequests.length} focusSection={focusSection} />}
@@ -120,6 +131,9 @@ export function FindRequestsPage() {
         </section>
       }
       right={right}
-    /></div>
+      /></div>
+      {requestOpen && <CreateTutorRequestModal user={user} onClose={() => setRequestOpen(false)} onSuccess={setStatus} />}
+      <div role="status" aria-live="polite">{status && <p>{status}</p>}</div>
+    </>
   )
 }
