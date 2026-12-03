@@ -69,7 +69,6 @@ import org.testcontainers.kafka.KafkaContainer;
             "spring.kafka.producer.properties[retries]=0",
             "spring.jpa.hibernate.ddl-auto=validate"
         })
-@ActiveProfiles("test")
 class KafkaOutboxDeliveryIT {
     private static final String TOPIC = "identity.user-events.v1";
     private static final String PASSWORD = "A strong passphrase 2026!";
