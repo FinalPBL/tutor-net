@@ -254,7 +254,11 @@ public final class AccountUseCase implements AccountOperations {
                 && u.emailVerified()
                 && store.activeAdmins() <= 1) throw new AccountFailure(LAST_ADMIN);
         store.setRole(id, role, assigned, clock.instant());
-        store.invalidate(id, clock.instant());
+        // Gaining a role never makes an existing token unsafe: it just lacks the new role until the next
+        // refresh, so the user keeps their sessions. Losing a role must cut every token that still carries
+        // it. A new administrator also gets a fresh login, since that role is what the last-admin guard counts.
+        if (assigned && !role.equals("ADMIN")) store.bumpVersion(id, clock.instant());
+        else store.invalidate(id, clock.instant());
         store.audit(c.userId(), id, (assigned ? "ROLE_GRANTED:" : "ROLE_REVOKED:") + role, why, clock.instant());
     }
 
@@ -266,8 +270,10 @@ public final class AccountUseCase implements AccountOperations {
         if (u.roles().contains("TUTOR") == verified) return TutorRoleChange.UNCHANGED;
         var now = clock.instant();
         store.setRole(id, "TUTOR", verified, now);
-        // A grant waits for the next refresh; a revoked tutor must not keep a token that still says TUTOR.
-        if (!verified) store.invalidate(id, now);
+        // A grant waits for the next refresh but must still move the access-context version Profile compares;
+        // a revoked tutor must not keep a token that still says TUTOR.
+        if (verified) store.bumpVersion(id, now);
+        else store.invalidate(id, now);
         // The audit actor must be an Identity user: the deciding admin, else the target itself.
         UUID actor = decidedBy != null && store.user(decidedBy).isPresent() ? decidedBy : id;
         store.audit(

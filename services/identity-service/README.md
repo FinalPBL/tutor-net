@@ -70,7 +70,8 @@ cô lập của source hiện tại; chưa chạy lại smoke trên stack local.
   hồi role, gán permission cho role. Role `ADMIN` luôn có đủ quyền và không gỡ
   permission khỏi ADMIN được.
 - Quyền được kiểm tra trực tiếp từ DB ở mỗi thao tác, không dựa vào claim trong JWT.
-  Gán/thu hồi permission giữ phiên đang hoạt động; thay đổi role vẫn thu hồi phiên.
+  Gán/thu hồi permission giữ phiên đang hoạt động; cấp role (trừ ADMIN) cũng giữ phiên và
+  token mới có role sau lần refresh kế tiếp; gỡ role và cấp ADMIN thu hồi mọi phiên.
 - Không cho khoá, hạ quyền hay vô hiệu hoá admin cuối cùng, kể cả khi nhiều
   thao tác chạy đồng thời (advisory lock PostgreSQL).
 - **Bảo vệ tài khoản ADMIN (02/11):** người chỉ có permission vận hành, không có
