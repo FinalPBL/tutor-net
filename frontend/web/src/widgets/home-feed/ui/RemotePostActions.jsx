@@ -8,6 +8,8 @@ export function RemotePostActions({ post, saved, onToggleSaved, onSend }) {
   const [page, setPage] = useState(0)
   const { detail, comments, like, addComment } = usePostEngagement(post.id, open, page)
   const liked = Boolean(detail.data?.likedByActor)
+  const totalPages = Math.ceil((comments.data?.totalElements ?? 0) / (comments.data?.size ?? 20))
+  const visibleComments = [...(comments.data?.items ?? [])].reverse()
   function submit(event) {
     event.preventDefault()
     const content = draft.trim()
@@ -27,13 +29,17 @@ export function RemotePostActions({ post, saved, onToggleSaved, onSend }) {
       {comments.isError && <p role="alert">Could not load comments. <button type="button" onClick={() => comments.refetch()}>Retry</button></p>}
       {comments.data?.items?.length === 0 && <p className="text-sm text-stone-600">No comments yet.</p>}
       <ul className="space-y-2">
-        {comments.data?.items?.map(comment => <li key={comment.id} className="whitespace-pre-wrap break-words rounded bg-stone-50 p-2 text-sm">{comment.content}</li>)}
+        {visibleComments.map(comment => <li key={comment.id} className="whitespace-pre-wrap break-words rounded bg-stone-50 p-2 text-sm">{comment.content}</li>)}
       </ul>
-      {(page > 0 || (page + 1) * (comments.data?.size ?? 20) < (comments.data?.totalElements ?? 0)) &&
-        <nav aria-label="Comment pages" className="flex gap-3 text-sm">
-          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Newer comments</button>
-          <button type="button" disabled={!comments.data || (page + 1) * comments.data.size >= comments.data.totalElements}
-            onClick={() => setPage(page + 1)}>Older comments</button>
+      {(totalPages > 1 || page > 0) &&
+        <nav aria-label="Comment pages" className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs">
+          <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}
+            className="rounded-md border border-stone-200 px-2.5 py-1.5 font-medium text-stone-700 disabled:opacity-40">Older comments</button>
+          <span aria-live="polite" className="text-stone-600">
+            {comments.isPending ? 'Loading page…' : 'Page ' + Math.max(1, totalPages - page) + ' of ' + Math.max(totalPages, page + 1)}
+          </span>
+          <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}
+            className="rounded-md border border-stone-200 px-2.5 py-1.5 font-medium text-stone-700 disabled:opacity-40">Newer comments</button>
         </nav>}
       <form onSubmit={submit} className="space-y-2">
         <textarea aria-label="Write a comment" value={draft} onChange={event => setDraft(event.target.value)}
