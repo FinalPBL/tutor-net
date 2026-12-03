@@ -32,6 +32,7 @@ export function PostCard({ post, onDismiss, offer, applications, onApply, onWith
     <Card as="article" padding={POST_HEADER_TOKENS.cardPadding} className={HOME_STYLES.postCard}>
       <PostHeader
         author={post.author}
+        publishedAt={post.createdAt}
         authorPath={post.remote ? profilePath(post.author.id) : undefined}
         avatar={avatar}
         showFollow={!post.remote || post.author.id !== ownId}

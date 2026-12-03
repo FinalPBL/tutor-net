@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { formatMessageDate, formatMessageTime } from '@/shared/utils/messageDate'
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { Avatar } from '@/shared/ui/atoms/Avatar'
 import { SaveButton } from '@/shared/ui/atoms/SaveButton'
@@ -18,8 +19,10 @@ function FollowButton({ followed, onToggle, pending }) {
   )
 }
 
-export function PostHeader({ author, authorPath, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true, avatar, showFollow = true, followPending = false }) {
+export function PostHeader({ author, authorPath, publishedAt, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true, avatar, showFollow = true, followPending = false }) {
   const compact = variant === 'list'
+  const postedAt = publishedAt == null ? null : new Date(publishedAt)
+  const hasPostedAt = postedAt && Number.isFinite(postedAt.getTime())
   const photo = <Avatar initials={author.initials} name={author.name} size={POST_HEADER_TOKENS.avatarSize} {...avatar} />
   return (
     <div data-post-header className={`flex items-center ${POST_HEADER_TOKENS.minHeight} ${POST_HEADER_TOKENS.verticalPadding} ${POST_HEADER_TOKENS.horizontalPadding} ${POST_HEADER_TOKENS.gap}`}>
@@ -29,7 +32,13 @@ export function PostHeader({ author, authorPath, variant = 'feed', onDismiss, sa
           {authorPath ? <Link to={authorPath} className="hover:underline">{author.name}</Link> : author.name}
           {!compact && author.action && <span className={POST_HEADER_TOKENS.suffix}> {author.action}</span>}
         </p>
-        <p data-post-subtitle className={POST_HEADER_TOKENS.subtitle} title={author.subtitle}>{author.subtitle}</p>
+        <p data-post-subtitle className={POST_HEADER_TOKENS.subtitle} title={author.subtitle}>
+          {author.subtitle}
+          {hasPostedAt && <>
+            {author.subtitle && ' · '}
+            <time dateTime={postedAt.toISOString()}>{formatMessageDate(postedAt)} · {formatMessageTime(postedAt)}</time>
+          </>}
+        </p>
       </div>
       <div data-post-header-actions className={POST_HEADER_TOKENS.rightSlot}>
       {compact ? (showSave && <SaveButton saved={saved} onToggle={onToggleSaved} />) : <>

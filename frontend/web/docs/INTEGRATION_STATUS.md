@@ -8,8 +8,10 @@ As of 2026-11-25 · branch `integration/fe-be-v2`. The service inventory comes f
 On the integration/social-main-e2e branch, the local Gateway exposes post Like and
 comments, visible author profiles, and Social Graph suggestions. With
 VITE_SOCIAL_API_ENABLED enabled, the Feed and Network recommendations use these APIs.
-The comment list opens on the newest page. Within each page, comments appear
-in chronological order, with the newest comment at the bottom.
+Comments are requested five at a time, with the newest page open first and the newest comment at its bottom. During an open Feed session, follow badges
+update without rearranging the cards already displayed. A fresh page load applies
+the server's follow-based ordering. Public profile pages display the fields permitted
+by Profile for the target role.
 See the [browser runbook](../../../integration-tests/social-main-e2e/README.md).
 The table below records the earlier integration/fe-be-v2 baseline.
 

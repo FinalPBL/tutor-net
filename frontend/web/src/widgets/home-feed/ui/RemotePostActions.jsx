@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { usePostEngagement } from '@/features/feed/model/usePostEngagement'
+import { COMMENTS_PAGE_SIZE, usePostEngagement } from '@/features/feed/model/usePostEngagement'
 import { PostActionBar } from '@/shared/ui'
+import { PostComment } from '@/widgets/home-feed/ui/PostComment'
 
 export function RemotePostActions({ post, saved, onToggleSaved, onSend }) {
   const [open, setOpen] = useState(false)
@@ -8,13 +9,17 @@ export function RemotePostActions({ post, saved, onToggleSaved, onSend }) {
   const [page, setPage] = useState(0)
   const { detail, comments, like, addComment } = usePostEngagement(post.id, open, page)
   const liked = Boolean(detail.data?.likedByActor)
-  const totalPages = Math.ceil((comments.data?.totalElements ?? 0) / (comments.data?.size ?? 20))
+  const totalPages = Math.ceil((comments.data?.totalElements ?? 0) / COMMENTS_PAGE_SIZE)
   const visibleComments = [...(comments.data?.items ?? [])].reverse()
   function submit(event) {
     event.preventDefault()
     const content = draft.trim()
     if (!content || addComment.isPending) return
     addComment.mutate(content, { onSuccess: () => { setDraft(''); setPage(0) } })
+  }
+
+  function showPreviousPageIfEmpty() {
+    if (page > 0 && comments.data?.items.length === 1) setPage(page - 1)
   }
 
   return <>
@@ -29,7 +34,7 @@ export function RemotePostActions({ post, saved, onToggleSaved, onSend }) {
       {comments.isError && <p role="alert">Could not load comments. <button type="button" onClick={() => comments.refetch()}>Retry</button></p>}
       {comments.data?.items?.length === 0 && <p className="text-sm text-stone-600">No comments yet.</p>}
       <ul className="space-y-2">
-        {visibleComments.map(comment => <li key={comment.id} className="whitespace-pre-wrap break-words rounded bg-stone-50 p-2 text-sm">{comment.content}</li>)}
+        {visibleComments.map(comment => <PostComment key={comment.id} comment={comment} onDeleted={showPreviousPageIfEmpty} />)}
       </ul>
       {(totalPages > 1 || page > 0) &&
         <nav aria-label="Comment pages" className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2 text-xs">

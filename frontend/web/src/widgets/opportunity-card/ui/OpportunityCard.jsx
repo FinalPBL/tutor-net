@@ -18,7 +18,7 @@ export function OpportunityCard({ variant = 'feed', post, offer, applications, o
   const openDetail = onOpen ?? (() => navigate(ROUTES.opportunityDetail(post.request.id)))
   return (
     <Card as="article" padding={POST_HEADER_TOKENS.cardPadding} className={HOME_STYLES.postCard}>
-      <PostHeader variant={variant} author={post.author} followed={followed} onToggleFollow={toggleAuthorFollow} onDismiss={onDismiss} saved={saved} onToggleSaved={toggleSaved} showSave={variant !== 'list'} />
+      <PostHeader variant={variant} author={post.author} publishedAt={variant === "feed" ? post.createdAt : undefined} followed={followed} onToggleFollow={toggleAuthorFollow} onDismiss={onDismiss} saved={saved} onToggleSaved={toggleSaved} showSave={variant !== 'list'} />
       <div className={POST_HEADER_TOKENS.bodySpacing}>
         <OpportunityCardBody opportunity={post.request} offer={offer} applications={applications}
           onOpen={openDetail} canApply={canApply}
