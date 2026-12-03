@@ -6,6 +6,7 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectRea
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.LearningRelationship;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -27,6 +29,7 @@ public class OfferService implements OfferServicePort {
     private final MarketplaceEvents events;
     private final Clock clock;
     private final Supplier<UUID> ids;
+    private final QuotaEntitlementPort quota;
 
     public OfferService(
             OpportunityRepositoryPort opportunities,
@@ -35,12 +38,20 @@ public class OfferService implements OfferServicePort {
             MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids) {
+        this(opportunities, offers, relationships, events, clock, ids, QuotaEntitlementPort.noOp());
+    }
+
+    @Autowired
+    public OfferService(
+            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, RelationshipRepositoryPort relationships,
+            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.relationships = relationships;
         this.events = events;
         this.clock = clock;
         this.ids = ids;
+        this.quota = quota;
     }
 
     @Override
@@ -50,7 +61,9 @@ public class OfferService implements OfferServicePort {
         if (offers.existsByOpportunityAndTutor(opportunityId, tutorUserId)) {
             throw DomainException.duplicate("You have already applied to this tutoring request");
         }
-        TutorOffer offer = offers.save(TutorOffer.submit(ids.get(), opportunity, tutorUserId, message, now()));
+        UUID offerId = ids.get();
+        quota.consume(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId);
+        TutorOffer offer = offers.save(TutorOffer.submit(offerId, opportunity, tutorUserId, message, now()));
         events.offerCreated(opportunity, offer);
         return offer;
     }

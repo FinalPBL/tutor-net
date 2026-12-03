@@ -6,6 +6,7 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -27,6 +29,7 @@ public class OpportunityService implements OpportunityServicePort {
     private final Clock clock;
     private final Supplier<UUID> ids;
     private final ActiveSubjectGradeValidationPort skillValidation;
+    private final QuotaEntitlementPort quota;
 
     public OpportunityService(
             OpportunityRepositoryPort opportunities,
@@ -35,19 +38,30 @@ public class OpportunityService implements OpportunityServicePort {
             Clock clock,
             Supplier<UUID> ids,
             ActiveSubjectGradeValidationPort skillValidation) {
+        this(opportunities, offers, events, clock, ids, skillValidation, QuotaEntitlementPort.noOp());
+    }
+
+    @Autowired
+    public OpportunityService(
+            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
+            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
+            QuotaEntitlementPort quota) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
         this.clock = clock;
         this.ids = ids;
         this.skillValidation = skillValidation;
+        this.quota = quota;
     }
 
     @Override
     @Transactional
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
         skillValidation.validate(details.subjectId(), details.gradeId());
-        return opportunities.save(TutoringOpportunity.open(ids.get(), learnerUserId, details, now()));
+        UUID opportunityId = ids.get();
+        quota.consume(learnerUserId, opportunityId, "MARKETPLACE_REQUEST", opportunityId);
+        return opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
     }
 
     @Override
