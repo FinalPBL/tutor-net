@@ -35,6 +35,7 @@ test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: local tutor applic
     expect(result, result.error).toMatchObject({ success: true })
     expect(result.checks).toEqual([390, 768, 1440])
     expect(result.requests).toBe(0)
+    expect(result.profileReads).toBeGreaterThan(0)
   } finally {
     rmSync(directory, { force: true, recursive: true })
   }

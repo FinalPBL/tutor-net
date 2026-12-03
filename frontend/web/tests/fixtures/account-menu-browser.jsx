@@ -7,11 +7,16 @@ import '@/app/index.css'
 const pause = () => new Promise(resolve => setTimeout(resolve, 120))
 const assert = (value, message) => { if (!value) throw new Error(message) }
 let requests = 0
+let profileReads = 0
 // Every request is recorded and blocked. Real reads of integrated services (GET /profiles/me,
 // /profiles/me/educations, /locations, Identity /users/me) are expected for a signed-in session;
 // anything else — in particular any write from the local tutor workspace — is counted.
 const PROFILE_READS = /^GET (\/api\/v1\/profiles\/me(\/educations)?|\/api\/v1\/locations|\/api\/v1\/users\/me)(\?|$)/
-const record = (method, url) => { if (!PROFILE_READS.test(`${String(method).toUpperCase()} ${new URL(url, location.href).pathname}`)) requests++ }
+const record = (method, url) => {
+  const request = `${String(method).toUpperCase()} ${new URL(url, location.href).pathname}`
+  if (PROFILE_READS.test(request)) profileReads++
+  else requests++
+}
 window.fetch = (url, init) => { record(init?.method ?? 'GET', String(url)); throw new Error('Network forbidden') }
 const open = XMLHttpRequest.prototype.open
 XMLHttpRequest.prototype.open = function (method, url, ...rest) { this.__request = [method, url]; return open.call(this, method, url, ...rest) }
@@ -19,11 +24,12 @@ XMLHttpRequest.prototype.send = function () { record(...(this.__request ?? ['GET
 async function run() {
   const checks = []
   let workspaceRequests = 0
-  // Real-session shape only (no demo login exists). The app never decodes the token.
-  const REAL_LIKE_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature'
+  let integratedReads = 0
+  const base64Url = value => btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const SESSION_TOKEN = `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify({ sub: '123e4567-e89b-42d3-a456-426614174000' }))}.synthetic`
   for (const width of [390, 768, 1440]) {
-    localStorage.clear(); sessionStorage.clear(); resetMockOnboarding(); requests = 0
-    localStorage.setItem('access_token', REAL_LIKE_TOKEN); localStorage.setItem('refresh_token', 'r'.repeat(43))
+    localStorage.clear(); sessionStorage.clear(); resetMockOnboarding(); requests = 0; profileReads = 0
+    localStorage.setItem('access_token', SESSION_TOKEN); localStorage.setItem('refresh_token', 'r'.repeat(43))
     const frame = document.createElement('iframe'); frame.style.cssText = `width:${width}px;height:1000px`; document.body.append(frame)
     const doc = frame.contentDocument
     doc.body.innerHTML = '<div id="app"></div>'
@@ -35,6 +41,8 @@ async function run() {
     const button = text => [...doc.querySelectorAll('button')].find(el => el.textContent.trim() === text || el.querySelector(':scope > span > span:first-child')?.textContent.trim() === text)
     const open = async () => { doc.querySelector('[aria-label="Me"]').click(); await pause() }
     await open()
+    assert(profileReads > 0, 'F-1: a real session reads Profile or Identity data')
+    integratedReads += profileReads
     assert(button('My Profile') && button('Become a Tutor') && button('Log out'), 'learner menu items')
     assert(!button('Tutor Mode'), 'learner has no tutor mode')
     assert(!doc.body.textContent.includes('sample learner profile') && !doc.body.textContent.includes('Demo Mode'), 'F-1: a real session shows no demo label')
@@ -78,19 +86,19 @@ async function run() {
     assert(doc.body.textContent.includes('Under review'), 'local submission')
     await router.navigate('/'); await pause(); await open()
     assert(!button('Tutor Mode') && !button('Learner Mode'), 'a submitted local application never authorizes Tutor mode')
-    assert(localStorage.getItem('access_token') === REAL_LIKE_TOKEN, 'auth token untouched by the workspace')
+    assert(localStorage.getItem('access_token') === SESSION_TOKEN, 'auth token untouched by the workspace')
     assert(requests === 0, 'the local workspace never calls the backend (only real Profile reads)')
     workspaceRequests += requests
     // Log out is a real Identity call (network is blocked here, so it fails and clears locally).
     button('Log out').click(); await pause()
     assert(router.state.location.pathname === '/login' && !localStorage.getItem('access_token'), 'logout ends the session')
     assert(getMockOnboarding() === null, 'logout ends the workspace')
-    localStorage.setItem('access_token', REAL_LIKE_TOKEN)
+    localStorage.setItem('access_token', SESSION_MARKER)
     await router.navigate('/become-a-tutor'); await pause(); await pause()
     assert(button('Apply to Become a Tutor') && getMockOnboarding().tutorApplication === 'NONE', 'a new session does not inherit the previous workspace')
     localStorage.clear(); sessionStorage.clear(); resetMockOnboarding()
     root.unmount(); router.dispose(); frame.remove(); checks.push(width)
   }
-  return { success: true, checks, requests: workspaceRequests }
+  return { success: true, checks, requests: workspaceRequests, profileReads: integratedReads }
 }
 run().then(result => { const pre = document.createElement('pre'); pre.id = 'browser-results'; pre.textContent = JSON.stringify(result); document.body.append(pre) }).catch(error => { const pre = document.createElement('pre'); pre.id = 'browser-results'; pre.textContent = JSON.stringify({ success: false, error: error.stack }); document.body.append(pre) })
