@@ -59,6 +59,16 @@ environment variables from [`.env.example`](.env.example). For authenticated cal
 
 Do not commit secrets. Copy [`.env.example`](.env.example) only for local use.
 
+## People you may know
+
+When the Neo4j projection is enabled, authenticated learners and tutors can call
+GET /api/v1/me/suggestions. A candidate must be two directed FOLLOWS edges from the
+viewer. The graph excludes the viewer and accounts they already follow, then orders
+candidates by distinct intermediaries and user ID. Social Graph resolves up to 30 ranked
+candidates through the Profile directory with the viewer JWT and returns up to 10 visible
+cards. Set SOCIAL_GRAPH_PROFILE_URL to the trusted base URL of Profile. Changes become
+visible after the Social Graph Kafka projection is updated.
+
 ## Contributions
 
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). In particular: search/reuse before creating a

@@ -87,6 +87,7 @@ overrides = {
              "profile-base-url": "http://127.0.0.1:18083", "profile-token": machine_token}}})},
     "social-content": {**s3, "PLATFORM_MESSAGING_KAFKA_ENABLED": "true", "S3_ENABLED": "true", "S3_BUCKET": "content-social-main"},
     "social-graph": {"NEO4J_PROJECTION_ENABLED": "true", "NEO4J_HTTP_ENDPOINT": "http://127.0.0.1:17474",
+                     "SOCIAL_GRAPH_PROFILE_URL": f"http://127.0.0.1:{PORTS['profile']}",
                      "NEO4J_USERNAME": "neo4j", "NEO4J_PASSWORD": "social_graph_e2e"},
     "notification": {"KAFKA_ENABLED": "true", "INBOX_ENABLED": "true"},
 }
@@ -98,7 +99,8 @@ for name in ("register", "login", "token/refresh", "logout", "verification/confi
     route("identity", "identity-" + name.replace("/", "-"), "/api/v1/auth/" + name, "POST", True)
 route("identity", "identity-me", "/api/v1/users/me", "GET")
 for path, methods in [("profiles/me", "GET PATCH"), ("profiles/me/avatar", "PUT DELETE"),
-                      ("profiles/{userId}/avatar", "GET"), ("profiles/me/educations", "GET POST"), ("locations", "GET")]:
+                      ("profiles/{userId}/avatar", "GET"), ("profiles/{userId}/summary", "GET"),
+                      ("tutors/{userId}", "GET"), ("profiles/me/educations", "GET POST"), ("locations", "GET")]:
     route("profile", "profile-" + str(len(routes)), "/api/v1/" + path, methods)
 route("social-content", "posts", "/api/v1/posts", "POST")
 route("social-content", "post", "/api/v1/posts/{postId}", "GET PUT DELETE")
@@ -107,6 +109,7 @@ route("social-content", "post-comments", "/api/v1/posts/{postId}/comments", "GET
 route("social-content", "post-image", "/api/v1/posts/{postId}/image-url", "GET")
 route("social-content", "image-upload", "/api/v1/images/upload-url", "POST")
 route("social-graph", "following", "/api/v1/me/following/{userId}", "PUT DELETE")
+route("social-graph", "suggestions", "/api/v1/me/suggestions", "GET")
 route("feed", "feed", "/api/v1/feed", "GET")
 gateway = {"gateway": {"issuer": ISSUER, "jwks": JWKS, "audience": "tutornet-api",
                         "key-secret": secrets.token_hex(32), "routes": routes, "origins": ["http://127.0.0.1:15174"]},

@@ -30,3 +30,16 @@ Bài kiểm thử dùng hai phiên trình duyệt để so sánh thứ tự bài
 - Neo4j nhận follow một chiều, kết nối hai chiều và xóa kết nối khi một bên unfollow, giữ chiều theo dõi còn lại.
 - Messaging và Notification trả kết quả cho API danh sách với token Identity thật. Bộ test không gửi tin nhắn theo quan hệ Social Graph hoặc phát thông báo follow.
 - Ba bộ test FE account-mode, home-feed-actions và profile-integration có tổng cộng 58 bài pass.
+
+## Kiểm tra tương tác và gợi ý trên Web
+
+Từ gốc checkout, chạy lệnh sau khi các service và Web đã sẵn sàng.
+
+    node integration-tests/social-main-e2e/browser.mjs --core-only
+
+Kịch bản dùng ba tài khoản mới qua Mailpit, kiểm tra Like và bỏ Like sau khi tải lại,
+bình luận qua hai phiên Edge, mở đúng hồ sơ Tutor và Learner từ tên hoặc ảnh, từ chối
+hồ sơ chưa đủ điều kiện hiển thị, và gợi ý theo hai bước follow. Kịch bản kiểm tra cả
+trường hợp người được gợi ý đã được follow và trường hợp mất trung gian duy nhất.
+Chế độ này kiểm tra lại luồng chính của bốn service và bỏ qua bước đọc API Messaging
+và Notification.

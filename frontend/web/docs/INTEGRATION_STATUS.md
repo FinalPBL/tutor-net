@@ -3,6 +3,14 @@
 As of 2026-11-25 · branch `integration/fe-be-v2`. The service inventory comes from
 `services/README.md`; Backend problems are listed in [BACKEND_ISSUES.md](BACKEND_ISSUES.md).
 
+## Social integration branch
+
+On the integration/social-main-e2e branch, the local Gateway exposes post Like and
+comments, visible author profiles, and Social Graph suggestions. With
+VITE_SOCIAL_API_ENABLED enabled, the Feed and Network recommendations use these APIs.
+See the [browser runbook](../../../integration-tests/social-main-e2e/README.md).
+The table below records the earlier integration/fe-be-v2 baseline.
+
 **Status legend**
 
 | Status | Meaning |

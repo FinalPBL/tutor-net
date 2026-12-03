@@ -32,9 +32,23 @@ export function useSocialHomeFeed() {
   }, queryClient)
 }
 
+export function useSocialSuggestions() {
+  const userId = useSessionUserId()
+  return useQuery({
+    queryKey: ['social-suggestions', userId],
+    enabled: socialApiEnabled && Boolean(userId),
+    refetchInterval: 5_000,
+    queryFn: async ({ signal }) => (await api.get('/api/v1/me/suggestions', { signal })).data,
+  }, queryClient)
+}
+
 export function useSocialFollow(authorId) {
+  const userId = useSessionUserId()
   return useMutation({
     mutationFn: followed => api[followed ? 'delete' : 'put']('/api/v1/me/following/' + authorId),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['social-feed'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['social-feed', userId] })
+      queryClient.invalidateQueries({ queryKey: ['social-suggestions', userId] })
+    },
   }, queryClient)
 }

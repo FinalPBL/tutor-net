@@ -25,3 +25,5 @@ export const ROUTES = Object.freeze({
   terms: '/terms',
   privacy: '/privacy',
 })
+
+export const profilePath = userId => '/profiles/' + encodeURIComponent(userId)

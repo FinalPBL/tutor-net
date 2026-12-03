@@ -132,6 +132,7 @@ platform:
       enabled: ${INBOX_ENABLED:${NEO4J_PROJECTION_ENABLED:false}}
 
 social-graph:
+  profile-url: ${SOCIAL_GRAPH_PROFILE_URL:}
   events-topic: ${SOCIAL_GRAPH_EVENTS_TOPIC:social-graph.events.v1}
   neo4j:
     enabled: ${NEO4J_PROJECTION_ENABLED:false}

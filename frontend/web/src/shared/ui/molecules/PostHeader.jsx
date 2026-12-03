@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { Avatar } from '@/shared/ui/atoms/Avatar'
 import { SaveButton } from '@/shared/ui/atoms/SaveButton'
@@ -17,14 +18,15 @@ function FollowButton({ followed, onToggle, pending }) {
   )
 }
 
-export function PostHeader({ author, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true, avatar, showFollow = true, followPending = false }) {
+export function PostHeader({ author, authorPath, variant = 'feed', onDismiss, saved, onToggleSaved, followed = false, onToggleFollow, showSave = true, avatar, showFollow = true, followPending = false }) {
   const compact = variant === 'list'
+  const photo = <Avatar initials={author.initials} name={author.name} size={POST_HEADER_TOKENS.avatarSize} {...avatar} />
   return (
     <div data-post-header className={`flex items-center ${POST_HEADER_TOKENS.minHeight} ${POST_HEADER_TOKENS.verticalPadding} ${POST_HEADER_TOKENS.horizontalPadding} ${POST_HEADER_TOKENS.gap}`}>
-      <Avatar initials={author.initials} name={author.name} size={POST_HEADER_TOKENS.avatarSize} {...avatar} />
+      {authorPath ? <Link to={authorPath} aria-label={author.name + " profile"}>{photo}</Link> : photo}
       <div className={POST_HEADER_TOKENS.text}>
         <p className={POST_HEADER_TOKENS.name}>
-          {author.name}
+          {authorPath ? <Link to={authorPath} className="hover:underline">{author.name}</Link> : author.name}
           {!compact && author.action && <span className={POST_HEADER_TOKENS.suffix}> {author.action}</span>}
         </p>
         <p data-post-subtitle className={POST_HEADER_TOKENS.subtitle} title={author.subtitle}>{author.subtitle}</p>

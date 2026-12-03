@@ -5,6 +5,7 @@ import React from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { OnboardingGuard, LearnerCompletionPage, BecomeTutorPage } from '@/pages/onboarding/ui/OnboardingPages'
 import { LearnerActionPage } from '@/pages/onboarding/ui/LearnerActionPage'
+import { PublicProfilePage } from '@/pages/public-profile/ui/PublicProfilePage'
 import { MyProfilePage } from '@/pages/my-profile/ui/MyProfilePage'
 import { HomeEntry } from '@/pages/home/ui/HomeEntry'
 import { Protected } from '@/app/router/Protected.jsx'
@@ -54,6 +55,7 @@ export const routeConfig = [
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
+  { path: "/profiles/:userId", element: protectedPage(<PublicProfilePage />) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },

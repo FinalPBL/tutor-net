@@ -11,7 +11,7 @@ const ACTIONS = [
   { label: 'Comment', Icon: CommentIcon },
 ]
 
-function PostAction({ Icon, label, isActive = false, onClick }) {
+function PostAction({ Icon, label, isActive = false, onClick, disabled }) {
   const tone = isActive ? 'text-primary' : 'text-stone-600 hover:text-primary'
 
   return (
@@ -20,6 +20,7 @@ function PostAction({ Icon, label, isActive = false, onClick }) {
       aria-label={label}
       aria-pressed={isActive}
       onClick={onClick}
+      disabled={disabled}
       className={`${HOME_STYLES.engagementAction} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors ${tone}`}
     >
       <Icon className={`h-5 w-5 ${isActive ? 'fill-current' : ''}`} />
@@ -28,12 +29,12 @@ function PostAction({ Icon, label, isActive = false, onClick }) {
   )
 }
 
-export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSend, saved, onToggleSaved, showEngagement = true }) {
+export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSend, saved, onToggleSaved, showEngagement = true, likeControl, onComment, commentsOpen = false }) {
   const [isLiked, toggleLiked] = usePostLiked(postId)
   const [feedback, setFeedback] = useState('')
-  const likeCount = initialLikes + (isLiked ? 1 : 0)
-  const activeStates = { Like: isLiked }
-  const handlers = { Like: toggleLiked }
+  const likeCount = initialLikes + (!likeControl && isLiked ? 1 : 0)
+  const activeStates = { Like: likeControl?.liked ?? isLiked, Comment: commentsOpen }
+  const handlers = { Like: likeControl?.toggle ?? toggleLiked, Comment: onComment }
   async function handleSend() {
     try {
       const result = await onSend?.()
@@ -57,6 +58,7 @@ export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSe
             label={label}
             isActive={activeStates[label]}
             onClick={handlers[label]}
+            disabled={label === "Like" && likeControl?.pending}
           />
         ))}
         <SaveButton variant="engagement" saved={saved} onToggle={onToggleSaved} />

@@ -63,17 +63,26 @@ await wait('gateway and service readiness', async () => {
 }, 480000)
 const a = await register('learner-a')
 const b = await register('tutor-b')
+const c = await register('learner-c')
 assert.match(b.userId, /^[0-9a-f-]{36}$/i)
 execFileSync('docker', ['exec', 'tutornet-social-main-identity-postgres-1', 'psql', '-v', 'ON_ERROR_STOP=1',
   '-U', 'identity_e2e', '-d', 'identity_e2e', '-c', "INSERT INTO user_roles (user_id,role_id,granted_at) SELECT '" +
   b.userId + "',id,now() FROM roles WHERE code='TUTOR' ON CONFLICT DO NOTHING"], { stdio: 'pipe' })
 a.token = await loginApi(a)
 b.token = await loginApi(b)
-for (const account of [a, b]) {
+c.token = await loginApi(c)
+for (const account of [a, b, c]) {
   await wait('Identity Kafka creates the Profile', () => request('/api/v1/profiles/me', { token: account.token }))
 }
 await request('/api/v1/profiles/me', { method: 'PATCH', type: 'application/merge-patch+json', token: b.token,
   body: { fullName: 'Tutor Before ' + nonce, tutor: { experienceYears: 3, teachingMode: 'ONLINE' } } })
+const learnerName = 'Learner Browser ' + nonce
+const candidateName = 'Candidate Browser ' + nonce
+async function completeLearner(account, fullName) {
+  await request('/api/v1/profiles/me', { method: 'PATCH', type: 'application/merge-patch+json', token: account.token,
+    body: { fullName, bio: 'Private details check ' + nonce, learner: { currentGrade: '10' } } })
+}
+await completeLearner(a, learnerName)
 console.log('Identity registration, Mailpit verification, login and Kafka Profile provisioning passed.')
 
 const fixtures = ['iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAIAAAABc2X6AAAAk0lEQVR4nOXOMQEAMAyAMIZ/z52L9iAK8oYWiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYiZEYrwPbPt2/AZ+/FzLwAAAAAElFTkSuQmCC', 'iVBORw0KGgoAAAANSUhEUgAAAFAAAABQCAIAAAABc2X6AAAAlElEQVR4nOXOMQEAMAyAMIZ/z52L9iAK8mAokRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJkRiJ8Tqw7QPbwQGfud1FmgAAAABJRU5ErkJggg==']
@@ -229,6 +238,92 @@ try {
   const ranked = content => browserA.evaluate(text => [...document.querySelectorAll('article')].find(el =>
     [...el.querySelectorAll('[data-post-header]')].length)?.innerText.includes(text), content)
   await wait('Learner comparison post sorts ahead before follow', () => ranked(aText))
+  const postState = (browser, content, selector, expected) => browser.evaluate((text, selector, expected) => {
+    const card = [...document.querySelectorAll('article')].find(item => item.innerText.includes(text))
+    if (!card) return false
+    return selector ? card.querySelector(selector)?.getAttribute('aria-pressed') === expected : card.innerText.includes(expected)
+  }, content, selector, expected)
+  const likeState = (browser, value) => postState(browser, bText, 'button[aria-label="Like"]', value)
+  const count = (browser, text) => postState(browser, bText, null, text)
+  await browserA.click('Like', bText)
+  await wait('like true and feed count one', async () => await likeState(browserA, 'true') && await count(browserB, '1 like'))
+  await browserA.navigate('/')
+  await wait('like retained after reload', () => likeState(browserA, 'true'))
+  assert(await likeState(browserB, 'false'))
+  await browserA.click('Like', bText)
+  await wait('unlike and feed count zero', async () => await likeState(browserA, 'false') && await count(browserB, '0 likes'))
+  await browserA.navigate('/')
+  await wait('unlike retained after reload', () => likeState(browserA, 'false'))
+  console.log('PASS: Like and unlike persist per viewer after reload, with totals projected to another session.')
+
+  const comment = 'Browser comment ' + nonce
+  await browserA.click('Comment', bText)
+  await browserA.fill('textarea[aria-label="Write a comment"]', comment)
+  await browserA.click('Send comment', bText)
+  await wait('new comment visible to authoring session', () => count(browserA, comment))
+  await browserB.click('Comment', bText)
+  await wait('other session sees comment and count', async () => await count(browserB, comment) && await count(browserB, '1 comment'))
+  await browserA.navigate('/')
+  await browserA.click('Comment', bText)
+  await wait('comment survives reload', () => count(browserA, comment))
+  console.log('PASS: Create and read comment across two sessions, with a persisted comment after reload.')
+
+  async function openAuthor(browser, post, byAvatar, author, userId) {
+    await wait('author link for ' + author, () => browser.evaluate((post, byAvatar, author) => {
+      const card = [...document.querySelectorAll('article')].find(item => item.innerText.includes(post))
+      const link = [...(card?.querySelectorAll('[data-post-header] a') ?? [])].find(item =>
+        byAvatar ? item.getAttribute('aria-label') === author + ' profile' : item.textContent.trim() === author)
+      if (!link) return false
+      link.click()
+      return true
+    }, post, byAvatar, author))
+    await wait('visible author profile ' + author, () => browser.evaluate((id, name) =>
+      location.pathname === '/profiles/' + id && document.querySelector('main h1')?.textContent === name, userId, author))
+  }
+  await openAuthor(browserA, bText, false, name, b.userId)
+  await wait('Tutor avatar in public profile', () => browserA.signedAvatar(name))
+  await browserA.navigate('/')
+  await openAuthor(browserA, bText, true, name, b.userId)
+  await browserA.navigate('/')
+  await openAuthor(browserB, aText, false, learnerName, a.userId)
+  assert(await browserB.evaluate(marker => document.querySelector('main').innerText.includes('Learner') &&
+    !document.querySelector('main').innerText.includes(marker), 'Private details check ' + nonce))
+  const summary = await request('/api/v1/profiles/' + a.userId + '/summary', { token: b.token })
+  assert.deepEqual(Object.keys(summary).sort(), ['avatarUrl', 'fullName', 'role', 'userId'])
+  await browserB.navigate('/')
+  await openAuthor(browserB, aText, true, learnerName, a.userId)
+  await browserB.navigate('/profiles/' + c.userId)
+  await wait('hidden Learner profile is unavailable', () => browserB.evaluate(() =>
+    document.querySelector('main [role="alert"]')?.textContent === 'This profile is unavailable.'))
+  await browserB.navigate('/')
+  console.log('PASS: Opening profiles by name and avatar works for Tutor and Learner, and hidden profiles are rejected.')
+
+  const suggestion = () => browserA.evaluate(id => Boolean(document.querySelector('[data-suggested-user="' + id + '"]')), c.userId)
+  const suggestionsApi = () => request('/api/v1/me/suggestions', { token: a.token })
+  await request('/api/v1/me/following/' + c.userId, { method: 'PUT', token: b.token })
+  assert(!(await suggestionsApi()).some(person => person.userId === c.userId))
+  await browserA.click('+ Follow', bText)
+  await wait('two-hop first edge projected', async () => await graphCounts() === 'true,false,false')
+  assert(!(await suggestionsApi()).some(person => person.userId === c.userId))
+  await completeLearner(c, candidateName)
+  await wait('two-hop candidate in Web', suggestion)
+  await wait('click suggested person follow', () => browserA.evaluate(id => {
+    const button = document.querySelector('[data-suggested-user="' + id + '"] button')
+    if (!button || button.disabled) return false
+    button.click()
+    return true
+  }, c.userId))
+  await wait('directly followed person removed from suggestions', async () => !(await suggestion()) &&
+    !(await suggestionsApi()).some(person => person.userId === c.userId))
+  await request('/api/v1/me/following/' + c.userId, { method: 'DELETE', token: a.token })
+  await wait('candidate returns when direct follow is removed', suggestion)
+  await browserA.click('Following', bText)
+  await wait('candidate removed when sole intermediary is unfollowed', async () => !(await suggestion()) &&
+    !(await suggestionsApi()).some(person => person.userId === c.userId))
+  await wait('Tutor card has returned to unfollowed state', () => browserA.evaluate(text =>
+    [...document.querySelectorAll('article')].find(el => el.innerText.includes(text))?.innerText.includes('+ Follow'), bText))
+  console.log('PASS: Two-hop suggestions update after follow and unfollow, and hide incomplete profiles.')
+
   await browserA.click('+ Follow', bText)
   await wait('Tutor card is boosted in actual Web Feed', () => ranked(bText))
   async function graphCounts() {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { socialApiEnabled } from '@/features/feed/model/useSocialHomeFeed'
+import { PeopleYouMayKnow } from '@/widgets/home-sidebar/ui/PeopleYouMayKnow'
 import { getCurrentUser, NETWORK_PEOPLE, useNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { FollowButton } from '@/features/follow-user'
@@ -102,9 +104,11 @@ export function MyNetworkPage() {
           {(expanded ? invitations : invitations.slice(0, 2)).map(person => <Invitation key={person.id} person={person} onRespond={respond} />)}
         </ul>}
       </Card>
-      <h2 className="text-lg font-semibold">People you may know</h2>
-      <RecommendationGroup title="Learners & parents near you" people={recommendations.filter(person => person.role !== 'Tutor')} />
-      <RecommendationGroup title="Follow tutors in Mathematics" people={recommendations.filter(person => person.role === 'Tutor' && person.subject === 'Mathematics')} />
+      {socialApiEnabled ? <PeopleYouMayKnow showAllLink={false} /> : <>
+        <h2 className="text-lg font-semibold">People you may know</h2>
+        <RecommendationGroup title="Learners & parents near you" people={recommendations.filter(person => person.role !== 'Tutor')} />
+        <RecommendationGroup title="Follow tutors in Mathematics" people={recommendations.filter(person => person.role === 'Tutor' && person.subject === 'Mathematics')} />
+      </>}
     </div>}
     right={<div className="network-page space-y-4">
       <Card><h2 className={HOME_STYLES.cardTitle}>Network overview</h2><dl className="mt-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><dt>Invitations</dt><dd className="font-semibold text-primary">{invitations.length}</dd></div><div className="flex justify-between gap-3"><dt>Connections</dt><dd className="font-semibold text-primary">{connectionCount}</dd></div></dl></Card>
