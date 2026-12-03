@@ -3,6 +3,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $here = $PSScriptRoot
 $artifacts = Join-Path $here 'artifacts'
 $ciSafe = Join-Path $artifacts 'ci-safe'
+$startupDiagnostic = Join-Path $artifacts 'evidence/startup-diagnostics.json'
 $validator = Join-Path $here 'validate.ps1'
 $keys = Join-Path $artifacts 'keys'
 $compose = Join-Path $here 'compose.yaml'
@@ -28,8 +29,28 @@ $composeArgs = @('-p', $composeProject, '-f', $compose)
 if (-not [string]::IsNullOrWhiteSpace($composeOverride)) { $composeArgs += @('-f', $composeOverride) }
 $identityProcess = $null
 $profileProcess = $null
+$profileNegativeProcess = $null
 $composeStarted = $false
 $testLocationPushed = $false
+$environmentNames = @(
+    'A04_COMPOSE_FILE', 'A04_COMPOSE_PROJECT', 'A04_EVIDENCE_DIR', 'A04_IDENTITY_URL', 'A04_ISSUER',
+    'A04_KAFKA', 'A04_MAILPIT_URL', 'A04_PROFILE_JAR', 'A04_PROFILE_PID', 'A04_PROFILE_STDERR',
+    'A04_PROFILE_STDOUT', 'A04_PROFILE_URL', 'APP_PORT', 'COMPOSE_PROJECT_NAME', 'DB_PASSWORD',
+    'DB_URL', 'DB_USERNAME', 'IDENTITY_AUDIENCE', 'IDENTITY_AUTH_ENABLED', 'IDENTITY_AUTH_ISSUER',
+    'IDENTITY_AUTH_MAIL_FROM', 'IDENTITY_BASE_URL', 'IDENTITY_CLIENT_ID', 'IDENTITY_CLIENT_SECRET',
+    'IDENTITY_INTEGRATION_CLIENT_ID', 'IDENTITY_INTEGRATION_ENABLED', 'IDENTITY_INTEGRATION_SECRET_HASH',
+    'IDENTITY_ISSUER', 'IDENTITY_JWKS_URI', 'IDENTITY_KEY_ID', 'IDENTITY_MAIL_ENCRYPTION_KEY',
+    'IDENTITY_PRIVATE_KEY', 'IDENTITY_PROVISIONING_ENABLED', 'IDENTITY_PUBLIC_KEY', 'IDENTITY_RESET_URL',
+    'IDENTITY_VERIFICATION_URL', 'JWT_ISSUER_URI', 'KAFKA_BOOTSTRAP_SERVERS', 'KAFKA_SECURITY_PROTOCOL',
+    'MINIO_ACCESS_KEY', 'MINIO_BUCKET', 'MINIO_ENDPOINT', 'MINIO_PUBLIC_ENDPOINT', 'MINIO_SECRET_KEY',
+    'PLATFORM_MESSAGING_KAFKA_ENABLED', 'PLATFORM_MESSAGING_OUTBOX_ENABLED', 'PLATFORM_SECURITY_MODE',
+    'PROFILE_READER_CLIENT_ID', 'SMTP_HOST', 'SMTP_PORT', 'SPRING_PROFILES_ACTIVE'
+)
+$environmentBefore = @{}
+foreach ($name in $environmentNames) {
+    $item = Get-Item "Env:$name" -ErrorAction SilentlyContinue
+    $environmentBefore[$name] = if ($null -eq $item) { $null } else { $item.Value }
+}
 
 function Test-IsWindowsPlatform {
     $isWindowsVariable = Get-Variable IsWindows -ErrorAction SilentlyContinue
@@ -81,6 +102,30 @@ function Wait-Http($url, $seconds = 120) {
         Start-Sleep -Seconds 1
     } while ((Get-Date) -lt $deadline)
     throw "Timed out waiting for $url"
+}
+
+function Test-LoopbackPortAvailable([string]$port) {
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, [int]$port)
+    try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+}
+
+function Wait-ApplicationHealth([ValidateSet('Identity', 'Profile')] [string]$component, [string]$url, [int]$seconds = 120) {
+    try {
+        Wait-Http $url $seconds
+    } catch {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $startupDiagnostic) | Out-Null
+        $powerShellExecutable = Get-PowerShellExecutable
+        & $powerShellExecutable -NoProfile -ExecutionPolicy Bypass -File $validator `
+            -CaptureStartupDiagnostics `
+            -FailedComponent $component `
+            -OutputPath $startupDiagnostic `
+            -IdentityStdoutPath $identityOut `
+            -IdentityStderrPath $identityErr `
+            -ProfileStdoutPath $profileOut `
+            -ProfileStderrPath $profileErr
+        if ($LASTEXITCODE -ne 0) { throw "A04 $component health wait failed; sanitized diagnostic capture failed" }
+        throw "A04 $component health wait failed; sanitized startup diagnostics captured"
+    }
 }
 
 function Wait-DatabaseTable([string]$service, [string]$username, [string]$database, [string]$table, $seconds = 120) {
@@ -193,10 +238,37 @@ try {
     $env:IDENTITY_AUTH_ENABLED = 'true'; $env:IDENTITY_AUTH_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_KEY_ID = 'a04-key'; $env:IDENTITY_AUTH_MAIL_FROM = 'identity@example.test'; $env:IDENTITY_VERIFICATION_URL = "http://127.0.0.1:$identityAppPort/test"; $env:IDENTITY_RESET_URL = "http://127.0.0.1:$identityAppPort/test"; $env:IDENTITY_PRIVATE_KEY = (Join-Path $keys 'private.pem'); $env:IDENTITY_PUBLIC_KEY = (Join-Path $keys 'public.pem'); $env:IDENTITY_MAIL_ENCRYPTION_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; $env:IDENTITY_PROVISIONING_ENABLED = 'true'; $env:IDENTITY_INTEGRATION_ENABLED = 'true'; $env:IDENTITY_INTEGRATION_CLIENT_ID = 'profile-service'; $env:IDENTITY_INTEGRATION_SECRET_HASH = "{sha256}$hash"; $env:PLATFORM_SECURITY_MODE = 'PERMIT_ALL'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:SPRING_PROFILES_ACTIVE = 'test'
     $identityProcess = Start-Process java -ArgumentList '-jar', $identityJar -RedirectStandardOutput $identityOut -RedirectStandardError $identityErr -PassThru
 
+    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:JWT_ISSUER_URI = "http://127.0.0.1:$identityAppPort"; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject; $env:KAFKA_SECURITY_PROTOCOL = 'PLAINTEXT'
+    if (-not (Test-LoopbackPortAvailable $profileAppPort)) { throw "A04 Profile loopback port $profileAppPort is already in use" }
+    $negativeOut = Join-Path $artifacts 'profile-startup-negative.stdout.log'
+    $negativeErr = Join-Path $artifacts 'profile-startup-negative.stderr.log'
+    Remove-Item $negativeOut, $negativeErr -Force -ErrorAction SilentlyContinue
     Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
-    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject
+    $profileNegativeProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $negativeOut -RedirectStandardError $negativeErr -PassThru
+    if (-not $profileNegativeProcess.WaitForExit(120000)) {
+        Stop-TrackedProcess $profileNegativeProcess
+        throw 'A04 Profile negative startup control did not exit within 120 seconds'
+    }
+    $profileNegativeProcess.Refresh()
+    if ($profileNegativeProcess.ExitCode -eq 0) { throw 'A04 Profile negative startup control unexpectedly succeeded without the test profile' }
+    $negativeLog = (@(Get-Content $negativeOut -ErrorAction SilentlyContinue) + @(Get-Content $negativeErr -ErrorAction SilentlyContinue)) -join "`n"
+    if ($negativeLog -notmatch '(?:com\.tutornet\.[A-Za-z0-9_.$]*ConfigurationException)' -or $negativeLog -notmatch 'StartupConfigurationValidator\.validateKafkaSecurity') {
+        throw 'A04 Profile negative startup control did not fail at the expected Kafka security validator'
+    }
+
+    $env:APP_PORT = $profileAppPort
+    $env:SPRING_PROFILES_ACTIVE = 'test'
     $profileProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $profileOut -RedirectStandardError $profileErr -PassThru
-    Wait-Http "http://127.0.0.1:$identityAppPort/actuator/health"; Wait-Http "http://127.0.0.1:$profileAppPort/actuator/health"
+    Wait-ApplicationHealth 'Identity' "http://127.0.0.1:$identityAppPort/actuator/health"
+    Wait-ApplicationHealth 'Profile' "http://127.0.0.1:$profileAppPort/actuator/health"
+    $profileStartupRegression = @{
+        schemaVersion = 1
+        negativeControl = @{ processExited = $true; expectedKafkaValidatorFailure = $true; exceptionClass = 'com.tutornet.profile.platform.web.error.ConfigurationException'; stackFrame = 'com.tutornet.profile.platform.configuration.StartupConfigurationValidator.validateKafkaSecurity' }
+        fixedProcess = @{ healthStatus = 200; activeProfile = $env:SPRING_PROFILES_ACTIVE; securityMode = $env:PLATFORM_SECURITY_MODE; jwtIssuerConfigured = -not [string]::IsNullOrWhiteSpace($env:JWT_ISSUER_URI); kafkaSecurityProtocol = $env:KAFKA_SECURITY_PROTOCOL }
+    } | ConvertTo-Json -Depth 4
+    $evidenceDirectory = Join-Path $artifacts 'evidence'
+    New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
+    [IO.File]::WriteAllText((Join-Path $evidenceDirectory 'profile-startup-regression.json'), $profileStartupRegression)
     Wait-DatabaseTable 'identity-postgres' 'identity_e2e' 'identity_e2e' 'platform_outbox_event'
     Wait-DatabaseTable 'profile-postgres' 'profile_e2e' 'profile_e2e' 'user_profiles'
     $env:A04_IDENTITY_URL = "http://127.0.0.1:$identityAppPort"; $env:A04_PROFILE_URL = "http://127.0.0.1:$profileAppPort"; $env:A04_KAFKA = "127.0.0.1:$kafkaPort"; $env:A04_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:A04_MAILPIT_URL = "http://127.0.0.1:$mailpitPort"
@@ -237,7 +309,12 @@ try {
 } finally {
     if ($testLocationPushed) { Pop-Location -ErrorAction SilentlyContinue }
     Stop-TrackedProcess $profileProcess
+    Stop-TrackedProcess $profileNegativeProcess
     Stop-TrackedProcess $identityProcess
+    foreach ($name in $environmentNames) {
+        $value = $environmentBefore[$name]
+        if ($null -eq $value) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } else { Set-Item "Env:$name" $value }
+    }
     if ($composeStarted) {
         & docker compose @composeArgs down --remove-orphans
         if ($LASTEXITCODE -ne 0) { Write-Warning 'A04 dependency cleanup failed' }
