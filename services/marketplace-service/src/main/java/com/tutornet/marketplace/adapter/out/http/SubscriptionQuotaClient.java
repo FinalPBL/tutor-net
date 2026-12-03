@@ -4,6 +4,7 @@ import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.platform.configuration.SubscriptionClientProperties;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -14,7 +15,11 @@ public class SubscriptionQuotaClient implements QuotaEntitlementPort {
     private final RestClient client;
 
     public SubscriptionQuotaClient(RestClient.Builder builder, SubscriptionClientProperties properties) {
-        this.client = builder.baseUrl(properties.baseUrl()).build();
+        RestClient.Builder configured = builder.baseUrl(properties.baseUrl());
+        if (properties.serviceToken() != null && !properties.serviceToken().isBlank()) {
+            configured = configured.defaultHeader(HttpHeaders.AUTHORIZATION, "Bearer " + properties.serviceToken());
+        }
+        this.client = configured.build();
     }
 
     @Override
