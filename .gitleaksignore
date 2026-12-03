@@ -7,4 +7,5 @@
 78bcf503b2c0349e15f591d38d0888184b850e9f:services/messaging-service/src/test/java/com/tutornet/messaging/MessagingFlowIT.java:private-key:253
 8e341f2ed210f1090fea68de41966df0d16b0397:frontend/web/tests/fixtures/account-menu-browser.jsx:generic-api-key:16
 8e341f2ed210f1090fea68de41966df0d16b0397:frontend/web/tests/onboarding.test.jsx:generic-api-key:11
+1eb4973cba416b3e1c34c55543ef5a13800ce8ab:docs/security/gitleaks-fixture-dispositions.md:generic-api-key:16
 c3ecc109de9b64f05a88094fbc3fa7fc5fb0854a:services/messaging-service/src/test/java/com/tutornet/messaging/MessagingFlowIT.java:private-key:253

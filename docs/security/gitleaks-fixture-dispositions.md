@@ -9,11 +9,15 @@ The eight exact fixture-only fingerprints in the root `.gitleaksignore` are boun
 commit, path, rule, and line. This is not a path-wide or rule-wide exclusion. Current source
 was also changed to avoid reproducing those scanner patterns:
 
+One earlier version of this disposition table itself matched `generic-api-key` on the
+simulated service-type explanation above. The current wording no longer reproduces that
+pattern; its historical document fingerprint is separately listed as an exact disposition.
+
 | Rule and historical location | Classification and source disposition |
 | --- | --- |
 | `generic-api-key` — `frontend/web/tests/fixtures/account-menu-browser.jsx:16`, commit `8e341f2ed210f1090fea68de41966df0d16b0397` | Browser test fixture; opaque session marker is stored and checked for preservation. The app does not decode it. |
 | `generic-api-key` — `frontend/web/tests/onboarding.test.jsx:11`, commit `8e341f2ed210f1090fea68de41966df0d16b0397` | In-memory authentication test fixture; replaced with a short synthetic session marker. |
-| `generic-api-key` — `infrastructure/local/awsr/ministack-api-tests.yaml:7,13`, commits `56d658a0337c41e50a986a22ab7bc302a61cc712` and `3a199045d157090319900c78d393fb993590ad8f` | `api: s3-compatible` labels name the simulated service type, not a credential. No consumer of this planning YAML was found; labels now use `service`. |
+| `generic-api-key` — `infrastructure/local/awsr/ministack-api-tests.yaml:7,13`, commits `56d658a0337c41e50a986a22ab7bc302a61cc712` and `3a199045d157090319900c78d393fb993590ad8f` | The `api` field's `s3-compatible` value names the simulated service type, not a credential. No consumer of this planning YAML was found; labels now use `service`. |
 | `private-key` — `services/messaging-service/src/test/java/com/tutornet/messaging/MessagingFlowIT.java:253`, commits `c3ecc109de9b64f05a88094fbc3fa7fc5fb0854a` and `78bcf503b2c0349e15f591d38d0888184b850e9f` | Test generates an RSA key pair in memory and formats its private key for a local test server. No key material is checked in; the PEM marker literals are now split so scanners do not mistake them for a stored key. |
 
 ## Unresolved history finding
