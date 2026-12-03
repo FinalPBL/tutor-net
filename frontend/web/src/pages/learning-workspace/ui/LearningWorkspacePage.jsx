@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { describeRequest, formatCreated, getMarketplaceLoadErrorMessage, groupRelationshipsByPerson, partnerAnchor, relationshipsAs, useMyRelationships, useOpportunity } from '@/entities/opportunity'
-import { usePublicPerson, useSessionUserId } from '@/entities/profile'
+import { personDisplayName, usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { useSkillLookup } from '@/entities/skill'
 import { getCurrentUser } from '@/entities/user'
 import { ROUTES } from '@/shared/config'
@@ -68,21 +68,27 @@ function PartnerCard({ group, copy, offers, lookup, highlighted }) {
   const [showAll, setShowAll] = useState(false)
   const shown = showAll ? group.relationships : group.relationships.slice(0, RECENT_MATCHES_SHOWN)
   const hiddenCount = group.relationships.length - shown.length
-  const name = person.name ?? (person.isPending ? 'Loading…' : `${copy.partnerLabel} (profile not public)`)
+  const name = personDisplayName(person, copy.partnerLabel)
   const profilePath = copy.partner === 'tutor' ? ROUTES.publicTutor(group.otherId) : ROUTES.publicLearner(group.otherId)
   const detailsId = `${partnerAnchor(group.otherId)}-matches`
   return (
     <Card as="article" padding="compact" className={`min-w-0 scroll-mt-24 ${highlighted ? 'ring-2 ring-primary/30' : ''}`}>
-      <div id={partnerAnchor(group.otherId)} data-person-id={group.otherId} className="flex min-w-0 flex-wrap items-center gap-4">
-        <Avatar name={person.name ?? ''} userId={group.otherId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="md" />
-        <div className="min-w-0 flex-1">
-          <p className="break-words text-base font-semibold leading-snug text-stone-900" title={person.name ?? undefined}>{name}</p>
-          <p className="text-sm text-stone-500">
-            {copy.partnerLabel} · last matched {formatCreated(group.latest) ?? ''} · <span className="font-medium text-stone-700">{matchedRequestsLabel(group.count)}</span>
-          </p>
+      <div id={partnerAnchor(group.otherId)} data-person-id={group.otherId} className="min-w-0">
+        <div className="flex min-w-0 items-start gap-4">
+          <Avatar name={person.name ?? ''} userId={group.otherId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="md" />
+          <div className="min-w-0 flex-1">
+            <p className={`break-words text-base font-semibold leading-snug ${person.name ? 'text-stone-900' : 'text-stone-500'}`} title={person.name ?? undefined}>{name}</p>
+            <p className="text-sm text-stone-500">
+              {copy.partnerLabel} · last matched {formatCreated(group.latest) ?? ''} · <span className="font-medium text-stone-700">{matchedRequestsLabel(group.count)}</span>
+            </p>
+            {person.failed && <button type="button" onClick={person.retry} className="mt-1 text-xs font-semibold text-primary underline-offset-2 hover:underline">Try again</button>}
+          </div>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          {!person.hidden && <Link to={profilePath} className="inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5">View Profile</Link>}
+        {/* Actions sit below the person so the name and details keep the full card width. View Profile
+            is always offered: whether the profile can be shown is decided by the Profile Service on
+            that page (it answers 404 until the profile is published, BE-034). */}
+        <div className="mt-3 flex flex-wrap gap-2 min-[480px]:pl-16">
+          <Link to={profilePath} className="inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5">View Profile</Link>
           <PillButton onClick={() => setOpen(value => !value)} aria-expanded={open} aria-controls={detailsId}>
             <span className="inline-flex items-center gap-1">{open ? 'Hide Matched Requests' : 'View Matched Requests'}<ChevronDownIcon className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} /></span>
           </PillButton>

@@ -39,15 +39,24 @@ async function checkCommon(label) {
   assert(!text.includes('Connections'), `${label}: Connections card should be hidden`)
   const current = await driver.findElements(By.css('a[href="/my-requests"][aria-current="page"]'))
   assert(current.length === 0, `${label}: My Requests must not be the active sidebar item`)
+  // Every partner card offers View Profile, below the name (actions on their own row).
+  const cards = await driver.executeScript(`return [...document.querySelectorAll('[data-person-id]')].map(card => {
+    const name = card.querySelector('p').getBoundingClientRect(), link = [...card.querySelectorAll('a')].find(a => a.textContent.trim() === 'View Profile')
+    return { id: card.dataset.personId, name: card.querySelector('p').textContent, link: Boolean(link), below: link ? link.getBoundingClientRect().top >= name.bottom : false }
+  })`)
+  for (const card of cards) {
+    assert(card.link, `${label}: no View Profile for ${card.id} (${card.name})`)
+    assert(card.below, `${label}: actions of ${card.id} are not below the person details`)
+  }
+  return cards
 }
 
 try {
   await signIn(LEARNER)
   await driver.get(`${BASE}/my-learning`)
   await waitText('View Matched Requests')
-  await checkCommon('My Learning')
-  const cards = await driver.findElements(By.css('[data-person-id]'))
-  log('My Learning: one card per tutor, new labels, no Connections, sidebar not on My Requests', `${cards.length} tutor card(s)`)
+  const cards = await checkCommon('My Learning')
+  log('My Learning: one card per tutor, View Profile on each, actions below, no Connections, sidebar not on My Requests', cards.map(card => card.name).join(' | '))
 
   // The card with the most matched requests: three shown, View All reveals the rest.
   const counts = await driver.executeScript(`return [...document.querySelectorAll('[data-person-id]')].map(el => [el.dataset.personId, Number((el.textContent.match(/(\\d+) matched request/) || [])[1] || 0)])`)
@@ -78,8 +87,8 @@ try {
   await click('//div[@aria-label="Switch mode"]//button[contains(., "Tutor Mode")]')
   await driver.get(`${BASE}/my-teaching`)
   await driver.wait(async () => /matched request|No learners yet/.test(await body()), 20000, 'My Teaching loaded')
-  await checkCommon('My Teaching')
-  log('My Teaching: new labels, no Connections, sidebar state correct')
+  const teaching = await checkCommon('My Teaching')
+  log('My Teaching: View Profile on each card, actions below, no Connections, sidebar state correct', teaching.map(card => card.name).join(' | '))
   await click('//button[@aria-label="Me"]')
   await click('//div[@aria-label="Switch mode"]//button[contains(., "Learner Mode")]')
   console.log('\nFIX-14 smoke: PASS')

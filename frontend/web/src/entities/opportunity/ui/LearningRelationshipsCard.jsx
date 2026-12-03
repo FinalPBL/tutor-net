@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { Avatar, Card } from '@/shared/ui'
 import { ROUTES } from '@/shared/config'
-import { usePublicPerson, useSessionUserId } from '@/entities/profile'
+import { personDisplayName, usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { getMarketplaceLoadErrorMessage } from '@/entities/opportunity/model/marketplaceErrors'
 import { useMyRelationships } from '@/entities/opportunity/model/marketplaceQueries'
 import { formatCreated } from '@/entities/opportunity/model/opportunityView'
@@ -39,7 +39,7 @@ export function LearningRelationshipsCard({ role, title = 'Learning relationship
 
 function LatestMatch({ group, kind }) {
   const person = usePublicPerson(group.otherId, kind)
-  const name = person.name ?? (person.isPending ? 'Loading…' : `${kind === 'learner' ? 'Learner' : 'Tutor'} (profile not public)`)
+  const name = personDisplayName(person, kind === 'learner' ? 'Learner' : 'Tutor')
   return (
     <div data-person-id={group.otherId} className="mt-3 flex items-center gap-3 rounded-lg bg-stone-50 px-3 py-2">
       <Avatar name={person.name ?? ''} userId={group.otherId} src={person.avatar.src} onError={person.avatar.onError} onLoad={person.avatar.onLoad} size="sm" />

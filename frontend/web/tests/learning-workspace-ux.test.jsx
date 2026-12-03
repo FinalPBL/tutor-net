@@ -14,7 +14,11 @@ vi.mock('@/entities/opportunity/model/marketplaceQueries', async () => ({
 vi.mock('@/entities/profile', async () => ({
   ...(await vi.importActual('@/entities/profile')),
   useSessionUserId: () => 'me',
-  usePublicPerson: id => ({ name: id === 'T1' ? 'Nguyễn Thị Phương Thảo Hoàng Minh Anh' : `Person ${id}`, isPending: false, hidden: false, avatar: { src: null } }),
+  // T2: Profile answers 404 (not published). L1: Profile failed to load (500).
+  usePublicPerson: id => ({
+    name: id === 'T1' ? 'Nguyễn Thị Phương Thảo Hoàng Minh Anh' : ['T2', 'L1'].includes(id) ? null : `Person ${id}`,
+    isPending: false, hidden: id === 'T2', failed: id === 'L1', retry: () => {}, avatar: { src: null },
+  }),
 }))
 
 import { LearningWorkspacePage } from '@/pages/learning-workspace'
@@ -69,6 +73,31 @@ describe('My Learning', () => {
     const markup = render('learner', ROUTES.myLearning)
     expect(markup).not.toContain('Connections')
     expect(markup).not.toMatch(new RegExp(`href="${ROUTES.myRequests}"[^>]*aria-current="page"`))
+  })
+})
+
+describe('View Profile and card layout', () => {
+  const card = (markup, id) => markup.slice(markup.indexOf(`data-person-id="${id}"`), markup.indexOf('</article>', markup.indexOf(`data-person-id="${id}"`)))
+  test('View Profile is offered for every partner, also when Profile does not publish the profile', () => {
+    const markup = render('learner', ROUTES.myLearning)
+    expect(card(markup, 'T1')).toContain(`href="${ROUTES.publicTutor('T1')}"`)
+    expect(card(markup, 'T2')).toContain(`href="${ROUTES.publicTutor('T2')}"`)
+    expect(card(markup, 'T2')).toContain('Tutor · profile not published yet')
+  })
+  test('a load error is not shown as a non-public profile and can be retried', () => {
+    const markup = card(render('tutor', ROUTES.myTeaching), 'L1')
+    expect(markup).toContain('Couldn’t load learner profile')
+    expect(markup).toContain('Try again')
+    expect(markup).not.toContain('not published')
+    expect(markup).toContain(`href="${ROUTES.publicLearner('L1')}"`)
+  })
+  test('actions sit on their own row below the person details', () => {
+    const markup = card(render('learner', ROUTES.myLearning), 'T1')
+    const details = markup.indexOf('matched request')
+    expect(details).toBeGreaterThan(0)
+    expect(markup.indexOf('View Profile')).toBeGreaterThan(details)
+    expect(markup.indexOf('View Matched Requests')).toBeGreaterThan(details)
+    expect(markup).not.toContain('shrink-0 flex-wrap gap-2')
   })
 })
 

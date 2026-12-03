@@ -242,8 +242,20 @@ export function usePublicPerson(personUserId, kind) {
     name: data?.fullName?.trim() || null,
     avatar,
     isPending: query.isPending && query.fetchStatus !== 'idle',
+    // 404: Profile Service does not publish this profile (incomplete, or not public). Any other
+    // failure is a load error and is never shown as "not public".
     hidden: query.error?.response?.status === 404,
+    failed: query.isError && query.error?.response?.status !== 404,
+    retry: () => query.refetch(),
   }
+}
+
+// Name line for a person card: the name, or what is actually known about why there is none.
+export function personDisplayName(person, label) {
+  if (person.name) return person.name
+  if (person.isPending) return 'Loading…'
+  if (person.failed) return `Couldn’t load ${label.toLowerCase()} profile`
+  return `${label} · profile not published yet`
 }
 
 // Public tutor profile (GET /api/v1/tutors/{id}); 404 means not public (or no tutor profile).

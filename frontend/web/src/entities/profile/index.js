@@ -7,7 +7,7 @@ export {
 export {
   profileKeys, getTokenSubject, getSessionUserId, useSessionUserId, bindProfileSession, profileRetry, profileRetryDelay,
   useMyProfile, useLocations, useEducations, useAvatarImage, useUpdateMyProfile, useUploadAvatar, useDeleteAvatar,
-  useCreateEducation, useUpdateEducation, useDeleteEducation, profileMutationOptions, PROFILE_MUTATIONS, useTutorProfileMutation, usePublicTutor, usePublicLearner, usePublicPerson, safeImageUrl, useCurrentAccount, avatarRefreshDelay, isAvatarLinkFresh,
+  useCreateEducation, useUpdateEducation, useDeleteEducation, profileMutationOptions, PROFILE_MUTATIONS, useTutorProfileMutation, usePublicTutor, usePublicLearner, usePublicPerson, personDisplayName, safeImageUrl, useCurrentAccount, avatarRefreshDelay, isAvatarLinkFresh,
 } from '@/entities/profile/model/profileQueries'
 export { ProfileStatus } from '@/entities/profile/ui/ProfileStatus'
 export { PROFILE_RULES, codePoints, textError, yearError, validatePersonalFields, validateLearnerFields, validateEducationFields, serverFieldErrors, avatarSignatureType, avatarFileError } from '@/entities/profile/model/profileValidation'

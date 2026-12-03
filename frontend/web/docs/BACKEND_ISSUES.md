@@ -51,6 +51,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open (re-checked 2026-12-03 on `feat/review-reputation-service` and `dev`) |
 | [BE-032](#be-032) | Medium | Marketplace called Skill gRPC inside the transaction (and after the row lock on update) | Marketplace | Fixed on feature branch (`feat/marketplace-service` `2656c93`) |
 | [BE-033](#be-033) | Medium | Messaging needs Firebase (custom token + Firestore listener) that no environment provides yet | Messaging / Infra | Open (configuration) |
+| [BE-034](#be-034) | High | BACKEND_CONTRACT_GAP: matched learner and tutor cannot see each other's profile until it is published | Profile Service | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -599,3 +600,29 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   (web config for the client, service account for the service) in the local stack and deployment.
 - **Needed (Infra + Messaging):** a Firebase project or emulator for local, its configuration in the
   local runbook, Gateway and local edge routes for the four endpoints.
+
+<a id="be-034"></a>
+## BE-034 — BACKEND_CONTRACT_GAP: matched learner and tutor cannot see each other's profile
+
+- **Required FE behavior:** once a Learning Relationship exists (`GET /learning-relationships/mine`),
+  the learner and the tutor can open each other's profile from My Learning / My Teaching, within the
+  fields they are allowed to see.
+- **Existing API behavior (read 2026-12-03, `services/profile-service`):** `GET /api/v1/tutors/{id}`
+  and `GET /api/v1/learners/{id}` serve only a profile that is *published*:
+  `AccessService.visibleOwner` (Identity must report the role) and `JpaProfileQueries.publicDetail`
+  (`tutor_profiles` / `learner_profiles` row present and `Visibility` = `PUBLIC`: `fullName` plus
+  `experienceYears` for a tutor, `currentGrade` for a learner). Otherwise `404 RESOURCE_NOT_FOUND`.
+  The caller and any relationship are not considered; no other endpoint returns another user's profile
+  to a non-admin.
+- **Evidence (local stack, 2026-12-03):** learner `f9d6d400…` has relationships with tutors
+  `0cc66ad9…` (200, published) and `57d7ceb3…` (`404`: no `fullName`, no `tutor_profiles` row).
+  Tutors `57d7ceb3…` and `0cc66ad9…` get `404` for every matched learner (`f9d6d400…`, `8e6b03b4…`,
+  `6677ec05…`, `9043e164…`): none has a `learner_profiles` row, three have no `fullName`.
+- **Missing contract:** relationship-scoped read access, e.g. `GET /api/v1/tutors/{id}` and
+  `/learners/{id}` answering 200 to a caller who has a Learning Relationship with that user (fields
+  limited to what a matched partner may see), or a dedicated
+  `GET /api/v1/learning-relationships/{id}/partner-profile`. Profile would need the relationship
+  facts from Marketplace (event or gRPC); the FE must not combine data to get around the check.
+- **FE handling (FIX-14):** View Profile is shown for every partner; the profile page shows "profile
+  not available" on 404. The card says "profile not published yet" only on 404 and "Couldn't load …
+  profile" with Try again on any other error. No access check is bypassed.
