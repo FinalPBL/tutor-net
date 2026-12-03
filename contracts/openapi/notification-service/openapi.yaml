@@ -1,0 +1,36 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Notification Device API
+  version: 1.0.0
+  description: Authenticated registration and removal of the current user's own FCM device tokens.
+paths:
+  /api/v1/notifications/devices:
+    post:
+      operationId: registerNotificationDevice
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token: { type: string, minLength: 1 }
+                platform: { type: string, enum: [ANDROID, IOS, WEB] }
+      responses:
+        '201': { description: Device registered }
+        '401': { description: Authentication required }
+  /api/v1/notifications/devices/{id}:
+      delete:
+        operationId: removeNotificationDevice
+        security: [{ bearerAuth: [] }]
+        parameters:
+          - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        responses:
+          '204': { description: Device removed }
+          '401': { description: Authentication required }
+          '404': { description: Device not owned by the authenticated user }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
