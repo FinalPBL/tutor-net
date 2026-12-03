@@ -1,1 +1,1 @@
-export { ProfilePageShell, ProfileHero, ProfileSection, ProfileFacts, ProfileBackLink, ProfileUnavailable } from '@/widgets/profile-page/ui/ProfilePage'
+export { ProfileAccountMenu, ProfilePageShell, ProfileHero, ProfileSection, ProfileFacts, ProfileBackLink, ProfileUnavailable, ProfileRoleBadges } from '@/widgets/profile-page/ui/ProfilePage'

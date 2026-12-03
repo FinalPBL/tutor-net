@@ -6,6 +6,6 @@ export { usePostLiked, usePostSaved } from '@/entities/post/model/postInteractio
 
 // Social Content Service (real API).
 export * as socialContentApi from '@/entities/post/api/socialContentApi'
-export { SOCIAL_IMAGE_RULES, normalizeSocialPost, normalizeComment, socialAuthor } from '@/entities/post/model/socialContract'
-export { socialKeys, bindSocialSession, useSocialPosts, usePublicAuthorName, usePostImageUrl, useCreateSocialPost, useSetPostLike, useDeleteSocialPost, usePostComments, useCreateComment, useDeleteComment } from '@/entities/post/model/socialQueries'
+export { SOCIAL_IMAGE_RULES, normalizeSocialPost, normalizeFeedPost, normalizeComment, socialAuthor, relativeTime } from '@/entities/post/model/socialContract'
+export { socialKeys, bindSocialSession, patchSocialPost, removeSocialPost, setAuthorFollowed, isFeedUnavailable, useHomeFeed, showFeedIncoming, usePendingPosts, addPendingPost, dropPendingPosts, useSocialPosts, useSocialPostDetail, usePostImageUrl, useCreateSocialPost, useSetPostLike, useDeleteSocialPost, usePostComments, useCreateComment, useDeleteComment, useSetCommentLike } from '@/entities/post/model/socialQueries'
 export { getSocialErrorMessage } from '@/entities/post/model/socialErrors'

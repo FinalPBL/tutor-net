@@ -23,6 +23,11 @@ export function loadUpstreams(env = process.env) {
     skill: env.EDGE_SKILL_URL || 'http://127.0.0.1:8085',
     social: env.EDGE_SOCIAL_URL || 'http://127.0.0.1:8086',
     notification: env.EDGE_NOTIFICATION_URL || 'http://127.0.0.1:8087',
+    // PR #93 social services (local runs only): Feed and Social Graph.
+    feed: env.EDGE_FEED_URL || 'http://127.0.0.1:8088',
+    graph: env.EDGE_GRAPH_URL || 'http://127.0.0.1:8089',
+    // feat/messaging-service (local runs only).
+    messaging: env.EDGE_MESSAGING_URL || 'http://127.0.0.1:8092',
   }
   for (const [name, value] of Object.entries(upstreams)) {
     const url = new URL(value)
@@ -51,7 +56,10 @@ export const ROUTES = [
   ['identity', ['GET'], new RegExp(`^/api/v1/usernames/${ID}/availability$`)],
 
   ['profile', ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], /^\/api\/v1\/profiles\/me(\/.*)?$/],
-  ['profile', ['GET'], new RegExp(`^/api/v1/profiles/${ID}/avatar$`)],
+  ['profile', ['GET'], new RegExp(`^/api/v1/profiles/(?!me$)${ID}/avatar$`)],
+  // Profile directory (PR #93 ProfileDirectoryController): published profiles only.
+  ['profile', ['GET'], new RegExp(`^/api/v1/profiles/${UUID}/summary$`)],
+  ['profile', ['POST'], /^\/api\/v1\/profiles\/directory\/lookup$/],
   ['profile', ['GET'], new RegExp(`^/api/v1/tutors/${ID}$`)],
   ['profile', ['GET'], new RegExp(`^/api/v1/tutors/${ID}/certificates/${ID}/file$`)],
   ['profile', ['GET'], new RegExp(`^/api/v1/learners/${ID}$`)],
@@ -81,6 +89,13 @@ export const ROUTES = [
   ['social', ['POST', 'PUT', 'DELETE'], new RegExp(`^/api/v1/posts/${ID}/like$`)],
   ['social', ['PUT', 'DELETE'], new RegExp(`^/api/v1/comments/${ID}$`)],
   ['social', ['POST'], /^\/api\/v1\/images\/upload-url$/],
+  ['social', ['PUT', 'DELETE'], new RegExp(`^/api/v1/comments/${ID}/like$`)],
+
+  // Feed (FeedController) and Social Graph (SocialGraphController, SuggestionsController), the same
+  // public routes as the PR #93 Gateway route list (integration-tests/social-main-e2e/start.py).
+  ['feed', ['GET'], /^\/api\/v1\/feed$/],
+  ['graph', ['PUT', 'DELETE'], new RegExp(`^/api/v1/me/following/${UUID}$`)],
+  ['graph', ['GET'], /^\/api\/v1\/me\/suggestions$/],
 
   // Admin (ADMIN role, authorized again by each service). Exactly the admin routes of the API
   // Gateway (`workload.yaml`): Identity users/roles/permissions/sessions, Profile verification,
@@ -112,6 +127,12 @@ export const ROUTES = [
   ['notification', ['GET'], /^\/api\/v1\/notifications(\/unread-count)?$/],
   ['notification', ['PATCH'], new RegExp(`^/api/v1/notifications/(?!unread-count$)${ID}/read$`)],
   ['notification', ['POST'], /^\/api\/v1\/notifications\/read-all$/],
+
+  // Messaging (ConversationController): conversations, chat token, send. Reading messages is
+  // Firestore's job (client listeners), so there is no message GET here.
+  ['messaging', ['GET', 'POST'], /^\/api\/v1\/conversations$/],
+  ['messaging', ['POST'], /^\/api\/v1\/chat-token$/],
+  ['messaging', ['POST'], new RegExp(`^/api/v1/conversations/${UUID}/messages$`)],
 ]
 
 // Never routed, even if a future pattern would match. Admin paths are allowed only through the

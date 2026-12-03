@@ -1,7 +1,7 @@
 import { TEACHING_MODES } from '@/shared/constants'
-import { DAY_OPTIONS, TIME_OPTIONS } from '@/features/opportunity-filter'
 import { MARKETPLACE_LIMITS, teachingModeFields, toContractTeachingMode } from '@/entities/opportunity'
 import { REQUEST_DESCRIPTION_MAX } from '@/features/create-tutor-request/model/constants'
+import { DEFAULT_SESSION_DURATION, scheduleToWindows, validateSchedule, windowsToSchedule } from '@/features/create-tutor-request/model/weeklySchedule'
 
 // Create Tutor Request (POST /api/v1/opportunities). Every rule names its source:
 //   BE  = Marketplace OpportunityDetails / TimePreference (verified live, Phase 2A)
@@ -18,7 +18,7 @@ export const OPPORTUNITY_FORM_LIMITS = Object.freeze({
 export const OPPORTUNITY_FORM_INITIAL = Object.freeze({
   subjectId: '', gradeId: '', title: '', teachingMode: TEACHING_MODES.ONLINE,
   province: '', district: '', onlinePlatform: '',
-  days: [], times: [], description: '',
+  schedule: {}, sessionDuration: DEFAULT_SESSION_DURATION, description: '',
   feeAmount: '', feeUnit: 'SESSION', feeNegotiable: false,
 })
 // BE (OpportunityDetails): one optional fee — amount ≥ 0 with at most 10 integer digits and 2
@@ -27,13 +27,16 @@ export const OPPORTUNITY_FORM_INITIAL = Object.freeze({
 export const FEE_UNIT_OPTIONS = Object.freeze([{ id: 'HOUR', name: 'Per hour' }, { id: 'SESSION', name: 'Per session' }, { id: 'MONTH', name: 'Per month' }])
 const FEE_PATTERN = /^\d{1,10}(\.\d{1,2})?$/
 
-export const OPPORTUNITY_FORM_FIELDS = Object.freeze(['subjectId', 'gradeId', 'title', 'teachingMode', 'province', 'district', 'onlinePlatform', 'days', 'times', 'description', 'feeAmount', 'feeUnit'])
+export const OPPORTUNITY_FORM_FIELDS = Object.freeze(['subjectId', 'gradeId', 'title', 'teachingMode', 'province', 'district', 'onlinePlatform', 'schedule', 'description', 'feeAmount', 'feeUnit'])
 
 // The server trims and then counts UTF-16 units (String.length); so does the form.
 const trimmed = value => (typeof value === 'string' ? value.trim() : '')
 function maxLength(errors, field, value, max, label) {
   if (trimmed(value).length > max) errors[field] = `${label} must be ${max} characters or fewer.`
 }
+
+// The province is required only for in-person (OFFLINE) requests.
+export const provinceRequired = mode => toContractTeachingMode(mode) === 'OFFLINE'
 
 export function validateOpportunityForm(values, { subjects = [], grades = [] } = {}) {
   const errors = {}
@@ -51,10 +54,12 @@ export function validateOpportunityForm(values, { subjects = [], grades = [] } =
   if (!toContractTeachingMode(values.teachingMode)) errors.teachingMode = 'Choose a teaching mode.'
 
   // BE: optional, at most 100 / 100 / 255. Only the fields shown for the mode are checked and sent.
+  // Marketplace (feat/marketplace-service) requires the province for OFFLINE requests.
   const fields = teachingModeFields(values.teachingMode)
   if (fields.location) {
-    maxLength(errors, 'province', values.province, OPPORTUNITY_FORM_LIMITS.province, 'Province or city')
-    maxLength(errors, 'district', values.district, OPPORTUNITY_FORM_LIMITS.district, 'District')
+    if (provinceRequired(values.teachingMode) && !trimmed(values.province)) errors.province = 'Choose the province or city for in-person lessons.'
+    else maxLength(errors, 'province', values.province, OPPORTUNITY_FORM_LIMITS.province, 'Province or city')
+    maxLength(errors, 'district', values.district, OPPORTUNITY_FORM_LIMITS.district, 'Ward or commune')
   }
   if (fields.platform) maxLength(errors, 'onlinePlatform', values.onlinePlatform, OPPORTUNITY_FORM_LIMITS.onlinePlatform, 'Online platform')
 
@@ -63,9 +68,9 @@ export function validateOpportunityForm(values, { subjects = [], grades = [] } =
   if (fee && !FEE_PATTERN.test(fee)) errors.feeAmount = 'Enter an amount of 0 or more (up to 10 digits, at most 2 decimals).'
   if (fee && !FEE_UNIT_OPTIONS.some(option => option.id === values.feeUnit)) errors.feeUnit = 'Choose how the fee is charged.'
 
-  // FE (existing): at least one day and one time of day. BE: windows are optional, start < end.
-  if (!values.days?.length || !values.days.every(day => DAY_OPTIONS.some(option => option.id === day))) errors.days = 'Choose at least one day.'
-  if (!values.times?.length || !values.times.every(time => TIME_OPTIONS.some(option => option.id === time))) errors.times = 'Choose at least one time of day.'
+  // FE (existing): at least one day. FIX-25: one start time per day, sessions end the same day.
+  const schedule = validateSchedule(values.schedule, values.sessionDuration)
+  if (schedule) errors.schedule = schedule
 
   // BE: description required (not blank). FE (existing): at most 500.
   if (!trimmed(values.description)) errors.description = 'Describe what you need help with.'
@@ -74,19 +79,25 @@ export function validateOpportunityForm(values, { subjects = [], grades = [] } =
   return errors
 }
 
-// Form values for editing a stored opportunity (normalizeOpportunity output). The form shows time
-// windows as preferred days × times of day (REQUEST_TIME_RANGES); `windowsFit` is false when the
-// stored windows cannot be shown that way exactly (another client, other hours), so the editor can
-// keep them unchanged instead of rewriting them.
-export function toOpportunityFormValues(opportunity, timeRanges) {
-  const timeOf = window => Object.entries(timeRanges).find(([, range]) => range.startTime === window.startTime && range.endTime === window.endTime)?.[0]
-  const windows = opportunity?.timePreferences ?? []
-  const days = [...new Set(windows.map(window => window.dayOfWeek))]
-  const times = Object.keys(timeRanges).filter(time => windows.some(window => timeOf(window) === time))
-  const key = (day, time) => `${day} ${time}`
-  const stored = new Set(windows.map(window => key(window.dayOfWeek, timeOf(window))))
-  const grid = days.flatMap(day => times.map(time => key(day, time)))
-  const windowsFit = windows.length > 0 && windows.every(window => timeOf(window)) && grid.length === stored.size && grid.every(cell => stored.has(cell))
+// The schedule windows to send for these form values.
+export const opportunityFormWindows = values => scheduleToWindows(values.schedule, values.sessionDuration)
+
+// What the schedule sends. Create, or an edit that changed the schedule: the windows and
+// sessionsPerWeek = the number of sessions chosen. An edit that left the schedule as it was (or
+// keeps windows the editor cannot show) sends the stored windows and keeps the stored count.
+export function opportunityScheduleBody(values, { opportunity = null, initialValues = null, keepWindows = false } = {}) {
+  if (opportunity && keepWindows) return { timePreferences: opportunity.timePreferences ?? [] }
+  const timePreferences = opportunityFormWindows(values)
+  const unchanged = opportunity && initialValues
+    && JSON.stringify(timePreferences) === JSON.stringify(opportunityFormWindows(initialValues))
+  return unchanged ? { timePreferences } : { timePreferences, sessionsPerWeek: timePreferences.length }
+}
+
+// Form values for editing a stored opportunity (normalizeOpportunity output). `windowsFit` is false
+// when the stored windows cannot be shown as one start time per day with one session length (older
+// Morning/Afternoon/Evening grids, other clients), so the editor keeps them unchanged.
+export function toOpportunityFormValues(opportunity) {
+  const { schedule, duration, fits: windowsFit } = windowsToSchedule(opportunity?.timePreferences)
   return {
     values: {
       subjectId: opportunity?.subjectId ?? '',
@@ -96,8 +107,8 @@ export function toOpportunityFormValues(opportunity, timeRanges) {
       province: opportunity?.province ?? '',
       district: opportunity?.district ?? '',
       onlinePlatform: opportunity?.onlinePlatform ?? '',
-      days: windowsFit ? days : [],
-      times: windowsFit ? times : [],
+      schedule,
+      sessionDuration: duration,
       description: opportunity?.description ?? '',
       feeAmount: opportunity?.fee ? String(opportunity.fee.amount) : '',
       feeUnit: opportunity?.fee?.unit ?? 'SESSION',

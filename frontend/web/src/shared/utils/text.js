@@ -10,3 +10,20 @@ export function formatOpportunityTitle(title) {
     .replace(/\s*[·•]\s*/g, '\u00a0·\u00a0')
     .replace(/\bGrade\s+(\d+)\b/g, 'Grade\u00a0$1')
 }
+
+// Search key that ignores Vietnamese diacritics, đ/Đ, case and repeated spaces:
+// "Phường Cầu Giấy", "phuong cau giay" and "PHUONG  CAU GIAY" fold to the same text.
+export function foldText(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+export const matchesFoldedText = (text, query) => {
+  const needle = foldText(query)
+  return !needle || foldText(text).includes(needle)
+}

@@ -9,8 +9,25 @@ describe('local edge routing (deny by default)', () => {
     ['DELETE', '/api/v1/posts/p1'], ['GET', '/api/v1/posts/p1/image-url'], ['GET', '/api/v1/posts/p1/comments'],
     ['POST', '/api/v1/posts/p1/comments'], ['PUT', '/api/v1/posts/p1/like'], ['DELETE', '/api/v1/posts/p1/like'],
     ['PUT', '/api/v1/comments/c1'], ['DELETE', '/api/v1/comments/c1'], ['POST', '/api/v1/images/upload-url'],
+    ['PUT', '/api/v1/comments/c1/like'], ['DELETE', '/api/v1/comments/c1/like'],
   ])('%s %s → social', (method, path) => {
     expect(route(method, path)).toEqual({ status: 200, service: 'social' })
+  })
+
+  const U = '3fa85f64-5717-4562-b3fc-2c963f66afa6'
+  it.each([
+    ['GET', `/api/v1/profiles/${U}/summary`, 'profile'], ['POST', '/api/v1/profiles/directory/lookup', 'profile'],
+    ['GET', '/api/v1/feed?itemType=SOCIAL_POST&limit=10', 'feed'],
+    ['PUT', `/api/v1/me/following/${U}`, 'graph'], ['DELETE', `/api/v1/me/following/${U}`, 'graph'], ['GET', '/api/v1/me/suggestions', 'graph'],
+  ])('PR #93: %s %s → %s', (method, path, service) => {
+    expect(route(method, path)).toEqual({ status: 200, service })
+  })
+
+  it('PR #93 routes stay narrow', () => {
+    expect(route('GET', '/api/v1/profiles/not-a-uuid/summary').status).toBe(404)
+    expect(route('PUT', '/api/v1/me/following/not-a-uuid').status).toBe(404)
+    expect(route('POST', '/api/v1/feed').status).toBe(405)
+    expect(route('GET', '/api/v1/internal/v1/profiles/x/feed-author').status).toBe(404)
   })
 
   it.each([
@@ -107,6 +124,7 @@ describe('local edge routing (deny by default)', () => {
     expect(loadUpstreams({})).toEqual({
       identity: 'http://127.0.0.1:8081', profile: 'http://127.0.0.1:8083',
       marketplace: 'http://127.0.0.1:8084', skill: 'http://127.0.0.1:8085', social: 'http://127.0.0.1:8086', notification: 'http://127.0.0.1:8087',
+      feed: 'http://127.0.0.1:8088', graph: 'http://127.0.0.1:8089', messaging: 'http://127.0.0.1:8092',
     })
     expect(() => loadUpstreams({ EDGE_MARKETPLACE_URL: 'http://192.168.1.9:8084' })).toThrow(/loopback/)
     expect(() => loadUpstreams({ EDGE_PROFILE_URL: 'http://10.0.0.5:8083' })).toThrow(/loopback/)

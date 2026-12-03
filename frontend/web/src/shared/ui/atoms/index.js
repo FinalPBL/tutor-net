@@ -6,8 +6,11 @@ export { Avatar } from '@/shared/ui/atoms/Avatar.jsx'
 export { Card } from '@/shared/ui/atoms/Card.jsx'
 export { Badge } from '@/shared/ui/atoms/Badge.jsx'
 export { PillButton } from '@/shared/ui/atoms/PillButton.jsx'
+export { MetaTag } from '@/shared/ui/atoms/MetaTag.jsx'
+export { StatusBadge } from '@/shared/ui/atoms/StatusBadge.jsx'
 
 export { OfferStatusBadge } from '@/shared/ui/atoms/OfferStatusBadge'
+export { RequestStatusBadge } from '@/shared/ui/atoms/RequestStatusBadge'
 export { OpportunityActionButton } from '@/shared/ui/atoms/OpportunityActionButton'
 export { OpportunityStatusLabel } from '@/shared/ui/atoms/OpportunityStatusLabel'
 

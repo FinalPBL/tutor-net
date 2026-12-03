@@ -29,6 +29,18 @@ export function formatPreferredTimes(times) {
   return Array.from(groups, ([range, days]) => `${[...days].join(', ')} · ${range}`).join('; ')
 }
 
+// FIX-25: hours shown to the quarter hour ("1.5 h", "4.5 h", "2 h").
+export const formatHours = minutes => `${Number((minutes / 60).toFixed(2))} h`
+
+// Weekly totals from stored schedule windows: "3 sessions · 4.5 h per week".
+export function scheduleSummary(windows) {
+  const list = windows ?? []
+  if (!list.length) return null
+  const minutesOf = time => { const [hours, minutes] = String(time ?? '').split(':').map(Number); return hours * 60 + minutes }
+  const total = list.reduce((sum, window) => sum + Math.max(0, minutesOf(window.endTime) - minutesOf(window.startTime) || 0), 0)
+  return `${list.length} ${list.length === 1 ? 'session' : 'sessions'} · ${formatHours(total)} per week`
+}
+
 export function pluralize(count, singular, plural = singular + 's', zero = `${count} ${plural}`) {
   return count === 0 ? zero : `${count} ${count === ONE ? singular : plural}`
 }

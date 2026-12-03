@@ -4,8 +4,8 @@ import { describeCatalogRef, splitTeachingPairs, useSkillCatalog, useSkillLookup
 import { formatLocation, getProfileErrorMessage, initialsOf, useAvatarImage, usePublicTutor, useSessionUserId } from '@/entities/profile'
 import { CERTIFICATE_STATUS_LABELS, RATE_UNIT_LABELS, VERIFICATION_COPY, formatApiTeachingMode, formatExperienceDates, formatRate, formatTeachingAreas } from '@/features/edit-tutor-profile'
 import { ROUTES } from '@/shared/config'
-import { Avatar, Badge, ProfileButton } from '@/shared/ui'
-import { ProfileBackLink, ProfileFacts, ProfileHero, ProfilePageShell, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
+import { Avatar, ProfileButton } from '@/shared/ui'
+import { ProfileBackLink, ProfileFacts, ProfileHero, ProfilePageShell, ProfileRoleBadges, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
 import { AppHeader } from '@/widgets/app-header'
 import logo from '@/shared/assets/logo.png'
 
@@ -45,7 +45,7 @@ export function PublicTutorProfilePage() {
                 avatar={<Avatar initials={initialsOf(data.fullName)} name={data.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
                 name={data.fullName}
                 meta={data.location ? formatLocation(data.location) : null}
-                badges={<><Badge>Tutor</Badge>{VERIFICATION_COPY[tutor?.verificationStatus] && <ProfileVerificationBadge status={tutor.verificationStatus}>{VERIFICATION_COPY[tutor.verificationStatus].label}</ProfileVerificationBadge>}</>}
+                badges={<ProfileRoleBadges roles={['TUTOR']}>{VERIFICATION_COPY[tutor?.verificationStatus] && <ProfileVerificationBadge status={tutor.verificationStatus}>{VERIFICATION_COPY[tutor.verificationStatus].label}</ProfileVerificationBadge>}</ProfileRoleBadges>}
               >
                 {data.bio && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-stone-800">{data.bio}</p>}
               </ProfileHero>

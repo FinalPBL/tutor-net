@@ -21,6 +21,7 @@ vi.mock('@/entities/profile', async () => ({
   }),
 }))
 
+import { MatchedPerson } from '@/pages/learning-workspace/ui/MatchedPerson'
 import { LearningWorkspacePage } from '@/pages/learning-workspace'
 import { ROUTES } from '@/shared/config'
 
@@ -45,18 +46,18 @@ const count = (markup, pattern) => (markup.match(pattern) ?? []).length
 
 describe('My Learning', () => {
   test('one card per tutor, counted as matched requests, with the new labels', () => {
-    const markup = render('learner', ROUTES.myLearning)
+    const markup = render('learner', `${ROUTES.myLearning}?view=people`)
     expect(count(markup, /data-person-id="/g)).toBe(2)
     expect(markup).toContain('5 matched requests')
     expect(markup).toContain('1 matched request<')
     expect(markup).toContain('View Matched Requests')
-    expect(markup).toMatch(/Matched Requests<\/span><\/dt>/)
+    expect(markup).toMatch(/Matched Requests<\/dt>/)
     expect(markup).not.toMatch(/View details|>Matches<| matches</)
     expect(markup).not.toMatch(/session|lesson/i)
   })
 
   test('the full name is shown without early truncation', () => {
-    const markup = render('learner', ROUTES.myLearning)
+    const markup = render('learner', `${ROUTES.myLearning}?view=people`)
     expect(markup).toContain('Nguyễn Thị Phương Thảo Hoàng Minh Anh')
     expect(markup).not.toMatch(/class="truncate[^"]*text-base/)
   })
@@ -70,7 +71,7 @@ describe('My Learning', () => {
   })
 
   test('no Connections card, and the sidebar does not mark My Requests as the current page', () => {
-    const markup = render('learner', ROUTES.myLearning)
+    const markup = render('learner', `${ROUTES.myLearning}?view=people`)
     expect(markup).not.toContain('Connections')
     expect(markup).not.toMatch(new RegExp(`href="${ROUTES.myRequests}"[^>]*aria-current="page"`))
   })
@@ -79,20 +80,20 @@ describe('My Learning', () => {
 describe('View Profile and card layout', () => {
   const card = (markup, id) => markup.slice(markup.indexOf(`data-person-id="${id}"`), markup.indexOf('</article>', markup.indexOf(`data-person-id="${id}"`)))
   test('View Profile is offered for every partner, also when Profile does not publish the profile', () => {
-    const markup = render('learner', ROUTES.myLearning)
+    const markup = render('learner', `${ROUTES.myLearning}?view=people`)
     expect(card(markup, 'T1')).toContain(`href="${ROUTES.publicTutor('T1')}"`)
     expect(card(markup, 'T2')).toContain(`href="${ROUTES.publicTutor('T2')}"`)
     expect(card(markup, 'T2')).toContain('Tutor · profile unavailable')
   })
   test('a load error is not shown as a non-public profile and can be retried', () => {
-    const markup = card(render('tutor', ROUTES.myTeaching), 'L1')
+    const markup = card(render('tutor', `${ROUTES.myTeaching}?view=people`), 'L1')
     expect(markup).toContain('Couldn’t load learner profile')
     expect(markup).toContain('Try again')
     expect(markup).not.toContain('unavailable')
     expect(markup).toContain(`href="${ROUTES.publicLearner('L1')}"`)
   })
   test('actions sit on their own row below the person details', () => {
-    const markup = card(render('learner', ROUTES.myLearning), 'T1')
+    const markup = card(render('learner', `${ROUTES.myLearning}?view=people`), 'T1')
     const details = markup.indexOf('matched request')
     expect(details).toBeGreaterThan(0)
     expect(markup.indexOf('View Profile')).toBeGreaterThan(details)
@@ -103,12 +104,12 @@ describe('View Profile and card layout', () => {
 
 describe('Overview and card border', () => {
   test('one Overview component titled by role, with two stat tiles and the latest match', () => {
-    const learning = render('learner', ROUTES.myLearning)
+    const learning = render('learner', `${ROUTES.myLearning}?view=people`)
     expect(learning).toContain('Learning Overview')
-    expect(learning).toMatch(/Tutors<\/span><\/dt><dd[^>]*text-primary[^>]*>2<\/dd>/)
-    expect(learning).toMatch(/Matched Requests<\/span><\/dt><dd[^>]*text-primary[^>]*>6<\/dd>/)
+    expect(learning).toMatch(/Tutors<\/dt><dd[^>]*>2<\/dd>/)
+    expect(learning).toMatch(/Matched Requests<\/dt><dd[^>]*>6<\/dd>/)
     expect(learning).toContain('Latest match')
-    expect(render('tutor', ROUTES.myTeaching)).toContain('Teaching Overview')
+    expect(render('tutor', `${ROUTES.myTeaching}?view=people`)).toContain('Teaching Overview')
   })
   test('a card opened from a link keeps the plain 1px border (no ring)', () => {
     const markup = render('learner', `${ROUTES.myLearning}#person-T1`)
@@ -127,4 +128,31 @@ describe('My Teaching', () => {
     expect(markup).not.toContain('View All')
     expect(markup).not.toContain('Connections')
   })
+})
+
+describe('By request (FIX-19 default)', () => {
+  test('one card per matched request with View Request, View Profile and the view switch', () => {
+    const markup = render('learner', ROUTES.myLearning)
+    expect(markup).toContain('role="tablist"')
+    expect(markup).toContain('By Request (')
+    expect((markup.match(/data-relationship-id=/g) ?? []).length).toBeGreaterThan(0)
+    expect(markup).toContain('data-profile-link="tutor"')
+  })
+})
+
+
+test('default request view links its selected tab to a panel and does not repeat role fallbacks', () => {
+  const markup = render('tutor', ROUTES.myTeaching)
+  expect(markup).toMatch(/role="tab"[^>]*aria-controls="[^"]+"[^>]*tabindex="0"[^>]*aria-selected="true"/)
+  expect(markup).toContain('role="tabpanel"')
+  expect(markup).toContain('By Learner (')
+  expect(markup).not.toContain('Learner Learner')
+  expect(markup).not.toContain('Learner</span>Learner · profile unavailable')
+  expect(markup).toContain('Couldn’t load learner profile')
+})
+
+test('an unavailable learner is labelled exactly once in the shared counterpart row', () => {
+  const markup = renderToStaticMarkup(<MatchedPerson person={{ name: null, hidden: true, isPending: false, failed: false, avatar: {} }} userId="hidden-learner" label="Learner" />)
+  expect(markup).toContain('Learner · profile unavailable')
+  expect((markup.match(/Learner/g) ?? []).length).toBe(1)
 })

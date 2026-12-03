@@ -1,3 +1,4 @@
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { useMutation } from '@tanstack/react-query'
 import { register } from '@/entities/session'
 import { useRef, useState } from 'react'
@@ -72,9 +73,9 @@ export function RegisterForm({ onSuccess }) {
         {registration.isPending ? 'Creating account...' : 'Create account'}
       </p>
 
-      <h2 className="text-3xl font-medium">
+      <h1 className="text-2xl font-semibold">
         Create your TutorNET account
-      </h2>
+      </h1>
 
       <p className="mb-6 mt-2 text-sm text-neutral-500">
         Free, and it only takes a minute
@@ -157,9 +158,7 @@ export function RegisterForm({ onSuccess }) {
       <button
         type="submit"
         disabled={registration.isPending}
-        className="h-12 cursor-pointer rounded-full bg-primary
-                   text-sm font-medium text-white transition
-                   hover:bg-primary-dark disabled:opacity-60"
+        className={getPillButtonClassName({ variant: 'solid', size: 'profile', className: 'min-h-11 w-full' })}
       >
         {registration.isPending ? 'Creating account...' : 'Create account'}
       </button>
@@ -174,14 +173,13 @@ export function RegisterForm({ onSuccess }) {
 
       <div className="mb-6">
         <button
-          type="button"
-          className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5
-                     rounded-full border border-neutral-200 bg-white text-sm
-                     hover:bg-neutral-50"
+          type="button" disabled title="Google sign-in is not available yet"
+          className={getPillButtonClassName({ variant: 'neutral', size: 'profile', className: 'flex min-h-11 w-full items-center justify-center gap-2.5' })}
         >
           <GoogleIcon />
           Continue with Google
         </button>
+        <p className="mt-2 text-xs text-stone-500">Google sign-in is not available yet.</p>
       </div>
 
       <p className="mt-6 text-center text-sm text-neutral-500">

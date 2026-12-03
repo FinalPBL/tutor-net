@@ -40,7 +40,7 @@ export function getSectionFilterCounts(filters) {
     subjects: effective.subjects.length,
     grade: effective.grade.length,
     mode: effective.teachingModes.length,
-    location: filters.location ? 1 : 0,
+    location: filters.location || filters.locationArea ? 1 : 0,
     budget: filters.budgetMin || filters.budgetMax ? 1 : 0,
     schedule: effective.scheduleDays.length + effective.scheduleTimes.length,
   }

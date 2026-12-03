@@ -5,7 +5,7 @@ import { ROUTES } from '@/shared/config'
 import { SidebarStatCard } from '@/widgets/profile-sidebar/ui/SidebarStatCard'
 
 export function ApplicationsSummaryCard({ applications, active = false }) {
-  const pendingCount = applications.filter(application => application.status === OFFER_STATUS.PENDING).length
+  const pendingCount = (applications ?? []).filter(application => application.status === OFFER_STATUS.PENDING).length
   const pendingLabel = pendingCount > 0 ? `${pendingCount} pending` : undefined
-  return <SidebarStatCard title="Your Applications" subtitle={pendingLabel} count={applications.length} active={active} linkTarget={ROUTES.myApplications} density="compact" />
+  return <SidebarStatCard title="My Applications" subtitle={pendingLabel} count={applications?.length} active={active} linkTarget={ROUTES.myApplications} density="compact" />
 }

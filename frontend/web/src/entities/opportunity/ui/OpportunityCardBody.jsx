@@ -20,7 +20,7 @@ export function OpportunityCardBody({ opportunity, offer, applications, onOpen, 
     ]
     : [
     { label: 'Location', value: locationMode },
-    { label: 'Preferred times', value: formatPreferredTimes(opportunity.preferredTimes) },
+    { label: 'Schedule', value: formatPreferredTimes(opportunity.preferredTimes) },
     { label: 'Applicants (total)', value: getApplicantCount(opportunity, applications ?? offer) },
     ...(variant !== 'application' && acceptedOffer ? [{ label: 'Accepted offer', value: formatPriceRange(acceptedOffer.rate) }] : []),
     ]

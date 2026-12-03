@@ -1,8 +1,9 @@
 // The test renderer uses the classic JSX runtime.
 // eslint-disable-next-line no-unused-vars
-import React, { useEffect, useRef, useState } from 'react'
+import React from 'react'
+import './profilePage.css'
 import { Link } from 'react-router-dom'
-import { ArrowLeftIcon, Card } from '@/shared/ui'
+import { ArrowLeftIcon, Badge, Card, HOME_STYLES, OverflowMenu, PageContainer } from '@/shared/ui'
 
 // Shared presentation of every profile page (FIX-16): My Profile (learner and tutor), the public
 // tutor and learner profiles and Become a Tutor. Same App Shell background, column widths, card
@@ -10,35 +11,18 @@ import { ArrowLeftIcon, Card } from '@/shared/ui'
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 
-// Navbar + one content column, or content + a side column that stays in view on wide screens.
+// All Profile variants use one centered content column.
 export function ProfilePageShell({ header, back = null, aside = null, children }) {
-  const hasAside = Boolean(aside)
-  const asideRef = useRef(null)
-  const [fits, setFits] = useState(false)
-  useEffect(() => {
-    const node = asideRef.current
-    if (!node) return
-    const measure = () => setFits(node.getBoundingClientRect().height <= window.innerHeight - 112)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    window.addEventListener('resize', measure)
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure) }
-  }, [hasAside])
   return (
     <div className="min-h-screen bg-stone-100">
       {header}
-      <div className={`mx-auto grid w-full gap-4 px-4 py-6 sm:px-6 ${aside ? 'max-w-6xl lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start' : 'max-w-4xl'}`}>
+      <PageContainer columns="single" className="profile-page-container">
         <main className="min-w-0 space-y-4">
           {back}
           {children}
+          {aside}
         </main>
-        {aside && (
-          <aside ref={asideRef} aria-label="Profile side panel" className={`min-w-0 space-y-4 ${fits ? 'lg:sticky lg:top-[5.5rem]' : ''}`}>
-            {aside}
-          </aside>
-        )}
-      </div>
+      </PageContainer>
     </div>
   )
 }
@@ -50,24 +34,34 @@ export function ProfileBackLink({ to, onClick, children }) {
   return to ? <Link to={to} className={className}>{content}</Link> : <button type="button" onClick={onClick} className={className}>{content}</button>
 }
 
-// Identity card at the top: a solid primary band (no gradient), the avatar over it, name, one line
-// of details, badges and the page's own actions.
+// Shared FIX-20 identity header; route-specific metadata, role badges and actions stay with each page.
 export function ProfileHero({ avatar, name, meta = null, badges = null, actions = null, titleAs: Title = 'h1', children = null }) {
   return (
-    <Card as="section" padding="flush" className="overflow-hidden">
-      <div aria-hidden="true" className="h-16 bg-primary" />
+    // FIX-20: one header for My Profile and the public Learner / Tutor profiles — the sidebar's cover
+    // gradient, and a compact row (photo, name and details side by side; actions on the right).
+    <Card as="section" padding="flush">
+      <div aria-hidden="true" className={`h-20 rounded-t-xl ${HOME_STYLES.profileCover}`} />
       <div className="px-5 pb-5 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
           <div className="-mt-10 shrink-0 rounded-full border-4 border-white bg-white">{avatar}</div>
+          <div className="min-w-0 flex-1 basis-48">
+            <Title className="break-words text-xl font-semibold tracking-tight text-stone-900 sm:text-2xl">{name}</Title>
+            {meta && <div className="mt-0.5 break-words text-sm text-stone-600">{meta}</div>}
+          </div>
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
-        <Title className="mt-3 break-words text-2xl font-semibold tracking-tight text-stone-900">{name}</Title>
-        {meta && <div className="mt-1 break-words text-sm text-stone-600">{meta}</div>}
         {badges && <div className="mt-3 flex flex-wrap gap-2">{badges}</div>}
         {children}
       </div>
     </Card>
   )
+}
+
+// Role badges shared by My Profile and the public profiles: the same words everywhere ("Learner",
+// "Tutor"), plus page-specific badges (verification, grade) after them.
+const ROLE_LABELS = Object.freeze({ LEARNER: 'Learner', TUTOR: 'Tutor', ADMIN: 'Admin' })
+export function ProfileRoleBadges({ roles = [], children = null }) {
+  return <>{roles.map(role => <Badge key={role}>{ROLE_LABELS[String(role).toUpperCase()] ?? role}</Badge>)}{children}</>
 }
 
 export { ProfileSection } from '@/shared/ui/molecules/ProfileSections'
@@ -96,4 +90,11 @@ export function ProfileUnavailable({ title = 'Profile not available', text = 'Th
       {action && <div className="mt-3">{action}</div>}
     </Card>
   )
+}
+
+export function ProfileAccountMenu({ onSelect }) {
+  return <OverflowMenu label="Account options" items={[
+    { label: 'Account Settings', onSelect: () => onSelect('Account Settings') },
+    { label: 'Change Password', onSelect: () => onSelect('Change Password') },
+  ]} />
 }

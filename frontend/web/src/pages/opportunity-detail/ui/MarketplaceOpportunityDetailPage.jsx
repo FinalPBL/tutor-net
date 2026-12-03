@@ -1,10 +1,15 @@
+import { RequestHeading, RequestMetadata, RequestFooter } from '@/entities/opportunity'
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { getRequestsLocation } from '@/features/opportunity-filter'
+import { MessageButton } from '@/features/start-chat'
+import { useOpenConversation } from '@/entities/chat'
+import { isChatConfigured } from '@/shared/config'
 import {
   describeRequest, getMarketplaceLoadErrorMessage, getOfferErrorMessage, isAbortedRequest, MARKETPLACE_OFFER_STATUS, MARKETPLACE_STATUS,
-  formatCreated, partnerAnchor, useAcceptOffer, useMyOffers, useMyRelationships, useOpportunity, useOpportunityOffers, useRejectOffer, useSubmitOffer,
+  formatCreated, isDuplicateOfferError, partnerAnchor, useAcceptOffer, useMyOffers, useMyRelationships, useOpportunity, useOpportunityOffers, useRejectOffer, useSubmitOffer,
 } from '@/entities/opportunity'
 import { personDisplayName, ProfileLink, usePublicPerson, useSessionUserId } from '@/entities/profile'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
@@ -13,10 +18,9 @@ import { ROLES } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
 import logoSrc from '@/shared/assets/logo.png'
 import {
-  ArrowLeftIcon, Avatar, BookIcon, BriefcaseIcon, Card, CheckIcon, ChevronDownIcon, ClockIcon, ConfirmDialog, FileIcon, GraduationCapIcon,
-  HomeIcon, OfferStatusBadge, PillButton, PinIcon, TextAreaField,
+  ArrowLeftIcon, Avatar, Card, CheckIcon, ChevronDownIcon, ConfirmDialog,
+  OfferStatusBadge, PillButton, TextAreaField,
 } from '@/shared/ui'
-import { formatOpportunityTitle } from '@/shared/utils'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
@@ -25,51 +29,26 @@ import { ProfileSidebar } from '@/widgets/profile-sidebar'
 const OFFER_MESSAGE_MAX = 500
 const shortId = id => (typeof id === 'string' ? id.slice(0, 8) : '')
 const SECTION = 'border-t border-stone-200 p-5 sm:px-6'
-const PRIMARY_LINK = 'inline-flex items-center justify-center rounded-full bg-primary px-4 py-1.5 text-sm font-semibold text-white hover:bg-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-const SECONDARY_LINK = 'inline-flex items-center justify-center rounded-full border border-primary px-4 py-1.5 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+const PRIMARY_LINK = `inline-flex items-center justify-center ${getPillButtonClassName({ variant: 'solid' })}`
+const SECONDARY_LINK = `inline-flex items-center justify-center ${getPillButtonClassName({ variant: 'neutral' })}`
 
-const STATUS_STYLE = {
-  [MARKETPLACE_STATUS.OPEN]: ['Open for offers', 'bg-primary/10 text-primary'],
-  [MARKETPLACE_STATUS.CLOSED]: ['Matched', 'bg-emerald-50 text-emerald-700'],
-  [MARKETPLACE_STATUS.CANCELLED]: ['Cancelled', 'bg-stone-100 text-stone-600'],
-}
 const pendingFirst = (a, b) => (b.status === MARKETPLACE_OFFER_STATUS.PENDING) - (a.status === MARKETPLACE_OFFER_STATUS.PENDING)
   || String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? ''))
 
-function StatusPill({ status, fallback }) {
-  const [label, tone] = STATUS_STYLE[status] ?? [fallback, 'bg-stone-100 text-stone-600']
-  return <span data-request-status className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{label}</span>
-}
 
-// Request facts with an icon each; optional facts without data are left out.
+// Extra detail-only fields remain visible when the API supplies them.
 function Facts({ request, view }) {
-  const facts = [
-    ['Subject', BookIcon, view.subject.label, true],
-    ['Grade', GraduationCapIcon, view.grade.label, true],
-    ['Teaching mode', HomeIcon, view.mode],
-    ['Location', PinIcon, view.location],
-    ['Preferred times', ClockIcon, view.schedule],
-    ['Tuition fee', BriefcaseIcon, view.fee],
-    ['Sessions per week', ClockIcon, request.sessionsPerWeek],
-    ['Expected start', FileIcon, request.expectedStartDate],
-  ].filter(([, , value, always]) => always || (value !== null && value !== undefined && value !== ''))
-  return (
-    <dl className="mt-5 grid gap-3 sm:grid-cols-2">
-      {facts.map(([label, Icon, value]) => (
-        <div key={label} className="flex min-w-0 items-start gap-3 rounded-xl border border-stone-100 bg-stone-50/70 p-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Icon className="h-4 w-4" /></span>
-          <div className="min-w-0">
-            <dt className="text-xs font-medium uppercase tracking-wide text-stone-500">{label}</dt>
-            <dd className="mt-0.5 whitespace-pre-wrap break-words text-sm font-semibold text-stone-900">{value ?? 'Not specified'}</dd>
-          </div>
-        </div>
-      ))}
+  return <>
+    <RequestMetadata view={view} />
+    <RequestFooter view={view} />
+    <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+      {[['Sessions per week', request.sessionsPerWeek], ['Expected start', request.expectedStartDate]].filter(([, value]) => value !== null && value !== undefined && value !== '').map(([label, value]) => <div key={label}><dt className="text-xs text-stone-500">{label}</dt><dd className="text-stone-800">{value}</dd></div>)}
     </dl>
-  )
+  </>
 }
 
 // TUTOR: send one offer (message) on an OPEN request they did not post.
-function SendOffer({ opportunityId }) {
+function SendOffer({ opportunityId, onDuplicate }) {
   const submit = useSubmitOffer()
   const [message, setMessage] = useState('')
   const [submitted, setSubmitted] = useState(false)
@@ -86,6 +65,7 @@ function SendOffer({ opportunityId }) {
     try {
       await submit.mutateAsync({ opportunityId, message: text })
     } catch (failed) {
+      if (isDuplicateOfferError(failed)) onDuplicate?.()
       if (!isAbortedRequest(failed)) setFailure(getOfferErrorMessage(failed, 'send'))
     } finally {
       locked.current = false
@@ -111,7 +91,8 @@ function useMatchedAt(offerId) {
 }
 
 // One card for a match, used by both sides: the other person, match date, the accepted offer's
-// message, Go to My Learning / My Teaching and the other person's profile.
+// message, Go to My Learning / My Teaching, Message Tutor / Message Learner (opens their conversation)
+// and the other person's profile.
 function MatchedCard({ heading, notice, partnerId, partnerKind, offer, workspace }) {
   const person = usePublicPerson(partnerId, partnerKind)
   const matchedAt = useMatchedAt(offer.id)
@@ -133,6 +114,7 @@ function MatchedCard({ heading, notice, partnerId, partnerKind, offer, workspace
         {offer.message && <blockquote className="mt-3 whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-sm text-stone-700">{offer.message}</blockquote>}
         <div className="mt-4 flex flex-wrap gap-2">
           <Link to={{ pathname: workspace.path, hash: partnerAnchor(partnerId) }} className={PRIMARY_LINK}>{workspace.label}</Link>
+          <MessageButton peerUserId={partnerId} label={`Message ${label}`} />
           <ProfileLink userId={partnerId} kind={partnerKind} className={SECONDARY_LINK}>View {label} Profile</ProfileLink>
         </div>
       </div>
@@ -208,6 +190,10 @@ function OwnerOffers({ opportunity }) {
   const offers = useOpportunityOffers(opportunity.id)
   const accept = useAcceptOffer()
   const reject = useRejectOffer()
+  // FIX-24: after an accept the conversation with the tutor is created (get-or-create, Messaging
+  // checks the match), so both sides find it in Messaging. Copying the offer message into it as the
+  // tutor's message needs the Backend (BACKEND_CONTRACT_GAP BE-043): a client can only send as itself.
+  const openChat = useOpenConversation()
   const [confirm, setConfirm] = useState(null)
   const [notice, setNotice] = useState(null)
   const [failure, setFailure] = useState('')
@@ -225,6 +211,8 @@ function OwnerOffers({ opportunity }) {
     try {
       await (kind === 'accept' ? accept : reject).mutateAsync({ offerId: offer.id, opportunityId: opportunity.id })
       setNotice(kind === 'accept' ? { matched: true, tutorName } : { text: 'Offer declined.' })
+      // Best effort: Message Tutor opens (or creates) it again if this fails.
+      if (kind === 'accept' && isChatConfigured()) openChat.mutate(offer.tutorUserId)
     } catch (failed) {
       if (!isAbortedRequest(failed)) setFailure(getOfferErrorMessage(failed, kind))
     }
@@ -318,6 +306,7 @@ export function MarketplaceOpportunityDetailPage() {
   const lookup = useSkillLookup()
   const tutorMode = account.mode === ROLES.TUTOR
   const myOffers = useMyOffers({ enabled: tutorMode })
+  const [duplicate, setDuplicate] = useState(false)
   const origin = location.state?.origin === 'my-requests' ? 'my-requests' : location.state?.origin === 'applications' ? 'applications' : 'requests'
   const requestsReturnTo = location.state?.requestsReturnTo
   const back = {
@@ -339,21 +328,18 @@ export function MarketplaceOpportunityDetailPage() {
     const offer = (myOffers.data ?? []).find(item => item.opportunityId === request.id)
     content = <>
       <div className="px-5 pb-5 sm:px-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusPill status={request.status} fallback={view.status} />
-          <span className="text-xs text-stone-500">Tutoring request{view.created ? ` · posted ${view.created}` : ''}</span>
-        </div>
-        <h1 className="mt-3 break-words text-2xl font-semibold leading-tight text-stone-900">{formatOpportunityTitle(request.title)}</h1>
+        <RequestHeading view={view} title={request.title} status={request.status} titleAs="h1" />
         <Facts request={request} view={view} />
         <h2 className="mt-6 text-sm font-semibold uppercase tracking-wide text-stone-500">Description</h2>
         <p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-stone-800">{request.description || 'No description provided.'}</p>
         {request.tutorRequirements && <><h2 className="mt-5 text-sm font-semibold uppercase tracking-wide text-stone-500">Tutor requirements</h2><p className="mt-2 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-stone-800">{request.tutorRequirements}</p></>}
       </div>
       {owner && <OwnerOffers opportunity={request} />}
+      {!owner && tutorMode && offer && duplicate && <p role="status" className={`rounded-lg border border-amber-200 bg-amber-50 text-sm text-amber-900 ${SECTION}`}>You had already sent an offer for this request, so the new message was not sent. Your offer is below.</p>}
       {!owner && tutorMode && (offer ? <MyOffer offer={offer} learnerUserId={request.learnerUserId} />
         : myOffers.isPending ? <p role="status" className={`text-sm text-stone-500 ${SECTION}`}>Checking your offers…</p>
           : myOffers.isError ? <p role="alert" className={`text-sm text-red-700 ${SECTION}`}>{getMarketplaceLoadErrorMessage(myOffers.error, 'offers')}</p>
-            : request.status === MARKETPLACE_STATUS.OPEN ? <SendOffer opportunityId={request.id} />
+            : request.status === MARKETPLACE_STATUS.OPEN ? <SendOffer opportunityId={request.id} onDuplicate={() => setDuplicate(true)} />
               : <p className={`text-sm text-stone-600 ${SECTION}`}>This request is no longer open for offers.</p>)}
     </>
     right = owner ? <OwnerJourney request={request} view={view} />

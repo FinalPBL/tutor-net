@@ -5,10 +5,13 @@ import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { getGroupedFilters, INITIAL_OPPORTUNITY_FILTERS, OpportunityFilters, DAY_OPTIONS } from '@/features/opportunity-filter'
-import { gradeId, opportunityDto, seededClient, signIn, withClient } from './fixtures/marketplaceSession'
+import { CATALOG, gradeId, opportunityDto, seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 import { DAYS_OF_WEEK } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
 import { pluralize } from '@/shared/utils'
+import { MarketplaceRequestCard } from '@/widgets/opportunity-card'
+import { describeRequest, normalizeOpportunity } from '@/entities/opportunity'
+import { toCatalogLookup } from '@/entities/skill'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -35,7 +38,7 @@ const renderChips = () => renderToStaticMarkup(React.createElement(ActiveFilterC
 }))
 
 describe('Find Requests chips bar labels', () => {
-  test('toolbar groups controls above a separate scrollable results region', () => {
+  test('toolbar groups controls above the results; the page scrolls and the toolbar stays under the navbar (FIX-21)', () => {
     const markup = renderFindRequests()
     const toolbarStart = markup.indexOf('data-testid="find-requests-toolbar"')
     const firstResult = markup.indexOf('data-opportunity-id')
@@ -44,7 +47,8 @@ describe('Find Requests chips bar labels', () => {
     // The Marketplace list is newest first and has no rate to sort by (BE-024).
     expect(markup.slice(toolbarStart, firstResult)).toContain('Newest first')
     expect(markup.slice(toolbarStart, firstResult)).toContain('Request results')
-    expect(markup.slice(toolbarStart, firstResult)).not.toContain('sticky top-')
+    expect(markup.slice(toolbarStart, firstResult)).toContain('sticky top-[var(--home-header-height)]')
+    expect(markup).not.toContain('data-layout-variant="workspace"')
     expect(markup.slice(toolbarStart, firstResult)).toContain('aria-label="Tutoring requests"')
     expect(firstResult).toBeGreaterThan(toolbarStart)
   })
@@ -76,9 +80,11 @@ describe('Find Requests chips bar labels', () => {
     expect(summary.title).toBe('Grade: 1, 2, 3, 4, 5, 6, 7, 8')
   })
 
-  test('labels location as a partial text match rather than a selected district', () => {
-    expect(getGroupedFilters({ ...INITIAL_OPPORTUNITY_FILTERS, location: 'h' }).find(group => group.key === 'location').label)
-      .toBe('Area contains: h')
+  test('labels location as the selected ward and province (FIX-23)', () => {
+    expect(getGroupedFilters({ ...INITIAL_OPPORTUNITY_FILTERS, location: 'Đà Nẵng' }).find(group => group.key === 'location').label)
+      .toBe('Location: Đà Nẵng')
+    expect(getGroupedFilters({ ...INITIAL_OPPORTUNITY_FILTERS, location: 'Đà Nẵng', locationArea: 'Phường Hải Châu' }).find(group => group.key === 'location').label)
+      .toBe('Location: Phường Hải Châu, Đà Nẵng')
   })
 
   test('bar has no reset and panel reset counts active groups', () => {
@@ -114,5 +120,33 @@ describe('Find Requests result count', () => {
     expect(markup).toContain('No matching requests')
     expect(markup).toContain('Try adjusting your search or filters')
     expect(markup).toContain('Clear all filters')
+  })
+
+  test('request cards use shared V2 icon metadata, show the contract fee, and retain profile and offer actions', () => {
+    vi.stubGlobal('React', React)
+    const request = normalizeOpportunity(opportunityDto(10, {
+      district: 'Hai Chau', province: 'Da Nang', feeAmount: 180000, feeUnit: 'SESSION',
+    }))
+    const view = describeRequest(request, {
+      subjects: toCatalogLookup(CATALOG.subjects),
+      grades: toCatalogLookup(CATALOG.grades),
+    })
+    const markup = renderToStaticMarkup(React.createElement(RouterProvider, {
+      router: createMemoryRouter([{
+        path: '/',
+        element: React.createElement(MarketplaceRequestCard, {
+          request,
+          view,
+          onOpen: vi.fn(),
+        }),
+      }]),
+    }))
+
+    expect(markup).toContain(view.subject.label)
+    expect(markup).toContain(view.location)
+    expect(markup).toContain('180,000 VND / session')
+    expect(markup).toContain('View Learner Profile')
+    expect(markup).toContain('View &amp; send offer')
+    expect(markup).not.toContain('<dl')
   })
 })

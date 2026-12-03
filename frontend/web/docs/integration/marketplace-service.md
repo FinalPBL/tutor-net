@@ -359,3 +359,29 @@ screenshot: a TUTOR-only account, 17 matches as tutor, listed as "1 tutor · 17 
 - Runtime (Wave 0 smoke, LEARNER+TUTOR test account with 2 matches as tutor, 0 as learner): My
   Learning shows the empty state without the user's name; My Teaching shows the 2 learners and
   never the user.
+
+## FIX-23 — Dependent location select (2026-12-04)
+
+- **Source decision.** Marketplace stores `province` / `district` as free text (≤ 100; province
+  required for OFFLINE) and has no location catalog. Profile's `GET /locations` is UUID-based,
+  pre-2025 shaped (province/district) and seeded locally with one fixture only, so it cannot back
+  this form. The FE ships the official catalog in force since 2025-07-01 (Resolution 202/2025/QH15:
+  34 provinces/cities, 3,321 wards/communes/special zones; the district level no longer exists)
+  in `entities/location/model/vnAdministrativeUnits.json` (source and retrieval date inside),
+  loaded as its own chunk (~16 KB gzip).
+- **Payload unchanged.** `province` = catalog name without unit type (`Hà Nội`), `district` = the
+  ward/commune name with its type (`Phường Cầu Giấy`). The second field is labelled
+  *Ward or commune* because that is the level that exists now.
+- **UI.** `shared/ui/molecules/SearchableSelect` (ARIA combobox, search with or without diacritics)
+  and `entities/location/ui/LocationSelect` (province → its wards; changing the province clears the
+  ward; province required only for OFFLINE). Used by Create/Edit Request and the Find Requests
+  Location filter (which replaced 7 hard-coded Đà Nẵng district names; `location` + `locationArea`).
+- **Older data.** A stored value outside the catalog (`Ha Noi`, `Cầu Giấy`, merged provinces) is
+  shown as *Current value* and kept unless the user changes it; its wards are still listed when
+  the province matches without diacritics/unit type.
+- Verified: unit tests (`location-select.test.jsx`, filter label tests) and a browser check on the
+  real Marketplace (legacy value kept on Edit, ward search `cau giay`, reset on province change,
+  saved `Đà Nẵng / Phường Hải Châu`, re-edit shows them).
+- **BACKEND_CONTRACT_GAP (BE-042, proposed):** no shared location catalog across services
+  (Marketplace free text, Profile UUID fixture, Search expects `areaIds`). Proposal: one owner
+  publishes the 2025 catalog with stable codes; Marketplace accepts the code alongside the text.

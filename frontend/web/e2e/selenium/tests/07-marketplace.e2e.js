@@ -65,17 +65,25 @@ const errorText = (b, id) => b.driver.executeScript(`
   const el = document.getElementById(arguments[0]);
   const ids = (el.getAttribute('aria-describedby') || '').split(' ').filter(x => x.endsWith('-error'));
   return ids.map(x => document.getElementById(x)?.textContent || '').join(' ');`, id)
+// Location comboboxes: type a search without diacritics, then pick the listed option.
+async function pick(b, locator, query, option) {
+  const input = await b.el(locator)
+  await input.click()
+  await input.sendKeys(query)
+  const item = await b.driver.findElement(By.xpath(`//ul[@id=${JSON.stringify(`${await input.getAttribute('id')}-listbox`)}]/li[@role='option'][span[normalize-space()=${JSON.stringify(option)}]]`))
+  await item.click()
+}
 async function openForm(b) {
   await b.go('/')
   await b.click(field.open)
   await b.el(field.dialog)
 }
-async function fill(b, { subject, grade, title, description, mode = 'HYBRID', province = 'Hà Nội', district = 'Cầu Giấy', platform = 'Google Meet' }) {
+async function fill(b, { subject, grade, title, description, mode = 'HYBRID', province = 'Hà Nội', district = 'Phường Cầu Giấy', platform = 'Google Meet' }) {
   await select(b, field.subject, subject)
   await select(b, field.grade, grade)
   await setText(b, field.title, title)
   await select(b, field.mode, mode)
-  if (mode !== 'ONLINE') { await setText(b, field.province, province); await setText(b, field.district, district) }
+  if (mode !== 'ONLINE') { await pick(b, field.province, 'ha noi', province); await pick(b, field.district, 'cau giay', district) }
   if (mode !== 'OFFLINE') await setText(b, field.platform, platform)
   await chip(b, 'Mon'); await chip(b, 'Sat'); await chip(b, 'Evening')
   await setText(b, field.description, description)
@@ -112,7 +120,7 @@ e2eTest('MKT-001', 'Learner tạo Tutor Request qua UI → Marketplace thật �
   const one = await api(`${OPPORTUNITIES}/${created.id}`, undefined, { method: 'GET', headers: bearer(fresh) })
   assert.equal(one.status, 200)
   assert.deepEqual({ subjectId: one.data.subjectId, gradeId: one.data.gradeId, teachingMode: one.data.teachingMode, province: one.data.province, district: one.data.district, onlinePlatform: one.data.onlinePlatform, description: one.data.description, status: one.data.status, feeAmount: one.data.feeAmount },
-    { subjectId: subject.id, gradeId: grade.id, teachingMode: 'BOTH', province: 'Hà Nội', district: 'Cầu Giấy', onlinePlatform: 'Google Meet', description: 'Cần gia sư ôn thi học kỳ I, ưu tiên buổi tối.', status: 'OPEN', feeAmount: null })
+    { subjectId: subject.id, gradeId: grade.id, teachingMode: 'BOTH', province: 'Hà Nội', district: 'Phường Cầu Giấy', onlinePlatform: 'Google Meet', description: 'Cần gia sư ôn thi học kỳ I, ưu tiên buổi tối.', status: 'OPEN', feeAmount: null })
   assert.deepEqual(one.data.timePreferences.map(t => `${t.dayOfWeek} ${t.startTime}-${t.endTime}`), ['MONDAY 18:00:00-20:00:00', 'SATURDAY 18:00:00-20:00:00'])
   return { opportunityId: created.id, title: one.data.title, teachingMode: one.data.teachingMode, status: one.data.status, timePreferences: one.data.timePreferences.length, feeAmount: one.data.feeAmount, posts: 1 }
 })

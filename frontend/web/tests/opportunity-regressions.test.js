@@ -72,7 +72,7 @@ test('active filters show at most two rows and summarize overflow', () => {
     scheduleTimes: ['Evening'],
   }
   const labels = getGroupedFilters(filters).map(group => group.label)
-  expect(labels).toEqual(expect.arrayContaining(['Subject: Math, Physics', 'Grade: 4 selected', 'Mode: Online', 'Area contains: Hai Chau', 'Days: Mon, Wed', 'Time: Evening']))
+  expect(labels).toEqual(expect.arrayContaining(['Subject: Math, Physics', 'Grade: 4 selected', 'Mode: Online', 'Location: Hai Chau', 'Days: Mon, Wed', 'Time: Evening']))
   expect(labels).toHaveLength(7)
   const markup = renderToStaticMarkup(React.createElement(ActiveFilterChips, { filters, onChange: () => {}, onFocus: () => {}, onClear: () => {} }))
   expect(markup).toContain('max-h-16')

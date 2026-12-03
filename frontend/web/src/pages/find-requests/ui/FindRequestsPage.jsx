@@ -1,8 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { filterOpportunities, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_PAGE_SIZE, SUBJECT_OPTIONS } from '@/features/opportunity-filter'
-import { describeRequest, getMarketplaceLoadErrorMessage, matchesSearch, toFilterableRequest, useMyOffers, useOpenOpportunities } from '@/entities/opportunity'
+import { describeRequest, getMarketplaceLoadErrorMessage, matchesSearch, toFilterableRequest, toServerFilters, useMyOffers, useOpenOpportunities } from '@/entities/opportunity'
 import { useSkillLookup } from '@/entities/skill'
 import { useSessionUserId } from '@/entities/profile'
 import { GRADES } from '@/shared/constants'
@@ -18,7 +18,6 @@ import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/Applicatio
 import { ActiveFilterChips } from '@/pages/find-requests/ui/ActiveFilterChips'
 import './findRequests.css'
 
-const listPositions = new Map()
 const EMPTY = []
 // The Marketplace list has no price, so budget filters cannot apply (BE-024); it returns OPEN
 // requests only, so "Include closed" has nothing to show.
@@ -38,31 +37,27 @@ function StateCard({ title, text, action, role }) {
 }
 
 // Find Requests (TUTOR): OPEN Marketplace requests (GET /api/v1/opportunities, newest first) with
-// the tutor's own offers (GET /api/v1/offers/mine). The contract has no server-side filters, so
-// search and filters apply to the requests loaded so far; "Load more" fetches the next page.
+// the tutor's own offers (GET /api/v1/offers/mine). A single subject and/or a single grade filter on
+// the server (feat/marketplace-service); every other filter and the search apply to the requests
+// loaded so far; "Load more" fetches the next page.
 export function FindRequestsPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const listKey = getRequestsLocation(location.search)
+  // FIX-21: the page scrolls as one (no nested list scroller); its position per list URL is restored.
   usePageScrollRestoration(listKey)
-  const listRef = useRef(null)
-  useLayoutEffect(() => {
-    const list = listRef.current
-    list.scrollTop = listPositions.get(listKey) ?? 0
-    return () => { listPositions.set(listKey, list.scrollTop) }
-  }, [listKey])
   const openDetail = id => {
-    listPositions.set(listKey, listRef.current.scrollTop)
     navigate(getRequestDetailLocation(id, location.search), { state: { requestsReturnTo: listKey } })
   }
   const [searchParams, setSearchParams] = useSearchParams()
   const account = useAccountMode()
   const user = account.user
-  const open = useOpenOpportunities()
   const offers = useMyOffers()
   const lookup = useSkillLookup()
   const userId = useSessionUserId()
   const { filters, updateFilters, clearFilters } = useOpportunityFilters()
+  const server = toServerFilters(filters, lookup, { subjects: SUBJECT_OPTIONS, grades: GRADES })
+  const open = useOpenOpportunities({ subjectId: server.subjectId, gradeId: server.gradeId, enabled: server.ready })
   const searchText = searchParams.get(REQUESTS_QUERY.SEARCH) ?? ''
   const shown = Number(searchParams.get(REQUESTS_QUERY.SHOWN))
   const visibleCount = Number.isSafeInteger(shown) && shown >= REQUESTS_PAGE_SIZE ? shown : REQUESTS_PAGE_SIZE
@@ -107,13 +102,12 @@ export function FindRequestsPage() {
   const filterProps = { filters, onChange: updateFilters, onClear: clearFilters, resultCount: rows.length, focusSection, unavailableSections: UNAVAILABLE_SECTIONS, hiddenVisibility: HIDDEN_VISIBILITY }
   return (
     <div className="find-requests-layout"><HomeLayout
-      variant="workspace"
       header={header}
-      left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={myOffers} /><OpportunityFilters mode="desktop" {...filterProps} /></div>}
+      left={<div data-testid="applications-filter-rail" className="find-requests-filter-rail"><ApplicationsSummaryCard applications={offers.isSuccess ? myOffers : undefined} /><OpportunityFilters mode="desktop" {...filterProps} /></div>}
       mobileLeft={<OpportunityFilters mode="mobile" {...filterProps} />}
       center={
         <section className="find-requests-workspace relative" aria-busy={open.isPending || open.isFetchingNextPage}>
-          <div data-testid="find-requests-toolbar" className={`find-requests-toolbar shrink-0 ${HOME_LAYOUT_TOKENS.toolbar} py-2`}>
+          <div data-testid="find-requests-toolbar" className={`find-requests-toolbar sticky top-[var(--home-header-height)] z-10 ${HOME_LAYOUT_TOKENS.toolbar} py-2`}>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 focus-within:border-primary">
                 <SearchIcon className="h-4 w-4 shrink-0 text-stone-500" />
@@ -125,7 +119,7 @@ export function FindRequestsPage() {
             {activeCount > 0 && <ActiveFilterChips filters={withoutBudget(filters)} onChange={updateFilters} onFocus={setFocusSection} />}
             {open.isSuccess && open.hasNextPage && (searchText || activeCount > 0) && <p className="mt-1 text-xs text-stone-500">Search and filters apply to the requests loaded so far.</p>}
           </div>
-          <div ref={listRef} data-scroll-region="center" className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
+          <div className="find-requests-list space-y-4" role="region" aria-label="Tutoring requests">
             {content}
             {open.isSuccess && (canShowMore || open.hasNextPage) && <PillButton onClick={showMore} disabled={open.isFetchingNextPage} className="w-full">{open.isFetchingNextPage ? 'Loading…' : 'Load more'}</PillButton>}
           </div>

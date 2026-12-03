@@ -1,4 +1,4 @@
-import { ProfileSecurityLinks } from '@/shared/ui'
+import { useProfileWorkspaceState } from '@/features/edit-profile/model/useProfileWorkspaceState'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { AccountSettings, ChangePasswordForm } from '@/features/account-security'
 import { useState } from 'react'
@@ -10,7 +10,7 @@ import { EducationSection } from '@/features/edit-education'
 import { LearnerCompletionDetails, ProfileStatus, formatLocation, getLearnerCompletion, initialsOf, toPersonalValues, useAvatarImage, useCurrentAccount, useMyProfile } from '@/entities/profile'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { Avatar, Badge, Dialog, GraduationCapIcon, PencilIcon, ProfileButton } from '@/shared/ui'
-import { ProfileFacts, ProfileHero, ProfilePageShell, ProfileSection } from '@/widgets/profile-page'
+import { ProfileAccountMenu, ProfileFacts, ProfileHero, ProfilePageShell, ProfileRoleBadges, ProfileSection } from '@/widgets/profile-page'
 import { ROUTES } from '@/shared/config'
 import { isLoggedIn } from '@/entities/session'
 import logo from '@/shared/assets/logo.png'
@@ -32,9 +32,8 @@ export function MyProfilePage() {
   const editable = Boolean(profile)
   const name = profile?.fullName?.trim() || account.user.name
   const user = { ...account.user, name, initials: initialsOf(profile?.fullName) || account.user.initials }
-  const [editing, setEditing] = useState(false)
+  const { editing, setEditing, security, setSecurity } = useProfileWorkspaceState()
   const [updated, setUpdated] = useState(false)
-  const [security, setSecurity] = useState('')
   if (!authenticated) return <Navigate to={ROUTES.login} replace />
   if (account.mode === 'tutor') return <TutorMyProfile account={account} />
   const personal = { ...toPersonalValues(profile), location: formatLocation(profile?.location) }
@@ -42,12 +41,6 @@ export function MyProfilePage() {
   const applicationLabel = account.applicationLabel
   const openTutorApplication = () => navigate(ROUTES.becomeTutor)
   const header = <AppHeader logoSrc={logo} activeId={NAV_IDS.ME} userInitials={user.initials} />
-  const securityPanel = (
-    <ProfileSection title="Account & Security">
-      <p className="text-sm text-stone-600">Change your password or review where your account is signed in.</p>
-      <ProfileSecurityLinks onSelect={setSecurity} />
-    </ProfileSection>
-  )
   // Tutor registration has no API yet (BE-012): this only leads to the Become a Tutor page.
   const becomeTutor = account.applicationLabel && (
     <ProfileSection title={applicationLabel}>
@@ -56,17 +49,19 @@ export function MyProfilePage() {
     </ProfileSection>
   )
   return <>
-    <ProfilePageShell header={header} aside={<>{securityPanel}{becomeTutor}</>}>
+    <ProfilePageShell header={header}>
       <ProfileHero
         avatar={profile ? <ChangeAvatar initials={user.initials} name={profile.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} onMessage={setPhotoMessage} /> : <Avatar initials={user.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
         name={user.name}
         meta={<span className="break-all">{emailText}</span>}
-        badges={user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}
-        actions={editable && !editing && <>
-          <ProfileButton className="inline-flex items-center gap-2" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</ProfileButton>
-          {profile.avatarUrl && <RemovePhotoButton onRemoved={() => setPhotoMessage({ ok: true, text: 'Photo removed.' })} onError={text => setPhotoMessage({ ok: false, text })} />}
+        badges={<ProfileRoleBadges roles={user.roles}>{account.source !== 'authenticated' && <Badge>Demo</Badge>}</ProfileRoleBadges>}
+        actions={<>
+          {editable && !editing && <ProfileButton className="inline-flex items-center gap-2" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</ProfileButton>}
+          {editable && !editing && profile.avatarUrl && <RemovePhotoButton onRemoved={() => setPhotoMessage({ ok: true, text: 'Photo removed.' })} onError={text => setPhotoMessage({ ok: false, text })} />}
+          <ProfileAccountMenu onSelect={setSecurity} />
         </>}
       >
+        {profile?.learner && <p className="mt-4 border-t border-stone-200 pt-3 text-sm text-stone-600">Public profile: <span className="font-medium text-stone-800">{profile.learner.visibility === 'PUBLIC' ? 'Visible' : profile.learner.visibility === 'HIDDEN' ? 'Hidden' : 'Unavailable'}</span></p>}
         {photoMessage && <p role={photoMessage.ok ? 'status' : 'alert'} className={`mt-3 text-sm ${photoMessage.ok ? 'text-primary' : 'text-red-600'}`}>{photoMessage.text}</p>}
       </ProfileHero>
       <ProfileStatus query={query} />
@@ -83,6 +78,7 @@ export function MyProfilePage() {
         {editable && <Link to={`${ROUTES.learnerCompletion}?next=profile`} className="mt-4 inline-flex text-sm font-semibold text-primary underline-offset-4 hover:underline">{completion.complete ? 'Edit Learner Profile' : 'Complete Learner Profile'}</Link>}
       </ProfileSection>}
       {account.mode === 'learner' && editable && <EducationSection />}
+      {becomeTutor}
     </ProfilePageShell>
     <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm">
       {security === 'Change Password' ? <ChangePasswordForm onCancel={() => setSecurity('')} /> : security ? <AccountSettings /> : null}

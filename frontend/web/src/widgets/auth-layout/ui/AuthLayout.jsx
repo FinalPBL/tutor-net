@@ -13,7 +13,7 @@ export function AuthLayout({ children, step, totalSteps, headline, description, 
             {Array.from({ length: totalSteps }, (_, index) => <span key={index} className={`h-2 w-10 rounded-full ${index < step ? 'bg-white' : 'bg-white/30'}`} />)}
           </div>
           <p className="mb-3 text-sm font-medium text-white/80">Step {step} of {totalSteps}</p></>}
-          <h1 className="mb-5 max-w-sm text-4xl font-semibold leading-tight">{headline}</h1>
+          <h2 className="mb-5 max-w-sm text-4xl font-semibold leading-tight">{headline}</h2>
           <p className="max-w-sm text-base leading-relaxed text-white/90">{description}</p>
         </div>
         <p className="relative max-w-sm text-sm leading-relaxed text-white/90">{footer}</p>

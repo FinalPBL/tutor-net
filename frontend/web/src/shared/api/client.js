@@ -49,8 +49,11 @@ export const tokenStore = {
     notifySessionChange('set')
   },
   // Same session, rotated tokens (refresh). Does not change the epoch.
+  // Listeners hear 'rotate': roles read from the token (e.g. TUTOR granted after Become a Tutor)
+  // update at once; user-scoped caches keep their data because the subject is the same.
   rotate(access, refresh) {
     writeTokens(access, refresh)
+    notifySessionChange('rotate')
   },
   clear() {
     sessionEpoch += 1
@@ -128,8 +131,9 @@ function refreshFailure(cause, epoch) {
   return failure
 }
 
-// Single-flight: concurrent 401s share one refresh request.
-function refreshSession() {
+// Single-flight: concurrent 401s share one refresh request. Also used on purpose to pick up roles
+// granted since sign-in (Become a Tutor), without signing out.
+export function refreshSession() {
   if (refreshing) return refreshing
   const epoch = tokenStore.epoch
   const usedRefreshToken = tokenStore.refresh

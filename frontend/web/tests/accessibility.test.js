@@ -13,7 +13,7 @@ import { seededClient, signIn, withClient } from './fixtures/marketplaceSession'
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => vi.unstubAllGlobals())
 const render = (Component, props = {}) => renderToStaticMarkup(React.createElement(Component, props))
-const page = (Component, props) => renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(Component, props)))
+const page = (Component, props) => renderToStaticMarkup(withClient(seededClient(), React.createElement(MemoryRouter, null, React.createElement(Component, props))))
 
 test.each(['outline', 'solid'])('PillButton %s keeps geometry and supports focus/disabled/native busy state', variant => {
   const markup = render(PillButton, { variant, disabled: true, 'aria-busy': true, children: 'Sending…' })
@@ -91,7 +91,7 @@ test('navigation CTAs are anchors with their existing styling and no nested butt
     const link = [...markup.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)].map(match => match[0]).find(item => item.includes(label))
     expect(link).toBeTruthy()
     expect(link).not.toContain('<button')
-    expect(link).toContain('rounded-full')
+    expect(link).toContain('rounded-lg')
     expect(link).toContain('focus-visible:outline-primary')
     expect(link).toContain('href="' + href + '"')
   }

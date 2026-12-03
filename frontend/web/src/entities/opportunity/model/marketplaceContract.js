@@ -30,15 +30,9 @@ const withSeconds = time => (/^\d{2}:\d{2}$/.test(time) ? `${time}:00` : time)
 // Builds POST /api/v1/opportunities from form values. Only contract fields are sent; fields
 // hidden for the chosen teaching mode and blank optional text are omitted. The fee is one amount
 // with its unit (blank amount: no fee) and the negotiable flag.
-export function toCreateOpportunityRequest(values, { timeRanges }) {
+export function toCreateOpportunityRequest(values, { timePreferences, sessionsPerWeek } = {}) {
   const fields = teachingModeFields(values.teachingMode)
-  const windows = []
-  for (const dayOfWeek of values.days ?? []) {
-    for (const time of values.times ?? []) {
-      const range = timeRanges[time]
-      if (range) windows.push({ dayOfWeek, startTime: withSeconds(range.startTime), endTime: withSeconds(range.endTime) })
-    }
-  }
+  const windows = (timePreferences ?? []).map(item => ({ dayOfWeek: item.dayOfWeek, startTime: withSeconds(item.startTime), endTime: withSeconds(item.endTime) }))
   const body = {
     subjectId: values.subjectId,
     gradeId: values.gradeId,
@@ -49,6 +43,7 @@ export function toCreateOpportunityRequest(values, { timeRanges }) {
     district: fields.location ? optionalText(values.district) : undefined,
     onlinePlatform: fields.platform ? optionalText(values.onlinePlatform) : undefined,
     timePreferences: windows.length ? windows : undefined,
+    sessionsPerWeek: sessionsPerWeek > 0 ? sessionsPerWeek : undefined,
   }
   const fee = String(values.feeAmount ?? '').trim().replace(/,/g, '')
   if (fee) { body.feeAmount = Number(fee); body.feeUnit = values.feeUnit }
@@ -59,15 +54,12 @@ export function toCreateOpportunityRequest(values, { timeRanges }) {
 // Builds PUT /api/v1/opportunities/{id}. PUT replaces the whole opportunity, so contract fields the
 // form does not edit (sessions per week, tutor requirements, expected start date) are sent back
 // unchanged from the stored opportunity; leaving them out would erase them. `timePreferences`, when
-// given, replaces the windows built from the form (used to keep windows the form cannot show).
-export function toUpdateOpportunityRequest(values, opportunity, { timeRanges, timePreferences } = {}) {
-  const body = toCreateOpportunityRequest(values, { timeRanges })
-  if (timePreferences) {
-    delete body.timePreferences
-    if (timePreferences.length) body.timePreferences = timePreferences.map(item => ({ dayOfWeek: item.dayOfWeek, startTime: withSeconds(item.startTime), endTime: withSeconds(item.endTime) }))
-  }
+// are the schedule windows to send (built from the form, or the stored ones kept unchanged).
+// `sessionsPerWeek`, when given, replaces the stored count (the schedule changed); otherwise it is kept.
+export function toUpdateOpportunityRequest(values, opportunity, { timePreferences, sessionsPerWeek } = {}) {
+  const body = toCreateOpportunityRequest(values, { timePreferences, sessionsPerWeek })
   const kept = {
-    sessionsPerWeek: opportunity?.sessionsPerWeek ?? undefined,
+    sessionsPerWeek: body.sessionsPerWeek ?? opportunity?.sessionsPerWeek ?? undefined,
     tutorRequirements: opportunity?.tutorRequirements ?? undefined,
     expectedStartDate: opportunity?.expectedStartDate ?? undefined,
   }
@@ -116,8 +108,9 @@ export function normalizeOffer(dto) {
     updatedAt: dto.updatedAt ?? null,
   }
 }
-// Relationship response: id, learnerUserId, tutorUserId, acceptedOfferId, createdAt (no opportunityId, BE-024).
+// Relationship response: id, learnerUserId, tutorUserId, acceptedOfferId, createdAt, and opportunityId
+// (feat/marketplace-service, V401; null for relationships created before it and on older servers).
 export function normalizeRelationship(dto) {
   if (!dto || typeof dto !== 'object') return null
-  return { id: dto.id, learnerUserId: dto.learnerUserId, tutorUserId: dto.tutorUserId, acceptedOfferId: dto.acceptedOfferId, createdAt: dto.createdAt ?? null }
+  return { id: dto.id, learnerUserId: dto.learnerUserId, tutorUserId: dto.tutorUserId, acceptedOfferId: dto.acceptedOfferId, opportunityId: dto.opportunityId ?? null, createdAt: dto.createdAt ?? null }
 }

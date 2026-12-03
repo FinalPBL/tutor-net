@@ -22,7 +22,7 @@ export function getGroupedFilters(selectedFilters) {
     groups.push({ key: 'grade', section: 'grade', label: gradeLabel, title: `Grade: ${grades.map(formatGradeLabel).join(', ')}`, clear: () => ({ grade: [] }) })
   }
   if (filters.teachingModes.length) groups.push({ key: 'mode', section: 'mode', ...groupLabel('Mode', filters.teachingModes.map(formatTeachingModeLabel)), clear: () => ({ teachingModes: [] }) })
-  if (filters.location) groups.push({ key: 'location', section: 'location', label: `Area contains: ${filters.location}`, clear: () => ({ location: '' }) })
+  if (filters.location || filters.locationArea) groups.push({ key: 'location', section: 'location', label: `Location: ${[filters.locationArea, filters.location].filter(Boolean).join(', ')}`, clear: () => ({ location: '', locationArea: '' }) })
   if (filters.budgetMin || filters.budgetMax) {
     const min = formatBudgetValue(filters.budgetMin)
     const max = formatBudgetValue(filters.budgetMax)

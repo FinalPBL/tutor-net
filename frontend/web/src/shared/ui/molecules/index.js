@@ -18,3 +18,10 @@ export { PageHeaderCard } from '@/shared/ui/molecules/PageHeaderCard'
 export { FeatureUnavailable } from '@/shared/ui/molecules/FeatureUnavailable'
 
 export * from './ProfileSections'
+
+export { PageContainer, Sidebar } from './PageLayout'
+
+export { StatGrid } from './StatGrid'
+
+export { OverflowMenu } from './OverflowMenu'
+export { SearchableSelect } from '@/shared/ui/molecules/SearchableSelect'

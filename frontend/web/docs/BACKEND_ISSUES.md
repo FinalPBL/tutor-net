@@ -12,7 +12,8 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   the missing API; the FE shows no workaround) · Proposed (fix suggested to the owner) · **Fixed on feature
   branch** (a commit on a remote `feat/*`/`fix/*` branch fixes it; not merged into `dev`, not
   run locally — the issue stays open) · **Merged** (in `dev`, not yet run locally) · **Fixed —
-  runtime verified** (in `dev` and verified on the local stack) · Won't fix. Status changes only
+  runtime verified** (in `dev` and verified on the local stack) · **RESOLVED_LOCAL** (the fix commit
+  on a feature branch was built and verified on the local stack; not merged into `dev` yet) · Won't fix. Status changes only
   after the code is read; the local stack still runs the builds named in
   [local-environment.md](integration/local-environment.md).
 - **Owner:** the owning team, not a named person.
@@ -30,7 +31,8 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-009](#be-009) | High | No local runbook that runs real Identity + Kafka + Profile together | Identity + Profile | Open (env-only workaround verified) |
 | [BE-010](#be-010) | Medium | No provisioning backfill: older accounts never get a profile | Identity + Profile | Open |
 | [BE-011](#be-011) | Medium | Path collisions between services behind one Base URL | API Gateway (route registry) | Open |
-| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity Service | **Blocked** (re-checked 2026-12-03; Become a Tutor shows Coming soon and submits nothing; API proposal in [identity-service.md](integration/identity-service.md#proposal-become-a-tutor-api-be-012)) |
+| [BE-012](#be-012) | High | No self-service path to the TUTOR role | Identity + Profile | **Integrated locally, PRs not merged** (2026-12-04: Web on #111 `dbc04b23` + #105 `e3182c84`, E2E PASS; closes when both merge) |
+| [BE-051](#be-051) | Low | BACKEND_CONTRACT_GAP: a rejected tutor application has no reason for the applicant | Profile | Open |
 | [BE-013](#be-013) | Medium | Profile contract lacks fields the UI collects | Profile Service (+ Skill) | Open |
 | [BE-014](#be-014) | Low | Profile and A04 runbooks are PowerShell-only | Profile Service / QA | Open |
 | [BE-015](#be-015) | Medium | The Profile compose image `minio/minio` can no longer be pulled | Profile Service | Open (workaround) |
@@ -45,14 +47,24 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-024](#be-024) | Medium | BACKEND_CONTRACT_GAP: Marketplace list has no filters or page metadata; UI fields missing from the contract | Marketplace | Partly fixed on feature branch (`f9a66db`): subject/grade filters, `X-Total-Count`/`X-Has-Next`, relationship `opportunityId`, length limits; rest open |
 | [BE-025](#be-025) | Medium | Skill validation is a no-op outside production; FE subject/grade ids are not Skill UUIDs | Marketplace + Skill | Open; catalog seed fixed on feature branch (`feat/skill-service` `bccbebb`) |
 | [BE-026](#be-026) | Low | No local runbook or compose dependencies for Marketplace | Marketplace | Open |
-| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Messaging (`335a39a`) and Notification (`c21f13d`): fixed on feature branch, not merged. Review, Search: open (re-checked 2026-12-03) |
+| [BE-027](#be-027) | High | Notification, Review, Messaging and Search reject every Identity access token (`typ: at+jwt`) with 401 | Notification, Review, Messaging, Search | Messaging (`335a39a`) and Notification (`c21f13d`): fixed on feature branch, not merged. Review, Search: open (re-checked 2026-12-03); **PR #93 (`54e49a9`): Notification and Messaging accept Identity tokens — runtime verified locally 2026-12-03** (Review, Search still open) |
 | [BE-028](#be-028) | Low | BACKEND_CONTRACT_GAP: the email-change link uses the email verification URL | Identity Service | Open (FE handles it) |
 | [BE-029](#be-029) | Medium | Access tokens stay usable for up to 10 minutes after logout, role revocation or account lock in services that do not check the session | Identity + resource services | Open (decision needed) |
 | [BE-030](#be-030) | Medium | Granting a role revokes every session: the user is signed out instead of receiving the new role | Identity Service | Open (decision needed; FE explains the sign-out) |
 | [BE-031](#be-031) | Medium | Review and Search build their JWT decoder from the issuer only and do not check the audience | Review, Search | Open (re-checked 2026-12-03 on `feat/review-reputation-service` and `dev`) |
 | [BE-032](#be-032) | Medium | Marketplace called Skill gRPC inside the transaction (and after the row lock on update) | Marketplace | Fixed on feature branch (`feat/marketplace-service` `2656c93`) |
-| [BE-033](#be-033) | Medium | Messaging needs Firebase (custom token + Firestore listener) that no environment provides yet | Messaging / Infra | Open (configuration) |
+| [BE-033](#be-033) | Medium | Messaging needs Firebase (custom token + Firestore listener) that no environment provides yet | Messaging / Infra | Open (configuration): project `tutornet-dev` provided 2026-12-03; rules not deployed, Messaging not connected. FE chat ready, waiting |
 | [BE-034](#be-034) | High | BACKEND_CONTRACT_GAP: matched learner and tutor cannot see each other's profile until it is published | Profile Service | **Blocked** (all Profile APIs re-checked 2026-12-03) |
+| [BE-035](#be-035) | Medium | BACKEND_CONTRACT_GAP: no API reads the viewer's follow state (following, followers, connections, "do I follow X") | Social Graph | **Blocked** |
+| [BE-036](#be-036) | Medium | Feed sends Marketplace events to the DLT and the cause is not logged (logback `requestId` defect) | Feed (+ platform logging) | Open |
+| [BE-038](#be-038) | High | Marketplace (`feat/marketplace-service` `f9a66db`) answered 422 on reads of an OFFLINE request stored without a province | Marketplace | **RESOLVED_LOCAL** — `dbfd8ee`, built and verified locally 2026-12-03; not merged into `dev` |
+| [BE-039](#be-039) | Medium | BACKEND_CONTRACT_GAP: chat read receipts / unread counts need a client Firestore write (`reads/{uid}`) | Messaging | **Worked around in FE** (FIX-26 writes own `reads/{uid}` as the rules allow) |
+| [BE-046](#be-046) | Medium | BACKEND_CONTRACT_GAP (P1): no presence (online/offline, devices) | Messaging / Firebase | Open |
+| [BE-047](#be-047) | Medium | BACKEND_CONTRACT_GAP (P2): no push (device tokens, FCM) | Notification | Open |
+| [BE-048](#be-048) | Medium | BACKEND_CONTRACT_GAP (P3): `NEW_MESSAGE` stays unread after the chat is read | Notification / Messaging | Open |
+| [BE-049](#be-049) | Medium | BACKEND_CONTRACT_GAP (P4): no conversation summary (last message, unread per member) | Messaging | Open (FE uses 2 listeners per conversation) |
+| [BE-050](#be-050) | Low | BACKEND_CONTRACT_GAP: read state is the write's server time, not "read up to message X" | Messaging / Firebase rules | Open (FE writes only online) |
+| [BE-037](#be-037) | High | PR #93 is not deployable as is: Gateway routes not committed, Feed `V3` migration below applied `V300`, Feed→Profile token minted from the Identity private key | Social team / Gateway / Identity | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -214,6 +226,35 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   that registration is not available yet and submits nothing. API proposal with two activation
   options for the team to choose from:
   [identity-service.md — Proposal: Become a Tutor API](integration/identity-service.md#proposal-become-a-tutor-api-be-012).
+- **Integrated locally (2026-12-04, not merged):** Identity PR #111 (`task/identity-become-tutor`
+  `dbc04b23`) consumes `profile.tutor.verification.decided` (group `identity-tutor-verification-v1`,
+  inbox) and grants / revokes TUTOR; Profile from PR #105 (`integration/identity-become-tutor-e2e`
+  `e3182c84`) lets a Learner keep a private Tutor DRAFT (`PATCH /profiles/me` `tutor`), upload
+  certificates, submit `POST /profiles/me/tutor/verification-requests`, and publishes the admin
+  decision through its outbox (migration `V301__tutor_application_submission`: one additive column).
+  The event contract matches on both sides (topic `profile.events.v1`, key `userId`, payload
+  `userId, status, decidedBy, decidedAt`). The Web (branch `integration/fe-social-pr93`) took the
+  logic selectively: Become a Tutor form (draft, certificates, submit, resubmit), status while under
+  review (read every 3 s while PENDING, visible tab only), and on approval a token refresh every 3 s
+  (no sign-out) until the token carries TUTOR. The mode is never switched automatically: the user
+  chooses Switch to Tutor mode (on the page or in the Me menu).
+- **E2E (real stack of #105: Identity #111, Profile + Gateway #105, Kafka, Postgres, MinIO-compatible
+  silo, Mailpit; Chrome):** register + verify → draft → certificate → submit → Admin UI Reject →
+  learner sees it without reload → resubmit → Admin UI Approve → Kafka → Identity grants TUTOR in
+  <0.1 s → the page refreshes the session and opens `/me` in Tutor mode (token roles
+  `LEARNER, TUTOR`, refresh token rotated, never signed out). Profile outbox: 2 decisions PUBLISHED;
+  Identity inbox: 2 processed. PASS.
+- **Unified local runtime (2026-12-04):** Identity #111 and a Profile build of PR #93 + #105
+  (combined locally with `git merge-tree`, backend part conflict-free; no commit, no branch) on the
+  existing local databases (Identity V300 inbox and Profile V301 applied after a dump of both).
+  Smoke: register → Profile provisioned from Kafka → draft → submit → approve → TUTOR in the session
+  2.6 s after the decision (was about 11.8 s with 15 s polling); the page stays in Learner mode until
+  Switch to Tutor mode. **Merge note:** the Profile of #105 does not contain PR #93's
+  `ProfileDirectoryController` / internal projection; whichever merges second must keep both.
+- **Notes for merge:** `V301` sorts after `V3`, so a later `V4…V300` on `dev` would be out of order for
+  databases that already applied `V301` (Flyway validation). Local Mac: Mailpit SMTP through Docker
+  Desktop port forwarding did not answer; a socat relay on the compose network was used (no source
+  change). `minio/minio` is not pullable; the base compose's pinned `pgsty/silo` image was used.
 
 <a id="be-013"></a>
 ## BE-013 — Profile contract lacks fields used by the UI
@@ -635,3 +676,159 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   says "profile unavailable" only on 404 and "Couldn't load … profile" with Try again on any other
   error. No access check is bypassed.
 - **Status:** Blocked until the Profile Service owner adds relationship-scoped access.
+
+<a id="be-035"></a>
+## BE-035 — BACKEND_CONTRACT_GAP: no API reads the viewer's follow state
+
+- **Required FE behavior:** show Following / Follow consistently on Home, public profiles and My
+  Network; list following, followers and connections on My Network.
+- **Existing API (PR #93 `54e49a9`):** `PUT`/`DELETE /me/following/{userId}` and
+  `GET /me/suggestions` only. The follow state reaches the Web solely as `followedAuthor` on Feed
+  items.
+- **FE handling (SOCIAL-04/05):** Follow is offered on Feed items and on suggestions only; public
+  profiles show no Follow button (its state would be a guess); My Network lists stay
+  *Not available yet*.
+- **Proposed contract:** `GET /me/following`, `GET /me/followers` (paged, published cards), and
+  `GET /me/following/{userId}` (204/404) or a `following` flag on the Profile summary.
+
+<a id="be-036"></a>
+## BE-036 — Feed sends Marketplace events to the DLT; the cause is not logged
+
+- **Evidence (local `feed` runtime, 2026-12-03):** consumer group `feed-service-projection` was 44
+  records behind on `marketplace.events.v1` and published them to `marketplace.events.v1.DLT`; the
+  listener error is not in the log because logback fails with "The name 'requestId' has already been
+  written" (the defect behind the Identity C04/A04 CI failures, PR #96/#97).
+- **Impact:** opportunity items never reach the Feed projection. The Web Home is not affected (it
+  reads Marketplace directly).
+
+<a id="be-037"></a>
+## BE-037 — PR #93 deployment blockers (re-checked on `54e49a9`)
+
+- Gateway routes for `/feed`, `/me/following/{id}`, `/me/suggestions`, `/profiles/{id}/summary`,
+  `/profiles/directory/lookup` and `/comments/{id}/like` exist only in the test runner `start.py`;
+  the Web local edge has them for local runs.
+- Feed `V3__create_feed_author_snapshots` is numbered below the applied optional `V300` (inbox on by
+  default): an existing Feed database fails Flyway validation. A new database is fine.
+- Feed's author lookup needs a machine token with `profile.feed-author.read`; the test runner signs
+  one with the Identity private key (2 h). Identity issues no service tokens. Locally Feed runs
+  without that adapter; names come from the Web's directory lookup.
+- CI on PR #93: Trivy (Feed, Messaging, Notification base images), Identity C04/A04, Gitleaks.
+
+<a id="be-038"></a>
+## BE-038 — Marketplace: reads of an old OFFLINE request answered 422
+
+- **Found (2026-12-03, local runtime of `feat/marketplace-service` `f9a66db`):** the new rule "province
+  is required for OFFLINE teaching" was checked when a request was loaded, not only when one was
+  submitted. One OFFLINE request stored before the rule (no province) made `GET /opportunities/mine`,
+  `GET /opportunities/{id}` and `GET /opportunities/{id}/offers` answer `422` for its learner, so My
+  Requests failed as a whole.
+- **Fix:** `dbfd8ee` "load requests stored before the OFFLINE province rule": loading checks only what
+  every stored request satisfies; `requireSubmittable()` (province for OFFLINE, description ≤ 2000,
+  tutorRequirements ≤ 1000) runs on create and update. No migration; stored data unchanged.
+- **Verified locally (2026-12-03, same database, not reset):** the three GETs answer 200; My Requests
+  shows all 28 requests; editing the old request without a province → 422 and the request is unchanged;
+  create OFFLINE without province → 422; update ONLINE → OFFLINE without / with province → 422 / 200;
+  description 2001 → 422. The Web edit form asks for the province before sending (inline error).
+- **Status:** RESOLVED_LOCAL. Closes when `dbfd8ee` is merged into `dev`.
+
+<a id="be-039"></a>
+## BE-039 — BACKEND_CONTRACT_GAP: chat read receipts and unread counts
+
+- **Required FE behaviour:** mark a conversation read and show unread counts.
+- **Existing behaviour:** `firestore.rules` lets a member write only `conversations/{id}/reads/{uid}`
+  (`lastReadAt` = server time); ADR 0002 says unread counts come from it. There is no REST endpoint.
+- **Gap:** the Web sends every chat write through REST and never writes Firestore, so it cannot record
+  read state.
+- **Proposed:** `PUT /api/v1/conversations/{id}/read` (Messaging writes `reads/{uid}`), or an explicit
+  decision that this one client write is allowed.
+- **Status:** Worked around in the Web (FIX-26, 2026-12-04): the Web writes only its own
+  `reads/{uid}` (`lastReadAt` = server time), as the rules allow, and counts unread from it; verified on
+  the real Firebase project. The deployed rules still need confirming (same as `tutor-net-feat-messaging`,
+  not test mode). A REST endpoint is still the better contract (see BE-048).
+
+<a id="be-046"></a>
+## BE-046 — BACKEND_CONTRACT_GAP (P1): no presence
+
+- **Required FE behaviour:** know whether a user is online, in the foreground, or on which devices
+  (to show presence and to avoid notifying someone who is reading the chat).
+- **Existing behaviour:** nothing stores online state, last seen or a heartbeat; Firebase is used for
+  Auth (custom token) and Firestore only.
+- **Proposed:** Realtime Database `status/{uid}/{connectionId}` with `onDisconnect`, mirrored to
+  Firestore `presence/{uid}` {state, lastChanged} by a function; rules: only the owner writes.
+- **Status:** Open. Not implemented in the Web.
+
+<a id="be-047"></a>
+## BE-047 — BACKEND_CONTRACT_GAP (P2): no push notifications
+
+- **Required FE behaviour:** a phone or a closed browser gets a push for a new message or offer.
+- **Existing behaviour:** in-app notifications only; no device-token API; `push_endpoints` /
+  `push_deliveries` are deferred ("come with FCM push", notification V2 migration).
+- **Proposed:** `POST/DELETE /api/v1/notifications/push-endpoints` {token, platform}; FCM delivery,
+  skipped while the recipient is reading that conversation (needs BE-046); token removed on logout or
+  when FCM reports it invalid.
+- **Status:** Open. Not implemented in the Web.
+
+<a id="be-048"></a>
+## BE-048 — BACKEND_CONTRACT_GAP (P3): `NEW_MESSAGE` and the chat read state disagree
+
+- **Required FE behaviour:** reading a conversation clears both the Messaging badge and its
+  `NEW_MESSAGE` notification.
+- **Existing behaviour:** `messaging.message.sent` creates or refreshes one unread `NEW_MESSAGE` per
+  conversation; nothing marks it read when the chat is read (Firestore `reads/{uid}`).
+- **Proposed:** `POST /api/v1/conversations/{id}/read` (Messaging writes `reads/{uid}` and publishes
+  `messaging.conversation.read`; Notification marks that conversation's `NEW_MESSAGE` read), or no
+  `NEW_MESSAGE` while the recipient is online (BE-046).
+- **Status:** Open. The Web keeps the two counts separate.
+
+<a id="be-049"></a>
+## BE-049 — BACKEND_CONTRACT_GAP (P4): no conversation summary
+
+- **Required FE behaviour:** unread badge and list preview from one listener.
+- **Existing behaviour:** `conversations/{id}` holds only `members` and `createdAt`; the Web needs a
+  read-state listener and an unread-messages query per conversation (2 × N listeners, up to 100
+  documents each for a conversation never read).
+- **Proposed:** on send, Messaging (Admin SDK) updates `conversations/{id}`: `lastMessageAt`,
+  `lastMessage {senderId, preview}`, `unread.{uid}` (+1 for the recipient); reading sets
+  `unread.{me} = 0` (narrow rule or the BE-048 endpoint). The Web then listens to
+  `members array-contains me` only.
+- **Status:** Open. FIX-28 keeps one set of listeners per session (no restart on page change).
+
+<a id="be-050"></a>
+## BE-050 — BACKEND_CONTRACT_GAP: read state cannot say "read up to message X"
+
+- **Required FE behaviour:** mark read exactly the messages the person saw.
+- **Existing behaviour:** rules require `lastReadAt == request.time`. A write queued offline commits
+  at reconnect time, so messages that arrived meanwhile, unseen, would count as read; a message that
+  lands between the snapshot and the write is also covered.
+- **Proposed:** allow `lastReadAt` ≤ `request.time` and ≥ the stored value (or `lastReadMessageId`),
+  so the client writes the `sentAt` of the newest message it displayed.
+- **Status:** Open. The Web writes only while online and when the unread count comes from the server
+  (not the offline cache), which removes the offline case; the small race remains.
+
+<a id="be-051"></a>
+## BE-051 — BACKEND_CONTRACT_GAP: no reason for a rejected tutor application
+
+- **Required FE behaviour:** tell the applicant why the application was declined, so the resubmission
+  fixes it.
+- **Existing behaviour:** `POST /api/v1/admin/tutors/{userId}/verification` accepts only `status`;
+  `GET /profiles/me` exposes `tutor.verificationStatus` only.
+- **Proposed:** optional `reason` (≤ 500) on the decision, stored with it and returned to the owner as
+  `tutor.verificationNote` (and in the event payload if Notification should send it).
+- **Status:** Open. The Web says the application was not approved and asks to update and resubmit.
+
+
+<a id="be-052"></a>
+## BE-052 — BACKEND_CONTRACT_GAP: accounts registered before provisioning never get a profile
+
+- **Found by:** FIX-31 (Become a Tutor stuck on "Loading your profile…").
+- **Required FE behaviour:** every verified account can open its profile and apply to become a Tutor.
+- **Existing behaviour:** `GET /api/v1/profiles/me` answers `409 PROFILE_NOT_READY` until the Identity
+  user event provisions the profile (Kafka). Accounts created while Identity ran without the outbox /
+  provisioning have no event in `platform_outbox_event`, so they stay `PROFILE_NOT_READY` for good
+  (local data, 2026-12-04: 101 ACTIVE users without a `user_profiles` row, newest 20:04 UTC). New
+  registrations on the unified runtime are provisioned in < 1 s.
+- **Proposed:** a one-off Identity re-publish (backfill) of the user-created event for users without
+  a profile, or Profile creating the row lazily on the first authenticated `GET /profiles/me`
+  (idempotent on `userId`). No FE contract change.
+- **Status:** Open (runtime data). The Web retries `PROFILE_NOT_READY` for about 30 s showing
+  "Setting up your profile…", then an error with Try again; it never spins forever.

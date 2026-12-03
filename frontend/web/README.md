@@ -22,3 +22,9 @@ Client-log telemetry is disabled by default. Enable it explicitly with
 client-log capability are enabled for the target environment. Events are sent
 to the committed `POST /api/v1/client-logs/batch` contract and are bounded and
 sanitized in the browser before transmission.
+
+## UI freeze and handoff
+
+UI-09 is frozen on `integration/fe-social-pr93` in the `tutor-net-fe-social` worktree.
+See [UI Freeze](docs/UI_FREEZE.md) and [Claude Code handoff](docs/CLAUDE_CODE_HANDOFF.md)
+for exact source checkpoints, acceptance limits, Backend gaps and the integration boundary.

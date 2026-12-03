@@ -16,7 +16,6 @@ export const TIME_OPTIONS = [
   { id: 'Afternoon', name: 'Afternoon' },
   { id: 'Evening', name: 'Evening' },
 ]
-export const LOCATION_OPTIONS = ['Hai Chau', 'Thanh Khe', 'Son Tra', 'Ngu Hanh Son', 'Lien Chieu', 'Cam Le', 'Hoa Vang']
 export const BUDGET_PRESETS = [
   { id: 'under-150', label: 'Under 150k', min: '', max: '150000' },
   { id: '150-200', label: '150k–200k', min: '150000', max: '200000' },

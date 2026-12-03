@@ -56,7 +56,7 @@ function StateCard({ title, text, action, role }) {
 
 function LoadingCards() {
   return (
-    <div role="status" aria-label="Loading your requests" className="space-y-4">
+    <div role="status" aria-label="Loading your requests" className="page-stack">
       {[0, 1].map(item => <Card key={item} padding="compact"><div className="h-28 animate-pulse rounded-lg bg-stone-100" /></Card>)}
     </div>
   )
@@ -84,7 +84,7 @@ export function MyRequestsPage() {
     setActionError('')
     try {
       const closed = await cancel.mutateAsync(request.id)
-      setNotice(`Tutoring request "${closed.title}" closed. Pending tutor offers were declined.`)
+      setNotice(`Tutoring request "${closed.title}" cancelled. Pending tutor offers were declined.`)
     } catch (error) {
       if (!isAbortedRequest(error)) setActionError(getCancelOpportunityErrorMessage(error))
     }
@@ -143,7 +143,7 @@ export function MyRequestsPage() {
         header={header}
         left={<ProfileSidebar user={user} requestCount={ready ? all.length : undefined} />}
         center={
-          <section className="space-y-4">
+          <section className="page-stack">
             <PageHeaderCard title="My Requests" subtitle="Manage your tutoring requests and track tutor applications.">
               {learner && <PillButton variant="solid" onClick={() => setCreating(true)}>Create Request</PillButton>}
             </PageHeaderCard>
@@ -158,7 +158,7 @@ export function MyRequestsPage() {
                 </div>
                 <div className="flex flex-wrap gap-2" role="tablist" aria-label="Request status">
                   {STATUS_FILTERS.map(filter => (
-                    <Chip key={filter.id} selected={activeStatus === filter.id} size="sm" role="tab" aria-selected={activeStatus === filter.id} onClick={() => setQuery('status', filter.id)}>{filter.id === AWAITING && awaitingIds.size ? `${filter.label} (${awaitingIds.size})` : filter.label}</Chip>
+                    <Chip key={filter.id} selected={activeStatus === filter.id} size="sm" tone="application" showSelectedIcon={false} role="tab" aria-selected={activeStatus === filter.id} onClick={() => setQuery('status', filter.id)}>{filter.id === AWAITING && awaitingIds.size ? `${filter.label} (${awaitingIds.size})` : filter.label}</Chip>
                   ))}
                 </div>
               </Card>
@@ -172,8 +172,8 @@ export function MyRequestsPage() {
       />
       {creating && <CreateTutorRequestModal user={user} onClose={() => setCreating(false)} onSuccess={setNotice} />}
       {editing && <CreateTutorRequestModal user={user} request={editing} onClose={() => setEditing(null)} onSuccess={setNotice} />}
-      <ConfirmDialog open={Boolean(closing)} title={closing ? `Close "${closing.title}"? Tutors can no longer send offers, and pending offers will be declined.` : ''}
-        confirmLabel="Close request" cancelLabel="Keep open" onCancel={() => setClosing(null)} onConfirm={confirmClose} />
+      <ConfirmDialog open={Boolean(closing)} title={closing ? `Cancel "${closing.title}"? Tutors can no longer send offers, and pending offers will be declined.` : ''}
+        confirmLabel="Cancel request" cancelLabel="Keep request" onCancel={() => setClosing(null)} onConfirm={confirmClose} />
       {detail && <RequestDetailsModal request={detail.request} view={detail.view} onClose={() => setDetail(null)} />}
     </>
   )

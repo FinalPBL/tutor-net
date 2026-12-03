@@ -1,3 +1,4 @@
+import { PillButton } from '@/shared/ui/atoms/PillButton'
 import { CameraIcon } from '@/shared/ui/icons'
 import { useAvatarUploader } from '@/shared/model'
 
@@ -14,8 +15,8 @@ export function AvatarUploader({ id, file, onChange, validate, serverError = '',
         </span>
         <div className="flex min-w-0 flex-col items-start">
           <p className="text-sm font-medium leading-5 text-stone-800">Add a profile picture</p>
-          <p className="mt-0.5 whitespace-nowrap text-xs leading-4 text-neutral-500">JPG or PNG · Max 5 MB</p>
-          <button type="button" aria-label={file ? 'Change profile photo' : 'Choose profile photo'} onClick={() => input.current?.click()} className="mt-1 inline-flex min-h-8 items-center gap-1.5 rounded text-xs font-semibold text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><CameraIcon size="small" />{file ? 'Change photo' : 'Choose photo'}</button>
+          <p className="mt-0.5 text-xs leading-4 text-neutral-500">JPG or PNG · Max 5 MB</p>
+          <PillButton aria-describedby={error ? `${id}-error` : undefined} aria-label={file ? 'Change profile photo' : 'Choose profile photo'} onClick={() => input.current?.click()} className="mt-2 inline-flex min-h-10 items-center gap-1.5"><CameraIcon size="small" />{file ? 'Change photo' : 'Choose photo'}</PillButton>
         </div>
       </div>
       <input ref={input} id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} type="file" accept="image/png,image/jpeg" onChange={handlePhotoChange} className="hidden" />

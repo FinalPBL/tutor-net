@@ -26,11 +26,16 @@ export async function cancelOpportunity(id, { signal } = {}) {
   return (await api.post(`${OPPORTUNITIES}/${encodeURIComponent(id)}/cancel`, undefined, { signal })).data
 }
 
-// OPEN requests, newest first. The contract returns a bare array (no total, no filters, BE-024):
-// size 1–50; a page shorter than `size` is the last one.
+// OPEN requests, newest first, as a bare array (size 1–50). feat/marketplace-service adds the page
+// metadata as X-Total-Count / X-Has-Next headers; without them (older server) a page shorter than
+// `size` is the last one. Returns { items, hasNext (null when unknown), total (null when unknown) }.
 export const OPEN_PAGE_SIZE = 20
-export async function listOpenOpportunities({ page = 0, size = OPEN_PAGE_SIZE, signal } = {}) {
-  return (await api.get(OPPORTUNITIES, { params: { page, size }, signal })).data
+export async function listOpenOpportunities({ page = 0, size = OPEN_PAGE_SIZE, subjectId = null, gradeId = null, signal } = {}) {
+  const params = { page, size, ...(subjectId && { subjectId }), ...(gradeId && { gradeId }) }
+  const response = await api.get(OPPORTUNITIES, { params, signal })
+  const hasNext = response.headers?.['x-has-next']
+  const total = Number.parseInt(response.headers?.['x-total-count'], 10)
+  return { items: response.data, hasNext: hasNext === 'true' ? true : hasNext === 'false' ? false : null, total: Number.isFinite(total) ? total : null }
 }
 
 // Offers. A TUTOR submits (message only) and lists their own; the owner LEARNER lists, accepts

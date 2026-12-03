@@ -36,7 +36,7 @@ export function opportunityDto(n, overrides = {}) {
 
 export function seededClient({ open = [], offers = [], sub = SESSION_USER } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(marketplaceKeys.open(sub), { pages: [open.map(normalizeOpportunity)], pageParams: [0] })
+  client.setQueryData(marketplaceKeys.open(sub), { pages: [{ items: open.map(normalizeOpportunity), hasNext: false }], pageParams: [0] })
   client.setQueryData(marketplaceKeys.myOffers(sub), offers.map(normalizeOffer))
   client.setQueryData(skillKeys.allSubjects(), toCatalogLookup(CATALOG.subjects))
   client.setQueryData(skillKeys.allGrades(), toCatalogLookup(CATALOG.grades))

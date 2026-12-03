@@ -1,11 +1,13 @@
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { Card } from '@/shared/ui/atoms/Card'
 import { PencilIcon, PlusCircleIcon, TrashIcon, LockIcon, SettingsIcon, ChevronRightIcon, CheckIcon } from '@/shared/ui/icons'
 
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 export function ProfileButton({ variant = 'outline', iconOnly = false, className = '', children, ...props }) {
-  return <button type="button" className={`inline-flex items-center justify-center gap-2 rounded-lg border ${iconOnly ? 'h-10 w-10 shrink-0 p-2' : 'min-h-10 px-3 py-2'} text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS} ${variant === 'solid' ? 'border-primary bg-primary text-white hover:bg-primary-dark' : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'} ${className}`} {...props}>{children}</button>
+  const classes = getPillButtonClassName({ variant: variant === 'outline' ? 'neutral' : variant, size: iconOnly ? 'icon' : 'profile', className: `inline-flex items-center justify-center gap-2 ${className}` })
+  return <button type="button" className={classes} {...props}>{children}</button>
 }
 
 export function ProfileSection({ title, action = null, id, label, children }) {

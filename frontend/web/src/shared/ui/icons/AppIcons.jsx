@@ -37,6 +37,7 @@ export const BriefcaseIcon = createIcon(
     <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18" />
   </>,
 );
+export const MessagesSquareIcon = createIcon(<><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" /><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" /></>);
 export const MessageIcon = createIcon(<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1-4.5A8 8 0 1 1 21 12z" />);
 export const BellIcon = createIcon(
   <>
@@ -96,6 +97,7 @@ export const GraduationCapIcon = createIcon(
   </>,
 );
 export const CloseIcon = createIcon(<path d="M6 6l12 12M18 6L6 18" />);
+export const MinusIcon = createIcon(<path d="M5 12h14" />);
 export const ChevronDownIcon = createIcon(<path d="M6 9l6 6 6-6" />);
 export const ChevronRightIcon = createIcon(<path d="M9 6l6 6-6 6" />);
 export const MoreIcon = createIcon(
@@ -143,4 +145,6 @@ export const UploadIcon = createIcon(
 
 export const TrashIcon = createIcon(<><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>);
 export const LockIcon = createIcon(<><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v3" /></>);
+// Open the full page (Quick Access popovers).
+export const ExpandIcon = createIcon(<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />);
 export const SettingsIcon = createIcon(<><path d="m9 3-.6 2.4-2 .9L4 5.6 2 9l1.8 1.7v2.6L2 15l2 3.4 2.4-.7 2 .9L9 21h4l.6-2.4 2-.9 2.4.7 2-3.4-1.8-1.7v-2.6L20 9l-2-3.4-2.4.7-2-.9L13 3z" /><circle cx="11" cy="12" r="3" /></>);

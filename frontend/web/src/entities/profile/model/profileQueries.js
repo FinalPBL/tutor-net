@@ -52,7 +52,7 @@ export function bindProfileSession(queryClient) {
   let subject = getSessionUserId()
   return tokenStore.subscribe(cause => {
     const next = getSessionUserId()
-    if (cause === 'storage' && next === subject) return // refresh rotation in another tab
+    if ((cause === 'storage' || cause === 'rotate') && next === subject) return // refresh rotation in another tab
     subject = next
     for (const controller of inFlight) controller.abort()
     inFlight.clear()
@@ -82,7 +82,10 @@ export function useCurrentAccount() {
   }, appQueryClient)
 }
 
-export function useMyProfile() {
+// watchTutorApplication: while a tutor application is under review (PENDING) the profile is read
+// again every TUTOR_REVIEW_POLL_MS (visible tab only), so the decision shows without a reload.
+export const TUTOR_REVIEW_POLL_MS = 3_000
+export function useMyProfile({ watchTutorApplication = false } = {}) {
   const userId = useSessionUserId()
   const query = useQuery({
     queryKey: profileKeys.me(userId),
@@ -91,6 +94,8 @@ export function useMyProfile() {
     retry: profileRetry,
     retryDelay: profileRetryDelay,
     staleTime: 30_000,
+    refetchInterval: watchTutorApplication ? ({ state }) => (state.data?.tutor?.verificationStatus === 'PENDING' ? TUTOR_REVIEW_POLL_MS : false) : false,
+    refetchIntervalInBackground: false,
   }, appQueryClient)
   const provisioning = (query.isPending && isProfileNotReady(query.failureReason)) || isProfileNotReady(query.error)
   return { ...query, userId, profile: query.data ?? null, provisioning }

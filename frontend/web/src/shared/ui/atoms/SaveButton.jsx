@@ -18,7 +18,7 @@ export function SaveButton({ variant = 'icon', saved: savedProp, onToggle, class
     <button type="button" aria-label={label} aria-pressed={saved} title={label}
       onClick={event => { event.stopPropagation(); toggleSaved() }}
       className={`${SAVE_VARIANTS[variant]} ${className} transition-colors ${saved ? 'text-primary' : 'text-stone-600 hover:text-primary'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}>
-      <BookmarkIcon className={`${HOME_STYLES.saveIcon} h-5 w-5 ${saved ? 'fill-current save-pulse' : ''}`} />
+      <BookmarkIcon className={`${HOME_STYLES.saveIcon} ${variant === 'engagement' ? 'h-4 w-4 sm:h-5 sm:w-5' : 'h-5 w-5'} ${saved ? 'fill-current save-pulse' : ''}`} />
       {variant === 'engagement' && <span>{saved ? 'Saved' : POST_ACTION_LABELS.SAVE}</span>}
     </button>
   )

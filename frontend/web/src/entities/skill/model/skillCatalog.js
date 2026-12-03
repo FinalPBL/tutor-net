@@ -83,5 +83,5 @@ export function useSkillLookup() {
     staleTime: CATALOG_STALE_MS,
     retry,
   })
-  return { subjects: subjects.data, grades: grades.data, isError: subjects.isError || grades.isError, refetch: () => { subjects.refetch(); grades.refetch() } }
+  return { subjects: subjects.data, grades: grades.data, isError: subjects.isError || grades.isError, isPending: subjects.isPending || grades.isPending, refetch: () => { subjects.refetch(); grades.refetch() } }
 }

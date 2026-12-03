@@ -22,8 +22,9 @@ export function Dialog({ open, title, onClose, children, size = 'lg', busy = fal
     if (!open || !lockScroll) return
     const { body, documentElement } = dialogRef.current.ownerDocument
     const { overflow, paddingRight } = body.style
-    const scrollbarWidth = window.innerWidth - documentElement.clientWidth
-    if (scrollbarWidth > 0) body.style.paddingRight = `${parseFloat(window.getComputedStyle(body).paddingRight) + scrollbarWidth}px`
+    const view = dialogRef.current.ownerDocument.defaultView
+    const scrollbarWidth = view.innerWidth - documentElement.clientWidth
+    if (scrollbarWidth > 0) body.style.paddingRight = `${parseFloat(view.getComputedStyle(body).paddingRight) + scrollbarWidth}px`
     body.style.overflow = 'hidden'
     return () => {
       body.style.overflow = overflow
@@ -36,7 +37,7 @@ export function Dialog({ open, title, onClose, children, size = 'lg', busy = fal
     return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom
   }
   return (
-    <dialog ref={dialogRef} aria-labelledby={titleId} aria-busy={busy}
+    <dialog ref={dialogRef} hidden={!open} aria-labelledby={titleId} aria-busy={busy}
       onPointerDown={event => { backdropPointer.current = isBackdrop(event) }}
       onClick={event => { if (closeOnBackdrop && !busy && backdropPointer.current && isBackdrop(event)) onClose() }}
       onCancel={event => { event.preventDefault(); if (!busy) onClose() }}

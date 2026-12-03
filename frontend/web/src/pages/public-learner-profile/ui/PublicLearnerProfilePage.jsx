@@ -2,7 +2,7 @@ import { ProfileItem } from '@/shared/ui'
 import { useNavigate, useParams } from 'react-router-dom'
 import { formatLocation, getProfileErrorMessage, initialsOf, useAvatarImage, usePublicLearner } from '@/entities/profile'
 import { Avatar, Badge, ProfileButton } from '@/shared/ui'
-import { ProfileBackLink, ProfileHero, ProfilePageShell, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
+import { ProfileBackLink, ProfileHero, ProfilePageShell, ProfileRoleBadges, ProfileSection, ProfileUnavailable } from '@/widgets/profile-page'
 import { AppHeader } from '@/widgets/app-header'
 import logo from '@/shared/assets/logo.png'
 
@@ -28,7 +28,7 @@ export function PublicLearnerProfilePage() {
                 avatar={<Avatar initials={initialsOf(data.fullName)} name={data.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />}
                 name={data.fullName}
                 meta={data.location ? formatLocation(data.location) : null}
-                badges={<><Badge>Learner</Badge>{data.learner?.currentGrade && <Badge>{data.learner.currentGrade}</Badge>}</>}
+                badges={<ProfileRoleBadges roles={['LEARNER']}>{data.learner?.currentGrade && <Badge>{data.learner.currentGrade}</Badge>}</ProfileRoleBadges>}
               >
                 {data.bio && <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-stone-800">{data.bio}</p>}
               </ProfileHero>

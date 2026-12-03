@@ -1,19 +1,17 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { TEACHING_MODE_OPTIONS } from '@/shared/constants'
 import { Dialog, PillButton, SelectField, TextField, TextAreaField } from '@/shared/ui'
-import { toggleSelection } from '@/shared/model'
 import { FILTER_CONTROL_TOKENS } from '@/shared/ui/filterControlTokens'
-import { DAY_OPTIONS, TIME_OPTIONS } from '@/features/opportunity-filter'
-import { ChipGroup } from '@/features/opportunity-filter/ui/ChipGroup'
 import { useGrades, useSubjects } from '@/entities/skill'
 import { hasLearnerRole, useSessionRoles } from '@/entities/session'
+import { LocationSelect } from '@/entities/location'
 import {
   getCreateOpportunityErrorMessage, getUpdateOpportunityErrorMessage, isAbortedRequest, mapOpportunityFieldErrors, teachingModeFields,
   toCreateOpportunityRequest, toUpdateOpportunityRequest, useCreateOpportunity, useUpdateOpportunity,
 } from '@/entities/opportunity'
 import { formatPreferredTimes } from '@/shared/utils'
-import { REQUEST_TIME_RANGES } from '@/features/create-tutor-request/model/constants'
-import { FEE_UNIT_OPTIONS, OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, toOpportunityFormValues, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
+import { WeeklyScheduleField } from './WeeklyScheduleField'
+import { FEE_UNIT_OPTIONS, OPPORTUNITY_FORM_FIELDS, OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, opportunityScheduleBody, provinceRequired, toOpportunityFormValues, validateOpportunityForm } from '@/features/create-tutor-request/model/opportunityForm'
 
 const EMPTY = []
 
@@ -69,10 +67,11 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
   const create = useCreateOpportunity()
   const save = useUpdateOpportunity()
   const mutation = editing ? save : create
-  const [initial] = useState(() => (editing ? toOpportunityFormValues(opportunity, REQUEST_TIME_RANGES) : { values: OPPORTUNITY_FORM_INITIAL, windowsFit: true }))
+  const [initial] = useState(() => (editing ? toOpportunityFormValues(opportunity) : { values: OPPORTUNITY_FORM_INITIAL, windowsFit: true }))
   const [values, setValues] = useState(initial.values)
-  // Stored windows the day × time chips cannot show stay unchanged until the user picks new ones.
-  const keepWindows = editing && !initial.windowsFit && !values.days.length && !values.times.length
+  // Stored windows the weekly schedule cannot show (older Morning/Afternoon/Evening grids, other
+  // clients) stay unchanged until the user chooses days.
+  const keepWindows = editing && !initial.windowsFit && !Object.keys(values.schedule).length
   // When editing, subject and grade are checked from the start (a retired catalog entry must be replaced).
   const [touched, setTouched] = useState(() => (editing ? { subjectId: true, gradeId: true } : {}))
   const [submitted, setSubmitted] = useState(false)
@@ -83,7 +82,7 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
   const catalog = { subjects: subjects.data ?? EMPTY, grades: grades.data ?? EMPTY }
   const errors = useMemo(() => {
     const next = validateOpportunityForm(values, catalog)
-    if (keepWindows) { delete next.days; delete next.times }
+    if (keepWindows) delete next.schedule
     return next
   }, [values, catalog.subjects, catalog.grades, keepWindows]) // eslint-disable-line react-hooks/exhaustive-deps
   const shown = field => serverErrors[field] ?? ((submitted || touched[field]) ? errors[field] : undefined)
@@ -105,11 +104,6 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
     setValues(current => ({ ...current, [field]: value }))
     clearServer(field)
   }
-  const toggle = (field, value) => {
-    setValues(current => ({ ...current, [field]: toggleSelection(current[field], value) }))
-    touch(field)
-    clearServer(field)
-  }
 
   async function submit(event) {
     event.preventDefault()
@@ -125,11 +119,11 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
     setServerErrors({})
     try {
       if (editing) {
-        const body = toUpdateOpportunityRequest(values, opportunity, { timeRanges: REQUEST_TIME_RANGES, timePreferences: keepWindows ? opportunity.timePreferences : undefined })
+        const body = toUpdateOpportunityRequest(values, opportunity, opportunityScheduleBody(values, { opportunity, initialValues: initial.values, keepWindows }))
         const saved = await save.mutateAsync({ id: opportunity.id, body })
         onSuccess?.(`Tutoring request "${saved.title}" updated.`, saved)
       } else {
-        const created = await create.mutateAsync(toCreateOpportunityRequest(values, { timeRanges: REQUEST_TIME_RANGES }))
+        const created = await create.mutateAsync(toCreateOpportunityRequest(values, opportunityScheduleBody(values)))
         onSuccess?.(`Tutoring request "${created.title}" posted.`, created)
       }
       onClose()
@@ -177,10 +171,9 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
             <SelectField id="request-mode" label="Teaching mode" required options={TEACHING_MODE_OPTIONS} value={values.teachingMode} onChange={event => { update('teachingMode', event.target.value); touch('teachingMode') }} error={shown('teachingMode')} />
           </div>
           {fields.location && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div data-field="province"><TextField id="request-province" label="Province or city (optional)" placeholder="e.g. Hà Nội" size="filter" maxLength={OPPORTUNITY_FORM_LIMITS.province} value={values.province} onChange={event => update('province', event.target.value)} onBlur={() => touch('province')} error={shown('province')} /></div>
-              <div data-field="district"><TextField id="request-district" label="District (optional)" placeholder="e.g. Cầu Giấy" size="filter" maxLength={OPPORTUNITY_FORM_LIMITS.district} value={values.district} onChange={event => update('district', event.target.value)} onBlur={() => touch('district')} error={shown('district')} /></div>
-            </div>
+            <LocationSelect idPrefix="request-" province={values.province} district={values.district} provinceRequired={provinceRequired(values.teachingMode)}
+              onChange={next => { update('province', next.province); update('district', next.district); if (next.province !== values.province) touch('province') }}
+              onBlur={touch} errors={{ province: shown('province'), district: shown('district') }} />
           )}
           {fields.platform && (
             <div data-field="onlinePlatform"><TextField id="request-platform" label="Online platform (optional)" placeholder="e.g. Google Meet" size="filter" maxLength={OPPORTUNITY_FORM_LIMITS.onlinePlatform} value={values.onlinePlatform} onChange={event => update('onlinePlatform', event.target.value)} onBlur={() => touch('onlinePlatform')} error={shown('onlinePlatform')} /></div>
@@ -190,17 +183,12 @@ function OpportunityForm({ opportunity = null, onClose, onSuccess }) {
             <div data-field="feeUnit"><SelectField id="request-fee-unit" label="Charged" placeholder="Choose" options={FEE_UNIT_OPTIONS} value={values.feeUnit} onChange={event => { update('feeUnit', event.target.value); touch('feeUnit') }} error={shown('feeUnit')} /></div>
           </div>
           <label className="-mt-1 flex items-center gap-2 text-sm text-stone-700"><input type="checkbox" className="size-4 accent-primary" checked={values.feeNegotiable} onChange={event => update('feeNegotiable', event.target.checked)} />The fee is negotiable</label>
-          <div data-field="days">
-            <p className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel}`}>Preferred days *</p>
-            <ChipGroup label="Preferred days" options={DAY_OPTIONS} values={values.days} onToggle={value => toggle('days', value)} />
-            {shown('days') && <p className="mt-1.5 text-xs text-red-600">{shown('days')}</p>}
-          </div>
-          <div data-field="times">
-            <p className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel}`}>Preferred times *</p>
-            <ChipGroup label="Preferred times" options={TIME_OPTIONS} values={values.times} onToggle={value => toggle('times', value)} />
-            {shown('times') && <p className="mt-1.5 text-xs text-red-600">{shown('times')}</p>}
-            {keepWindows && <p className="mt-1.5 text-xs text-stone-500">{opportunity.timePreferences.length ? `Current times (${formatPreferredTimes(opportunity.timePreferences)}) stay unchanged unless you choose new days and times.` : 'No preferred times are saved. Choose days and times to add them.'}</p>}
-          </div>
+          <fieldset data-field="schedule" className="grid gap-2">
+            <legend className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel}`}>Weekly schedule *</legend>
+            <WeeklyScheduleField id={`${formId}-schedule`} schedule={values.schedule} duration={values.sessionDuration} error={shown('schedule')}
+              onChange={next => { setValues(current => ({ ...current, ...next })); touch('schedule'); clearServer('schedule', 'timePreferences') }} />
+            {keepWindows && <p className="text-xs text-stone-500">{opportunity.timePreferences.length ? `Current schedule (${formatPreferredTimes(opportunity.timePreferences)}) stays unchanged unless you choose days.` : 'No schedule is saved. Choose days to add one.'}</p>}
+          </fieldset>
           <div data-field="description">
             <TextAreaField id="request-description" label="Description" required rows={3} maxLength={OPPORTUNITY_FORM_LIMITS.description} value={values.description} onChange={event => update('description', event.target.value)} onBlur={() => touch('description')} error={shown('description')} />
             <Counter value={values.description} max={OPPORTUNITY_FORM_LIMITS.description} />

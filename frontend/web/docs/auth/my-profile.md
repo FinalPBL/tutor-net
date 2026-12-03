@@ -1,3 +1,33 @@
+> **Shared Request Card V2 (2026-12-04).** Shared heading places icon subject/grade above
+> the unmodified user title and request status at top right. Metadata uses a wrapping icon row
+> for location/mode, schedule and contract fee; posted date moves to the footer. Secondary button
+> outline tokens are neutral, primary Burgundy and 8px radius unchanged. Open is emerald,
+> Matched green, Pending amber, Cancelled grey; Backend status mapping and actions unchanged.
+> UI-07 and the approved Shared Layout are retained. Safari visual QA remains pending.
+
+> **UI-07 (2026-12-04).** My Learning/Teaching share counterpart presentation, matched-request
+> metadata/actions and StatGrid overview. By Request stays default; person grouping/hash links
+> remain supported. Tabs have keyboard navigation and linked panels; fallbacks no longer prefix
+> the role twice. FE-DATA-01: ProfileSidebar now reads the existing session-keyed useMyOffers
+> query/cache directly, rather than optional page arrays. Loading/unavailable never display 0;
+> successful empty data does. Layout, relationship grouping, Profile access and Message unchanged.
+> Safari visual QA for this checkpoint is pending; UI-04/05/REG-03 desktop were user-approved.
+
+> **UI regressions (2026-12-04).** Sidebar navigation stacks title/subtitle without fixed
+> heights or truncation and shares Profile verification colors. Grid slots have explicit
+> placement; My Applications constrains its inner grid track and wraps long content/CTAs.
+> Safari visual QA is pending after the reported regressions at `9263ca5`.
+
+> **UI-04B (2026-12-04).** RequestHeading/RequestMetadata/RequestFooter presentation
+> is shared by Home/Find Requests, My Requests, My Applications, matched requests and details.
+> Query hooks, mutation callbacks, permissions and contract formatting stay with their callers.
+> Missing fees remain unspecified; request and offer statuses remain separate. Visual QA: NOT VERIFIED.
+
+> **UI-04A (2026-12-04).** Profile and social pages now share PageContainer/Sidebar.
+> Rails stick only when they fit below the navbar; tall rails remain in document flow.
+> Empty rails are omitted; My Applications uses the existing page scroll restoration hook.
+> No API, filtering, pagination or permissions changed. Visual QA: NOT VERIFIED.
+
 > **UI-06 update (2026-12-04).** Profile sections now share `ProfileSection` and
 > `ProfileItem` presentation across owner and public pages. Owner sections use compact
 > rates, plus Add actions, labelled Edit/Delete icons with native tooltips, and existing
@@ -7,9 +37,11 @@
 > Public pages retain their existing data boundary and never offer owner CRUD or
 > private certificate file actions. The sidebar sticks only when it fits below the header;
 > longer sidebars scroll with the document. API calls, upload, permissions and mutations
-> are unchanged. Visual QA is **NOT VERIFIED**: the running Vite instance on port 5173
-> serves `tutor-net-fe-social`, not this workspace. Verify both roles and public profiles at
-> 390, 768, 1024 and 1440px against this workspace before visual sign-off.
+> are unchanged. UI-06 was cherry-picked from `0b69c53` onto `integration/fe-social-pr93`,
+> preserving the FIX-20 header and role badges. Profile buttons extend shared button tokens;
+> ConfirmDialog retains its existing default geometry outside Profile. Vite on port 5173
+> serves this worktree. Authenticated visual QA remains **NOT VERIFIED** until inspected
+> with real accounts at 390, 768, 1024 and 1440px.
 
 # My Profile and Tutor Application UI preview
 

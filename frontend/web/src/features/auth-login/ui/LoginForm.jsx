@@ -1,3 +1,4 @@
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
@@ -37,7 +38,7 @@ export function LoginForm({ onSuccess }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex w-full max-w-[400px] flex-col">
-      <h2 className="text-3xl font-medium">Log in to TutorNET</h2>
+      <h1 className="text-2xl font-semibold">Log in to TutorNET</h1>
       <p className="mb-8 mt-2 text-sm text-neutral-500">Enter your details to continue</p>
 
       <label htmlFor="identifier" className="mb-2 text-sm font-medium">
@@ -73,8 +74,7 @@ export function LoginForm({ onSuccess }) {
       )}
 
       <button type="submit" disabled={isPending}
-        className="h-12 cursor-pointer rounded-full bg-primary text-base font-medium text-white
-                   hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-60">
+        className={getPillButtonClassName({ variant: 'solid', size: 'profile', className: 'min-h-11 w-full' })}>
         {isPending ? 'Logging in...' : 'Log in'}
       </button>
 
@@ -84,11 +84,11 @@ export function LoginForm({ onSuccess }) {
         or
       </div>
 
-      <button type="button"
-        className="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5
-                   rounded-full border border-neutral-200 bg-white text-sm hover:bg-neutral-50">
+      <button type="button" disabled title="Google sign-in is not available yet"
+        className={getPillButtonClassName({ variant: 'neutral', size: 'profile', className: 'flex min-h-11 w-full items-center justify-center gap-2.5' })}>
         <GoogleIcon /> Continue with Google
       </button>
+      <p className="mt-2 text-xs text-stone-500">Google sign-in is not available yet.</p>
 
       <p className="mt-8 text-center text-sm text-neutral-500">
         Don't have an account?{' '}

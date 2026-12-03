@@ -46,7 +46,7 @@ describe('single opportunity body across card variants', () => {
     const sharedBody = body(feed)
     expect(sharedBody).toBe(body(list))
     expect(sharedBody).toContain('Location')
-    expect(sharedBody).toContain('Preferred times')
+    expect(sharedBody).toContain('Schedule')
     expect(sharedBody).toContain('Applicants')
     expect(sharedBody).toContain('Da Nang · Offline')
     expect(sharedBody).toContain('150k–200k ₫ / session')

@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query'
 // Profile completion UI: one source of truth (learner.missingFields / visibility, verified live
 // on 2026-11-25), shown the same way on every screen; onboardingStatus is never presented as
 // profile completion; no percentage.
@@ -39,7 +40,7 @@ beforeEach(() => {
   queryClient.clear()
 })
 afterEach(() => { tokenStore.clear(); queryClient.clear(); vi.unstubAllGlobals() })
-const render = element => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+const render = (element, profileAction) => renderToStaticMarkup(<QueryClientProvider client={queryClient}><MemoryRouter initialEntries={[{ pathname: "/me", state: { profileAction } }]}>{element}</MemoryRouter></QueryClientProvider>)
 const withProfile = profile => queryClient.setQueryData(profileKeys.me(USER), profile)
 
 describe('completion model', () => {
@@ -75,8 +76,8 @@ describe('every screen shows the same state', () => {
     const completion = getLearnerCompletion(STATES[key])
     const screens = { me: render(<MyProfilePage />), sidebar: render(<ProfileSidebar user={{ id: 'u', name: 'U', initials: 'U' }} />), dashboard: render(<LearnerDashboardActions />) }
     for (const [name, markup] of Object.entries(screens)) {
-      expect([name, markup.includes(completion.status)]).toEqual([name, true])
-      expect([name, markup.includes(completion.summary)]).toEqual([name, true])
+      expect([name, markup.includes(completion.status)]).toEqual([name, name !== 'sidebar' || !completion.complete])
+      expect([name, markup.includes(completion.summary)]).toEqual([name, name !== 'sidebar' || !completion.complete])
       expect([name, /Profile completed|Profile pending|% complete/.test(markup)]).toEqual([name, false])
       if (!completion.complete) expect([name, markup.includes('Complete — ')]).toEqual([name, false])
     }
@@ -92,4 +93,21 @@ describe('every screen shows the same state', () => {
     withProfile(STATES.complete)
     expect(render(<LearnerActionPage action="find-tutors" />)).toContain('Find Tutors')
   })
+})
+
+test('Learner Workspace actions open the existing editor and account settings', () => {
+  withProfile(STATES.complete)
+  expect(render(<MyProfilePage />, 'edit')).toContain('id="profile-name"')
+  expect(render(<MyProfilePage />, 'settings')).toContain('Sign-in methods')
+})
+
+test('Learner visibility stays in the shared header and follows the Profile response', () => {
+  for (const [profile, label] of [[STATES.complete, 'Visible'], [STATES.completeHidden, 'Hidden']]) {
+    withProfile(profile)
+    const markup = render(<MyProfilePage />)
+    expect(markup).toContain(`>${label}</span>`)
+    expect(markup.indexOf('Public profile:')).toBeLessThan(markup.indexOf('</section>'))
+    expect(markup).not.toContain('aria-label="Profile side panel"')
+    expect(markup).toContain('aria-label="Account options"')
+  }
 })

@@ -11,7 +11,7 @@ import { searchOpportunities } from '@/features/opportunity-search'
 import { addLocalOffer } from '@/features/apply-opportunity/model/offers'
 import { HomeLayout } from '@/widgets/home-layout'
 import { formatOpportunityTitle } from '@/shared/utils'
-import { Chip } from '@/shared/ui'
+import { Chip, PillButton } from '@/shared/ui'
 import { ApplicationsSummaryCard } from '@/widgets/profile-sidebar/ui/ApplicationsSummaryCard'
 import { SidebarStatCard } from '@/widgets/profile-sidebar/ui/SidebarStatCard'
 import { PageHeaderCard } from '@/shared/ui'
@@ -32,38 +32,21 @@ describe('home layout slots', () => {
 
     expect(markup).toContain('CENTER_SLOT')
     expect(markup.indexOf('CENTER_SLOT')).toBeLessThan(markup.indexOf('RIGHT_SLOT'))
-    expect(markup).toContain('max-w-[1600px]')
-    expect(markup).toContain('w-full')
-    expect(markup).toContain('[padding-inline:clamp(16px,2vw,32px)]')
-    expect(markup).toContain('min-[768px]:grid-cols-[minmax(220px,1fr)_minmax(0,3fr)]')
-    expect(markup).toContain('min-[1024px]:grid-cols-[minmax(220px,1fr)_minmax(0,2fr)_minmax(220px,1fr)]')
-    expect(markup).toContain('data-layout-slot="left"')
+    expect(markup).toContain(`data-page-columns="${hasLeft ? 'both' : 'right'}"`)
+    expect(markup.includes('data-layout-slot="left"')).toBe(hasLeft)
     expect(markup).toContain('data-layout-slot="right"')
-    expect(markup).toContain('top-[var(--home-rail-top)]')
-    expect(markup).toContain('min-[1024px]:col-start-3')
-    expect(markup).toContain('[--home-header-height:4rem]')
-    expect(markup).toContain('[--home-column-gap:1rem]')
-    expect(markup).toContain('w-full min-w-0')
-    expect(markup).toContain('gap-4')
+    expect(markup).toContain('gap-3')
   })
 
-  // FIX-15: rails are only as tall as their content so sticky really pins them below the navbar;
-  // a rail taller than the viewport scrolls on its own (left from 768px, right from 1024px).
-  test('shared layout pins both side slots and lets a tall rail scroll on its own', () => {
+  test('absent right rail reserves no slot and rails have no nested scroller', () => {
     vi.stubGlobal('React', React)
     const markup = renderToStaticMarkup(React.createElement(HomeLayout, {
-      header: React.createElement('header', null, 'header'), left: React.createElement('div', null, 'LEFT'),
-      center: React.createElement('div', null, 'CENTER'), right: React.createElement('div', null, 'RIGHT'),
+      left: React.createElement('div', null, 'LEFT'), center: React.createElement('div', null, 'CENTER'),
     }))
-    expect(markup).toContain('min-[768px]:sticky')
-    expect(markup).toContain('min-[1024px]:sticky')
-    expect(markup).toContain('min-[768px]:self-start')
-    expect(markup).not.toContain('self-stretch')
-    expect(markup).toContain('min-[768px]:max-h-[var(--home-rail-max-height)] min-[768px]:overflow-y-auto')
-    expect(markup).toContain('min-[1024px]:max-h-[var(--home-rail-max-height)] min-[1024px]:overflow-y-auto')
-    expect(markup).toContain('[--home-rail-max-height:calc(100dvh-var(--home-rail-top)-1.5rem)]')
-    expect(markup).toContain('data-layout-variant="page"')
-    expect(markup).not.toContain('position: static')
+    expect(markup).toContain('data-page-columns="left"')
+    expect(markup).not.toContain('data-layout-slot="right"')
+    expect(markup).not.toContain('overflow-y-auto')
+    expect(markup).not.toContain('max-h-')
   })
 
   test.each([1024, 1280])('filter panel uses a bounded vertical scroll contract at %spx desktop width', viewportWidth => {
@@ -241,9 +224,21 @@ test('page header card keeps the center first block aligned with layout columns'
 })
 
 test('applications page highlights only the Me header entry', () => {
-  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(AppHeader, { logoSrc: '/logo.png', activeId: NAV_IDS.ME, userInitials: 'MT' })))
+  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, { initialEntries: ['/me'] }, React.createElement(AppHeader, { logoSrc: '/logo.png', activeId: NAV_IDS.ME, userInitials: 'MT' })))
   expect(markup).toContain('aria-current="page"')
   expect(markup.match(/aria-current="page"/g)).toHaveLength(1)
+  // UI-REG-08: Me keeps aria-current but has no underline or Burgundy fill.
+  const me = markup.slice(markup.indexOf('aria-label="Me"'), markup.indexOf('</button>', markup.indexOf('aria-label="Me"')))
+  expect(me).toContain('aria-current="page"')
+  expect(me).not.toContain('bg-primary')
+  expect(me).not.toContain('bottom-0 h-0.5')
+  expect(me).toContain('h-6! w-6!')
+})
+
+test('shared button uses the redesigned 8px radius', () => {
+  const markup = renderToStaticMarkup(React.createElement(PillButton, null, 'Continue'))
+  expect(markup).toContain('rounded-lg')
+  expect(markup).not.toContain('rounded-full')
 })
 
 test('application summary and sent-time selector use shared offer data', () => {

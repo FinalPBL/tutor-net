@@ -1,5 +1,6 @@
 export { CreateTutorRequestModal } from '@/features/create-tutor-request/ui/CreateTutorRequestModal'
 export { validateTutorRequest, canCreateTutorRequest } from '@/features/create-tutor-request/model/validation'
 export * from '@/features/create-tutor-request/model/constants'
-export { OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, OPPORTUNITY_FORM_FIELDS, validateOpportunityForm, toOpportunityFormValues } from '@/features/create-tutor-request/model/opportunityForm'
+export { OPPORTUNITY_FORM_INITIAL, OPPORTUNITY_FORM_LIMITS, OPPORTUNITY_FORM_FIELDS, validateOpportunityForm, toOpportunityFormValues, opportunityFormWindows, opportunityScheduleBody } from '@/features/create-tutor-request/model/opportunityForm'
 export { CreateOpportunityModal, EditOpportunityModal } from '@/features/create-tutor-request/ui/CreateOpportunityModal'
+export * from '@/features/create-tutor-request/model/weeklySchedule'

@@ -1,3 +1,4 @@
+import { getPillButtonClassName } from '@/shared/ui/buttonTokens'
 import { Link } from 'react-router-dom'
 import { profilePathFor } from '@/entities/profile/model/profilePath'
 
@@ -7,7 +8,7 @@ import { profilePathFor } from '@/entities/profile/model/profilePath'
 // name could not be loaded.
 
 const VARIANTS = {
-  pill: 'inline-flex items-center rounded-full border border-primary px-3 py-1 text-sm font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+  pill: `inline-flex items-center ${getPillButtonClassName({ variant: 'neutral' })}`,
   text: 'rounded-sm font-semibold text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
 }
 

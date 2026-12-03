@@ -13,7 +13,7 @@ export function bindAdminSession(queryClient) {
   let subject = getSessionUserId()
   return tokenStore.subscribe(cause => {
     const next = getSessionUserId()
-    if (cause === 'storage' && next === subject) return
+    if ((cause === 'storage' || cause === 'rotate') && next === subject) return
     subject = next
     queryClient.cancelQueries({ queryKey: adminKeys.all })
     queryClient.removeQueries({ queryKey: adminKeys.all })

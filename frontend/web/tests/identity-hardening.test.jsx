@@ -83,12 +83,11 @@ describe('signed-in real session', () => {
     expect(account.user.roles).toEqual(['learner'])
     expect(getCurrentUser()).toBe(INCOMPLETE_PROFILE_USER)
   })
-  test('the Become a Tutor page submits nothing and shows no simulated status', () => {
+  test('the Become a Tutor page shows the real application (BE-012) and no simulated status', () => {
     tokenStore.set(REAL_JWT, 'r'.repeat(43))
     const markup = render(routeConfig.find(route => route.path === ROUTES.becomeTutor))
-    expect(markup).toContain('Applications open soon. Nothing is sent from this page')
-    expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Apply to Become a Tutor<\/button>/)
-    expect(markup).not.toMatch(/Application submitted|Demo Mode|Opening Demo Mode/)
+    expect(markup).toContain('id="tutor-application-title"')
+    expect(markup).not.toMatch(/Coming soon|Application submitted|Demo Mode|Opening Demo Mode/)
   })
 })
 

@@ -4,10 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { logout } from '@/entities/session'
 import { initialsOf, useAvatarImage, useMyProfile } from '@/entities/profile'
+import { useUnreadNotificationCount } from '@/entities/notification'
+import { unreadLabel, useUnreadMessages } from '@/entities/chat'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
 import { ROUTES } from '@/shared/config'
 import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
+import { toggleQuickAccess, usesQuickAccess } from '@/widgets/app-header/model/quickAccess'
+import { rightRailAnchor } from '@/shared/ui/molecules/rightRailAnchor'
+import { MessagingQuickPanel } from './MessagingQuickPanel'
+import { NotificationQuickPanel } from './NotificationQuickPanel'
 
 const NAV_BUTTON_BASE =
   'relative flex h-11 min-w-11 flex-col items-center justify-center gap-0 rounded-lg px-2 py-1.5 text-xs motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
@@ -15,29 +21,37 @@ const NAV_BUTTON_BASE =
 const PRIMARY_NAV_BUTTON = 'w-11 md:w-[5.75rem] lg:w-28 xl:w-32'
 const HEADER_REGION = 'shrink-0'
 
+// Both popovers share one anchor: the right sidebar of the Shared Layout (the rendered rail when the
+// page has one, else its standard position), below the navbar, never over the center column.
+function quickAccessStyle(header) {
+  const rail = document.querySelector('.home-layout [data-layout-slot="right"]')?.getBoundingClientRect() ?? null
+  return rightRailAnchor({ viewportWidth: document.documentElement.clientWidth, viewportHeight: window.innerHeight, navbarBottom: header?.getBoundingClientRect().bottom ?? 64, rail })
+}
+
 function CountBadge({ count }) {
   if (!count) return null
   return (
     <span className="absolute -right-2 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold text-white">
-      {count}
+      {unreadLabel(count)}
     </span>
   )
 }
 
-function NavButton({ item, isActive, badgeCount, onClick, primary = false }) {
+function NavButton({ item, isActive, badgeCount, onClick, primary = false, popup, expanded, buttonRef }) {
   const { Icon, label } = item
   const tone = isActive
     ? 'bg-primary/10 text-primary'
     : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900'
 
   return (
-    <button type="button" onClick={onClick} aria-label={label} aria-current={isActive ? 'page' : undefined} className={`${NAV_BUTTON_BASE} ${primary ? PRIMARY_NAV_BUTTON : 'sm:min-w-16'} ${tone}`}>
+    <button ref={buttonRef} type="button" onClick={onClick} aria-label={label} aria-current={isActive ? 'page' : undefined} aria-haspopup={popup ? 'dialog' : undefined} aria-expanded={popup ? expanded : undefined} aria-controls={popup && expanded ? popup : undefined} className={`${NAV_BUTTON_BASE} ${primary ? PRIMARY_NAV_BUTTON : 'sm:min-w-16'} ${expanded ? 'bg-primary/10 text-primary' : tone}`}>
       <span className="relative">
         <Icon size="navigation" />
         <CountBadge count={badgeCount} />
         {badgeCount > 0 && <span className="sr-only">{badgeCount} {item.id === NAV_IDS.MESSAGING ? 'unread messages' : 'unread notifications'}</span>}
       </span>
       <span className={`${primary ? 'hidden md:block' : 'hidden sm:block'} max-w-full shrink-0 truncate whitespace-nowrap`}>{label}</span>
+      {isActive && <span aria-hidden="true" className="absolute inset-x-2 bottom-0 h-0.5 rounded bg-primary" />}
     </button>
   )
 }
@@ -52,6 +66,12 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
   const { pathname } = useLocation()
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
   const accountMenuRef = useRef(null)
+  // UI-11 Quick Access: Messaging or Notifications popover (desktop); one header popup at a time.
+  const [quick, setQuick] = useState(null)
+  const quickRef = useRef(null)
+  const quickButtons = useRef({})
+  const headerRef = useRef(null)
+  const [quickStyle, setQuickStyle] = useState()
   const primaryNav = account.mode === 'tutor' ? TUTOR_PRIMARY_NAV : LEARNER_PRIMARY_NAV
   const routeActiveId = {
     [ROUTES.home]:           NAV_IDS.HOME,
@@ -65,9 +85,41 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
     [ROUTES.me]:             NAV_IDS.ME,
   }[pathname] ?? activeId
-  // No unread counts: Notification and Messaging are blocked (BE-027) and their local stores are
-  // sample data, so the navbar shows the icons without numbers until a real unread-count API works.
-  const resolvedBadgeCounts = {}
+  // Unread notifications from the Notification service (GET /notifications/unread-count, PR #93
+  // accepts Identity tokens). Messaging: unread chat messages from Firestore read state (FIX-26,
+  // FR-MS-06), a separate count: NEW_MESSAGE notifications are not used for it.
+  const unreadNotifications = useUnreadNotificationCount()
+  const unreadMessages = useUnreadMessages().total
+  const resolvedBadgeCounts = { [NAV_IDS.NOTIFICATIONS]: unreadNotifications, [NAV_IDS.MESSAGING]: unreadMessages }
+
+  useEffect(() => {
+    if (!quick) return undefined
+    const closeOnOutsideClick = event => {
+      if (!quickRef.current?.contains(event.target)) setQuick(null)
+    }
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape') return
+      quickButtons.current[quick]?.focus()
+      setQuick(null)
+    }
+    // The anchor follows the layout when the window is resized.
+    const place = () => setQuickStyle(quickAccessStyle(headerRef.current))
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    window.addEventListener('resize', place)
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+      window.removeEventListener('resize', place)
+    }
+  }, [quick])
+  const openQuick = id => {
+    const page = { [NAV_IDS.MESSAGING]: ROUTES.messaging, [NAV_IDS.NOTIFICATIONS]: ROUTES.notifications }[id]
+    if (!usesQuickAccess()) { navigate(page); return }
+    setAccountMenuOpen(false)
+    setQuickStyle(quickAccessStyle(headerRef.current))
+    setQuick(current => toggleQuickAccess(current, id))
+  }
 
   useEffect(() => {
     if (!accountMenuOpen) return undefined
@@ -86,7 +138,7 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
   }, [accountMenuOpen])
 
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
+    <header ref={headerRef} className="sticky top-0 z-30 border-b border-stone-200 bg-white">
       <div className={`mx-auto flex h-[var(--home-header-height,4rem)] w-full ${HOME_LAYOUT_TOKENS.maxWidth} ${HOME_LAYOUT_TOKENS.outerPadding} items-center justify-between gap-1 sm:gap-4`}>
         <div className={`flex items-center gap-3 ${HEADER_REGION}`}>
           <img src={logoSrc} alt="TutorNET" className="h-9 w-9" />
@@ -116,18 +168,23 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
         </nav>
 
         <nav className={`flex items-center gap-0 sm:gap-1 ${HEADER_REGION}`} aria-label="Account">
-          {SECONDARY_NAV.map((item) => (
-            <NavButton
-              key={item.id}
-              item={item}
-              isActive={item.id === routeActiveId}
-              badgeCount={resolvedBadgeCounts[item.id]}
-              onClick={() => navigate({
-                [NAV_IDS.MESSAGING]: ROUTES.messaging,
-                [NAV_IDS.NOTIFICATIONS]: ROUTES.notifications,
-              }[item.id])}
-            />
-          ))}
+          {SECONDARY_NAV.map((item) => {
+            const open = quick === item.id
+            const panelId = `quick-access-${item.id}`
+            return <div key={item.id} className="relative" ref={open ? quickRef : undefined}>
+              <NavButton
+                item={item}
+                isActive={item.id === routeActiveId}
+                badgeCount={resolvedBadgeCounts[item.id]}
+                popup={panelId}
+                expanded={open}
+                buttonRef={node => { quickButtons.current[item.id] = node }}
+                onClick={() => openQuick(item.id)}
+              />
+              {open && item.id === NAV_IDS.MESSAGING && <MessagingQuickPanel id={panelId} style={quickStyle} tutor={account.mode === 'tutor'} onClose={() => setQuick(null)} />}
+              {open && item.id === NAV_IDS.NOTIFICATIONS && <NotificationQuickPanel id={panelId} style={quickStyle} onClose={() => setQuick(null)} />}
+            </div>
+          })}
           <div className="relative" ref={accountMenuRef}>
             <button
               type="button"
@@ -135,11 +192,14 @@ export function AppHeader({ logoSrc, activeId, userInitials }) {
               aria-current={routeActiveId === NAV_IDS.ME ? 'page' : undefined}
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
-              onClick={() => setAccountMenuOpen(open => !open)}
-              className={`${NAV_BUTTON_BASE} text-stone-500 hover:bg-stone-50 hover:text-stone-900`}
+              onClick={() => { setQuick(null); setAccountMenuOpen(open => !open) }}
+              className={`${NAV_BUTTON_BASE} sm:min-w-16 ${accountMenuOpen ? 'bg-stone-100 text-stone-900' : routeActiveId === NAV_IDS.ME ? 'text-stone-900 hover:bg-stone-50' : 'text-stone-500 hover:bg-stone-50 hover:text-stone-900'}`}
             >
-              <Avatar initials={headerInitials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="sm" />
-              <span className="hidden items-center gap-1 sm:flex">Me <ChevronDownIcon size="small" /></span>
+              {/* UI-REG-08: no active underline or Burgundy fill on Me pages (aria-current stays); the
+                  avatar is the 24px navigation icon size so avatar + "Me ⌄" fit the same 44px box as
+                  Messaging and Notifications. Light fill only on hover or while the menu is open. */}
+              <Avatar initials={headerInitials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="sm" className="h-6! w-6! text-[10px]!" />
+              <span className="hidden max-w-full items-center justify-center gap-0.5 whitespace-nowrap sm:flex">Me <ChevronDownIcon size="small" className="h-3.5 w-3.5 shrink-0" /></span>
             </button>
             {accountMenuOpen && (
               <div role="menu" aria-label="Account menu" className="account-dropdown absolute right-0 top-full z-40 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">

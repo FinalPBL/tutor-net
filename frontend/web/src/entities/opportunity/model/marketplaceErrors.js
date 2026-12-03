@@ -20,15 +20,15 @@ export function getMarketplaceFieldErrors(error) {
 }
 
 // Server field names → form fields. `skill` (Subject and grade must both be active Skill
-// resources) belongs to both selects; `timePreferences` to the time choices.
+// resources) belongs to both selects; `timePreferences` to the weekly schedule.
 const FORM_FIELDS = Object.freeze({
   subjectId: ['subjectId'], gradeId: ['gradeId'], skill: ['subjectId', 'gradeId'], title: ['title'],
   description: ['description'], teachingMode: ['teachingMode'], province: ['province'], district: ['district'],
-  onlinePlatform: ['onlinePlatform'], timePreferences: ['times'],
+  onlinePlatform: ['onlinePlatform'], timePreferences: ['schedule'],
 })
 const SERVER_MESSAGES = Object.freeze({
   skill: 'This subject or grade is no longer available. Choose another one.',
-  timePreferences: 'Choose valid preferred times.',
+  timePreferences: 'Choose a valid weekly schedule.',
 })
 
 // Returns { formErrors, unmapped }: messages for fields the form shows, plus server fields it
@@ -108,12 +108,14 @@ export function getCancelOpportunityErrorMessage(error) {
   if (status === 401) return 'Your session has ended. Please sign in again. The request is still open.'
   if (status === 403) return 'You can only close your own tutoring requests.'
   if (status === 404) return 'This request no longer exists.'
-  if (status === 409) return 'This request is already closed or cancelled.'
+  if (status === 409) return 'This request is already matched or cancelled.'
   if (status === 429) return 'Too many attempts. Please wait a moment and try again.'
   return 'Something went wrong while closing the request. Please try again.'
 }
 
 // The server state changed under the user (closed, cancelled or deleted elsewhere): refetch.
+// FIX-22: the tutor already has an offer on this request (Marketplace 409 DUPLICATE, one offer per tutor).
+export const isDuplicateOfferError = error => getHttpStatus(error) === 409 && getProblemCode(error) === MARKETPLACE_ERROR_CODES.DUPLICATE
 export const isStaleOpportunityError = error => [404, 409].includes(getHttpStatus(error))
 
 // Offer actions: send (TUTOR), accept / reject (owner LEARNER).

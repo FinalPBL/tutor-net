@@ -1,3 +1,4 @@
+import { matchesFoldedText } from '@/shared/utils'
 import { getEffectiveFilters } from '@/features/opportunity-filter/model/effectiveFilters'
 import { getGroupedFilters } from '@/features/opportunity-filter/model/activeFilterGroups'
 
@@ -6,6 +7,7 @@ export const INITIAL_OPPORTUNITY_FILTERS = Object.freeze({
   grade: [],
   teachingModes: [],
   location: '',
+  locationArea: '',
   budgetMin: '',
   budgetMax: '',
   budgetPreset: '',
@@ -29,7 +31,8 @@ export function filterOpportunities(opportunities, selectedFilters) {
     const selectedGrades = Array.isArray(filters.grade) ? filters.grade : (filters.grade ? [filters.grade] : [])
     const gradeMatches = !selectedGrades.length || selectedGrades.includes(request.gradeId)
     const modeMatches = !teachingModes.length || teachingModes.includes(request.teachingMode)
-    const locationMatches = !filters.location || request.location.toLowerCase().includes(filters.location.toLowerCase())
+    // "ward, province" text, compared without diacritics so hand-typed older locations match too.
+    const locationMatches = matchesFoldedText(request.location, filters.location) && matchesFoldedText(request.location, filters.locationArea)
     const minMatches = !filters.budgetMin || request.rate.max >= Number(filters.budgetMin)
     const maxMatches = !filters.budgetMax || request.rate.min <= Number(filters.budgetMax)
     // Values within a group are OR; different groups are AND, with day/time matched on one slot.

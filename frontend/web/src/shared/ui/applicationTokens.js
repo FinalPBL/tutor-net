@@ -12,4 +12,6 @@ export const APPLICATION_TOKENS = Object.freeze({
   compactMeta: 'flex min-w-0 items-center gap-1 truncate text-xs text-amber-700',
   compactPendingText: 'compact-pending-text',
   sideCard: '[container-type:inline-size]',
+  // Shared filter/status tab bar (My Applications, My Requests, My Learning, My Teaching).
+  tabBar: 'flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-2',
 })

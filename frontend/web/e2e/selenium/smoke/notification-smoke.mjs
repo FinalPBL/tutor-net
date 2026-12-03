@@ -39,11 +39,14 @@ try {
   if ((await driver.findElements(By.xpath("//button[normalize-space()='Mark as unread']"))).length) throw new Error('mark as unread offered')
   await driver.findElement(By.xpath("//button[normalize-space()='View request']")).click()
   await driver.wait(async () => /\/opportunity\/[0-9a-f-]{36}$/.test(new URL(await driver.getCurrentUrl()).pathname), 10000, 'detail route')
-  await driver.wait(async () => (await driver.findElement(By.css('body')).getText()).includes('Tutoring request ·'), 15000, 'real request detail')
+  await driver.wait(async () => (await driver.findElement(By.css('body')).getText()).includes('Sessions per week'), 15000, 'real request detail')
   log('View request opens the real request detail')
   await driver.get(`${BASE}/notifications`)
-  const markAll = await driver.findElement(By.xpath("//button[normalize-space()='Mark all as read']"))
-  if (await markAll.isEnabled()) {
+  await driver.wait(async () => (await driver.findElements(By.css('[data-notification-id]'))).length > 0, 15000, 'notifications listed again')
+  // Shown only while something is unread (opening a request marks its notification read).
+  const [markAll] = await driver.findElements(By.xpath("//button[normalize-space()='Mark all as read']"))
+  if (!markAll && (await badge()) !== 0) throw new Error('unread left but no Mark all as read')
+  if (markAll && await markAll.isEnabled()) {
     await markAll.click()
     await driver.wait(async () => (await badge()) === 0 && (await driver.findElements(By.xpath("//button[normalize-space()='Mark as read']"))).length === 0, 10000, 'all read')
     log('mark all as read; badge cleared')

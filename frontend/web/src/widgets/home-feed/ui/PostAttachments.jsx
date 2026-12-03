@@ -9,7 +9,7 @@ export function PostAttachments({ attachments, onRemove, disabled = false }) {
   return (
     <ul className="flex flex-wrap gap-3" aria-label="Attachments">
       {attachments.map(file => (
-        <li key={file.id} className="relative max-w-full rounded-lg border border-stone-200 p-2">
+        <li key={file.id} className={`relative min-w-0 max-w-full rounded-lg border border-stone-200 p-2 ${file.type.startsWith('image/') ? 'w-full max-w-sm' : ''}`}>
           {file.type.startsWith('image/') && file.url
             ? <img src={file.url} alt={file.name} className={COMPOSER_TOKENS.photo} />
             : <Chip selected={false} onRemove={onRemove && !disabled ? () => onRemove(file.id) : undefined}

@@ -1,10 +1,11 @@
 export const HOME_STYLES = Object.freeze({
-  engagementAction: 'flex items-center gap-1.5 px-3 py-3 text-sm font-medium',
+  engagementAction: 'flex min-h-11 min-w-0 flex-col min-[480px]:flex-row items-center justify-center gap-1 rounded-lg px-2 py-2 text-xs font-medium sm:text-sm hover:bg-stone-50 disabled:opacity-50',
+  profileCover: 'bg-gradient-to-r from-primary/80 to-primary/30',
   cardTitle: 'text-lg font-semibold text-stone-900',
   itemTitle: 'text-[15px] font-semibold text-stone-900',
   secondary: 'text-[13px] leading-relaxed text-stone-500',
   itemList: 'mt-4 space-y-5',
-  footerAction: 'mt-4 w-full border-t border-stone-200 pt-3 text-sm font-medium text-stone-600',
+  footerAction: 'mt-4 block w-full border-t border-stone-200 pt-3 text-sm font-medium text-stone-600',
   sidebarScroll: 'max-h-[calc(100vh-var(--home-sidebar-top))] overflow-y-auto pb-6 [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-stone-300',
   footer: 'mt-1 px-4 text-xs text-slate-500',
   footerLinks: 'flex flex-wrap gap-x-2 gap-y-1',

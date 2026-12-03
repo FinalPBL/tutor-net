@@ -1,12 +1,12 @@
 import { describeCatalogRef } from '@/entities/skill'
 import { MARKETPLACE_STATUS } from '@/entities/opportunity/model/marketplaceContract'
-import { formatPreferredTimes, formatTeachingMode } from '@/shared/utils'
+import { formatPreferredTimes, formatTeachingMode, scheduleSummary } from '@/shared/utils'
 
 // Display helpers for Marketplace opportunities (shared by My Requests, Find Requests, My Applications) (normalizeOpportunity output). Nothing here
 // invents data: absent values read "Not specified", and the fee shows only when one is stored.
 export const STATUS_LABELS = Object.freeze({
   [MARKETPLACE_STATUS.OPEN]: 'Open',
-  [MARKETPLACE_STATUS.CLOSED]: 'Closed',
+  [MARKETPLACE_STATUS.CLOSED]: 'Matched', // CLOSED = an offer was accepted (FIX-18)
   [MARKETPLACE_STATUS.CANCELLED]: 'Cancelled',
 })
 export const statusLabel = status => STATUS_LABELS[status] ?? 'Unknown status'
@@ -35,7 +35,7 @@ export function describeRequest(request, lookup = {}) {
     grade: describeCatalogRef(lookup.grades, request.gradeId, 'grade'),
     mode: request.teachingMode ? formatTeachingMode(request.teachingMode) : null,
     location: formatLocation(request),
-    schedule: request.timePreferences?.length ? formatPreferredTimes(request.timePreferences) : null,
+    schedule: request.timePreferences?.length ? `${formatPreferredTimes(request.timePreferences)} (${scheduleSummary(request.timePreferences)})` : null,
     fee: formatFee(request.fee) ?? (request.feeNegotiable ? 'Negotiable' : null),
     created: formatCreated(request.createdAt),
     status: statusLabel(request.status),
@@ -53,6 +53,25 @@ export function matchesSearch(request, view, search) {
 // (features/opportunity-filter filterOpportunities): subject and grade become the FE catalog ids
 // through the Skill code (MATH → 'math', GRADE_10 → '10'), location is "district, province", and
 // time windows become preferredTimes. There is no rate: budget filters do not apply (BE-024).
+// Server-side filters of GET /opportunities (feat/marketplace-service): one subjectId and one gradeId.
+// A single selected FE subject / grade maps to its catalog id through the shared `code`; several
+// selections (or a catalog that could not be loaded) are not sent and stay client-side filters.
+// `ready` is false while a catalog the selection needs is still loading, so the list is asked for
+// once with the final filters instead of once per catalog.
+export function toServerFilters(filters, lookup = {}, { subjects = [], grades = [] } = {}) {
+  const catalogId = (selected, catalog, map) => {
+    const ids = Array.isArray(selected) ? selected : (selected ? [selected] : [])
+    if (ids.length !== 1 || !map) return null
+    const code = catalog.find(item => item.id === ids[0])?.code
+    if (!code) return null
+    const matches = [...map].filter(([, entry]) => entry.code === code)
+    return (matches.find(([, entry]) => entry.active) ?? matches[0])?.[0] ?? null
+  }
+  const single = value => (Array.isArray(value) ? value.length === 1 : Boolean(value))
+  const waiting = lookup.isPending && !lookup.isError && ((single(filters?.subjects) && !lookup.subjects) || (single(filters?.grade) && !lookup.grades))
+  return { subjectId: catalogId(filters?.subjects, subjects, lookup.subjects), gradeId: catalogId(filters?.grade, grades, lookup.grades), ready: !waiting }
+}
+
 export function toFilterableRequest(request, lookup = {}, { subjects = [], grades = [] } = {}) {
   const feId = (catalog, entry) => (entry?.code ? catalog.find(item => item.code === entry.code)?.id ?? null : null)
   return {

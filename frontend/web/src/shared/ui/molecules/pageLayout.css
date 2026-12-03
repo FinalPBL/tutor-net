@@ -1,0 +1,56 @@
+.page-container { max-width: 1280px; grid-template-columns: minmax(0, 1fr); }
+.page-container[data-page-columns="both"] { max-width: 1600px; }
+.page-container[data-page-columns="profile"] { max-width: 1152px; }
+.page-container[data-page-columns="single"] { max-width: 896px; }
+/* Shared-sidebar routes keep the same outer frame when their right rail disappears.
+   Profile and Messaging do not use the HomeLayout selector. */
+.home-layout > .page-container { max-width: 1600px; }
+html:has(.home-layout) { scrollbar-gutter: stable; }
+.page-container > * { min-width: 0; max-width: 100%; }
+.home-layout main { order: 1; }
+.home-layout [data-layout-slot="right"] { order: 2; }
+.home-layout [data-layout-slot="left"] { order: 3; }
+@media (min-width: 768px) {
+  .page-container[data-page-columns="left"],
+  .page-container[data-page-columns="both"] { grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr); }
+  .page-container[data-page-columns="right"] { grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr); }
+  .home-layout main, .home-layout [data-layout-slot] { order: initial; }
+  .page-container[data-page-columns="left"] > main,
+  .page-container[data-page-columns="both"] > main { grid-column: 2; grid-row: 1; }
+  .page-container[data-page-columns="left"] > [data-layout-slot="left"],
+  .page-container[data-page-columns="both"] > [data-layout-slot="left"] { grid-column: 1; grid-row: 1; }
+  .page-container[data-page-columns="both"] > [data-layout-slot="right"] { grid-column: 2; grid-row: 2; }
+  .page-container[data-page-columns="right"] > main { grid-column: 1; grid-row: 1; }
+  .page-container[data-page-columns="right"] > [data-layout-slot="right"] { grid-column: 2; grid-row: 1; }
+  .page-sidebar[data-sticky="true"] { position: sticky; top: 5.5rem; }
+}
+@media (min-width: 1024px) {
+  /* Preserve the existing three-column proportions. The same left-track expression
+     is used for two columns; only the main track consumes the freed right-hand space. */
+  .home-layout > .page-container { --page-sidebar-width: max(220px, calc((100% - 2rem) / 4.55)); }
+  .home-layout > .page-container[data-page-columns="both"] { grid-template-columns: var(--page-sidebar-width) minmax(0, 1fr) var(--page-sidebar-width); }
+  .home-layout > .page-container[data-page-columns="left"] { grid-template-columns: var(--page-sidebar-width) minmax(0, 1fr); }
+  .home-layout > .page-container[data-page-columns="right"] { grid-template-columns: minmax(0, 1fr) var(--page-sidebar-width); }
+  .page-container[data-page-columns="both"] > [data-layout-slot="right"] { grid-column: 3; grid-row: 1; }
+  .page-container[data-page-columns="profile"] { grid-template-columns: minmax(0, 1fr) 320px; }
+}
+
+/* UI-REG-06: one vertical rhythm for page header → tabs → list → cards (16px, 12px on phones). */
+.page-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
+.page-stack > * { min-width: 0; margin-block: 0; }
+@media (max-width: 767px) { .page-stack { gap: .75rem; } }
+
+/* Rails fill the layout; white content surfaces keep their natural height. */
+.sidebar-panel { background: transparent; }
+.sidebar-panel-content { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.sidebar-panel-content > * { flex-shrink: 0; }
+.sidebar-panel-content > footer { margin-top: 0; }
+@media (min-width: 1024px) {
+  .sidebar-panel { min-height: var(--sidebar-available-height); }
+  .sidebar-panel[data-overflow="false"] { height: var(--sidebar-available-height); }
+  .home-layout[data-scroll-mode="feed"] { display: flex; flex-direction: column; height: 100dvh; min-height: 0; }
+  .home-layout[data-scroll-mode="feed"] > :not(.page-container) { flex-shrink: 0; }
+  .home-layout[data-scroll-mode="feed"] > .page-container { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
+  .home-layout[data-scroll-mode="feed"] > .page-container > main { height: 100%; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; --home-header-height: 0px; }
+  .home-layout[data-scroll-mode="feed"] .sidebar-panel { position: static; }
+}

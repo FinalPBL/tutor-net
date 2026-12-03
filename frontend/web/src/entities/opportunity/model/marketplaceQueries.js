@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueries, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/api'
 import { getSessionUserId, useSessionUserId } from '@/entities/profile'
 import * as marketplaceApi from '@/entities/opportunity/api/marketplaceApi'
@@ -31,7 +31,7 @@ export function bindMarketplaceSession(queryClient) {
   let subject = getSessionUserId()
   return tokenStore.subscribe(cause => {
     const next = getSessionUserId()
-    if (cause === 'storage' && next === subject) return
+    if ((cause === 'storage' || cause === 'rotate') && next === subject) return
     subject = next
     for (const controller of inFlight) controller.abort()
     inFlight.clear()
@@ -116,16 +116,40 @@ const list = (data, normalize, path) => {
   return data.map(normalize).filter(Boolean)
 }
 
-// GET /api/v1/opportunities (OPEN only, newest first), page by page. The contract has no total:
-// a page shorter than the page size is the last one.
-export function useOpenOpportunities({ enabled = true } = {}) {
+// Pages reach the UI as arrays; a request listed on two pages (a newer one shifted the offsets) is
+// shown once, on the first.
+const openPagesAsArrays = data => {
+  const seen = new Set()
+  return { ...data, pages: data.pages.map(page => page.items.filter(item => !seen.has(item.id) && seen.add(item.id))) }
+}
+// FIX-21: new requests from learners appear without a reload: read again on focus and every
+// OPEN_REFRESH_MS while the tab is visible (all loaded pages, same filters).
+export const OPEN_REFRESH_MS = 30_000
+
+// GET /api/v1/opportunities (OPEN only, newest first), page by page. X-Has-Next says whether there
+// is a next page; without it, a page shorter than the page size is the last one. Pages reach the UI
+// as plain arrays of requests. `subjectId` / `gradeId` (catalog ids) filter on the server; while a
+// new filter loads, the previous list (or the unfiltered list already loaded, which the page also
+// filters itself) stays on screen: no blank flash.
+export function useOpenOpportunities({ enabled = true, subjectId = null, gradeId = null } = {}) {
   const userId = useSessionUserId()
+  const client = useQueryClient()
+  const filtered = Boolean(subjectId || gradeId)
   return useInfiniteQuery({
-    queryKey: marketplaceKeys.open(userId),
+    queryKey: filtered ? [...marketplaceKeys.open(userId), { subjectId, gradeId }] : marketplaceKeys.open(userId),
+    placeholderData: previous => previous ?? (filtered ? client.getQueryData(marketplaceKeys.open(userId)) : undefined),
+    refetchOnWindowFocus: true,
+    refetchInterval: OPEN_REFRESH_MS,
+    refetchIntervalInBackground: false,
+    staleTime: OPEN_REFRESH_MS / 2,
     enabled: Boolean(userId) && enabled,
     initialPageParam: 0,
-    queryFn: async ({ pageParam, signal }) => list(await marketplaceApi.listOpenOpportunities({ page: pageParam, signal }), normalizeOpportunity, '/api/v1/opportunities'),
-    getNextPageParam: (lastPage, pages) => (lastPage.length === marketplaceApi.OPEN_PAGE_SIZE ? pages.length : undefined),
+    queryFn: async ({ pageParam, signal }) => {
+      const { items, hasNext } = await marketplaceApi.listOpenOpportunities({ page: pageParam, subjectId, gradeId, signal })
+      return { items: list(items, normalizeOpportunity, '/api/v1/opportunities'), hasNext }
+    },
+    getNextPageParam: (lastPage, pages) => ((lastPage.hasNext ?? lastPage.items.length === marketplaceApi.OPEN_PAGE_SIZE) ? pages.length : undefined),
+    select: openPagesAsArrays,
     retry: noClientRetry,
   })
 }
@@ -148,6 +172,8 @@ export function useMyOffers({ enabled = true } = {}) {
     queryKey: marketplaceKeys.myOffers(userId),
     enabled: Boolean(userId) && enabled,
     queryFn: async ({ signal }) => list(await marketplaceApi.listMyOffers({ signal }), normalizeOffer, '/api/v1/offers/mine'),
+    // FIX-22: an offer sent from another tab or device shows when the tutor comes back here.
+    refetchOnWindowFocus: true,
     retry: noClientRetry,
   })
 }

@@ -20,11 +20,11 @@ export function LearnerProfileForm({ onSuccess, initialValues, onValuesChange, l
       aria-busy={busy}
       className="flex w-full flex-col"
     >
-      <div className="mb-6">
+      <div className="mb-4">
 
-        <h2 className="text-3xl font-medium tracking-tight">
+        <h1 className="text-2xl font-semibold tracking-tight text-stone-900">
           Set up your learner profile
-        </h2>
+        </h1>
 
         <p className="mt-2 text-sm leading-relaxed text-neutral-600">
           Help TutorNET understand what you want to learn.
@@ -33,11 +33,11 @@ export function LearnerProfileForm({ onSuccess, initialValues, onValuesChange, l
 
       <AvatarUploader id="learnerAvatar" file={model.photo} onChange={model.setPhoto} validate={validatePhoto} serverError={serverFieldErrors.photo} onPendingChange={setCheckingPhoto} />
       <LearnerRequiredFields model={model} locations={locations} errors={errors} />
-      <div className="mb-6">
+      <div className="mb-4">
         <TextAreaField id="learningGoal" label="Learning goal (optional)" rows={TEXTAREA_ROWS} value="" readOnly disabled hint={UNSUPPORTED_HINT} placeholder="For example: improve Grade 9 Math, prepare for an exam, or strengthen English speaking..." />
       </div>
 
-      <div className="mt-4 pb-6">{(model.error || serverError) && <p role="alert" className="mb-4 text-sm text-red-600">{model.error || serverError}</p>}
+      <div className="mt-3">{(model.error || serverError) && <p role="alert" className="mb-4 text-sm text-red-600">{model.error || serverError}</p>}
         {notice && <p role="status" className="mb-4 text-sm text-primary">{notice}</p>}
         <FormActions primaryLabel={PRIMARY_ACTION_LABEL} isSubmitting={busy} onSkip={() => { if (!busy) model.handleSkip() }} /></div>
     </form>

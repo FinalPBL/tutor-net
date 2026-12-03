@@ -47,14 +47,10 @@ test('cleanup tolerates unavailable storage', () => {
   vi.stubGlobal('sessionStorage', { removeItem() { throw new Error('Disabled') } })
   expect(() => onboarding.clearLegacyOnboardingState()).not.toThrow()
 })
-test('Become a Tutor says honestly that registration is not available and offers no submit', () => {
+test('Become a Tutor: the real application (BE-012) replaces Coming soon; nothing stored locally', () => {
   const markup = renderToStaticMarkup(<MemoryRouter><BecomeTutorPage /></MemoryRouter>)
-  // FIX-16 copy: Coming soon, and the page states that nothing is sent (BE-012).
-  expect(markup).toContain('Coming soon')
-  expect(markup).toContain('Applications open soon. Nothing is sent from this page and your account stays as it is.')
-  expect(markup).toMatch(/<button[^>]*disabled=""[^>]*>Apply to Become a Tutor<\/button>/)
-  // No application form in the page itself (the navbar search is outside <main>).
-  expect(markup.slice(markup.indexOf('<main'), markup.indexOf('</main>'))).not.toMatch(/<form|<input|<textarea|<select/)
-  expect(markup).not.toMatch(/Application submitted|Under review|Awaiting review|Demo Mode|Simulate|Save draft|Submit Application/i)
+  expect(markup).not.toContain('Coming soon')
+  expect(markup).toContain('id="tutor-application-title"')
+  expect(markup).not.toMatch(/Demo Mode|Simulate/i)
   expect(storage.size).toBe(0)
 })

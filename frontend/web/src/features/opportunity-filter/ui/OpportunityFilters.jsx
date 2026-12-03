@@ -5,13 +5,13 @@ import React from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { FILTER_CONTROL_TOKENS } from '@/shared/ui/filterControlTokens'
 import { GRADES } from '@/shared/constants'
-import { Card, Chip, CloseIcon, ScrollFade } from '@/shared/ui'
+import { Card, Chip, ScrollFade } from '@/shared/ui'
+import { LocationSelect } from '@/entities/location'
 import {
   BUDGET_PRESETS,
   DAY_OPTIONS,
   FILTER_GROUPS,
   FILTER_SECTIONS,
-  LOCATION_OPTIONS,
   SUBJECT_OPTIONS,
   TEACHING_MODE_FILTERS,
   TIME_OPTIONS,
@@ -86,19 +86,14 @@ function FilterContent({ filters, onChange, onClear, resultCount, onClose, focus
         {BUDGET_PRESETS.map(preset => <Chip key={preset.id} size="sm" selected={selectedPreset === preset.id} onClick={() => onChange(toggleBudgetPreset(filters, preset))}>{preset.label}</Chip>)}
       </div>
     </>,
-    location: <>
-      <label htmlFor={`${idPrefix}location-input`} className={`sr-only ${FILTER_CONTROL_TOKENS.subLabel}`}>Location</label>
-      <div className="relative">
-        <input id={`${idPrefix}location-input`} role="combobox" list={`${idPrefix}location-suggestions`} aria-autocomplete="list" value={filters.location} onChange={event => update('location', event.target.value)} placeholder="Any district" className={`${FILTER_CONTROL_TOKENS.input} w-full rounded-lg border border-neutral-400 bg-white px-3.5 pr-10 outline-none focus:ring-2 focus:ring-primary`} />
-        {filters.location && <button type="button" aria-label="Clear location" onClick={() => update('location', '')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-primary"><CloseIcon className="h-4 w-4" /></button>}
-      </div>
-      <datalist id={`${idPrefix}location-suggestions`}>{LOCATION_OPTIONS.map(location => <option key={location} value={location} />)}</datalist>
-    </>,
+    location: <LocationSelect idPrefix={`${idPrefix}location-`} size="filter" clearable className="grid gap-3"
+      province={filters.location} district={filters.locationArea} onChange={next => onChange({ ...filters, location: next.province, locationArea: next.district })} />,
     schedule: <>
       <p className={`mb-2 ${FILTER_CONTROL_TOKENS.subLabel} text-stone-500`}>Days</p>
       <ChipGroup label="Days" options={DAY_OPTIONS} values={filters.scheduleDays} onToggle={value => toggle('scheduleDays', value)} formatLabel={option => formatDayLabel(option.id)} />
       <p className={`mb-2 mt-3 ${FILTER_CONTROL_TOKENS.subLabel} text-stone-500`}>Time of day</p>
       <ChipGroup label="Time of day" options={TIME_OPTIONS} values={filters.scheduleTimes} onToggle={value => toggle('scheduleTimes', value)} formatLabel={option => formatTimeLabel(option.id)} />
+      <p className="mt-2 text-xs text-stone-500">By session start: morning before 12:00, afternoon 12:00–16:45, evening from 17:00.</p>
     </>,
   }
 
@@ -116,8 +111,9 @@ function FilterContent({ filters, onChange, onClear, resultCount, onClose, focus
             {group.label && <div className="flex items-center gap-2 px-1 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-stone-500"><span>{group.label}</span>{secondaryCount > 0 && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label={`${secondaryCount} active filters`} />}</div>}
             {sections.map((section, sectionIndex) => (
               <FilterSection key={section.id} showDivider={groupIndex > 0 || sectionIndex > 0} id={`${idPrefix}${section.id}`} title={section.title} count={sectionCounts[section.countKey]} open={openSections[section.id] || focusSection === section.id} onToggle={() => toggleSection(section.id)}>
+                {/* FIX-21: a filter the data cannot support is one line of explanation, not a block of disabled controls. */}
                 {unavailableSections[section.id]
-                  ? <><fieldset disabled aria-describedby={`${idPrefix}${section.id}-unavailable`} className="opacity-60">{sectionContent[section.id]}</fieldset><p id={`${idPrefix}${section.id}-unavailable`} className="mt-2 text-xs text-stone-500">{unavailableSections[section.id]}</p></>
+                  ? <><p id={`${idPrefix}${section.id}-unavailable`} className="text-xs text-stone-500">{unavailableSections[section.id]}</p></>
                   : sectionContent[section.id]}
               </FilterSection>
             ))}

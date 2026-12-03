@@ -19,7 +19,7 @@ export const TUTOR_PRIMARY_NAV = [
   { id: NAV_IDS.HOME,            label: 'Home',              Icon: HomeIcon },
   { id: NAV_IDS.NETWORK,         label: 'My Network',        Icon: UsersIcon },
   { id: NAV_IDS.REQUESTS,        label: 'Find Requests',     Icon: BriefcaseIcon },
-  { id: NAV_IDS.MY_APPLICATIONS, label: 'Your Applications', Icon: FileIcon },
+  { id: NAV_IDS.MY_APPLICATIONS, label: 'My Applications', Icon: FileIcon },
   { id: NAV_IDS.MY_TEACHING,     label: 'My Teaching',       Icon: GraduationCapIcon },
 ]
 

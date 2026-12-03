@@ -11,18 +11,19 @@ const ACTIONS = [
   { label: 'Comment', Icon: CommentIcon },
 ]
 
-function PostAction({ Icon, label, isActive = false, onClick }) {
+function PostAction({ Icon, label, isActive = false, onClick, disabled = false }) {
   const tone = isActive ? 'text-primary' : 'text-stone-600 hover:text-primary'
 
   return (
     <button
       type="button"
       aria-label={label}
-      aria-pressed={isActive}
+      aria-pressed={label === 'Like' || label === 'Comment' ? isActive : undefined}
+      disabled={disabled}
       onClick={onClick}
       className={`${HOME_STYLES.engagementAction} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors ${tone}`}
     >
-      <Icon className={`h-5 w-5 ${isActive ? 'fill-current' : ''}`} />
+      <Icon className={`h-4 w-4 sm:h-5 sm:w-5 ${isActive ? 'fill-current' : ''}`} />
       <span>{label}</span>
     </button>
   )
@@ -49,24 +50,25 @@ export function PostActionBar({ postId, initialLikes = 0, commentCount = 0, onSe
 
   return (
     <>
-      {showEngagement && <div className="flex items-center justify-between px-4 py-2 text-xs text-stone-500">
+      {showEngagement && <div className="flex items-center justify-between py-2 text-xs text-stone-500">
         <span>{pluralize(likeCount, 'like')}</span>
         <span>{pluralize(commentCount, 'comment')}</span>
       </div>}
-      <div className="flex flex-wrap justify-between border-t border-stone-200 px-2">
+      <div className={`grid gap-1 border-t border-stone-100 py-2 ${showEngagement ? 'grid-cols-4' : 'grid-cols-2'}`}>
         {showEngagement && ACTIONS.map(({ Icon, label }) => (
           <PostAction
             key={label}
             Icon={Icon}
             label={label}
             isActive={activeStates[label]}
+            disabled={label === 'Like' && controlled && likeBusy}
             onClick={handlers[label]}
           />
         ))}
         <SaveButton variant="engagement" saved={saved} onToggle={onToggleSaved} />
         <PostAction Icon={SendIcon} label={POST_ACTION_LABELS.SEND} onClick={handleSend} />
       </div>
-      <p role="status" aria-live="polite" className="min-h-5 px-3 pt-1 text-xs text-stone-500">{feedback}</p>
+      <p role="status" aria-live="polite" className="px-3 text-xs text-stone-500">{feedback && <span className="block pt-1">{feedback}</span>}</p>
     </>
   )
 }

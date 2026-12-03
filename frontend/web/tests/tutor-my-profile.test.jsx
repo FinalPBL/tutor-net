@@ -23,16 +23,18 @@ vi.mock('@/features/account-mode/model/accountMode', () => ({ useAccountMode: ()
 
 import { PublicTutorProfilePage } from '@/pages/public-tutor-profile/ui/PublicTutorProfilePage'
 import { PublicLearnerProfilePage } from '@/pages/public-learner-profile/ui/PublicLearnerProfilePage'
+import { ConfirmDialog } from '@/shared/ui'
+import { ProfileHero, ProfileRoleBadges } from '@/widgets/profile-page'
 import { TutorMyProfile } from '@/pages/my-profile/ui/TutorMyProfile'
 
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => { vi.unstubAllGlobals() })
 
 const account = { mode: 'tutor', source: 'authenticated', user: { name: 'Account', initials: 'AC', roles: ['TUTOR'] } }
-function render(profile) {
+function render(profile, profileAction) {
   state.profile = profile
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } })
-  return renderToStaticMarkup(<QueryClientProvider client={client}><MemoryRouter><TutorMyProfile account={account} /></MemoryRouter></QueryClientProvider>)
+  return renderToStaticMarkup(<QueryClientProvider client={client}><MemoryRouter initialEntries={[{ pathname: "/me", state: { profileAction } }]}><TutorMyProfile account={account} /></MemoryRouter></QueryClientProvider>)
 }
 
 const PROFILE = {
@@ -49,9 +51,15 @@ const PROFILE = {
 
 test('Tutor profile shows the Profile Service tutor section and editing actions', () => {
   const markup = render(PROFILE)
-  for (const value of ['aria-label="Profile side panel"', 'Personal information', 'Tutor One', 'tutor@example.test', 'Patient teaching.', 'Teaching information', '4 years', 'Hybrid', 'Hai Chau, Da Nang',
+  for (const value of ['profile-page-container', 'Personal information', 'Tutor One', 'tutor@example.test', 'Patient teaching.', 'Teaching information', '4 years', 'Hybrid', 'Hai Chau, Da Nang',
     'Teaching capabilities', 'Teaching rates', '200,000 VND / hour', 'Experience', 'Math tutor', 'Center A', 'Jan 2022 – Present', 'Certificates', 'IELTS 8.0', 'British Council', 'Verified',
-    'Verification pending', 'Visible to learners', 'Edit Profile', 'Add experience', 'Add certificate', 'View public profile', 'Change Password', 'Account settings']) expect(markup).toContain(value)
+    'Verification pending', 'Visible to learners', 'Edit Profile', 'Add experience', 'Add certificate', 'View public profile', 'aria-label="Account options"']) expect(markup).toContain(value)
+  expect(markup).not.toContain('aria-label="Profile side panel"')
+  expect(markup).not.toContain('My learners')
+  expect(markup).not.toContain('<h2 class="text-base font-semibold text-stone-900">Account &amp; Security')
+  const heroEnd = markup.indexOf('</section>')
+  expect(markup.indexOf('Verification and public visibility')).toBeLessThan(heroEnd)
+  expect(markup.indexOf('Visible to learners')).toBeLessThan(heroEnd)
   // Only a REJECTED profile can be sent for review again; BE-013 fields are not offered.
   expect(markup).not.toContain('Request verification again')
   for (const value of ['Tutor Availability', 'Achievements', 'Learner Profile', 'undefined']) expect(markup).not.toContain(value)
@@ -94,4 +102,19 @@ test('public learner education remains read-only', () => {
   expect(markup).toContain('Public school')
   expect(markup).toContain('BSc · Math')
   for (const text of ['Add education', 'Edit education', 'Delete education', 'Account settings']) expect(markup).not.toContain(text)
+})
+
+test('FIX-20 hero and role badges survive UI-06 integration', () => {
+  const markup = renderToStaticMarkup(<ProfileHero avatar={<span>Photo</span>} name="Profile name" badges={<ProfileRoleBadges roles={['LEARNER', 'TUTOR']} />} />)
+  for (const text of ['bg-gradient-to-r', 'basis-48', 'Profile name', '>Learner</span>', '>Tutor</span>']) expect(markup).toContain(text)
+})
+
+test('non-profile confirmation keeps its original button geometry', () => {
+  const markup = renderToStaticMarkup(<ConfirmDialog open={false} title="Confirm" onCancel={() => {}} onConfirm={() => {}} />)
+  expect(markup.match(/min-h-11 px-4/g)).toHaveLength(2)
+})
+
+test('Tutor Workspace actions open the existing editor and account settings', () => {
+  expect(render(PROFILE, 'edit')).toContain('id="profile-name"')
+  expect(render(PROFILE, 'settings')).toContain('Sign-in methods')
 })

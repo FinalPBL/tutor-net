@@ -5,13 +5,17 @@ import { api } from '@/shared/api'
 // Lists answer { items, page, size, totalElements }.
 const POSTS = '/api/v1/posts'
 export const POSTS_PAGE_SIZE = 10
-export const COMMENTS_PAGE_SIZE = 20
+export const COMMENTS_PAGE_SIZE = 10
 
 export async function listPosts({ page = 0, size = POSTS_PAGE_SIZE, signal } = {}) {
   return (await api.get(POSTS, { params: { page, size }, signal })).data
 }
 export async function createPost({ content, imageObjectKey }, { signal } = {}) {
   return (await api.post(POSTS, imageObjectKey ? { content, imageObjectKey } : { content }, { signal })).data
+}
+// One post with the viewer's own like state (`likedByActor`).
+export async function getPost(postId, { signal } = {}) {
+  return (await api.get(`${POSTS}/${encodeURIComponent(postId)}`, { signal })).data
 }
 export async function deletePost(postId, { signal } = {}) {
   await api.delete(`${POSTS}/${encodeURIComponent(postId)}`, { signal })
@@ -32,6 +36,11 @@ export async function createComment(postId, content, { signal } = {}) {
 }
 export async function deleteComment(commentId, { signal } = {}) {
   await api.delete(`/api/v1/comments/${encodeURIComponent(commentId)}`, { signal })
+}
+// PR #93: PUT likes a comment (idempotent), DELETE unlikes; both answer { liked, likeCount }.
+export async function setCommentLike(commentId, liked, { signal } = {}) {
+  const url = `/api/v1/comments/${encodeURIComponent(commentId)}/like`
+  return (await (liked ? api.put(url, undefined, { signal }) : api.delete(url, { signal }))).data
 }
 
 // Image upload: the service issues a short-lived presigned PUT URL for one image

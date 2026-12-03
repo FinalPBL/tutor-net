@@ -9,6 +9,7 @@ import { LearnerActionPage } from '@/pages/onboarding/ui/LearnerActionPage'
 import { MyProfilePage } from '@/pages/my-profile/ui/MyProfilePage'
 import { HomeEntry } from '@/pages/home/ui/HomeEntry'
 import { Protected, UserWorkspace } from '@/app/router/Protected.jsx'
+import { AppRoot } from '@/app/router/AppRoot.jsx'
 import { LoginPage } from '@/pages/login'
 import { RegisterPage } from '@/pages/register'
 import { VerifyPage } from '@/pages/verify'
@@ -89,4 +90,5 @@ export const routeConfig = [
   { path: '*', element: <NotFoundPage /> },
 ]
 
-export const router = createBrowserRouter(routeConfig)
+// One pathless root so app-wide UI (the chat windows) stays mounted across page changes.
+export const router = createBrowserRouter([{ element: <AppRoot />, children: routeConfig }])

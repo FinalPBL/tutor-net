@@ -12,5 +12,6 @@ export {
 export { ProfileStatus } from '@/entities/profile/ui/ProfileStatus'
 export { ProfileLink } from '@/entities/profile/ui/ProfileLink'
 export { profilePathFor } from '@/entities/profile/model/profilePath'
+export { usePersonCard, usePersonAvatar, directoryKey, createDirectoryLoader } from '@/entities/profile/model/profileDirectory'
 export { PROFILE_RULES, codePoints, textError, yearError, validatePersonalFields, validateLearnerFields, validateEducationFields, serverFieldErrors, avatarSignatureType, avatarFileError } from '@/entities/profile/model/profileValidation'
 export { LearnerCompletionDetails } from '@/entities/profile/ui/LearnerCompletionDetails'

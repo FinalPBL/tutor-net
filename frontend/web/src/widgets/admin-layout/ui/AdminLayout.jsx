@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { logout } from '@/entities/session'
 import { useCurrentAccount } from '@/entities/profile'
@@ -23,13 +23,17 @@ function AccountMenu() {
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState('')
   const menu = useRef(null)
+  const trigger = useRef(null)
+  const menuId = useId()
   useEffect(() => {
     if (!open) return
+    menu.current.querySelector('[role="menuitem"]')?.focus()
     const close = event => { if (!menu.current?.contains(event.target)) setOpen(false) }
-    const escape = event => { if (event.key === 'Escape') setOpen(false) }
-    document.addEventListener('pointerdown', close)
-    document.addEventListener('keydown', escape)
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
+    const escape = event => { if (event.key === 'Escape') { setOpen(false); trigger.current?.focus() } }
+    const owner = menu.current.ownerDocument
+    owner.addEventListener('pointerdown', close)
+    owner.addEventListener('keydown', escape)
+    return () => { owner.removeEventListener('pointerdown', close); owner.removeEventListener('keydown', escape) }
   }, [open])
   async function signOut() {
     setOpen(false)
@@ -38,13 +42,21 @@ function AccountMenu() {
   }
   const email = account.data?.email ?? ''
   const item = 'min-h-11 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary'
-  return <div className="relative" ref={menu}>
-    <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Admin account" onClick={() => setOpen(value => !value)} className="flex items-center gap-2 rounded-full px-2 py-1 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">
+  return <div className="relative" ref={menu} onKeyDown={event => {
+    if (event.key === 'Tab' && open) { setOpen(false); trigger.current?.focus(); return }
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+    event.preventDefault()
+    if (!open) { setOpen(true); return }
+    const items = [...menu.current.querySelectorAll('[role="menuitem"]')]
+    const index = items.indexOf(event.target)
+    items[event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (index + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length]?.focus()
+  }}>
+    <button ref={trigger} type="button" aria-haspopup="menu" aria-controls={open ? menuId : undefined} aria-expanded={open} aria-label="Admin account" onClick={() => setOpen(value => !value)} className="flex items-center gap-2 min-h-10 rounded-lg px-2 py-1 text-sm text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">
       <Avatar name={email} size="sm" /><span className="hidden max-w-48 truncate sm:inline">{email || 'Account'}</span><ChevronDownIcon size="small" />
     </button>
-    {open && <div role="menu" aria-label="Admin account menu" className="absolute right-0 top-full z-40 mt-2 w-60 rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
-      <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); setDialog('account') }}>Account information</button>
-      <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); setDialog('password') }}>Change password</button>
+    {open && <div id={menuId} role="menu" aria-label="Admin account menu" className="absolute right-0 top-full z-40 mt-2 w-60 rounded-2xl border border-stone-200 bg-white p-2 shadow-lg">
+      <button type="button" role="menuitem" className={item} onClick={() => { trigger.current?.focus(); setOpen(false); setDialog('account') }}>Account information</button>
+      <button type="button" role="menuitem" className={item} onClick={() => { trigger.current?.focus(); setOpen(false); setDialog('password') }}>Change password</button>
       <button type="button" role="menuitem" className={item} onClick={signOut}>Sign out</button>
     </div>}
     <Dialog open={dialog === 'account'} title="Account information" onClose={() => setDialog('')} size="sm">

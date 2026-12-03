@@ -27,7 +27,7 @@ export function LoginPage() {
 </div>
 
         <div className="relative">
-          <h1 className="mb-4 text-4xl font-semibold leading-tight">Welcome back</h1>
+          <h2 className="mb-4 text-4xl font-semibold leading-tight">Welcome back</h2>
           <p className="max-w-sm text-base leading-relaxed opacity-90">
             Pick up right where you left off — new tutor requests and applications are waiting.
           </p>

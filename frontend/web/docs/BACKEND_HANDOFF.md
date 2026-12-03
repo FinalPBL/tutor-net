@@ -1,3 +1,9 @@
+> **UI-09 freeze — 2026-12-04.** Current FE source is `integration/fe-social-pr93` in
+> `tutor-net-fe-social`, not the old delivery branch below. Read [UI_FREEZE.md](UI_FREEZE.md)
+> and [CLAUDE_CODE_HANDOFF.md](CLAUDE_CODE_HANDOFF.md) first. The historical Backend table
+> below is retained as evidence; no Backend runtime, branch merge or integration was reverified
+> by the UI Wave. Service-dependent features remain NOT VERIFIED or contract-blocked as listed.
+
 # Backend handoff — work the frontend is waiting for
 
 Prepared 2026-12-01 (token and Become a Tutor items, and the feature-branch table, updated 2026-12-03) from [BACKEND_ISSUES.md](BACKEND_ISSUES.md) (details and evidence there) and

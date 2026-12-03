@@ -8,7 +8,7 @@
 
 .find-requests-filter-rail > :first-child { flex-shrink: 0; }
 .find-requests-filter-rail > :last-child { flex: 1; min-height: 0; }
-.find-requests-list { min-width: 0; padding: .25rem; }
+.find-requests-list { min-width: 0; }
 .find-requests-toolbar { margin-bottom: var(--home-column-gap); }
 
 /* Keep the narrow filter rail usable at tablet widths as well as desktop. */
@@ -23,10 +23,9 @@
 /* The results button belongs to the mobile drawer, not the desktop filter rail. */
 .find-requests-filter-rail [data-testid="filter-panel-content"] > :last-child { display: none; }
 
-/* Shell, rails and heights come from the HomeLayout workspace variant; only the list scrolls here. */
-@media (min-width: 768px) {
-  .find-requests-layout [data-rail-scroll] > div,
-  .find-requests-filter-rail { height: 100%; }
-  .find-requests-workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .find-requests-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-}
+/* FIX-21: the page variant of HomeLayout. The document scrolls the list; the filter rail is sticky
+   only when the complete rail fits the viewport; the search
+   toolbar stays under the navbar. The filter panel's own inner scroller is not used here. */
+.find-requests-filter-rail [data-testid="filter-sections-scroll"],
+.find-requests-filter-rail [data-testid="filter-panel-content"],
+.find-requests-filter-rail > :last-child { height: auto; overflow: visible; }

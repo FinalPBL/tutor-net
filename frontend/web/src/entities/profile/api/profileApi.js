@@ -78,6 +78,13 @@ export async function deleteEducation(id, { signal } = {}) {
   await api.delete(`${EDUCATIONS_PATH}/${encodeURIComponent(id)}`, { signal })
 }
 
+// Profile directory (PR #93): name, avatar path and role of published profiles only. Lookup takes
+// at most 30 ids and silently omits ids that are not visible (unpublished, unknown, no role).
+export const DIRECTORY_LOOKUP_MAX = 30
+export async function lookupProfiles(userIds, { signal } = {}) {
+  return (await api.post('/api/v1/profiles/directory/lookup', { userIds }, { signal })).data
+}
+
 // Public learner profile (Profile Service): 404 unless the learner completed a public profile.
 export async function getPublicLearner(userId, { signal } = {}) {
   return (await api.get(`/api/v1/learners/${encodeURIComponent(userId)}`, { signal })).data
@@ -118,6 +125,11 @@ export async function setTeachingAreas(locationIds, { signal } = {}) {
 }
 
 // multipart/form-data: `metadata` (JSON text: certificateName, issuer) + `file` (PDF, JPEG or PNG, ≤ 10 MB).
+// Become a Tutor (BE-012): DRAFT or REJECTED → PENDING. Answers { verificationStatus }.
+export async function submitTutorApplication({ signal } = {}) {
+  return (await api.post(`${TUTOR_PATH}/verification-requests`, undefined, { signal })).data
+}
+
 export async function createCertificate({ certificateName, issuer, file }, { signal } = {}) {
   const form = new FormData()
   form.append('metadata', JSON.stringify({ certificateName, issuer }))
