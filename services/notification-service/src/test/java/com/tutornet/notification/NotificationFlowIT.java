@@ -202,12 +202,13 @@ class NotificationFlowIT {
         UUID otherChat = UUID.randomUUID();
         UUID first = UUID.randomUUID();
 
-        publishMessage(first, chat, learner, tutor);
-        publishMessage(first, chat, learner, tutor); // redelivery
-        publishMessage(UUID.randomUUID(), chat, learner, tutor);
+        Instant eventTime = Instant.parse("2026-11-02T08:00:00Z");
+        publishMessage(first, chat, UUID.randomUUID(), learner, tutor, eventTime);
+        publishMessage(first, chat, UUID.randomUUID(), learner, tutor, eventTime); // redelivery
+        publishMessage(UUID.randomUUID(), chat, UUID.randomUUID(), learner, tutor, eventTime.plusNanos(1));
         UUID last = UUID.randomUUID();
-        publishMessage(last, chat, learner, tutor);
-        publishMessage(UUID.randomUUID(), otherChat, learner, tutor);
+        publishMessage(last, chat, UUID.randomUUID(), learner, tutor, eventTime.plusNanos(2));
+        publishMessage(UUID.randomUUID(), otherChat, UUID.randomUUID(), learner, tutor, eventTime);
 
         await().atMost(Duration.ofSeconds(30))
                 .ignoreExceptions() // the row does not exist until the first event is consumed
