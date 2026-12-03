@@ -55,9 +55,13 @@ jobs:
             pwsh -NoProfile -File integration-tests/identity-profile-e2e/validate.ps1 `
               -JUnitPath integration-tests/identity-profile-e2e/artifacts/junit.xml `
               -CiSafeDirectory integration-tests/identity-profile-e2e/artifacts/ci-safe `
+              -StartupDiagnosticPath integration-tests/identity-profile-e2e/artifacts/evidence/startup-diagnostics.json `
               -ValidateOnly
           } else {
-            throw 'A04 JUnit XML is missing'
+            pwsh -NoProfile -File integration-tests/identity-profile-e2e/validate.ps1 `
+              -JUnitPath integration-tests/identity-profile-e2e/artifacts/junit.xml `
+              -CiSafeDirectory integration-tests/identity-profile-e2e/artifacts/ci-safe `
+              -StartupDiagnosticPath integration-tests/identity-profile-e2e/artifacts/evidence/startup-diagnostics.json
           }
       - name: Upload sanitized A04 evidence
         if: always()
@@ -69,6 +73,7 @@ jobs:
             integration-tests/identity-profile-e2e/artifacts/ci-safe/summary.md
             integration-tests/identity-profile-e2e/artifacts/ci-safe/logs/**
             integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/kafka-outage-recovery.json
+            integration-tests/identity-profile-e2e/artifacts/ci-safe/evidence/startup-diagnostics.json
           if-no-files-found: warn
           retention-days: 7
 

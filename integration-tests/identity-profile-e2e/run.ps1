@@ -3,6 +3,7 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $here = $PSScriptRoot
 $artifacts = Join-Path $here 'artifacts'
 $ciSafe = Join-Path $artifacts 'ci-safe'
+$startupDiagnostic = Join-Path $artifacts 'evidence/startup-diagnostics.json'
 $validator = Join-Path $here 'validate.ps1'
 $keys = Join-Path $artifacts 'keys'
 $compose = Join-Path $here 'compose.yaml'
@@ -81,6 +82,25 @@ function Wait-Http($url, $seconds = 120) {
         Start-Sleep -Seconds 1
     } while ((Get-Date) -lt $deadline)
     throw "Timed out waiting for $url"
+}
+
+function Wait-ApplicationHealth([ValidateSet('Identity', 'Profile')] [string]$component, [string]$url, [int]$seconds = 120) {
+    try {
+        Wait-Http $url $seconds
+    } catch {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $startupDiagnostic) | Out-Null
+        $powerShellExecutable = Get-PowerShellExecutable
+        & $powerShellExecutable -NoProfile -ExecutionPolicy Bypass -File $validator `
+            -CaptureStartupDiagnostics `
+            -FailedComponent $component `
+            -OutputPath $startupDiagnostic `
+            -IdentityStdoutPath $identityOut `
+            -IdentityStderrPath $identityErr `
+            -ProfileStdoutPath $profileOut `
+            -ProfileStderrPath $profileErr
+        if ($LASTEXITCODE -ne 0) { throw "A04 $component health wait failed; sanitized diagnostic capture failed" }
+        throw "A04 $component health wait failed; sanitized startup diagnostics captured"
+    }
 }
 
 function Wait-DatabaseTable([string]$service, [string]$username, [string]$database, [string]$table, $seconds = 120) {
@@ -196,7 +216,8 @@ try {
     Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
     $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject
     $profileProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $profileOut -RedirectStandardError $profileErr -PassThru
-    Wait-Http "http://127.0.0.1:$identityAppPort/actuator/health"; Wait-Http "http://127.0.0.1:$profileAppPort/actuator/health"
+    Wait-ApplicationHealth 'Identity' "http://127.0.0.1:$identityAppPort/actuator/health"
+    Wait-ApplicationHealth 'Profile' "http://127.0.0.1:$profileAppPort/actuator/health"
     Wait-DatabaseTable 'identity-postgres' 'identity_e2e' 'identity_e2e' 'platform_outbox_event'
     Wait-DatabaseTable 'profile-postgres' 'profile_e2e' 'profile_e2e' 'user_profiles'
     $env:A04_IDENTITY_URL = "http://127.0.0.1:$identityAppPort"; $env:A04_PROFILE_URL = "http://127.0.0.1:$profileAppPort"; $env:A04_KAFKA = "127.0.0.1:$kafkaPort"; $env:A04_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:A04_MAILPIT_URL = "http://127.0.0.1:$mailpitPort"

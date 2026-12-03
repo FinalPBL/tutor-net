@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import subprocess
 import tempfile
 
@@ -28,7 +29,7 @@ def test_suite_asserts_real_service_processes():
         assert marker in suite
 
 
-def run_validator(junit_xml, ci_safe_dir, validate_only=True):
+def run_validator(junit_xml, ci_safe_dir, validate_only=True, startup_diagnostic=None):
     helper = ROOT / "validate.ps1"
     args = [
         "pwsh",
@@ -42,6 +43,8 @@ def run_validator(junit_xml, ci_safe_dir, validate_only=True):
     ]
     if validate_only:
         args.append("-ValidateOnly")
+    if startup_diagnostic is not None:
+        args.extend(["-StartupDiagnosticPath", str(startup_diagnostic)])
     return subprocess.run(
         args,
         capture_output=True,
@@ -143,6 +146,120 @@ def test_validator_removes_unsafe_artifacts_when_unknown_secret_is_found():
         result = run_validator(junit, ci_safe, validate_only=False)
         assert result.returncode != 0
         assert not ci_safe.exists()
+
+
+def test_startup_diagnostics_keep_exception_class_and_stack_but_drop_log_messages():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        profile_stdout = root / "profile.stdout.log"
+        profile_stderr = root / "profile.stderr.log"
+        identity_stdout = root / "identity.stdout.log"
+        identity_stderr = root / "identity.stderr.log"
+        output = root / "startup-diagnostics.json"
+        profile_stdout.write_text(
+            "2026-12-03T00:00:00Z ERROR Application run failed: access_token=do-not-export-this-value\n"
+            "Caused by: org.springframework.beans.factory.BeanCreationException: clientSecret=do-not-export-this-value\n"
+            "\tat com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)\n"
+            "Caused by: java.lang.IllegalStateException: -----BEGIN PRIVATE KEY-----sensitive-content\n"
+            "\tat org.springframework.boot.SpringApplication.run(SpringApplication.java:333)\n"
+        )
+        profile_stderr.write_text("")
+        identity_stdout.write_text("Started IdentityApplication in 2.1 seconds\n")
+        identity_stderr.write_text("")
+        result = subprocess.run(
+            [
+                "pwsh",
+                "-NoProfile",
+                "-File",
+                str(ROOT / "validate.ps1"),
+                "-CaptureStartupDiagnostics",
+                "-FailedComponent",
+                "Profile",
+                "-OutputPath",
+                str(output),
+                "-IdentityStdoutPath",
+                str(identity_stdout),
+                "-IdentityStderrPath",
+                str(identity_stderr),
+                "-ProfileStdoutPath",
+                str(profile_stdout),
+                "-ProfileStderrPath",
+                str(profile_stderr),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        diagnostic = output.read_text()
+        assert "do-not-export-this-value" not in diagnostic
+        assert "sensitive-content" not in diagnostic
+        assert "clientSecret" not in diagnostic
+        payload = json.loads(diagnostic)
+        assert payload["failedComponent"] == "Profile"
+        profile = next(item for item in payload["components"] if item["name"] == "Profile")
+        assert "org.springframework.beans.factory.BeanCreationException" in profile["exceptionClasses"]
+        assert "java.lang.IllegalStateException" in profile["exceptionClasses"]
+        assert "com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)" in profile["stackContext"]
+        assert all("message" not in item for item in payload["components"])
+
+
+def test_startup_failure_workflow_exports_only_sanitized_diagnostics_without_junit():
+    runner = (ROOT / "run.ps1").read_text()
+    workflow = (ROOT.parents[1] / ".github" / "workflows" / "identity-profile-e2e.yml").read_text()
+    assert "Wait-ApplicationHealth 'Profile'" in runner
+    assert "-CaptureStartupDiagnostics" in runner
+    assert "-StartupDiagnosticPath" in workflow
+    assert "artifacts/ci-safe/evidence/startup-diagnostics.json" in workflow
+    assert "A04 JUnit XML is missing" not in workflow
+
+
+def test_startup_failure_exports_diagnostics_without_logs_or_fabricated_junit():
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        junit = root / "junit.xml"
+        ci_safe = root / "ci-safe"
+        diagnostic_path = root / "evidence" / "startup-diagnostics.json"
+        diagnostic_path.parent.mkdir()
+        diagnostic_path.write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 1,
+                    "failedComponent": "Profile",
+                    "components": [
+                        {
+                            "name": "Identity",
+                            "logAvailable": True,
+                            "startupFailed": False,
+                            "startupComplete": True,
+                            "exceptionClasses": [],
+                            "stackContext": [],
+                        },
+                        {
+                            "name": "Profile",
+                            "logAvailable": True,
+                            "startupFailed": True,
+                            "startupComplete": False,
+                            "exceptionClasses": ["java.lang.IllegalStateException"],
+                            "stackContext": ["com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)"],
+                        },
+                    ],
+                }
+            )
+        )
+        secret_marker = "clientSecret=must-never-be-uploaded-123"
+        (root / "profile-service.stderr.log").write_text(secret_marker)
+
+        result = run_validator(junit, ci_safe, validate_only=False, startup_diagnostic=diagnostic_path)
+
+        assert result.returncode != 0
+        assert "junit xml is missing" in (result.stdout + result.stderr).lower()
+        assert (ci_safe / "summary.md").exists()
+        assert (ci_safe / "evidence" / "startup-diagnostics.json").exists()
+        assert not (ci_safe / "junit.xml").exists()
+        assert not list((ci_safe / "logs").glob("*"))
+        assert secret_marker not in "".join(file.read_text() for file in ci_safe.rglob("*.*"))
 
 
 def test_ci_artifact_allowlist_excludes_sensitive_paths():

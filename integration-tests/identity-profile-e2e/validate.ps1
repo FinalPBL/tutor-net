@@ -1,10 +1,18 @@
 param(
-    [Parameter(Mandatory = $true)] [string]$JUnitPath,
-    [Parameter(Mandatory = $true)] [string]$CiSafeDirectory,
+    [string]$JUnitPath,
+    [string]$CiSafeDirectory,
     [string[]]$Secrets = @(),
     [string]$SecretsJson,
     [string]$SecretsJsonBase64,
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [switch]$CaptureStartupDiagnostics,
+    [ValidateSet('Identity', 'Profile')] [string]$FailedComponent,
+    [string]$OutputPath,
+    [string]$StartupDiagnosticPath,
+    [string]$IdentityStdoutPath,
+    [string]$IdentityStderrPath,
+    [string]$ProfileStdoutPath,
+    [string]$ProfileStderrPath
 )
 
 $ErrorActionPreference = 'Stop'
@@ -74,6 +82,93 @@ function Redact-A04Log([string]$Content, [string[]]$ConfiguredSecrets) {
     return $result
 }
 
+function Get-A04StartupComponentDiagnostic([string]$Name, [string[]]$LogPaths) {
+    $available = $false
+    $lines = @()
+    foreach ($path in $LogPaths) {
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            $available = $true
+            $lines += Get-Content -LiteralPath $path -Tail 500
+        }
+    }
+
+    $exceptionClasses = [System.Collections.Generic.List[string]]::new()
+    $stackContext = [System.Collections.Generic.List[string]]::new()
+    foreach ($line in $lines) {
+        if ($line -match '(?:Caused by:\s*|Exception in thread "[^"]+"\s+|^\s*)([A-Za-z_][A-Za-z0-9_.$]*(?:Exception|Error))(?=:|\s|$)') {
+            $className = $Matches[1]
+            if ($className -match '^(?:[A-Za-z_][A-Za-z0-9_$]*\.)+[A-Za-z_][A-Za-z0-9_$]*(?:Exception|Error)$' -and $className -notin $exceptionClasses) {
+                $exceptionClasses.Add($className)
+            }
+        }
+        if ($line -match '^\s*at ((?:[A-Za-z_$][A-Za-z0-9_$]*\.)+[A-Za-z_$][A-Za-z0-9_$]*)\(([^()\r\n]{1,120})\)\s*$') {
+            $className = $Matches[1]
+            $location = $Matches[2]
+            if ($className -match '^(?:com\.tutornet\.|org\.springframework\.|org\.apache\.kafka\.|org\.hibernate\.|java\.|javax\.|jakarta\.)' -and
+                $location -match '^(?:[A-Za-z0-9_$.-]+\.java:\d+|Native Method|Unknown Source)$') {
+                $frame = "$className($location)"
+                if ($frame -notin $stackContext) { $stackContext.Add($frame) }
+            }
+        }
+    }
+
+    [pscustomobject]@{
+        name = $Name
+        logAvailable = $available
+        startupFailed = [bool]($lines -match 'APPLICATION FAILED TO START')
+        startupComplete = [bool]($lines -match '^.*Started [A-Za-z0-9_.$]+ in [0-9.]+ seconds.*$')
+        exceptionClasses = @($exceptionClasses | Select-Object -First 8)
+        stackContext = @($stackContext | Select-Object -First 12)
+    }
+}
+
+function New-A04StartupDiagnostic([string]$Component, [string]$IdentityOut, [string]$IdentityErr, [string]$ProfileOut, [string]$ProfileErr) {
+    [pscustomobject]@{
+        schemaVersion = 1
+        failedComponent = $Component
+        components = @(
+            (Get-A04StartupComponentDiagnostic 'Identity' @($IdentityOut, $IdentityErr)),
+            (Get-A04StartupComponentDiagnostic 'Profile' @($ProfileOut, $ProfileErr))
+        )
+    }
+}
+
+function Assert-A04StartupDiagnostic([string]$Path) {
+    try {
+        $document = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+    } catch {
+        throw 'A04 startup diagnostic is malformed'
+    }
+    $rootProperties = @($document.PSObject.Properties.Name | Sort-Object)
+    if (($rootProperties -join ',') -ne 'components,failedComponent,schemaVersion' -or
+        $document.schemaVersion -ne 1 -or $document.failedComponent -notin @('Identity', 'Profile')) {
+        throw 'A04 startup diagnostic has an invalid schema'
+    }
+    if (@($document.components).Count -ne 2) { throw 'A04 startup diagnostic has an invalid component list' }
+    $componentNames = @($document.components | ForEach-Object { [string]$_.name } | Sort-Object)
+    if (($componentNames -join ',') -ne 'Identity,Profile') { throw 'A04 startup diagnostic has an invalid component list' }
+    foreach ($component in $document.components) {
+        $properties = @($component.PSObject.Properties.Name | Sort-Object)
+        if (($properties -join ',') -ne 'exceptionClasses,logAvailable,name,stackContext,startupComplete,startupFailed' -or
+            $component.name -notin @('Identity', 'Profile') -or
+            $component.logAvailable -isnot [bool] -or $component.startupComplete -isnot [bool] -or
+            $component.startupFailed -isnot [bool] -or
+            $component.exceptionClasses.Count -gt 8 -or $component.stackContext.Count -gt 12) {
+            throw 'A04 startup diagnostic contains an invalid component record'
+        }
+        foreach ($className in $component.exceptionClasses) {
+            if ($className -notmatch '^(?:[A-Za-z_][A-Za-z0-9_$]*\.)+[A-Za-z_][A-Za-z0-9_$]*(?:Exception|Error)$') {
+                throw 'A04 startup diagnostic contains an invalid exception class'
+            }
+        }
+        foreach ($frame in $component.stackContext) {
+            if ($frame -notmatch '^(?:com\.tutornet\.|org\.springframework\.|org\.apache\.kafka\.|org\.hibernate\.|java\.|javax\.|jakarta\.)[A-Za-z0-9_.$]+\((?:[A-Za-z0-9_$.-]+\.java:\d+|Native Method|Unknown Source)\)$') {
+                throw 'A04 startup diagnostic contains an invalid stack frame'
+            }
+        }
+    }
+}
+
 function Assert-A04SafeArtifacts([string]$Directory) {
     if (-not (Test-Path -LiteralPath $Directory -PathType Container)) { throw "Sanitized artifact directory is missing: $Directory" }
     $files = @(Get-ChildItem -LiteralPath $Directory -File -Recurse)
@@ -86,7 +181,7 @@ function Assert-A04SafeArtifacts([string]$Directory) {
     }
 }
 
-function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$SourceArtifacts, [string[]]$ConfiguredSecrets) {
+function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$SourceArtifacts, [string[]]$ConfiguredSecrets, [string]$StartupDiagnostic) {
     if (Test-Path -LiteralPath $Directory) { Remove-Item -LiteralPath $Directory -Recurse -Force }
     New-Item -ItemType Directory -Force -Path (Join-Path $Directory 'logs') | Out-Null
     $stats = $null
@@ -107,11 +202,19 @@ function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$
     $summary += "generatedUtc=$([DateTime]::UtcNow.ToString('o'))"
     $summary = $summary -join [Environment]::NewLine
     Set-Content -LiteralPath (Join-Path $Directory 'summary.md') -Value $summary -Encoding UTF8
-    foreach ($name in @('identity-service.stdout.log', 'identity-service.stderr.log', 'profile-service.stdout.log', 'profile-service.stderr.log')) {
-        $source = Join-Path $SourceArtifacts $name
-        if (Test-Path -LiteralPath $source -PathType Leaf) {
-            $safeName = Join-Path (Join-Path $Directory 'logs') $name
-            Set-Content -LiteralPath $safeName -Value (Redact-A04Log (Get-Content -LiteralPath $source -Raw) $ConfiguredSecrets) -Encoding UTF8
+
+    if (-not [string]::IsNullOrWhiteSpace($StartupDiagnostic) -and (Test-Path -LiteralPath $StartupDiagnostic -PathType Leaf)) {
+        Assert-A04StartupDiagnostic $StartupDiagnostic
+        $safeEvidence = Join-Path $Directory 'evidence'
+        New-Item -ItemType Directory -Force -Path $safeEvidence | Out-Null
+        Copy-Item -LiteralPath $StartupDiagnostic -Destination (Join-Path $safeEvidence 'startup-diagnostics.json') -Force
+    } else {
+        foreach ($name in @('identity-service.stdout.log', 'identity-service.stderr.log', 'profile-service.stdout.log', 'profile-service.stderr.log')) {
+            $source = Join-Path $SourceArtifacts $name
+            if (Test-Path -LiteralPath $source -PathType Leaf) {
+                $safeName = Join-Path (Join-Path $Directory 'logs') $name
+                Set-Content -LiteralPath $safeName -Value (Redact-A04Log (Get-Content -LiteralPath $source -Raw) $ConfiguredSecrets) -Encoding UTF8
+            }
         }
     }
     $recoveryEvidence = Join-Path $SourceArtifacts 'evidence/kafka-outage-recovery.json'
@@ -125,11 +228,23 @@ function Export-A04CiSafeArtifacts([string]$JUnit, [string]$Directory, [string]$
 }
 
 if (-not $ValidateOnly) {
+    if ($CaptureStartupDiagnostics) {
+        if ([string]::IsNullOrWhiteSpace($OutputPath) -or $FailedComponent -notin @('Identity', 'Profile')) {
+            throw 'A04 startup diagnostic capture requires an output path and failed component'
+        }
+        $diagnostic = New-A04StartupDiagnostic $FailedComponent $IdentityStdoutPath $IdentityStderrPath $ProfileStdoutPath $ProfileStderrPath
+        $diagnostic | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $OutputPath -Encoding UTF8
+        Assert-A04StartupDiagnostic $OutputPath
+        return
+    }
+    if ([string]::IsNullOrWhiteSpace($JUnitPath) -or [string]::IsNullOrWhiteSpace($CiSafeDirectory)) {
+        throw 'JUnitPath and CiSafeDirectory are required for A04 validation'
+    }
     try {
-        $stats = Export-A04CiSafeArtifacts $JUnitPath $CiSafeDirectory (Split-Path -Parent $CiSafeDirectory) $Secrets
+        $stats = Export-A04CiSafeArtifacts $JUnitPath $CiSafeDirectory (Split-Path -Parent $CiSafeDirectory) $Secrets $StartupDiagnosticPath
         Assert-A04JUnit $JUnitPath | Out-Null
     } catch {
-        if ($_.Exception.Message -match 'detected in sanitized artifact|Sensitive artifact filename') {
+        if ($_.Exception.Message -match 'detected in sanitized artifact|Sensitive artifact filename|startup diagnostic') {
             if (Test-Path -LiteralPath $CiSafeDirectory) { Remove-Item -LiteralPath $CiSafeDirectory -Recurse -Force }
         }
         throw
