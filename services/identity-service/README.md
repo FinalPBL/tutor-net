@@ -57,7 +57,8 @@ Tài liệu gồm ba phần chính:
 - Path được decode trước khi so khớp, nên URL percent-encode không vượt được giới hạn.
 - **Sai mật khẩu hiện tại** (đổi mật khẩu, username, email, tự vô hiệu hoá, liên kết/gỡ Google):
   tối đa **5 lần sai/15 phút/tài khoản**, quá thì trả 429 `AUTH_RATE_LIMITED` + `Retry-After`
-  và không chạy bcrypt (FR-ID17). Bộ đếm theo instance.
+  và không chạy bcrypt (FR-ID17). Bộ đếm theo instance. Mỗi lần thử được **giữ chỗ trước khi
+  chạy bcrypt**, nên gửi nhiều request song song cũng không vượt quá 5 lần.
 
 ### 1.5. Quản lý phiên, quản trị và phân quyền
 - Xem/thu hồi một phiên, các phiên khác hoặc tất cả phiên; admin xem/thu hồi phiên người khác.
@@ -104,7 +105,7 @@ Chi tiết: [api-identify.md](docs/identity/api-identify.md), [openapi.yaml](doc
 | 2 | (Do bản sửa đợt 2 gây ra) đăng ký lại bị bỏ qua khi link còn hạn | Chiếm tài khoản trước: nạn nhân bấm link xác minh cũ → tài khoản được xác minh với mật khẩu của kẻ tấn công | Bỏ cách đó; đăng ký lại luôn huỷ mật khẩu và link xác minh |
 | 3 | Đổi email: throttle chỉ áp dụng cho cùng địa chỉ (bản sửa đợt 2) | Người dùng đã đăng nhập gửi mail không giới hạn tới mọi địa chỉ | 1 mail/60 giây/user; địa chỉ khác trong 60 giây trả 409 thay vì báo thành công giả |
 | 4 | Job dọn tài khoản giữ tài khoản còn link hợp lệ mãi mãi | Ai cũng xin được link → chiếm giữ email vô thời hạn, chặn chủ email đăng nhập Google | Giới hạn cứng 7 ngày |
-| 5 | Không giới hạn số lần sai mật khẩu hiện tại (SRS FR-ID17) | Có access token bị lộ là dò được mật khẩu không giới hạn | 5 lần sai/15 phút/tài khoản, trả 429 |
+| 5 | Không giới hạn số lần sai mật khẩu hiện tại (SRS FR-ID17) | Có access token bị lộ là dò được mật khẩu không giới hạn | 5 lần sai/15 phút/tài khoản, trả 429; giữ chỗ trước bcrypt nên request song song không lọt |
 | 6 | Bcrypt chạy khi đang giữ khoá quản trị toàn cục (SRS kế hoạch mục 2) | Một người dùng gọi tự vô hiệu hoá/liên kết Google liên tục làm tắc mọi đăng nhập Google và thao tác admin | Kiểm tra mật khẩu trước khi lấy khoá, kiểm tra lại phiên sau khi lấy khoá |
 | 7 | Một dòng mail không giải mã được làm nghẽn hàng đợi (SRS kế hoạch mục 7) | Đổi khoá mã hoá hoặc dữ liệu hỏng → không email nào được gửi đến khi dòng đó hết hạn | Claim và giải mã tách riêng; dòng hỏng bị xoá và ghi log, hàng đợi chạy tiếp |
 
