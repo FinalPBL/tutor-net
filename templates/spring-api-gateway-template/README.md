@@ -1,6 +1,8 @@
 # Spring API Gateway Template
 
-**STATUS: PLANNED / NOT YET IMPLEMENTED**
+**STATUS: RESERVED / NO DUPLICATE APPLICATION**
+
+The purpose-built [Gateway implementation](../../gateway/api-gateway/README.md) is now the executable reference under the accepted [ADR](../../docs/adr/0002-spring-cloud-api-gateway.md). Extract a reusable template only when another Gateway needs it; never clone the backend template. The original planning notes follow.
 
 This template is reserved for a future edge gateway component.
 It requires a separate architecture and design Goal before implementation.

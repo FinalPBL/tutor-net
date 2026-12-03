@@ -11,6 +11,7 @@ import com.tutornet.profile.platform.security.CurrentActorProvider;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -84,6 +85,7 @@ public class ClientLogIngestionService {
             Map<String, Object> enrichedMetadata = new LinkedHashMap<>(metadata);
             enrichedMetadata.put("serviceName", serviceName);
             enrichedMetadata.put("environment", environment);
+            Map<String, Object> immutableMetadata = Collections.unmodifiableMap(new LinkedHashMap<>(enrichedMetadata));
 
             logger.log(new PlatformLogEvent(
                     timestamp,
@@ -104,7 +106,7 @@ public class ClientLogIngestionService {
                     null,
                     null,
                     null,
-                    Map.copyOf(enrichedMetadata)));
+                    immutableMetadata));
         }
     }
 

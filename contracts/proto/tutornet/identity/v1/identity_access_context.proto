@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package tutornet.identity.v1;
+
+option java_multiple_files = true;
+option java_package = "com.tutornet.contracts.identity.v1";
+option java_outer_classname = "IdentityAccessContextProto";
+
+// Private access-context lookup used by Profile for fail-closed authorization.
+service IdentityAccessService {
+  rpc GetAccessContext(GetAccessContextRequest) returns (GetAccessContextResponse);
+}
+
+message GetAccessContextRequest {
+  // Canonical lowercase UUID text, for example 123e4567-e89b-12d3-a456-426614174000.
+  string user_id = 1;
+}
+
+message GetAccessContextResponse {
+  // The Identity-owned account identifier.
+  string user_id = 1;
+  // Current role membership. Values retain the existing REST representation.
+  repeated string roles = 2;
+  // True only when the account is eligible for access under Identity's rules.
+  bool account_enabled = 3;
+  // Current access-context version, corresponding to Identity's row version.
+  int64 version = 4;
+}

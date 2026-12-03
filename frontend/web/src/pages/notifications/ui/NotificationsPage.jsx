@@ -1,0 +1,99 @@
+import { useId, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
+import { useNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead } from '@/entities/notification'
+import { getApplications, getRecommendedOpportunities, useOffers } from '@/entities/opportunity'
+import { useConversations, openOpportunityConversation } from '@/entities/conversation'
+import { useFeedPosts } from '@/features/feed'
+import { Avatar, BellIcon, Card, CheckIcon, MessageIcon, PillButton } from '@/shared/ui'
+import { handleTabKeyDown } from '@/shared/utils/tabKeyboard'
+import { formatMessageDate, formatMessageTime, formatConversationDate } from '@/shared/utils/messageDate'
+import { ROUTES } from '@/shared/config'
+import { AppHeader } from '@/widgets/app-header'
+import { HomeLayout } from '@/widgets/home-layout'
+import { ProfileSidebar } from '@/widgets/profile-sidebar'
+import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedOpportunities'
+import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
+import { getMessagingView, rememberMessagingView } from '@/pages/messaging/model/messagingViewState'
+import { groupNotifications, presentNotification } from '../model/notificationPresentation'
+import logoSrc from '@/shared/assets/logo.png'
+import './notifications.css'
+
+export function NotificationsPage() {
+  const user = getCurrentUser()
+  const notifications = useNotifications()
+  const applications = useOffers(getApplications())
+  const posts = useFeedPosts()
+  const conversations = useConversations()
+  const [tab, setTab] = useState('all')
+  const tabsId = useId()
+  const navigate = useNavigate()
+  const unread = getUnreadNotificationCount(notifications, user.id)
+  const context = { user, people: NETWORK_PEOPLE, posts, applications, conversations }
+  const visible = selectNotifications(notifications, user.id, tab === 'unread')
+  function openConversation(item, view) {
+    const id = view.conversation?.id ?? openOpportunityConversation(view.post, NETWORK_PEOPLE)
+    if (!id) return
+    const conversation = conversations.find(conversation => conversation.id === id)
+    rememberMessagingView({ ...getMessagingView(), activeId: id, folder: conversation?.folder ?? 'focused', search: '' })
+    setNotificationRead(item.id, user.id)
+    navigate(ROUTES.messaging)
+  }
+  function open(item, view) {
+    if (view.conversation) openConversation(item, view)
+    else {
+      setNotificationRead(item.id, user.id)
+      navigate(ROUTES.opportunityDetail(view.post.request.id), { state: { origin: 'notifications' } })
+    }
+  }
+
+  return <div className="notifications-page">
+    <HomeLayout
+      header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
+      left={<ProfileSidebar user={user} applications={applications} />}
+      right={<div className="space-y-4">
+        <RecommendedOpportunities opportunities={getRecommendedOpportunities(posts, applications)} applications={applications} showPricingContext onApply={request => navigate(ROUTES.opportunityDetail(request.id), { state: { origin: 'notifications' } })} />
+        <YourApplications applications={applications} />
+      </div>}
+      center={<Card padding="flush" className="overflow-hidden">
+        <header className="notifications-heading">
+          <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
+          <button type="button" className="notifications-mark-all" disabled={!unread} onClick={() => markAllNotificationsRead(user.id)}>Mark all as read</button>
+        </header>
+        <div className="notifications-tabs" role="tablist" aria-label="Notification filters" onKeyDown={handleTabKeyDown}>
+          {['all', 'unread'].map(value => <button type="button" key={value} role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)}>{value === 'all' ? 'All' : `Unread (${unread})`}</button>)}
+        </div>
+        <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="notifications-panel">
+          {!visible.length ? <div className="px-5 py-12 text-center"><span className="inline-flex rounded-full bg-primary/10 p-4 text-primary"><BellIcon /></span><h2 className="mt-4 font-semibold">You’re all caught up</h2><p role="status" className="mt-2 text-sm text-stone-500">{tab === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p></div> :
+            groupNotifications(visible).map(([label, items]) => <section key={label} aria-label={label}>
+              <h2 className="notifications-group-heading">{label}</h2>
+              <ul>{items.map(item => {
+                const view = presentNotification(item, context)
+                return <li key={item.id} data-notification-id={item.id} className={`notification-row ${!item.isRead ? 'is-unread' : ''}`}>
+                  <div className="notification-avatar">
+                    {!item.isRead && <span className="notification-unread-dot" aria-hidden="true" />}
+                    {view ? <Avatar initials={view.actor.initials} name={view.actor.name} userId={view.actor.id} /> : <span className="text-stone-500"><BellIcon /></span>}
+                    {view && <span className={`notification-type-icon ${view.post ? 'is-accepted' : ''}`} aria-hidden="true">{view.post ? <CheckIcon size="small" /> : <MessageIcon size="small" />}</span>}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.post
+                      ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
+                      : <><strong>{view.actor.name}</strong> sent you a message.</>}</button> : <p className="text-sm text-stone-600">This notification’s content is no longer available.</p>}
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+                      <time dateTime={item.createdAt} title={`${formatMessageDate(item.createdAt)} · ${formatMessageTime(item.createdAt)} (Vietnam time)`}>{formatConversationDate(item.createdAt)}</time>
+                      {!item.isRead && <span className="font-semibold text-primary">Unread</span>}
+                    </div>
+                    <div className="notification-actions">
+                      {view && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
+                      {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
+                      <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>
+                    </div>
+                  </div>
+                </li>
+              })}</ul>
+            </section>)}
+        </div>
+      </Card>}
+    />
+  </div>
+}

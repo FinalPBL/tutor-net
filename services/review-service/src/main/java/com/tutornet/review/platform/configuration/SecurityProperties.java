@@ -1,0 +1,23 @@
+package com.tutornet.review.platform.configuration;
+
+import java.util.List;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties("platform.security")
+public record SecurityProperties(
+        Mode mode,
+        boolean corsEnabled,
+        List<String> corsAllowedOrigins,
+        String jwtIssuerUri,
+        boolean permitPrometheusUnauthenticated) {
+    public SecurityProperties {
+        if (mode == null) mode = Mode.DENY_ALL;
+        if (corsAllowedOrigins == null) corsAllowedOrigins = List.of();
+    }
+
+    public enum Mode {
+        DENY_ALL,
+        PERMIT_ALL,
+        JWT
+    }
+}

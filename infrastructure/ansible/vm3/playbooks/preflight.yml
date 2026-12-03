@@ -1,0 +1,48 @@
+---
+- name: VM3 read-only preflight
+  hosts: vm3
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require explicit read-only authorization and keep apply disabled
+      ansible.builtin.assert:
+        that:
+          - vm3_live_inventory_authorized | default(false) is sameas true
+          - vm3_apply_enabled | default(false) is sameas false
+          - vm3_target_hostname | default('', true) | length > 0
+        fail_msg: >-
+          An owner-approved read-only inventory authorization is required; Phase 1
+          apply remains disabled.
+
+    - name: Gather host facts only after explicit authorization
+      ansible.builtin.setup:
+        gather_subset:
+          - '!all'
+          - '!min'
+          - platform
+          - mounts
+        filter:
+          - ansible_hostname
+          - ansible_fqdn
+          - ansible_os_family
+          - ansible_kernel
+          - ansible_architecture
+          - ansible_mounts
+      no_log: true
+
+    - name: Verify approved host identity before emitting evidence
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.hostname == vm3_target_hostname
+        fail_msg: Host identity does not match the approved inventory; stop.
+
+    - name: Emit sanitized host facts only
+      ansible.builtin.debug:
+        msg:
+          hostname: "{{ ansible_facts.hostname | default('UNKNOWN') }}"
+          fqdn: "{{ ansible_facts.fqdn | default('UNKNOWN') }}"
+          os_family: "{{ ansible_facts.os_family | default('UNKNOWN') }}"
+          kernel: "{{ ansible_facts.kernel | default('UNKNOWN') }}"
+          architecture: "{{ ansible_facts.architecture | default('UNKNOWN') }}"
+          mount_points: "{{ ansible_facts.mounts | default([]) | map(attribute='mount') | list }}"
+          note: "Credentials, keys, payloads, rows, object contents, and private config are excluded."

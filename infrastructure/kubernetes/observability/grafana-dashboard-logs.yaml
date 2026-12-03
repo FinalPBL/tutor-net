@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tutornet-grafana-dashboard-logs
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+    tutornet.io/dashboard-scope: observability
+    app.kubernetes.io/part-of: tutornet
+  annotations:
+    grafana.com/dashboard-title: TutorNET logs and trace readiness
+    tutornet.io/verification: static-json-only
+data:
+  tutornet-logs-and-traces.json: |
+      {
+        "annotations": {"list": []},
+        "editable": false,
+        "graphTooltip": 0,
+        "panels": [
+          {
+            "datasource": {"type": "loki", "uid": "tutornet-loki"},
+            "gridPos": {"h": 14, "w": 24, "x": 0, "y": 0},
+            "id": 1,
+            "options": {"deduplication": true, "legend": {"calcs": [], "displayMode": "hidden", "placement": "bottom"}},
+            "targets": [{"expr": "{namespace=\"tutornet-staging\"}", "queryType": "range", "refId": "A"}],
+            "title": "Staging container logs (namespace label mapping pending verification)",
+            "type": "logs"
+          },
+          {
+            "datasource": {"type": "text", "uid": "-100"},
+            "gridPos": {"h": 6, "w": 24, "x": 0, "y": 14},
+            "id": 2,
+            "options": {"content": "The Loki query is a conservative placeholder: verify the Collector/Loki label mapping before relying on namespace or service selectors. CAP-18 client logs are log records, not distributed traces. Distributed traces require application OTLP instrumentation and configured export; this dashboard does not claim live ingestion.", "mode": "markdown"},
+            "title": "Logs versus distributed traces",
+            "type": "text"
+          }
+        ],
+        "schemaVersion": 39,
+        "tags": ["tutornet", "observability", "trace-pending"],
+        "templating": {"list": []},
+        "time": {"from": "now-1h", "to": "now"},
+        "timepicker": {},
+        "title": "TutorNET logs and trace readiness",
+        "version": 2
+      }

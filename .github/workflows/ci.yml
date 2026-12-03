@@ -467,11 +467,56 @@ jobs:
           cache: maven
           cache-dependency-path: services/${{ matrix.service }}/pom.xml
 
-      - name: Maven clean verify
+      - name: Build and verify C02 Skill provider
+        if: matrix.service == 'marketplace-service'
+        working-directory: services/skill-service
         shell: bash
         run: |
           chmod +x ./mvnw
           ./mvnw -U -B -ntp clean verify
+
+      - name: Assert C02 Skill provider JAR
+        if: matrix.service == 'marketplace-service'
+        shell: bash
+        run: test -f "${GITHUB_WORKSPACE}/services/skill-service/target/skill-service-0.1.0-SNAPSHOT.jar"
+
+      - name: Build and verify C04 Identity provider
+        if: matrix.service == 'profile-service'
+        working-directory: services/identity-service
+        shell: bash
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -U -B -ntp clean verify
+
+      - name: Assert C04 Identity provider JAR
+        if: matrix.service == 'profile-service'
+        shell: bash
+        run: test -f "${GITHUB_WORKSPACE}/services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar"
+
+      - name: Maven clean verify
+        if: matrix.service != 'marketplace-service' && matrix.service != 'profile-service'
+        shell: bash
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -U -B -ntp clean verify
+
+      - name: Marketplace Maven clean verify with C02 provider
+        if: matrix.service == 'marketplace-service'
+        shell: bash
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -U -B -ntp \
+            "-Dc03.skill.jar=${{ github.workspace }}/services/skill-service/target/skill-service-0.1.0-SNAPSHOT.jar" \
+            clean verify
+
+      - name: Profile Maven clean verify with C04 provider
+        if: matrix.service == 'profile-service'
+        shell: bash
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -U -B -ntp \
+            "-Dc05.identity.jar=${{ github.workspace }}/services/identity-service/target/identity-service-0.1.0-SNAPSHOT.jar" \
+            clean verify
 
       - name: Require DatabaseMigrationIT execution
         shell: bash

@@ -1,0 +1,73 @@
+# Safe Phase 1 defaults. Replace only in an owner-controlled private inventory after
+# read-only identity, storage, network, version and backup evidence is approved.
+vm3_apply_enabled: false
+vm3_apply_authorized: false
+vm3_live_inventory_authorized: false
+vm3_owner: ansible-systemd
+vm3_external_source_cidrs: []
+
+# Host identity and mounts are intentionally unknown; never guess an endpoint.
+vm3_target_hostname: null
+vm3_postgresql_data_mount: null
+vm3_pgbouncer_config_mount: null
+vm3_kafka_metadata_mount: null
+vm3_kafka_logs_mount: null
+# These become true only after read-only mount/UUID/capacity evidence is approved.
+vm3_kafka_metadata_mount_persistent: false
+vm3_kafka_logs_mount_persistent: false
+vm3_redis_data_mount: null
+vm3_minio_data_mount: null
+vm3_backup_staging_mount: null
+
+# Kafka must be KRaft, but all live identity and compatibility values require evidence.
+vm3_kafka_process_roles: null
+vm3_kafka_node_id: null
+vm3_kafka_controller_quorum_voters: null
+vm3_kafka_metadata_log_dir: null
+vm3_kafka_log_dirs: []
+# Complete bind listeners; advertised.listeners below is client-only.
+vm3_kafka_listeners: null
+vm3_kafka_advertised_listeners: null
+vm3_kafka_listener_security_protocol_map: null
+# Listener-name variables contain names only, never NAME://host:port endpoints.
+vm3_kafka_inter_broker_listener_name: null
+vm3_kafka_controller_listener_names: null
+# One-node internal-topic settings stay unknown until the future apply gate is approved.
+vm3_kafka_offsets_topic_replication_factor: null
+vm3_kafka_transaction_state_log_replication_factor: null
+vm3_kafka_transaction_state_log_min_isr: null
+# Runtime metadata/log directories must be on the corresponding mounts above.
+# Never use /tmp or a container overlay for either value.
+vm3_kafka_tls_policy: null
+vm3_kafka_auth_policy: null
+vm3_kafka_acl_policy: null
+vm3_kafka_version: null
+vm3_kafka_artifact_digest: null
+vm3_kafka_server_properties_path: null
+vm3_kafka_cluster_id: null
+
+# Runtime executables/configuration are selected only after live compatibility review.
+vm3_postgresql_exec: null
+vm3_postgresql_service_user: null
+vm3_pgbouncer_exec: null
+vm3_pgbouncer_service_user: null
+vm3_pgbouncer_config_path: null
+vm3_kafka_exec: null
+vm3_kafka_service_user: null
+vm3_redis_exec: null
+vm3_redis_service_user: null
+vm3_redis_config_path: null
+vm3_minio_exec: null
+vm3_minio_service_user: null
+vm3_minio_config_dir: null
+
+# Security, backup, and retention are required before any future apply.
+vm3_backup_exec: null
+vm3_backup_service_user: null
+vm3_backup_schedule: null
+vm3_backup_offhost_target: null
+vm3_backup_encryption_policy: null
+vm3_backup_key_custody: null
+vm3_backup_retention_policy: null
+vm3_backup_rpo: null
+vm3_backup_rto: null

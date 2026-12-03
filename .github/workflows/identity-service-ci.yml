@@ -1,0 +1,89 @@
+name: Identity Service CI
+
+on:
+  push:
+    paths:
+      - 'services/identity-service/src/**'
+      - 'services/identity-service/pom.xml'
+      - 'services/identity-service/.mvn/**'
+      - 'services/identity-service/mvnw'
+      - 'services/identity-service/mvnw.cmd'
+      - '.github/workflows/identity-service-ci.yml'
+  pull_request:
+    paths:
+      - 'services/identity-service/src/**'
+      - 'services/identity-service/pom.xml'
+      - 'services/identity-service/.mvn/**'
+      - 'services/identity-service/mvnw'
+      - 'services/identity-service/mvnw.cmd'
+      - '.github/workflows/identity-service-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Java 21 / PostgreSQL Testcontainers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/identity-service
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 21 and Maven cache
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: services/identity-service/pom.xml
+
+      - name: Verify service
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Confirm PostgreSQL tests ran
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          expected = {"AuthenticationFlowIT", "DatabaseMigrationIT", "PlatformPersistenceIT", "TemplateRuntimeIT"}
+          found = set()
+          for report in Path("target/failsafe-reports").glob("TEST-*.xml"):
+              suite = ET.parse(report).getroot()
+              name = suite.attrib["name"].rsplit(".", 1)[-1]
+              if name in expected:
+                  tests = int(suite.attrib["tests"])
+                  skipped = int(suite.attrib.get("skipped", "0"))
+                  failures = int(suite.attrib.get("failures", "0")) + int(suite.attrib.get("errors", "0"))
+                  if tests == 0 or skipped != 0 or failures != 0:
+                      raise SystemExit(f"{name}: tests={tests}, skipped={skipped}; PostgreSQL tests must run")
+                  found.add(name)
+                  print(f"{name}: {tests} tests executed, none skipped")
+          if found != expected:
+              raise SystemExit(f"Missing PostgreSQL test reports: {sorted(expected - found)}")
+          PYTHON
+
+      - name: Upload test, coverage, and dependency reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: identity-verification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            services/identity-service/target/surefire-reports/
+            services/identity-service/target/failsafe-reports/
+            services/identity-service/target/site/jacoco/
+            services/identity-service/target/classes/META-INF/sbom/application.cdx.json
+          if-no-files-found: warn
+          retention-days: 14

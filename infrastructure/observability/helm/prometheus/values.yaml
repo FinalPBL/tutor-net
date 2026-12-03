@@ -1,0 +1,190 @@
+# Phase 3 provisional values for prometheus-community/prometheus 25.27.0.
+# VERIFY_BEFORE_DEPLOY: validate the chart index and values schema, then render
+# before sync. These values are static desired state, not live proof.
+
+replicaCount: 1
+
+rbac:
+  create: false
+
+alertmanager:
+  enabled: true
+  replicaCount: 1
+  automountServiceAccountToken: false
+  persistence:
+    enabled: true
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+  service:
+    type: ClusterIP
+
+server:
+  replicaCount: 1
+  retention: 7d
+  automountServiceAccountToken: false
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - tutornet-prometheus-alertmanager.observability.svc.cluster.local:9093
+  service:
+    type: ClusterIP
+    # Service port 80 maps to the Prometheus pod's native HTTP port 9090.
+    servicePort: 80
+  persistentVolume:
+    enabled: true
+    storageClass: local-path
+    accessModes:
+      - ReadWriteOnce
+    size: 20Gi
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 768Mi
+  readinessProbe:
+    httpGet:
+      path: /-/ready
+      port: 9090
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  livenessProbe:
+    httpGet:
+      path: /-/healthy
+      port: 9090
+    initialDelaySeconds: 30
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+# VERIFY_BEFORE_DEPLOY: confirm the chart's configmap-reload key and image
+# schema for 25.27.0 before enabling in a cluster.
+configmapReload:
+  prometheus:
+    enabled: true
+
+serviceAccounts:
+  server:
+    create: true
+    automountServiceAccountToken: false
+
+kube-state-metrics:
+  enabled: false
+
+prometheus-node-exporter:
+  enabled: false
+
+prometheus-pushgateway:
+  enabled: false
+
+# Do not expose Prometheus through Ingress, NodePort, or LoadBalancer.
+# Alertmanager remains internal and has no external receiver secret.
+serverFiles:
+  prometheus.yml:
+    rule_files:
+      - /etc/config/alerting_rules.yml
+    # Override chart defaults so only the explicit static targets below are
+    # scraped; no Kubernetes service discovery or API token is needed.
+    scrape_configs:
+      - job_name: prometheus
+        static_configs:
+          - targets:
+              - tutornet-prometheus-server.observability.svc.cluster.local:80
+            labels:
+              service: prometheus
+              namespace: observability
+      - job_name: alertmanager
+        static_configs:
+          - targets:
+              - tutornet-prometheus-alertmanager.observability.svc.cluster.local:9093
+            labels:
+              service: alertmanager
+              namespace: observability
+      - job_name: otel-collector
+        static_configs:
+          - targets:
+              - otel-collector.observability.svc.cluster.local:8888
+            labels:
+              service: otel-collector
+              namespace: observability
+      - job_name: loki
+        static_configs:
+          - targets:
+              - tutornet-loki.observability.svc.cluster.local:3100
+            labels:
+              service: loki
+              namespace: observability
+      - job_name: tempo
+        static_configs:
+          - targets:
+              - tutornet-tempo.observability.svc.cluster.local:3100
+            labels:
+              service: tempo
+              namespace: observability
+      # PENDING: this Profile Service endpoint, DNS/security path, and metric
+      # schema are desired state only; no auth or TLS bypass is configured.
+      # PENDING_DISABLED_PROFILE_SCRAPE: enable only after security,
+      # reachability, metric schema, and owner approval are verified.
+      # - job_name: profile-service
+      #   metrics_path: /actuator/prometheus
+      #   static_configs:
+      #     - targets:
+      #         - profile-service.tutornet-staging.svc.cluster.local:8080
+  alerting_rules.yml:
+    groups:
+      - name: observability-safe
+        rules:
+          # Rationale: built-in scrape health only; no business or storage metric.
+          - alert: ObservabilityScrapeTargetDown
+            expr: up == 0
+            for: 5m
+            annotations:
+              severity: warning
+              service: observability
+              component: scrape-target
+              runbook_url: https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusdown/
+          # Rationale: built-in configuration health only; no invented metric.
+          - alert: PrometheusConfigReloadFailure
+            expr: prometheus_config_last_reload_successful == 0
+            for: 5m
+            annotations:
+              severity: critical
+              service: prometheus
+              component: configuration
+              runbook_url: https://runbooks.prometheus-operator.dev/runbooks/prometheus/prometheusconfigreloadfailure/
+          # PENDING: verify the Spring/Micrometer schema and service label
+          # after a rendered scrape. Threshold is 5% for 10m to avoid paging
+          # on a short-lived response spike; this uses only standard HTTP
+          # request counters and makes no business-metric claim.
+          - alert: SpringMicrometerHttp5xxRateHigh
+            expr: >-
+              sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+              /
+              sum by (service) (rate(http_server_requests_seconds_count[5m]))
+              > 0.05
+            for: 10m
+            annotations:
+              severity: warning
+              service: spring-micrometer
+              component: http-server
+              runbook_url: https://runbooks.prometheus-operator.dev/runbooks/general/
+          # PENDING: verify Collector 0.111.0 exporter metric names/labels in
+          # the rendered target. Any non-zero send-failure rate for 5m means
+          # telemetry is being rejected or lost; no storage/Kafka metric is
+          # inferred from this exporter signal.
+          - alert: OtelCollectorExporterSendFailures
+            expr: >-
+              sum(rate(otelcol_exporter_send_failed_spans[5m])) > 0
+              or
+              sum(rate(otelcol_exporter_send_failed_log_records[5m])) > 0
+            for: 5m
+            annotations:
+              severity: warning
+              service: otel-collector
+              component: exporter
+              runbook_url: https://runbooks.prometheus-operator.dev/runbooks/general/

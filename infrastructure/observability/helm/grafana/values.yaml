@@ -1,0 +1,143 @@
+# Phase 3 provisional values for grafana/grafana 8.5.12.
+# VERIFY_BEFORE_DEPLOY: validate chart index/schema and render output. This
+# file contains no credential values and does not prove Grafana is installed.
+
+replicas: 1
+
+rbac:
+  create: false
+
+# Grafana uses file-mounted dashboards and does not need a Kubernetes API token.
+automountServiceAccountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+
+persistence:
+  enabled: true
+  storageClassName: local-path
+  accessModes:
+    - ReadWriteOnce
+  size: 2Gi
+
+# Existing Secret reference only. The Secret is provisioned out-of-band; no
+# username/password is committed here.
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 250m
+    memory: 512Mi
+
+readinessProbe:
+  httpGet:
+    path: /api/health
+    port: 3000
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+livenessProbe:
+  httpGet:
+    path: /api/health
+    port: 3000
+  initialDelaySeconds: 30
+  periodSeconds: 20
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: tutornet-prometheus
+        type: prometheus
+        access: proxy
+        # The Service exposes port 80 and selects the Prometheus pod's port 9090.
+        url: http://tutornet-prometheus-server.observability.svc.cluster.local
+        isDefault: true
+        editable: false
+      - name: Loki
+        uid: tutornet-loki
+        type: loki
+        access: proxy
+        url: http://tutornet-loki.observability.svc.cluster.local:3100
+        editable: false
+        # PENDING: verify Loki OTLP attribute-to-label mapping before relying
+        # on this derived field. The matcher accepts only a JSON traceId made
+        # of hexadecimal characters; trace IDs are not Loki index labels.
+        jsonData:
+          derivedFields:
+            - name: TraceID
+              matcherRegex: '"traceId"\s*:\s*"([A-Fa-f0-9]{32})"'
+              datasourceUid: tutornet-tempo
+              url: '${__value.raw}'
+              urlDisplayLabel: View trace
+      - name: Tempo
+        uid: tutornet-tempo
+        type: tempo
+        access: proxy
+        url: http://tutornet-tempo.observability.svc.cluster.local:3100
+        editable: false
+        jsonData:
+          httpMethod: GET
+          tracesToLogs:
+            datasourceUid: tutornet-loki
+            filterByTraceID: true
+            filterBySpanID: true
+            # Keep only stable, low-cardinality resource dimensions here.
+            tags:
+              - service.name
+              - service.namespace
+              - deployment.environment
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: tutornet-overview
+        orgId: 1
+        folder: TutorNET
+        type: file
+        disableDeletion: false
+        editable: false
+        options:
+          path: /var/lib/grafana/dashboards/overview
+      - name: tutornet-logs
+        orgId: 1
+        folder: TutorNET
+        type: file
+        disableDeletion: false
+        editable: false
+        options:
+          path: /var/lib/grafana/dashboards/logs
+
+extraConfigmapMounts:
+  - name: tutornet-dashboard-overview
+    mountPath: /var/lib/grafana/dashboards/overview
+    configMap: tutornet-grafana-dashboard-overview
+    readOnly: true
+    optional: false
+  - name: tutornet-dashboard-logs
+    mountPath: /var/lib/grafana/dashboards/logs
+    configMap: tutornet-grafana-dashboard-logs
+    readOnly: true
+    optional: false
+
+sidecar:
+  dashboards:
+    enabled: false
+
+# No public ingress, NodePort, or LoadBalancer is configured.

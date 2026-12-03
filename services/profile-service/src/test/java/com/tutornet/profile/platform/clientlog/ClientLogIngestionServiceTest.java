@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -93,5 +94,33 @@ class ClientLogIngestionServiceTest {
         assertThat(events.get(0).timestamp()).isEqualTo(now);
         assertThat(events.get(1).timestamp()).isEqualTo(now);
         assertThat(events.get(2).timestamp()).isEqualTo(validTs);
+    }
+
+    @Test
+    void preservesAcceptedNullMetadataValues() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        Instant now = Instant.parse("2026-09-08T10:00:00Z");
+        ClientLogIngestionService service = new ClientLogIngestionService(
+                logger,
+                new LogSanitizer(),
+                Clock.fixed(now, ZoneId.of("UTC")),
+                new ObservabilityProperties(
+                        Duration.ofSeconds(1),
+                        Duration.ofMillis(500),
+                        new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024)),
+                null,
+                "profile-service",
+                "test");
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("nullable", null);
+        metadata.put("present", "value");
+
+        org.assertj.core.api.Assertions.assertThatCode(() -> service.ingest(
+                        List.of(new ClientLogEntryRequest(now, "info", "accepted metadata", "test", metadata))))
+                .doesNotThrowAnyException();
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().metadata()).containsEntry("nullable", null).containsEntry("present", "value");
     }
 }

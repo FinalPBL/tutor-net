@@ -17,6 +17,14 @@ infrastructure/
 
 ---
 
+## VM3 Phase 1 ownership
+
+VM3 business PostgreSQL, PgBouncer, Redis, Kafka and MinIO remain outside K3s
+and Argo CD. The [VM3 validation package](ansible/vm3/README.md) and
+[ownership ADR](../docs/adr/0002-vm3-stateful-runtime-ownership.md) contain the
+source-only contract. They install nothing and authorize no live operation.
+H3 telemetry and its approved VM2 PVCs retain their existing ownership.
+
 ## What Lives Here
 
 ### infrastructure/compose/
@@ -73,9 +81,18 @@ Observability stack configuration:
 
 ## Current State
 
-No infrastructure artifacts have been created yet.
-Populate subdirectories only when concrete infrastructure is needed for
-a running service or integration environment.
+Concrete observability artifacts now exist under `infrastructure/observability/`
+and `infrastructure/kubernetes/`, including provisional Helm values, Argo CD
+Application declarations, Kustomize resources, dashboards, alert rules,
+NetworkPolicies, and static verification and deployment-handoff documentation.
+The Collector uses a token-automount-disabled ServiceAccount without RBAC; its
+log metadata comes from file paths. These are desired-state artifacts only;
+they do not imply Argo synchronization, cluster admission, or live telemetry.
 
-Do not create deployment stacks for all 13 services prematurely.
-Infrastructure is created when services are implemented and need to run.
+The H3 workloads and their local-path PVCs are scoped to VM2's K3s cluster.
+VM3 retains PostgreSQL, Redis, MinIO, and Kafka; H3 does not relocate those
+services or depend on VM3 storage. The six child Applications are manual-sync;
+the root Application may auto-sync only the child declarations. See
+`observability/DEPLOYMENT-RUNBOOK.md` for preflight, capacity, Tailscale
+prerequisites, and sync order. Do not create deployment stacks for all 13
+services prematurely.

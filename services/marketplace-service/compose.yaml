@@ -1,0 +1,2 @@
+# Placeholder by design.
+# Add only the local dependencies this service actually needs (PostgreSQL, Redis, Kafka, etc.).

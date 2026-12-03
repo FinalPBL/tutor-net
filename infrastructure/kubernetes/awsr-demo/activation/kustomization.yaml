@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Explicit AWS demo activation. The companion validator must pass before apply;
+# this overlay intentionally contains owner-supplied input gates.
+resources:
+  - ../namespaces.yaml
+  - ../apps
+  - ../stateful
+  - ../edge
+  - ../policies.yaml
+  - ../gitops/observability-applications.yaml
+patches:
+  - path: patches.yaml

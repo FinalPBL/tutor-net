@@ -1,0 +1,63 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-observability-config-awsr, namespace: argocd, annotations: {tutornet.io/activation: owner-review-required}}
+spec:
+  project: default
+  source: {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, path: infrastructure/kubernetes/observability}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-prometheus-awsr, namespace: argocd}
+spec:
+  project: default
+  sources:
+    - {repoURL: https://prometheus-community.github.io/helm-charts, chart: prometheus, targetRevision: 25.27.0, helm: {releaseName: tutornet-prometheus, valueFiles: [$values/infrastructure/observability/helm/prometheus/values.yaml]}}
+    - {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, ref: values}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-grafana-awsr, namespace: argocd}
+spec:
+  project: default
+  sources:
+    - {repoURL: https://grafana.github.io/helm-charts, chart: grafana, targetRevision: 8.5.12, helm: {releaseName: tutornet-grafana, valueFiles: [$values/infrastructure/observability/helm/grafana/values.yaml]}}
+    - {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, ref: values}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-loki-awsr, namespace: argocd}
+spec:
+  project: default
+  sources:
+    - {repoURL: https://grafana.github.io/helm-charts, chart: loki, targetRevision: 6.23.0, helm: {releaseName: tutornet-loki, valueFiles: [$values/infrastructure/observability/helm/loki/values.yaml]}}
+    - {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, ref: values}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-tempo-awsr, namespace: argocd}
+spec:
+  project: default
+  sources:
+    - {repoURL: https://grafana.github.io/helm-charts, chart: tempo, targetRevision: 1.18.1, helm: {releaseName: tutornet-tempo, valueFiles: [$values/infrastructure/observability/helm/tempo/values.yaml]}}
+    - {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, ref: values}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tutornet-otel-collector-awsr, namespace: argocd}
+spec:
+  project: default
+  sources:
+    - {repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts, chart: opentelemetry-collector, targetRevision: 0.111.0, helm: {releaseName: otel-collector, valueFiles: [$values/infrastructure/observability/helm/otel-collector/values.yaml]}}
+    - {repoURL: https://github.com/FinalPBL/tutor-net.git, targetRevision: 0f483fc75a2d383820bb3f36f5ded8711b0e0606, ref: values}
+  destination: {server: https://kubernetes.default.svc, namespace: observability}
+  syncPolicy: {syncOptions: [ApplyOutOfSyncOnly=true, Prune=false]}

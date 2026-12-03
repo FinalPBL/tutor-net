@@ -6,8 +6,10 @@ The template **provisions** reusable idempotency infrastructure: `IdempotencyFil
 `IdempotencyStore`, `IdempotencySupport`, `IdempotencyKey`, `IdempotencyScope`,
 `IdempotencyRecordJpaEntity`, and `IdempotencyRecordRepository`.
 
-It is **enabled** when the platform is running. It is **used** only by an MVC operation
-explicitly annotated with `@IdempotentOperation("stable-operation-scope")`.
+It is **disabled by default** and enabled only when `platform.idempotency.enabled=true`. When enabled,
+it is **used** only by an MVC operation explicitly annotated with
+`@IdempotentOperation("stable-operation-scope")`; the optional migration, Spring beans, and JPA
+entity are loaded only when the capability is enabled.
 
 A client merely sending `Idempotency-Key` to an arbitrary `POST`, `PUT`, or `PATCH` does
 not opt that endpoint in. Multipart requests are bypassed; do not use the generic filter
@@ -60,7 +62,7 @@ not promise arbitrary response-header replay and does not add an `Idempotency-Re
 - `platform.idempotency.ttl` (default `24h`)
 - `platform.idempotency.max-body-bytes` (default `262144`)
 - `platform.idempotency.max-response-bytes` (default `262144`)
-- `db/migration/optional/idempotency/V1__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
+- `db/migration/optional/idempotency/V100__create_idempotency_table.sql` provisions `platform_idempotency_record` table only when `platform.idempotency.enabled=true`.
 
 ## Idempotency is not optimistic concurrency
 
