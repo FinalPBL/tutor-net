@@ -58,9 +58,13 @@ public class OpportunityService implements OpportunityServicePort {
     @Override
     @Transactional
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
+        return create(learnerUserId, details, ids.get());
+    }
+
+    public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details, UUID quotaRequestId) {
         skillValidation.validate(details.subjectId(), details.gradeId());
         UUID opportunityId = ids.get();
-        quota.consume(learnerUserId, opportunityId, "MARKETPLACE_REQUEST", opportunityId);
+        quota.consume(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId);
         return opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
     }
 

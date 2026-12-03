@@ -4,7 +4,9 @@ import com.tutornet.subscription.application.port.out.QuotaUsageStore;
 import com.tutornet.subscription.domain.QuotaPolicy;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.stereotype.Service;
 
+@Service
 public final class QuotaConsumptionService {
     private final QuotaUsageStore store;
     private final QuotaPolicy policy;

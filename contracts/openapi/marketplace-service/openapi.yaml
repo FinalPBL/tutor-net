@@ -15,6 +15,11 @@ paths:
       operationId: createOpportunity
       security: [{ bearerAuth: [] }]
       description: Requires an authenticated user with role LEARNER.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
