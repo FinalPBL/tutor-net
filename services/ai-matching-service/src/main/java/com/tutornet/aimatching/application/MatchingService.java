@@ -1,7 +1,5 @@
 package com.tutornet.aimatching.application;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -17,16 +15,15 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.JsonNode;
 
 @Service
 public class MatchingService {
     private final RestClient client;
-    private final ObjectMapper mapper;
     private final MatchingProperties properties;
 
-    public MatchingService(RestClient platformRestClient, ObjectMapper mapper, MatchingProperties properties) {
+    public MatchingService(RestClient platformRestClient, MatchingProperties properties) {
         this.client = platformRestClient;
-        this.mapper = mapper;
         this.properties = properties;
     }
 
@@ -100,19 +97,25 @@ public class MatchingService {
     private boolean eligible(JsonNode candidate, JsonNode opportunity) {
         String subjectId = text(opportunity, "subjectId");
         String gradeId = text(opportunity, "gradeId");
+        if (subjectId.isBlank() || gradeId.isBlank() || text(candidate, "id").isBlank()) return false;
         boolean capability = false;
         for (JsonNode item : candidate.path("skills").path("capabilities")) {
-            if (subjectId.equals(text(item, "subjectId"))
-                    && item.path("gradeIds").toString().contains(gradeId)) {
+            if (subjectId.equals(text(item, "subjectId")) && containsText(item.path("gradeIds"), gradeId)) {
                 capability = true;
                 break;
             }
         }
         if (!capability) return false;
         String mode = text(opportunity, "teachingMode");
-        if (!"BOTH".equals(mode)
-                && !candidate.path("profile").path("modes").toString().contains(mode)) return false;
+        if (!"BOTH".equals(mode) && !containsText(candidate.path("profile").path("modes"), mode)) return false;
         return true;
+    }
+
+    private static boolean containsText(JsonNode values, String expected) {
+        for (JsonNode value : values) {
+            if (expected.equals(value.asText())) return true;
+        }
+        return false;
     }
 
     private List<Map<String, String>> reasons(JsonNode candidate, JsonNode opportunity) {
