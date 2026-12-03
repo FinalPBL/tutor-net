@@ -1,0 +1,133 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Scheduling Service
+  version: 1.0.0
+  description: Tutor availability and relationship-scoped learning sessions.
+servers:
+  - url: /
+paths:
+  /api/v1/availability:
+    post:
+      operationId: publishAvailability
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublishAvailabilityRequest' }
+      responses:
+        '201': { description: Availability published }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+  /api/v1/tutors/{tutorUserId}/availability:
+    get:
+      operationId: listTutorAvailability
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/TutorUserId' }
+      responses:
+        '200': { description: Active availability intervals }
+  /api/v1/availability/{availabilityId}:
+    delete:
+      operationId: cancelAvailability
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/AvailabilityId' }
+      responses:
+        '204': { description: Availability cancelled }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/sessions:
+    post:
+      operationId: requestSession
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookSessionRequest' }
+      responses:
+        '201': { description: Session requested }
+        '409': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listSessions
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Sessions involving the authenticated user }
+  /api/v1/sessions/{sessionId}:
+    get:
+      operationId: getSession
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/SessionId' }]
+      responses:
+        '200': { description: Session details }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/v1/sessions/{sessionId}/confirm:
+    post:
+      operationId: confirmSession
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/SessionId' }]
+      responses:
+        '200': { description: Session confirmed by tutor }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/v1/sessions/{sessionId}/cancel:
+    post:
+      operationId: cancelSession
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/SessionId' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CancelRequest' }
+      responses:
+        '200': { description: Session cancelled with audit fields }
+  /api/v1/sessions/{sessionId}/completion:
+    post:
+      operationId: confirmCompletion
+      security: [{ bearerAuth: [] }]
+      parameters: [{ $ref: '#/components/parameters/SessionId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompletionRequest' }
+      responses:
+        '200': { description: Completion claim applied }
+        '409': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    TutorUserId: { name: tutorUserId, in: path, required: true, schema: { type: string, format: uuid } }
+    AvailabilityId: { name: availabilityId, in: path, required: true, schema: { type: string, format: uuid } }
+    SessionId: { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    PublishAvailabilityRequest:
+      type: object
+      required: [startsAt, endsAt, timeZone]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timeZone: { type: string, description: IANA time-zone identifier }
+    BookSessionRequest:
+      type: object
+      required: [relationshipId, availabilityId]
+      properties:
+        relationshipId: { type: string, format: uuid }
+        availabilityId: { type: string, format: uuid }
+    CancelRequest:
+      type: object
+      properties: { reason: { type: string, maxLength: 1000 } }
+    CompletionRequest:
+      type: object
+      required: [completed]
+      properties: { completed: { type: boolean } }
+  responses:
+    Problem:
+      description: RFC 9457 problem detail
+      content:
+        application/problem+json:
+          schema: { type: object }

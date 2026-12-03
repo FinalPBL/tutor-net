@@ -1,0 +1,10 @@
+platform:
+  security:
+    mode: PERMIT_ALL
+  observability:
+    client-logging:
+      enabled: false
+
+logging:
+  file:
+    name: target/test-logs/application.log

@@ -1,0 +1,29 @@
+package com.tutornet.scheduling.application.port.out;
+
+import com.tutornet.scheduling.domain.Availability;
+import com.tutornet.scheduling.domain.Session;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface SchedulingStore {
+    void insertAvailability(Availability availability);
+
+    Optional<Availability> findAvailability(UUID id);
+
+    Optional<Availability> lockAvailability(UUID id);
+
+    List<Availability> listAvailability(UUID tutorUserId);
+
+    void cancelAvailability(UUID id);
+
+    void insertSession(Session session);
+
+    Optional<Session> findSession(UUID id);
+
+    Optional<Session> lockSession(UUID id);
+
+    List<Session> listSessions(UUID userId);
+
+    void updateSession(Session session);
+}
