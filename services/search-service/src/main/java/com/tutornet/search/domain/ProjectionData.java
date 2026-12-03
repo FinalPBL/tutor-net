@@ -10,6 +10,11 @@ import java.util.UUID;
 
 /** Search-owned public fragments, not entities imported from another service. */
 public sealed interface ProjectionData {
+    /** Matches Marketplace's own opportunity title limit, so every owner-accepted title can be indexed. */
+    int TITLE_MAX = 255;
+    /** Search's published bio limit; longer owner bios are shortened, not rejected. */
+    int BIO_MAX = 2000;
+
     record Rate(BigDecimal amount, String currency, String billingUnit) {
         public Rate {
             if (amount == null
@@ -45,7 +50,8 @@ public sealed interface ProjectionData {
         public Profile {
             if (visible) {
                 fullName = requiredText(fullName, 150);
-                bio = optionalText(bio, 2000);
+                // Profile stores bio unbounded; Search keeps a bounded excerpt instead of rejecting the tutor.
+                bio = truncated(bio, BIO_MAX);
                 areaIds = bounded(areaIds);
                 modes = checkedModes(modes);
                 rates = bounded(rates);
@@ -99,7 +105,7 @@ public sealed interface ProjectionData {
             if (!Set.of("OPEN", "CLOSED", "DELETED", "EXPIRED").contains(status))
                 throw new IllegalArgumentException("Invalid opportunity status");
             if ("OPEN".equals(status)) {
-                title = requiredText(title, 250);
+                title = requiredText(title, TITLE_MAX);
                 Objects.requireNonNull(subjectId, "subjectId");
                 Objects.requireNonNull(createdAt, "createdAt");
                 if (expiresAt != null && !expiresAt.isAfter(createdAt))
@@ -136,6 +142,11 @@ public sealed interface ProjectionData {
     private static String requiredText(String text, int max) {
         if (text == null || text.isBlank()) throw new IllegalArgumentException("Text is required");
         return optionalText(text, max);
+    }
+
+    private static String truncated(String text, int max) {
+        if (text == null || text.codePointCount(0, text.length()) <= max) return text;
+        return text.substring(0, text.offsetByCodePoints(0, max));
     }
 
     private static String optionalText(String text, int max) {

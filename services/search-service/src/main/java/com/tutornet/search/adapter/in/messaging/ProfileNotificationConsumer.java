@@ -9,6 +9,8 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.springframework.kafka.annotation.KafkaListener;
 
 public class ProfileNotificationConsumer {
+    public static final String TOPIC = "profile.events.v1";
+
     private final ObjectMapper json;
     private final ProjectionOperations operations;
 
@@ -18,7 +20,7 @@ public class ProfileNotificationConsumer {
     }
 
     @KafkaListener(
-            topics = "profile.events.v1",
+            topics = TOPIC,
             groupId = "${search.kafka.profile-group-id:search-profile-refresh-v1}",
             containerFactory = "searchKafkaListenerFactory")
     public void consume(ConsumerRecord<String, String> record) {

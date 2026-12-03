@@ -1,4 +1,4 @@
-# Projection contracts — DRAFT, simulated owners
+# Projection contracts — draft snapshots and branch-backed notifications
 
 The user authorized draft contracts for Search testing. These are NOT published
 Profile/Skill/Scheduling/Review/Marketplace implementations. No Identity files change.
@@ -69,3 +69,130 @@ Profile snapshot shape. Its data are fixtures, not real profiles. The actual Sea
 PostgreSQL, Elasticsearch and Kafka are exercised separately. No remote mock is pushed
 or deployed. Owner mock discovery is not used to imply a published contract: these
 endpoints are explicitly a user-authorized local draft.
+
+## Branch audit — 2026-11-25
+
+Classification: **EXTEND** existing notification/snapshot adapters and projection ports.
+Fetched the three requested branches from origin; read owner code without checking it
+out into this service or changing any owner. These revisions are source evidence,
+not evidence that those services are deployed or reachable:
+
+| Owner branch | Commit | Evidence read |
+|---|---|---|
+| `origin/feat/profile-service` | `bafdfdd47d4566c2ec994f61fcaeea887df582b5` | `InternalProfileController`, `InternalProjectionService`, `Responses`, `ProfileEventJournal` |
+| `origin/feat/skill-service` | `8f6c280fe85e1f832179c4d2309467e4bd5d2dce` | `TutorCapabilityController`, `TutorCapabilityDto`, `TutorCapabilityService`, `SkillOutboxEventPublisher`, `SecurityConfiguration` |
+| `origin/feat/marketplace-service` | `7b5c4c141f5ecd62dd9e8aaed19ebb66beb9985a` | `OpportunityController`, `OpportunityService`, `MarketplaceDto`, `MarketplaceEventJournal` |
+
+Paths above are relative to each owner's `src/main/java/com/tutornet/<owner>/`.
+Use `git show <commit>:services/<owner>-service/<path>` to reproduce the inspection.
+
+### Profile: reuse the existing adapter
+
+The branch still publishes notification-only `profile.changed` and
+`profile.rate.changed` on `profile.events.v1`. Its internal snapshot has the nested
+`tutor.tutor` shape already decoded by Search, with HOUR/SESSION/MONTH rates and
+ONLINE/OFFLINE/BOTH modes. No second adapter is needed. The snapshot checks current
+Identity access context and can return `tutorPublic=false`. That does **not** prove
+that every Identity lock/role removal causes a Profile notification; GAP-07 remains.
+Service JWT issuance/renewal and stable versioned export also remain open.
+
+### Skill: opt-in notification compatibility implemented
+
+Set `SEARCH_LEGACY_SKILL_ENABLED=true`, `SEARCH_SKILL_URL`, and an externally supplied
+`SEARCH_SKILL_TOKEN`, together with `SEARCH_ENABLED=true` and `KAFKA_ENABLED=true`.
+The flags default to false. The URL must be HTTPS except for loopback tests.
+Search consumes `skill.tutor.capability.updated` and `skill.tutor.skills.updated`
+from `skill.events`, producer `skill-service`, envelope version 1, key equal to
+`payload.tutorUserId`. Other well-formed event types on this shared topic are ignored;
+taxonomy-wide invalidation is not implemented by pretending those events identify a Tutor.
+
+The adapter calls `GET /api/v1/tutors/{tutorUserId}/capability` with the supplied
+Bearer credential. The branch requires a valid Identity access token; it does not
+publish a dedicated Search service-client grant. Provisioning and renewal must be
+settled with the owners before enabling live integration. Do not borrow an end-user
+token or assume the draft export credential has the right access.
+
+Response fields are `tutorUserId`, `teachingPairs: [{subjectId, gradeId}]`, independent
+`skillIds`, and `updatedAt`. Search preserves each teaching pair. It does not attach
+independent skill IDs to every subject/grade, nor manufacture a revision from
+`updatedAt`. The current Search API does not filter by skillId; per-capability
+`skillIds` are empty in this mode until a relationship contract is agreed.
+
+Read and replacement share the existing Tutor writer lock, including HTTP fetch.
+Duplicate/late invalidations re-read current owner state. Empty teachingPairs clears
+old pairs; 401/404/5xx, timeout, malformed lists or mismatched Tutor ID leave the prior
+projection unchanged and fail for retry/DLT handling. Skill writes cannot restore a
+hidden Profile. Versioned SKILLS drafts are rejected when this mode is enabled;
+Tutor rebuild is rejected with `SKILL_EXPORT_VERSION_REQUIRED` because no stable
+export/source revision is published. No initial catalog scan is invented: existing
+Tutors need owner notification replay or an agreed bootstrap/export contract.
+Switching between draft and notification modes requires coordinated reinitialization
+and replay; do not reuse revision-1 legacy fragments as a versioned source baseline.
+
+## Branch follow-up — 2026-12-02
+
+Re-read owner branches; owner code is still unchanged by Search:
+
+| Owner branch | Commit | Evidence read |
+|---|---|---|
+| `origin/feat/skill-service` | `319b49b0` | `TutorCapabilityController` (same contract as above) |
+| `origin/feat/marketplace-service` | `f9a66dbc` | `OpportunityController`, `MarketplaceEventJournal`, `OpportunityService`, `OfferService`, `OpportunityDetails` |
+| `origin/feat/review-reputation-service` | `5a52dcd6` | `ReviewController`, `OutboxReviewEvents`, `Reputation`, `HttpReviewEligibility` |
+
+### Review: opt-in event-carried reputation implemented
+
+Set `SEARCH_LEGACY_REPUTATION_ENABLED=true` with `SEARCH_ENABLED=true` and
+`KAFKA_ENABLED=true`. Search consumes `review.events.v1`, producer `review-service`,
+envelope version 1, key equal to `payload.tutorUserId`. Only `reputation.updated` is
+used; its payload `{tutorUserId, averageRating, reviewCount, updatedAt}` is the whole
+summary, so no owner read or credential is needed. `reviewCount=0` is stored with a
+null rating. `review.created` and `review.visibility-changed` are ignored because
+Review publishes the recomputed summary itself.
+
+There is no source revision: Search uses the envelope `occurredAt` (microseconds) as
+the fragment revision and skips an event older than the stored one, so a replayed
+older record (for example from the DLT) cannot overwrite a newer summary. Versioned REPUTATION drafts are
+rejected and Tutor rebuild fails with `REPUTATION_EXPORT_VERSION_REQUIRED`.
+
+Owner blocker (BACKEND_CONTRACT_GAP, not fixed here): Review creates a review only
+after `GET {REVIEW_ELIGIBILITY_URL}?learningRelationshipId=` returns
+`{learningRelationshipId, learnerUserId, tutorUserId, completedSessionCount}`. No
+audited owner serves it (Marketplace exposes only `/internal/v1/chat-eligibility`;
+no Scheduling service exists), so no `reputation.updated` is produced yet.
+
+### Marketplace: opt-in event-carried opportunities implemented, gaps remain
+
+Set `SEARCH_LEGACY_OPPORTUNITY_ENABLED=true` with `SEARCH_ENABLED=true` and
+`KAFKA_ENABLED=true`. Search consumes `marketplace.events.v1`, producer
+`marketplace-service`, envelope version 1, key equal to `payload.opportunityId`:
+
+| Owner event | Search fragment |
+|---|---|
+| `marketplace.opportunity.created` / `.updated` | full snapshot mapped below |
+| `marketplace.opportunity.cancelled` | `DELETED` |
+| `marketplace.offer.accepted` | `CLOSED` (`OfferService` closes the opportunity but emits no opportunity event) |
+| other `marketplace.offer.*` | ignored |
+
+Mapping: status OPEN/CLOSED kept, CANCELLED becomes DELETED; teachingMode BOTH becomes
+ONLINE+OFFLINE; title, subjectId, gradeId and createdAt are copied. Search does **not**
+invent the fields the owner lacks:
+
+- `areaIds` stay empty: the owner sends province/district text, not Location IDs.
+- `budget` stays null: feeAmount/feeUnit have no currency.
+- `preferredWindows` stay empty: the owner sends weekday/local-time preferences.
+
+Such opportunities therefore match no area or price filter. Same ordering limitation
+as Review: no revision, partition order only. Versioned OPPORTUNITY drafts are
+rejected and rebuild fails with `OPPORTUNITY_EXPORT_VERSION_REQUIRED`.
+
+Remaining owner work (proposal, not authorized here): Location area IDs, currency,
+absolute or timezone-qualified windows, a monotonic revision, a stable export and a
+read credential.
+
+### Search access-token compatibility
+
+The Skill/Marketplace branches accept Identity access tokens with JOSE `typ=at+jwt`.
+Search now accepts that header in addition to its existing JWT/no-type test contract;
+other types are rejected. Signature, timestamp, required expiration, issuer, audience
+and endpoint role checks remain active. This is token-format compatibility, not proof
+of a live Identity integration or a service credential issuance flow.

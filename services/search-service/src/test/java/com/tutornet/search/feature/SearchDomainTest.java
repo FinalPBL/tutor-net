@@ -24,6 +24,23 @@ class SearchDomainTest {
     }
 
     @Test
+    void acceptsEveryTitleMarketplaceAcceptsAndShortensLongBios() {
+        var title = "t".repeat(255);
+        var open = new ProjectionData.Opportunity(
+                "OPEN", title, ID, null, List.of(), List.of("ONLINE"), null, List.of(), Instant.now(), null);
+        assertThat(open.title()).isEqualTo(title);
+        assertThatThrownBy(() -> new ProjectionData.Opportunity(
+                        "OPEN", title + "t", ID, null, List.of(), List.of(), null, List.of(), Instant.now(), null))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        // Profile stores bio unbounded; a long one is cut at a code point, never split inside a surrogate pair.
+        var bio = "a".repeat(1999) + "\uD83D\uDE00" + "tail";
+        var profile = new ProjectionData.Profile(true, "Tutor", bio, List.of(), List.of(), List.of());
+        assertThat(profile.bio()).isEqualTo("a".repeat(1999) + "\uD83D\uDE00");
+        assertThat(profile.bio().codePointCount(0, profile.bio().length())).isEqualTo(2000);
+    }
+
+    @Test
     void closedOpportunityKeepsOnlyLifecycleState() {
         var p = new ProjectionData.Opportunity(
                 "CLOSED", "secret", ID, ID, List.of(ID), List.of("ONLINE"), null, List.of(), Instant.now(), null);

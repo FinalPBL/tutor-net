@@ -1,78 +1,151 @@
 # TutorNET Search Service
 
-Tìm Tutor cho Learner và Opportunity đang mở cho Tutor. API đọc Elasticsearch;
-PostgreSQL chỉ lưu tiến độ rebuild. Dữ liệu gốc do các service nguồn sở hữu.
+Search giúp hai nhóm người dùng tìm nhau:
 
-Bản này triển khai Search với **contract nguồn dự thảo và Postman simulation** theo
-phạm vi đã được người dùng chấp thuận. Việc nối producer/export và credential thật
-được theo dõi riêng trong [PLAN.md](PLAN.md), chưa được coi là đã tích hợp hệ thống.
+- **Learner** tìm Tutor.
+- **Tutor** tìm Opportunity (yêu cầu học) đang mở.
 
-| Tài liệu | Nội dung |
-|---|---|
-| [PLAN.md](PLAN.md) | Checklist từng mốc, tiến độ và các gap |
-| [OpenAPI](docs/search/openapi.yaml) | HTTP contract dự thảo, tham số, quyền và lỗi |
-| [Quyết định thiết kế](docs/search/design-decisions.md) | Semantics filter, stores, concurrency, capability |
-| [Contract nguồn](docs/search/integration-contracts.md) | Event, snapshot/export, chế độ Profile compatibility |
-| [Runbook](docs/search/runbook.md) | Rebuild, recovery, DLT, cấu hình và giới hạn |
-| [Verification](docs/search/verification.md) | Lệnh đã chạy, bằng chứng và mức kiểm chứng |
-| [Postman](postman/README.md) | Request, ví dụ và dependency simulation |
+Search không sở hữu dữ liệu gốc. Nó chỉ giữ một **bản sao để tìm kiếm** trong
+Elasticsearch, được cập nhật từ event của các service nguồn. PostgreSQL của Search
+chỉ lưu tiến độ rebuild index.
 
-## API
+> **Trạng thái (03/12/2026, commit `94f80f0e`, nhánh `feat/search-service`):** API và
+> pipeline đã chạy được, build gate xanh (159 unit test + 34 integration test). Search
+> **chưa** E2E với các service khác vì phía owner còn thiếu dữ liệu và endpoint. Xem
+> [Còn thiếu gì](#còn-thiếu-gì).
 
-| Endpoint | Quyền |
+## 1. API
+
+| Endpoint | Ai được gọi |
 |---|---|
 | `GET /api/v1/search/tutors` | JWT có role `LEARNER` |
 | `GET /api/v1/search/opportunities` | JWT có role `TUTOR` |
-| `POST /internal/v1/search/index-rebuilds` | Scope `search.rebuild` và `client_id` trong allowlist |
-| `GET /internal/v1/search/index-rebuilds[/{id}]` | Cùng quyền vận hành |
+| `POST /internal/v1/search/index-rebuilds` | Scope `search.rebuild` và `client_id` nằm trong allowlist |
+| `GET /internal/v1/search/index-rebuilds[/{id}]` | Cùng quyền vận hành như trên |
 
-Tutor có đủ 7 nhóm filter: môn, lớp, khu vực giảng dạy, hình thức, lịch, giá và điểm
-đánh giá. AND giữa các nhóm, OR trong danh sách ID lặp. Subject/Grade, rate và cửa sổ
-thời gian được match trong cùng phần tử. Giá bao gồm biên và bắt buộc đúng tiền tệ,
-đơn vị; lịch phải chứa trọn khoảng yêu cầu. Unrated không khớp `minRating`.
+**Bộ lọc khi tìm Tutor** gồm môn, lớp, khu vực, hình thức (ONLINE/OFFLINE), lịch, giá
+và điểm đánh giá tối thiểu.
 
-Response `{items, page, size, hasNext}` có ID để client mở detail tại owner. Phân
-trang bắt đầu ở 0, size 1–100, tối đa cửa sổ 10.000. Sort mặc định ID tăng dần;
-Tutor hỗ trợ `price_asc`, `price_desc`, `rating_desc`; Opportunity hỗ trợ `newest`.
-Các trang phản ánh dữ liệu tại thời điểm đọc. Không có snapshot pagination hoặc
-ranking trọng số. Tham số lạ, scalar lặp, giá/range sai trả `400`.
+- Các nhóm filter khác nhau được kết hợp bằng AND.
+- Lặp lại một tham số ID (ví dụ `subjectId=a&subjectId=b`) nghĩa là OR.
+- Giá phải đúng tiền tệ và đơn vị.
+- Lịch của Tutor phải chứa trọn khoảng thời gian được yêu cầu.
+- Tutor chưa có đánh giá không khớp `minRating`.
 
-## Chạy và kiểm tra
+**Response** có dạng `{items, page, size, hasNext}`. Mỗi item có ID để client mở trang
+chi tiết ở service owner.
 
-Yêu cầu JDK 21 trở lên, Docker và Postman CLI (đã kiểm thử với 1.76.0). Từ thư mục này:
+- `page` bắt đầu từ 0, `size` từ 1 đến 100, tối đa 10.000 kết quả.
+- Sort Tutor: `price_asc`, `price_desc`, `rating_desc`.
+- Sort Opportunity: `newest`.
+- Tham số lạ hoặc sai định dạng trả về `400`. Thiếu token trả `401`, sai role trả `403`.
 
-```bash
-bash ./mvnw -U -B -ntp clean verify
-```
-
-Gate chạy unit/ArchUnit, migration và runtime integration tests, Spotless, JaCoCo
-ngưỡng 60% và SBOM. Search integration tự khởi tạo PostgreSQL 18, Elasticsearch
-9.1.5, Kafka 4.1.0 bằng Testcontainers; API nguồn dùng local Postman simulation.
-JWT test dùng khóa tạm do Search tests tạo. Không cần khởi động hoặc sửa Identity.
-Postman smoke chạy trên API Search thật trong cùng integration test.
-
-Để chạy ứng dụng ngoài test, cung cấp PostgreSQL riêng cho Search, Elasticsearch,
-JWT issuer/JWKS/audience và Kafka nếu bật consumer. Dùng [.env.example](.env.example)
-làm danh sách cấu hình; Spring Boot không tự nạp file `.env`. Export qua shell hoặc
-cấu hình trong IDE rồi chạy:
+Ví dụ:
 
 ```bash
-bash ./mvnw spring-boot:run
+curl -H "Authorization: Bearer $TUTOR_JWT" \
+  "http://localhost:8080/api/v1/search/opportunities?mode=ONLINE&sort=newest&size=20"
 ```
 
-Mặc định `SEARCH_ENABLED=false`, security fallback `DENY_ALL`, các capability tùy
-chọn đều tắt. Khi bật Search, phải cấu hình auth đầy đủ. Query không cần gọi source
-API; full rebuild cần URL export cho tất cả owner của loại index tương ứng.
-Xem runbook trước khi bật Kafka hoặc dùng Profile compatibility mode.
+Chi tiết đầy đủ nằm trong [OpenAPI](../../contracts/openapi/search-service/search-service-v1.yaml).
 
-## Sở hữu và cấu trúc
+## 2. Dữ liệu vào từ đâu
 
-Domain chỉ chứa public projection, tiêu chí tìm kiếm và trạng thái job. Application
-ports/use cases điều phối query, merge fragment và rebuild. Adapters kết nối HTTP,
-Kafka, Elasticsearch và PostgreSQL; wiring/security nằm trong `infrastructure`.
-Không có entity/database dùng chung với owner và không xử lý Offer/Accept trong Search.
+| Nguồn | Search nhận gì | Cách lấy | Cờ bật (mặc định `false`) |
+|---|---|---|---|
+| Profile | tên, bio, khu vực, hình thức, giá | Event `profile.events.v1`, sau đó gọi lại REST của Profile | `SEARCH_LEGACY_PROFILE_ENABLED` |
+| Skill | cặp môn–lớp | Event `skill.events`, sau đó gọi `GET /api/v1/tutors/{id}/capability` | `SEARCH_LEGACY_SKILL_ENABLED` |
+| Review | điểm trung bình, số review | Event `review.events.v1` (`reputation.updated`), dữ liệu có sẵn trong event | `SEARCH_LEGACY_REPUTATION_ENABLED` |
+| Marketplace | Opportunity | Event `marketplace.events.v1`, dữ liệu có sẵn trong event | `SEARCH_LEGACY_OPPORTUNITY_ENABLED` |
+| Scheduling | lịch rảnh | Chưa có service | — |
 
-Service được tạo bằng `scripts/create-service.ps1 -Name search-service -Package
-com.tutornet.search`, kế thừa baseline đã verify. Các tài liệu nền tảng nằm tại
-[docs/00-start-here](docs/00-start-here/README.md); đọc [AGENTS.md](AGENTS.md) trước
-khi sửa code. Chưa có triển khai production hoặc route Gateway cho Search.
+Ngoài các chế độ trên, Search còn hỗ trợ một contract chuẩn: topic `search.*.v1` có
+`revision`, kèm endpoint export dùng để rebuild. Chưa owner nào cài contract này.
+
+Bật chế độ owner-event cho một nguồn thì **không** dùng được event `search.*.v1` và
+full rebuild cho nguồn đó (rebuild trả mã `<SOURCE>_EXPORT_VERSION_REQUIRED`).
+
+Cách Search ánh xạ event của Marketplace:
+
+- `opportunity.created` và `opportunity.updated` ghi đè snapshot. Trạng thái
+  `CANCELLED` được lưu thành `DELETED`. Hình thức `BOTH` được lưu thành ONLINE và
+  OFFLINE.
+- `opportunity.cancelled` chuyển Opportunity sang `DELETED`.
+- `offer.accepted` chuyển Opportunity sang `CLOSED`.
+
+Lỗi parse hoặc sai key không được retry mà đi thẳng vào DLT: `<topic>.DLT` với topic
+`search.*`, `search.<topic>.DLT` với topic của owner (Search tự khai báo các DLT này).
+
+Chi tiết: [integration-contracts.md](docs/search/integration-contracts.md).
+
+## 3. Chạy thử trên máy
+
+Yêu cầu: JDK 21+, Docker.
+
+**Build và test** (chạy unit, ArchUnit, Testcontainers, Spotless, JaCoCo ≥ 60%):
+
+```bash
+./mvnw -U -B -ntp clean verify
+```
+
+**Chạy app thật**
+
+1. Bật hạ tầng:
+
+   ```bash
+   docker run -d --name search-postgres -p 5432:5432 \
+     -e POSTGRES_DB=search -e POSTGRES_USER=search -e POSTGRES_PASSWORD=service_password postgres:18
+   docker run -d --name search-es -p 9200:9200 \
+     -e discovery.type=single-node -e xpack.security.enabled=false elasticsearch:9.1.5
+   docker run -d --name search-kafka -p 9092:9092 apache/kafka:4.1.0
+   ```
+
+2. Đặt biến môi trường theo [.env.example](.env.example). Spring Boot không tự đọc file
+   `.env`, nên hãy `export` trong shell hoặc cấu hình trong IDE. Tối thiểu cần:
+
+   ```bash
+   export SEARCH_ENABLED=true KAFKA_ENABLED=true DB_PASSWORD=service_password \
+     SEARCH_ISSUER=<issuer> SEARCH_JWK_SET_URI=<issuer>/jwks.json \
+     SEARCH_LEGACY_OPPORTUNITY_ENABLED=true SEARCH_LEGACY_REPUTATION_ENABLED=true
+   java -jar target/search-service-0.1.0-SNAPSHOT.jar
+   ```
+
+3. Bắn event mẫu vào `marketplace.events.v1`, rồi gọi API bằng token có role `TUTOR`.
+
+Khi chưa đặt `SEARCH_ENABLED=true`, mọi request đều bị từ chối (`DENY_ALL`).
+
+## 4. Còn thiếu gì
+
+Đây là các BACKEND_CONTRACT_GAP. Chúng cần owner tương ứng sửa, Search không tự sửa.
+
+| Owner | Thiếu | Hậu quả |
+|---|---|---|
+| Marketplace | `areaIds`, currency, khung giờ tuyệt đối, revision | Opportunity không khớp filter khu vực và giá |
+| Review | Không service nào cung cấp endpoint eligibility (`REVIEW_ELIGIBILITY_URL`) | Chưa tạo được review, nên chưa có `reputation.updated` |
+| Identity | Credential service-to-service cho Search | Chưa gọi thật được Profile và Skill |
+| Scheduling | Chưa có service | Filter lịch luôn rỗng |
+| Tất cả | Endpoint export và revision | Chưa full rebuild được, và replay event cũ có thể ghi đè dữ liệu mới |
+
+## 5. Cấu trúc code
+
+```
+domain/                 projection, tiêu chí tìm kiếm, job rebuild (Java thuần)
+application/port, usecase  điều phối query, ghi projection, rebuild
+adapter/in/web          REST controller
+adapter/in/messaging    Kafka consumer (versioned + Profile/Skill/Review/Marketplace)
+adapter/out/...         Elasticsearch, HTTP tới owner, PostgreSQL
+infrastructure/         wiring, security, Kafka config
+```
+
+Ranh giới được kiểm tra bằng ArchUnit. Đọc [AGENTS.md](AGENTS.md) trước khi sửa code.
+
+## Tài liệu liên quan
+
+| Tài liệu | Nội dung |
+|---|---|
+| [PLAN.md](PLAN.md) | Checklist và tiến độ |
+| [design-decisions.md](docs/search/design-decisions.md) | Quyết định thiết kế |
+| [integration-contracts.md](docs/search/integration-contracts.md) | Contract với từng owner |
+| [runbook.md](docs/search/runbook.md) | Rebuild, DLT, cấu hình |
+| [verification.md](docs/search/verification.md) | Bằng chứng kiểm thử |
+| [postman/](postman/README.md) | Request mẫu |

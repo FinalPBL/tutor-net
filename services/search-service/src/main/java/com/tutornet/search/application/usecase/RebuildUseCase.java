@@ -6,6 +6,7 @@ import com.tutornet.search.application.port.out.*;
 import com.tutornet.search.domain.*;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -14,26 +15,27 @@ public class RebuildUseCase implements RebuildOperations {
     private final SearchIndex index;
     private final ProjectionSnapshots snapshots;
     private final Supplier<UUID> ids;
-    private final boolean legacyProfile;
+    /** Owner-native sources have no versioned export, so a full rebuild cannot be trusted. */
+    private final Set<ProjectionSource> ownerSources;
 
     public RebuildUseCase(
             RebuildStore jobs,
             SearchIndex index,
             ProjectionSnapshots snapshots,
             Supplier<UUID> ids,
-            boolean legacyProfile) {
+            Set<ProjectionSource> ownerSources) {
         this.jobs = jobs;
         this.index = index;
         this.snapshots = snapshots;
         this.ids = ids;
-        this.legacyProfile = legacyProfile;
+        this.ownerSources = Set.copyOf(ownerSources);
     }
 
     @Override
     public RebuildJob start(IndexType type) {
         if (type == null) throw new IllegalArgumentException("indexType required");
-        if (type == IndexType.TUTORS && legacyProfile)
-            throw SearchFailure.unavailable("PROFILE_EXPORT_VERSION_REQUIRED");
+        String blocked = ownerBlock(type);
+        if (blocked != null) throw SearchFailure.unavailable(blocked);
         snapshots.requireExport(type);
         return jobs.locked(type, () -> {
             index.initialize(type);
@@ -59,9 +61,27 @@ public class RebuildUseCase implements RebuildOperations {
         for (var type : IndexType.values()) jobs.runOne(type, this::run);
     }
 
+    /** Owner-native sources have no versioned export; returns the refusal code, or null when a rebuild is allowed. */
+    private String ownerBlock(IndexType type) {
+        for (var source : ProjectionSource.forIndex(type))
+            if (ownerSources.contains(source))
+                return (source == ProjectionSource.SKILLS ? "SKILL" : source.name()) + "_EXPORT_VERSION_REQUIRED";
+        return null;
+    }
+
     private void run(RebuildJob job) {
         if (job.status() != RebuildJob.Status.QUEUED) {
             recover(job);
+            return;
+        }
+        // Queued before owner-native mode was enabled: completing it would swap in an index without owner writes.
+        String blocked = ownerBlock(job.indexType());
+        if (blocked != null) {
+            jobs.locked(job.indexType(), () -> {
+                if (get(job.id()).status() == RebuildJob.Status.QUEUED)
+                    jobs.transition(job.id(), RebuildJob.Status.FAILED, 0, 0, blocked);
+                return null;
+            });
             return;
         }
         try {
