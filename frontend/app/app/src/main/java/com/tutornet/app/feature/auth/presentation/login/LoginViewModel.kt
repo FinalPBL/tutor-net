@@ -69,9 +69,9 @@ class LoginViewModel(
     }
 
     private fun submitGoogleLogin() {
-        // Visual affordance only; demo notice
+        // Google login is not part of the published Android auth contract.
         _uiState.update {
-            it.copy(errorMessage = "Tích hợp Google Login hiện là tính năng demo giao diện.")
+            it.copy(errorMessage = "Đăng nhập Google chưa được Identity cung cấp cho ứng dụng này.")
         }
     }
 }
