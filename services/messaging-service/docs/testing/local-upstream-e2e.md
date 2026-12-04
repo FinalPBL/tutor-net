@@ -16,6 +16,7 @@ FIREBASE_PROJECT_ID=demo-tutornet
 LOCAL_E2E_LEARNER_JWT=<protected runtime input; never record>
 LOCAL_E2E_LEARNER_USER_ID=<opaque local user id>
 LOCAL_E2E_TUTOR_USER_ID=<opaque local user id>
+LOCAL_E2E_STRANGER_JWT=<protected local authenticated user input; never record>
 ```
 
 W132 must first create or select the learner/tutor through the real local
@@ -26,7 +27,10 @@ Firebase client SDK against Auth emulator `9099`, sends through the protected
 Messaging REST endpoint, retries the same `messageId`, and checks the 201/200
 idempotency contract. It listens to the message through Firestore `8085`,
 proves direct client message writes are denied by rules, and writes the member's
-server-timestamp read marker.
+server-timestamp read marker. It reads that marker back, rejects learner writes
+under the tutor UID, then signs a real stranger into Auth emulator via that
+user's Messaging chat-token and proves stranger message reads/read-marker writes
+are denied. The test never uses the Admin SDK or a synthetic auth context.
 
 After the flow, W132 performs the owner-only read-only proofs: the Firestore
 message and dispatch documents are visible under the authorized member, and

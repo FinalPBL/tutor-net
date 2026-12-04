@@ -5,8 +5,8 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInWithCustomToken, signOut } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
-  deleteDoc,
   doc,
+  getDoc,
   getFirestore,
   onSnapshot,
   serverTimestamp,
@@ -41,6 +41,7 @@ test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
   const learnerId = required('LOCAL_E2E_LEARNER_USER_ID');
   const tutorId = required('LOCAL_E2E_TUTOR_USER_ID');
   const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'demo-tutornet';
+  assert.equal(projectId, 'demo-tutornet', 'local E2E is restricted to demo-tutornet');
   const authEmulator = loopback('FIREBASE_AUTH_EMULATOR_HOST');
   const firestoreEmulator = loopback('FIRESTORE_EMULATOR_HOST');
   const app = initializeApp({
@@ -70,11 +71,7 @@ test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
   assert.equal(openResponse.status, 201, 'Marketplace-approved pair must create a conversation');
   assert.equal(conversation.peerUserId, tutorId);
 
-  const tokenResponse = await fetch(`${messagingUrl}/api/v1/chat-token`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${learnerJwt}` },
-  });
-  const token = await responseJson(tokenResponse, 'chat token');
+  const token = await chatToken(messagingUrl, learnerJwt);
   assert.equal(typeof token.token, 'string');
   await signInWithCustomToken(auth, token.token);
   assert.equal(auth.currentUser?.uid, learnerId, 'Auth emulator must establish the JWT actor');
@@ -114,5 +111,28 @@ test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
   );
   const readRef = doc(db, 'conversations', conversation.id, 'reads', learnerId);
   await setDoc(readRef, { lastReadAt: serverTimestamp() });
-  await deleteDoc(readRef).catch(() => {});
+  const persistedRead = await getDoc(readRef);
+  assert.equal(persistedRead.exists(), true, 'member read marker must persist');
+
+  await assert.rejects(
+    setDoc(doc(db, 'conversations', conversation.id, 'reads', tutorId), { lastReadAt: serverTimestamp() }),
+    /PERMISSION_DENIED|permission/i,
+  );
+
+  const strangerJwt = required('LOCAL_E2E_STRANGER_JWT');
+  await signOut(auth);
+  await signInWithCustomToken(auth, (await chatToken(messagingUrl, strangerJwt)).token);
+  await assert.rejects(getDoc(messageRef), /PERMISSION_DENIED|permission/i);
+  await assert.rejects(
+    setDoc(readRef, { lastReadAt: serverTimestamp() }),
+    /PERMISSION_DENIED|permission/i,
+  );
 });
+
+async function chatToken(messagingUrl, jwt) {
+  const response = await fetch(`${messagingUrl}/api/v1/chat-token`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${jwt}` },
+  });
+  return responseJson(response, 'chat token');
+}
