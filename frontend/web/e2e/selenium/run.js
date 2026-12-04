@@ -8,7 +8,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { BASE_URL, MAILPIT_URL, webRoot } from './config.js'
+import { BASE_URL, MAILPIT_URL, PROTECTED_INPUT, webRoot } from './config.js'
 
 const args = process.argv.slice(2)
 const unknown = args.filter(a => !['--headed', '--headless'].includes(a) && !a.startsWith('--only='))
@@ -43,7 +43,9 @@ async function preflight() {
 }
 
 const only = args.find(a => a.startsWith('--only='))?.slice(7)
-const files = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset']
+const suiteFiles = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset']
+const protectedFile = PROTECTED_INPUT ? ['07-protected-profile'] : []
+const files = [...suiteFiles, ...protectedFile]
   .filter(f => !only || f.includes(only)).map(f => `./e2e/selenium/tests/${f}.e2e.js`)
 const checks = await preflight()
 let git = {}

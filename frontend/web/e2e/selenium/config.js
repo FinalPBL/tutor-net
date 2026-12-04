@@ -1,4 +1,5 @@
 import { resolve, dirname } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 
 export const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -16,6 +17,23 @@ export const RUN_ID = process.env.E2E_RUN_ID || `manual-${Date.now()}`
 // Local test-only credential for throwaway @example.test accounts (not a secret).
 // Valid under Identity PasswordPolicy: 30 code points, ASCII.
 export const E2E_PASSWORD = 'TutorNET e2e passphrase 2026!!'
+export const PROTECTED_INPUT = process.env.E2E_PROTECTED_INPUT || ''
+
+// The protected fixture is supplied outside the repository by the local runtime owner.
+// Read it only in-process; never place its values in arguments, logs, or evidence.
+export async function readProtectedAccount() {
+  if (!PROTECTED_INPUT) throw new Error('Protected E2E input is not configured')
+  try {
+    const parsed = JSON.parse(await readFile(PROTECTED_INPUT, 'utf8'))
+    const account = parsed.account ?? parsed
+    if (typeof account.email !== 'string' || typeof account.password !== 'string' || !account.email || !account.password) {
+      throw new Error('invalid protected account shape')
+    }
+    return { email: account.email, password: account.password }
+  } catch {
+    throw new Error('Protected E2E input could not be loaded')
+  }
+}
 
 export const emailFor = tag => `e2e-${RUN_ID}-${tag}@example.test`.toLowerCase()
 
