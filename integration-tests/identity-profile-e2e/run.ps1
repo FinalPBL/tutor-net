@@ -1,3 +1,8 @@
+[CmdletBinding()]
+param(
+    [switch]$TeardownOwnedRuntime
+)
+
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $here = $PSScriptRoot
@@ -93,6 +98,24 @@ function Stop-TrackedProcess([System.Diagnostics.Process]$process) {
     } catch {
         Write-Warning "Failed to stop process $($process.Id): $($_.Exception.Message)"
     }
+}
+
+function Write-RuntimeOwnershipReceipt([string]$status) {
+    $evidenceDirectory = Join-Path $artifacts 'evidence'
+    New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
+    $containers = @()
+    if ($composeStarted) {
+        $containers = @(& docker compose @composeArgs ps -aq 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
+    }
+    [pscustomobject]@{
+        schemaVersion = 1
+        status = $status
+        composeProject = $composeProject
+        composeFiles = @($compose, $composeOverride) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        ownedProcessIds = @($identityProcess, $profileProcess, $profileNegativeProcess) | Where-Object { $null -ne $_ } | ForEach-Object { $_.Id }
+        ownedContainerIds = $containers
+        teardownRequested = [bool]$TeardownOwnedRuntime
+    } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $evidenceDirectory 'runtime-ownership.json') -Encoding utf8
 }
 
 function Wait-Http($url, $seconds = 120) {
@@ -308,15 +331,20 @@ try {
     if ($validationExit -ne 0) { throw 'A04 JUnit validation or artifact sanitization failed' }
 } finally {
     if ($testLocationPushed) { Pop-Location -ErrorAction SilentlyContinue }
-    Stop-TrackedProcess $profileProcess
-    Stop-TrackedProcess $profileNegativeProcess
-    Stop-TrackedProcess $identityProcess
+    if ($TeardownOwnedRuntime) {
+        Stop-TrackedProcess $profileProcess
+        Stop-TrackedProcess $profileNegativeProcess
+        Stop-TrackedProcess $identityProcess
+    } else {
+        Write-RuntimeOwnershipReceipt 'PRESERVED'
+    }
     foreach ($name in $environmentNames) {
         $value = $environmentBefore[$name]
         if ($null -eq $value) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } else { Set-Item "Env:$name" $value }
     }
-    if ($composeStarted) {
-        & docker compose @composeArgs down --remove-orphans
-        if ($LASTEXITCODE -ne 0) { Write-Warning 'A04 dependency cleanup failed' }
+    if ($TeardownOwnedRuntime -and $composeStarted) {
+        & docker compose @composeArgs stop
+        if ($LASTEXITCODE -ne 0) { Write-Warning 'A04 owned dependency stop failed' }
+        Write-RuntimeOwnershipReceipt 'STOPPED'
     }
 }
