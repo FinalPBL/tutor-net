@@ -17,3 +17,10 @@ export async function unfollowUser(userId, request = api.delete) {
   const { data } = await request(`/api/v1/me/following/${encodeURIComponent(userId)}`)
   return data
 }
+
+export async function listNetwork(kind, { page = 0, size = 20 } = {}, request = api.get) {
+  if (!['followers', 'following', 'connections'].includes(kind)) throw new Error('INVALID_SOCIAL_GRAPH_QUERY')
+  if (!Number.isInteger(page) || page < 0 || !Number.isInteger(size) || size < 1 || size > 100) throw new Error('INVALID_SOCIAL_GRAPH_PAGE')
+  const { data } = await request(`/api/v1/me/${kind}`, { params: { page, size } })
+  return data
+}

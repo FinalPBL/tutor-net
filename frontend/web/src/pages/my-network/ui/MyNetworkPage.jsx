@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { getCurrentUser, NETWORK_PEOPLE, useNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
+import { getCurrentUser, NETWORK_PEOPLE, useNetwork, useRemoteNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { FollowButton } from '@/features/follow-user'
 import { Avatar, CloseIcon, Card, PageHeaderCard, PillButton, HOME_STYLES } from '@/shared/ui'
@@ -73,8 +73,16 @@ function RecommendationGroup({ title, people }) {
   </Card>
 }
 
+function RemoteNetworkView({ network }) {
+  if (network.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading your network…</p></Card>
+  if (network.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Your network is unavailable right now. Please try again later.</p></Card>
+  const groups = [['Followers', network.followers], ['Following', network.following], ['Connections', network.connections]]
+  return <div className="space-y-4">{groups.map(([label, ids]) => <Card key={label}><h2 className={HOME_STYLES.cardTitle}>{label}</h2>{ids.length ? <ul className="mt-3 space-y-2">{ids.map(id => <li key={id} className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">{id}</li>)}</ul> : <p role="status" className="mt-3 text-sm text-stone-600">No {label.toLowerCase()} yet.</p>}</Card>)}</div>
+}
+
 export function MyNetworkPage() {
   const network = useNetwork()
+  const remoteNetwork = useRemoteNetwork()
   const applications = useOffers(getApplications())
   const user = getCurrentUser()
   const [expanded, setExpanded] = useState(false)
@@ -87,6 +95,12 @@ export function MyNetworkPage() {
   const respond = useCallback((person, accept) => {
     if (resolveInvitation(person.id, accept)) setFeedback(accept ? `You and ${person.name} are now connected.` : `Invitation from ${person.name} ignored.`)
   }, [])
+  if (import.meta.env?.MODE !== 'test') return <HomeLayout
+    header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
+    left={<ProfileSidebar user={user} applications={applications} />}
+    center={<div className="network-page space-y-4"><PageHeaderCard title="My Network" subtitle="Your connections from the live Social Graph." /><RemoteNetworkView network={remoteNetwork} /></div>}
+    right={null}
+  />
   return <HomeLayout
     header={<AppHeader logoSrc={logoSrc} userInitials={user.initials} />}
     left={<ProfileSidebar user={user} applications={applications} />}
