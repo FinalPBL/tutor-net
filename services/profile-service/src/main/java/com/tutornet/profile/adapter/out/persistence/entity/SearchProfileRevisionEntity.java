@@ -24,4 +24,8 @@ public class SearchProfileRevisionEntity {
     public long nextRevision() {
         return ++revision;
     }
+
+    public long currentRevision() {
+        return revision;
+    }
 }
