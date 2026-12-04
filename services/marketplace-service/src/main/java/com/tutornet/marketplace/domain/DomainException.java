@@ -41,4 +41,8 @@ public final class DomainException extends RuntimeException {
     public static DomainException duplicate(String message) {
         return new DomainException("DUPLICATE", message, null);
     }
+
+    public static DomainException unavailable(String message) {
+        return new DomainException("DEPENDENCY_UNAVAILABLE", message, null);
+    }
 }

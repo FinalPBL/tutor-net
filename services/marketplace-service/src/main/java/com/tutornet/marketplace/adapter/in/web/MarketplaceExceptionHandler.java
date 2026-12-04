@@ -34,6 +34,7 @@ public class MarketplaceExceptionHandler {
                     case "RESOURCE_NOT_FOUND" -> HttpStatus.NOT_FOUND;
                     case "FORBIDDEN" -> HttpStatus.FORBIDDEN;
                     case "INVALID_STATE", "DUPLICATE" -> HttpStatus.CONFLICT;
+                    case "DEPENDENCY_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
                     default -> HttpStatus.UNPROCESSABLE_CONTENT;
                 };
         return problem(status, e.code(), e.getMessage(), e.field(), request);
