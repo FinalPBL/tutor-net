@@ -5,7 +5,7 @@ import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { ROUTES } from '@/shared/config'
 import { Card, PostHeader } from '@/shared/ui'
 import { useSavedOpportunity } from '@/entities/opportunity'
-import { useNetwork, toggleFollow } from '@/entities/user'
+import { useNetwork, toggleFollowRemote } from '@/entities/user'
 import { OpportunityActions } from '@/features/opportunity-actions'
 import { HOME_STYLES } from '@/shared/ui'
 
@@ -14,7 +14,7 @@ export function OpportunityCard({ variant = 'feed', post, offer, applications, o
   const [saved, toggleSaved] = useSavedOpportunity(post.request.id)
   const network = useNetwork()
   const followed = network.followedIds.includes(post.author.id)
-  const toggleAuthorFollow = () => toggleFollow(post.author.id)
+  const toggleAuthorFollow = () => toggleFollowRemote(post.author.id).catch(() => undefined)
   const openDetail = onOpen ?? (() => navigate(ROUTES.opportunityDetail(post.request.id)))
   return (
     <Card as="article" padding={POST_HEADER_TOKENS.cardPadding} className={HOME_STYLES.postCard}>

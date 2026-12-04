@@ -3,7 +3,7 @@ import { getFeedPosts, getCreatedPosts, useCreatedPosts } from '@/entities/post'
 import { getOpportunities, initializeOpportunities, useOpportunities } from '@/entities/opportunity'
 import { FEED_ITEM_TYPES } from '@/shared/constants'
 
-const fixtures = import.meta.env?.MODE === 'test' ? getFeedPosts() : []
+const fixtures = getFeedPosts()
 initializeOpportunities(fixtures.filter(post => post.request).map(post => post.request))
 const fixtureIds = new Set(fixtures.filter(post => post.request).map(post => post.request.id))
 

@@ -5,7 +5,7 @@ import { uploadMedia } from '@/features/create-post/api/uploadMedia'
 import { createPost } from '@/features/create-post/model/createPost'
 
 test('Marketplace create adapter rejects unmapped catalog input outside tests', async () => {
-  await expect(createOpportunity({}, { mode: 'development' })).rejects.toMatchObject({ code: 'INVALID_CATALOG_ID' })
+  await expect(createOpportunity({})).rejects.toMatchObject({ code: 'INVALID_CATALOG_ID' })
 })
 
 afterEach(() => vi.restoreAllMocks())

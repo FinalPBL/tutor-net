@@ -1,4 +1,4 @@
-import { useNetwork, toggleFollow } from '@/entities/user'
+import { useNetwork, toggleFollowRemote } from '@/entities/user'
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { FEED_ITEM_TYPES } from '@/shared/constants'
 import { usePostSaved } from '@/entities/post'
@@ -11,7 +11,7 @@ export function PostCard({ post, onDismiss, offer, applications, onApply, onWith
   const isTutorRequest = post.type === FEED_ITEM_TYPES.TUTORING_OPPORTUNITY
   const network = useNetwork()
   const followed = network.followedIds.includes(post.author.id)
-  const toggleAuthorFollow = () => toggleFollow(post.author.id)
+  const toggleAuthorFollow = () => toggleFollowRemote(post.author.id).catch(() => undefined)
   const [saved, toggleSaved] = usePostSaved(post.id)
 
   if (isTutorRequest) return (
