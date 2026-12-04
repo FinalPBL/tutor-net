@@ -7,8 +7,8 @@ import com.google.firebase.FirebaseOptions;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,23 +17,26 @@ import org.springframework.context.annotation.Configuration;
  * Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS) when no file is set.
  */
 @Configuration
+@EnableConfigurationProperties(MessagingFirebaseProperties.class)
 @ConditionalOnProperty(prefix = "messaging.firebase", name = "enabled", havingValue = "true")
 public class FirebaseConfiguration {
 
     @Bean(destroyMethod = "delete")
     FirebaseApp firebaseApp(
-            @Value("${messaging.firebase.project-id}") String projectId,
-            @Value("${messaging.firebase.credentials-file:}") String credentialsFile,
-            @Value("${messaging.firebase.firestore-emulator-host:}") String emulatorHost)
+            MessagingFirebaseProperties properties)
             throws IOException {
+        String projectId = properties.projectId();
         if (projectId.isBlank()) throw new IllegalStateException("messaging.firebase.project-id is required");
         FirebaseOptions.Builder options = FirebaseOptions.builder()
-                .setCredentials(credentials(credentialsFile))
+                .setCredentials(credentials(properties.credentialsFile()))
                 .setProjectId(projectId);
-        if (!emulatorHost.isBlank()) {
+        if (!properties.serviceAccountId().isBlank()) {
+            options.setServiceAccountId(properties.serviceAccountId());
+        }
+        if (!properties.firestoreEmulatorHost().isBlank()) {
             options.setFirestoreOptions(FirestoreOptions.newBuilder()
                     .setProjectId(projectId)
-                    .setEmulatorHost(emulatorHost)
+                    .setEmulatorHost(properties.firestoreEmulatorHost())
                     .build());
         }
         return FirebaseApp.initializeApp(options.build(), "messaging-service");

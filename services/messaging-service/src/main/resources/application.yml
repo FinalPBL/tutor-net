@@ -112,6 +112,8 @@ messaging:
     project-id: ${FIREBASE_PROJECT_ID:}
     # Service-account JSON; empty uses Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS).
     credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+    # Optional signer service-account email for non-Google runtimes using ADC/WIF; never a private key.
+    service-account-id: ${FIREBASE_SERVICE_ACCOUNT_ID:}
     firestore-emulator-host: ${FIRESTORE_EMULATOR_HOST:}
 
 platform:

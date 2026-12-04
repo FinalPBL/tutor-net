@@ -41,6 +41,8 @@ data:
   KAFKA_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
   KAFKA_ENABLED: "true"
   INBOX_ENABLED: "true"
+  FIREBASE_ENABLED: "false"
+  FIREBASE_CREDENTIALS_FILE: /etc/tutornet/firebase/service-account.json
   SECURITY_MODE: DENY_ALL
 ---
 apiVersion: v1
@@ -208,7 +210,7 @@ spec:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: notification-service, namespace: tutornet-staging, annotations: {tutornet.io/activation: image-secret-and-tls-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}}
+metadata: {name: notification-service, namespace: tutornet-staging, annotations: {tutornet.io/activation: image-secret-and-tls-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT, tutornet.io/firebase-config: NOT_WIRED}}
 spec:
   replicas: 0
   selector: {matchLabels: {app.kubernetes.io/name: notification-service}}
@@ -229,8 +231,9 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts: [{name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: firebase, mountPath: /etc/tutornet/firebase, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      # NOT_WIRED until the owner creates notification-firebase with key service-account.json.
+      volumes: [{name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: firebase, secret: {secretName: notification-firebase, optional: true, items: [{key: service-account.json, path: service-account.json}]}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
 ---
 apiVersion: apps/v1
 kind: Deployment
