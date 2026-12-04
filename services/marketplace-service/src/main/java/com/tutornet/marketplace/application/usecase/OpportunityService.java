@@ -7,6 +7,7 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectRea
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
+import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -30,6 +31,7 @@ public class OpportunityService implements OpportunityServicePort {
     private final Supplier<UUID> ids;
     private final ActiveSubjectGradeValidationPort skillValidation;
     private final QuotaEntitlementPort quota;
+    private final QuotaCompensationRecovery compensation;
 
     public OpportunityService(
             OpportunityRepositoryPort opportunities,
@@ -38,14 +40,21 @@ public class OpportunityService implements OpportunityServicePort {
             Clock clock,
             Supplier<UUID> ids,
             ActiveSubjectGradeValidationPort skillValidation) {
-        this(opportunities, offers, events, clock, ids, skillValidation, QuotaEntitlementPort.noOp());
+        this(opportunities, offers, events, clock, ids, skillValidation, QuotaEntitlementPort.noOp(), QuotaCompensationRecovery.noOp());
+    }
+
+    public OpportunityService(
+            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
+            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
+            QuotaEntitlementPort quota) {
+        this(opportunities, offers, events, clock, ids, skillValidation, quota, QuotaCompensationRecovery.noOp());
     }
 
     @Autowired
     public OpportunityService(
             OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
             Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
-            QuotaEntitlementPort quota) {
+            QuotaEntitlementPort quota, QuotaCompensationRecovery compensation) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
@@ -53,6 +62,7 @@ public class OpportunityService implements OpportunityServicePort {
         this.ids = ids;
         this.skillValidation = skillValidation;
         this.quota = quota;
+        this.compensation = compensation;
     }
 
     @Override
@@ -64,8 +74,13 @@ public class OpportunityService implements OpportunityServicePort {
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details, UUID quotaRequestId) {
         skillValidation.validate(details.subjectId(), details.gradeId());
         UUID opportunityId = ids.get();
+        compensation.recoverForUser(learnerUserId, now());
+        compensation.prepare(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
         quota.consume(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId);
-        return opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
+        compensation.markRemoteConsumed(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        var saved = opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
+        compensation.markCommitted(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        return saved;
     }
 
     @Override

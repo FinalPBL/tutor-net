@@ -23,6 +23,7 @@ public class SubscriptionJpaEntity {
     @Column(nullable = false) private int quotaConsumed;
     @Column(nullable = false) private Instant startedAt;
     private Instant expiresAt;
+    @Column private UUID quotaEpochId;
     @Column(nullable = false) private Instant updatedAt;
 
     protected SubscriptionJpaEntity() {}
@@ -31,12 +32,13 @@ public class SubscriptionJpaEntity {
         id = s.id(); userId = s.userId(); plan = s.plan(); status = s.status();
         quotaLimit = s.quotaLimit(); quotaConsumed = s.consumed();
         startedAt = s.startedAt(); updatedAt = s.updatedAt();
+        quotaEpochId = s.quotaEpochId();
     }
 
     public static SubscriptionJpaEntity from(Subscription s) { return new SubscriptionJpaEntity(s); }
 
     public Subscription toDomain() {
-        return Subscription.restore(id, userId, plan, status, quotaLimit, quotaConsumed, startedAt, updatedAt);
+        return Subscription.restore(id, userId, plan, status, quotaLimit, quotaConsumed, startedAt, updatedAt, quotaEpochId);
     }
 
     public void consumeOne() {
@@ -45,4 +47,5 @@ public class SubscriptionJpaEntity {
     }
 
     public UUID getId() { return id; }
+    public UUID getQuotaEpochId() { return quotaEpochId; }
 }

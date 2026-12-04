@@ -7,6 +7,7 @@ import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
 import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
+import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.LearningRelationship;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -30,6 +31,7 @@ public class OfferService implements OfferServicePort {
     private final Clock clock;
     private final Supplier<UUID> ids;
     private final QuotaEntitlementPort quota;
+    private final QuotaCompensationRecovery compensation;
 
     public OfferService(
             OpportunityRepositoryPort opportunities,
@@ -38,13 +40,20 @@ public class OfferService implements OfferServicePort {
             MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids) {
-        this(opportunities, offers, relationships, events, clock, ids, QuotaEntitlementPort.noOp());
+        this(opportunities, offers, relationships, events, clock, ids, QuotaEntitlementPort.noOp(), QuotaCompensationRecovery.noOp());
+    }
+
+    public OfferService(
+            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, RelationshipRepositoryPort relationships,
+            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota) {
+        this(opportunities, offers, relationships, events, clock, ids, quota, QuotaCompensationRecovery.noOp());
     }
 
     @Autowired
     public OfferService(
             OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, RelationshipRepositoryPort relationships,
-            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota) {
+            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota,
+            QuotaCompensationRecovery compensation) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.relationships = relationships;
@@ -52,6 +61,7 @@ public class OfferService implements OfferServicePort {
         this.clock = clock;
         this.ids = ids;
         this.quota = quota;
+        this.compensation = compensation;
     }
 
     @Override
@@ -62,8 +72,13 @@ public class OfferService implements OfferServicePort {
             throw DomainException.duplicate("You have already applied to this tutoring request");
         }
         UUID offerId = ids.get();
+        compensation.recoverForUser(tutorUserId, now());
+        compensation.prepare(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
         quota.consume(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId);
-        TutorOffer offer = offers.save(TutorOffer.submit(offerId, opportunity, tutorUserId, message, now()));
+        compensation.markRemoteConsumed(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
+        TutorOffer offer;
+        offer = offers.save(TutorOffer.submit(offerId, opportunity, tutorUserId, message, now()));
+        compensation.markCommitted(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
         events.offerCreated(opportunity, offer);
         return offer;
     }

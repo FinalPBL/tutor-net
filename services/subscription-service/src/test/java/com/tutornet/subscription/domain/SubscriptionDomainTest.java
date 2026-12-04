@@ -23,6 +23,7 @@ class SubscriptionDomainTest {
 
         assertThat(upgraded.plan()).isEqualTo(Plan.PLUS);
         assertThat(upgraded.remainingQuota()).isEqualTo(10);
+        assertThat(upgraded.quotaEpochId()).isNotEqualTo(subscription.quotaEpochId());
     }
 
     @Test
