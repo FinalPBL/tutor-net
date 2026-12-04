@@ -1,7 +1,6 @@
-import { mockDelay } from '@/shared/utils/mockDelay'
-import { MOCK_REQUEST_DELAY_MS } from '@/features/create-tutor-request/model/constants'
-
-export async function createOpportunity(opportunity) {
-  await mockDelay(MOCK_REQUEST_DELAY_MS)
+export async function createOpportunity(opportunity, { mode = import.meta.env?.MODE } = {}) {
+  if (mode !== 'test') {
+    throw Object.assign(new Error('Marketplace create request is unavailable until the published subject/grade and fee contract is mapped.'), { code: 'BACKEND_CONTRACT_GAP' })
+  }
   return opportunity
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { getCurrentUser, getSuggestedPeople } from '@/entities/user/api/userApi'
 
 // Local-only prototype data. Existing feed authors retain the same identity.
-export const NETWORK_PEOPLE = [
+const NETWORK_FIXTURES = [
   ...getSuggestedPeople(),
   { id: 'mai-tran', name: 'Mai Tran', initials: 'MT', subtitle: 'Parent · Da Nang', role: 'Parent', location: 'Da Nang' },
   { id: 'lan-pham', name: 'Lan Pham', initials: 'LP', subtitle: 'Parent · Da Nang', role: 'Parent', location: 'Da Nang' },
@@ -10,7 +10,10 @@ export const NETWORK_PEOPLE = [
   { id: 'thu-le', name: 'Thu Le', initials: 'TL', subtitle: 'Tutor · 3+ yrs exp', role: 'Tutor', subject: 'Mathematics', experience: '3+ yrs exp' },
   { id: 'minh-nguyen', name: 'Minh Nguyen', initials: 'MN', subtitle: 'Tutor · Teaching experience', role: 'Tutor' },
 ]
-const initialState = () => ({ pendingIds: ['mai-tran', 'lan-pham', 'minh-nguyen'], connectionIds: [], followedIds: [], dismissedIds: [] })
+export const NETWORK_PEOPLE = import.meta.env?.MODE === 'test' ? NETWORK_FIXTURES : []
+const initialState = () => import.meta.env?.MODE === 'test'
+  ? ({ pendingIds: ['mai-tran', 'lan-pham', 'minh-nguyen'], connectionIds: [], followedIds: [], dismissedIds: [] })
+  : ({ pendingIds: [], connectionIds: [], followedIds: [], dismissedIds: [] })
 let state = initialState()
 const listeners = new Set()
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
@@ -18,15 +21,18 @@ export const getNetwork = () => state
 export const useNetwork = () => useSyncExternalStore(subscribe, getNetwork, getNetwork)
 function update(next) { state = next; listeners.forEach(listener => listener()) }
 export function resolveInvitation(id, accept) {
+  if (import.meta.env?.MODE !== 'test') return false
   if (!state.pendingIds.includes(id)) return false
   update({ ...state, pendingIds: state.pendingIds.filter(item => item !== id), connectionIds: accept ? [...new Set([...state.connectionIds, id])] : state.connectionIds })
   return true
 }
 export function toggleFollow(id) {
+  if (import.meta.env?.MODE !== 'test') return false
   if (!id) return
   update({ ...state, followedIds: state.followedIds.includes(id) ? state.followedIds.filter(item => item !== id) : [...state.followedIds, id] })
 }
 export function dismissRecommendation(id) {
+  if (import.meta.env?.MODE !== 'test') return false
   if (!state.dismissedIds.includes(id)) update({ ...state, dismissedIds: [...state.dismissedIds, id] })
 }
 export const getConnectionsCount = snapshot => getCurrentUser().connectionsCount + snapshot.connectionIds.length

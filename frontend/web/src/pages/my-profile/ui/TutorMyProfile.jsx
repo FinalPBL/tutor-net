@@ -58,7 +58,7 @@ export function TutorMyProfile({ account }) {
         <div className="flex flex-wrap items-center gap-3">
           <Avatar initials={displayUser.initials} name={displayUser.name} size="profile" {...avatar} />
           <div className="min-w-0 flex-1"><h1 className="text-lg font-semibold text-stone-900">My Profile</h1><p className="break-words font-medium">{displayUser.name}</p>{!profile && user.headline && <p className="mt-1 break-words text-sm text-stone-500">{user.headline}</p>}</div>
-          <div className="flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source !== 'authenticated' ? ' (demo)' : ''}</Badge>)}<Badge>Active mode: Tutor</Badge></div>
+          <div className="flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source === 'sample' ? ' (test fixture)' : ''}</Badge>)}<Badge>Active mode: Tutor</Badge></div>
           {canEdit && !editing && <PillButton onClick={() => { setEditing(true); setUpdated(false) }}>Edit Profile</PillButton>}
         </div>
         {updated && <p role="status" className="mt-3 text-sm text-primary">Profile updated.</p>}
@@ -94,6 +94,6 @@ export function TutorMyProfile({ account }) {
       <ProfileSection title="Account & Security"><div className="flex flex-wrap gap-2"><PillButton onClick={() => setSecurity('Change Password')}>Change Password</PillButton><PillButton onClick={() => setSecurity('Account settings')}>Account settings</PillButton></div></ProfileSection>
     </div>}
   />
-    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm"><p className="text-sm leading-relaxed text-neutral-600">{security === 'Change Password' ? 'Password changes require backend support. No password has been changed.' : 'Account settings are a UI preview. No account settings have been changed.'}</p><PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton></Dialog>
+    <Dialog open={Boolean(security)} title={security || 'Account'} onClose={() => setSecurity('')} size="sm"><p className="text-sm leading-relaxed text-neutral-600">{security === 'Change Password' ? 'Password changes require backend support. No password has been changed.' : 'Account settings are unavailable until the backend contract is integrated.'}</p><PillButton className="mt-5" onClick={() => setSecurity('')}>Close</PillButton></Dialog>
   </div>
 }

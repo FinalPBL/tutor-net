@@ -35,10 +35,11 @@ function readWorkspace() {
       rejectionReason: typeof value.rejectionReason === 'string' ? value.rejectionReason.slice(0, 500) : '' }
   } catch { return null }
 }
-let workspace = readWorkspace()
+const isTestEnvironment = () => import.meta.env?.MODE === 'test'
+let workspace = isTestEnvironment() ? readWorkspace() : null
 const currentState = () => (signedIn() ? workspace : null)
 function setState(next) {
-  if (!signedIn()) return false
+  if (!isTestEnvironment() || !signedIn()) return false
   workspace = next
   try {
     if (next) sessionStorage.setItem(WORKSPACE_KEY, JSON.stringify(next))
@@ -57,7 +58,7 @@ export const resetMockOnboarding = () => {
 }
 // Opens the local workspace for the current signed-in session. Signed-out visitors get none.
 export function ensureMockWorkspace() {
-  if (!signedIn()) return false
+  if (!isTestEnvironment() || !signedIn()) return false
   if (workspace) return true
   return setState(initialWorkspace())
 }
@@ -92,6 +93,6 @@ export function reopenMockTutorApplication() {
 // Identity, so the local workspace can never grant or display Tutor status.
 export function reviewMockTutorApplication(outcome) {
   const state = currentState()
-  if (!import.meta.env.DEV || state?.tutorApplication !== TUTOR_APPLICATION.SUBMITTED || outcome !== TUTOR_APPLICATION.REJECTED) return false
+  if (!isTestEnvironment() || !import.meta.env.DEV || state?.tutorApplication !== TUTOR_APPLICATION.SUBMITTED || outcome !== TUTOR_APPLICATION.REJECTED) return false
   return setState({ ...state, tutorApplication: outcome, rejectionReason: 'Please clarify your teaching experience and add your education details before resubmitting.' })
 }

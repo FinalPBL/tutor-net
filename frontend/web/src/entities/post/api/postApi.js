@@ -137,4 +137,4 @@ const FEED_POSTS = FEED_CONTENT.map(post => ({
   engagement: FEED_ENGAGEMENT[post.id],
 }))
 
-export const getFeedPosts = () => FEED_POSTS
+export const getFeedPosts = () => import.meta.env?.MODE === 'test' ? FEED_POSTS : []

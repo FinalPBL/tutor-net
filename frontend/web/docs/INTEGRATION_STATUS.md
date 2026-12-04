@@ -11,11 +11,11 @@ Axios client in `src/shared/api/client.js`.
 | Learner Profile | `src/entities/profile`, `src/pages/my-profile` | No profile fallback | Yes | Prior local evidence exists; not rerun here | `API_INTEGRATED` | Unsupported fields remain disabled per `BACKEND_ISSUES.md` |
 | Messaging | `src/entities/conversation/model/firebaseMessaging.js`, `src/entities/conversation/api/messagingApi.js` | Removed runtime demo conversations, local send/start, and demo-mode flag | Yes: `/api/v1/chat-token`, `/api/v1/conversations/**`, Firebase custom-token flow | Not verified here | `API_IMPLEMENTED` | Server-authoritative writes and Firebase config are source-backed; local member conversation/DB proof still required |
 | Marketplace requests/offers | `src/entities/opportunity`, `src/features/create-tutor-request` | Legacy local request/application data remains outside this bounded change | Partial source contract | No | `BLOCKED` | FE create form sends legacy string subject/grade and rate shape; BE requires UUID subject/grade and `feeAmount`/`feeUnit`. See BE-021 |
-| Feed/posts/media | `src/features/feed`, `src/entities/post` | Runtime fixture feed and upload progress remain | No verified FE API integration | No | `MOCK_ONLY` | No supported backend path was verified in this task |
-| Network | `src/entities/user/model/networkStore` | Runtime local people/network state remains | No verified FE API integration | No | `MOCK_ONLY` | Backend contract/runtime not verified |
-| Notifications | `src/entities/notification` | Runtime local notification state remains | No verified FE API integration | No | `MOCK_ONLY` | Backend contract/runtime not verified |
-| Reviews | `src/entities/review` | Runtime sample data remains | No verified FE API integration | No | `MOCK_ONLY` | Backend contract/runtime not verified |
-| Search | `src/features/search`, `src/pages/find-tutors` | Local filtering remains | No verified FE API integration | No | `MOCK_ONLY` | Search service/runtime not verified |
+| Feed/posts/media | `src/features/feed`, `src/entities/post` | Fixtures are test-only; production is empty/unavailable and upload/create reject explicitly | No verified FE API integration | No | `BLOCKED` | No supported backend path was verified in this task |
+| Network | `src/entities/user/model/networkStore` | People/network fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Notifications | `src/entities/notification` | Notification fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Reviews | `src/entities/review` | No supported FE runtime data source verified | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Search | `src/features/search`, `src/pages/find-tutors` | No production fixture fallback verified | No verified FE API integration | No | `BLOCKED` | Search service/runtime not verified |
 | Subscription/quota | No supported FE flow verified | No supported FE flow verified | No | No | `BLOCKED` | Backend contract/runtime not verified |
 | Scheduling | No supported FE flow verified | No supported FE flow verified | No | No | `BLOCKED` | Backend contract/runtime not verified |
 
@@ -42,7 +42,8 @@ claim service/DB E2E from the source-only evidence.
 
 ## Runtime mock policy
 
-The production Web messaging path no longer has a demo mode or fabricated local
-conversation/message mutations. Missing Firebase configuration, missing auth, empty
-conversation results, and transport errors remain explicit UI states. Fixture data
-used by isolated tests is not a production data source.
+The production Web path no longer has demo modes or fabricated business success.
+Messaging, feed, network, notification, Marketplace create, and social-content
+fixtures are test-only; production receives real API results or explicit empty,
+unavailable, or contract-gap states. Fixture data used by isolated tests is not a
+production data source.

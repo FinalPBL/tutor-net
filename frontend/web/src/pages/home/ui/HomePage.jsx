@@ -36,7 +36,7 @@ export function HomePage() {
 
   return (
     <>
-    {account.source === 'sample' && <p role="status" className="bg-primary/5 px-5 py-3 text-sm text-primary">Learner demo — authenticated account roles are unavailable. No permissions have changed.</p>}
+    {account.source === 'sample' && <p role="status" className="bg-primary/5 px-5 py-3 text-sm text-primary">Test fixture account — authenticated account roles are unavailable.</p>}
     <HomeLayout
       header={header}
       left={<ProfileSidebar user={user} applications={applications} />}
