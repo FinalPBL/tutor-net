@@ -2,7 +2,9 @@ package com.tutornet.aimatching.platform.security;
 
 import com.tutornet.aimatching.platform.configuration.SecurityProperties;
 import com.tutornet.aimatching.platform.web.error.ConfigurationException;
+import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -11,7 +13,17 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtClaimNames;
+import org.springframework.security.oauth2.jwt.JwtClaimValidator;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -58,10 +70,34 @@ public class SecurityConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "platform.security", name = "mode", havingValue = "JWT")
     JwtDecoder jwtDecoder(SecurityProperties properties) {
-        if (properties.jwtIssuerUri() == null || properties.jwtIssuerUri().isBlank()) {
-            throw new ConfigurationException("platform.security.jwt-issuer-uri is required when SECURITY_MODE=JWT");
+        require(properties.jwtJwkSetUri(), "platform.security.jwt-jwk-set-uri");
+        require(properties.jwtIssuerUri(), "platform.security.jwt-issuer-uri");
+        require(properties.jwtAudience(), "platform.security.jwt-audience");
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(properties.jwtJwkSetUri())
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
+                .validateType(false)
+                .build();
+        decoder.setJwtValidator(tokenValidator(properties.jwtIssuerUri(), properties.jwtAudience()));
+        return decoder;
+    }
+
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
+        return new DelegatingOAuth2TokenValidator<>(
+                jwt -> "at+jwt".equals(jwt.getHeaders().get("typ"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error("invalid_token", "Access token type must be at+jwt", null)),
+                new JwtTimestampValidator(),
+                new JwtIssuerValidator(issuer),
+                new JwtClaimValidator<Instant>(JwtClaimNames.EXP, Objects::nonNull),
+                new JwtClaimValidator<String>(JwtClaimNames.SUB, sub -> sub != null && !sub.isBlank()),
+                new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience)));
+    }
+
+    private static void require(String value, String property) {
+        if (value == null || value.isBlank()) {
+            throw new ConfigurationException(property + " is required when SECURITY_MODE=JWT");
         }
-        return JwtDecoders.fromIssuerLocation(properties.jwtIssuerUri());
     }
 
     @Bean

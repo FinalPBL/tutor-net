@@ -102,7 +102,9 @@ platform:
     mode: ${SECURITY_MODE:DENY_ALL}
     cors-enabled: ${CORS_ENABLED:false}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:}
-    jwt-issuer-uri: ${JWT_ISSUER_URI:}
+    jwt-issuer-uri: ${IDENTITY_ISSUER:${JWT_ISSUER_URI:}}
+    jwt-jwk-set-uri: ${IDENTITY_JWKS_URI:}
+    jwt-audience: ${IDENTITY_AUDIENCE:tutornet-api}
   observability:
     slow-request-threshold: ${SLOW_REQUEST_THRESHOLD:1s}
     slow-method-threshold: ${SLOW_METHOD_THRESHOLD:500ms}
