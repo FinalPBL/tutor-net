@@ -3,8 +3,8 @@ import { createOpportunity } from '@/features/create-tutor-request/api/createOpp
 import { uploadMedia } from '@/features/create-post/api/uploadMedia'
 import { createPost } from '@/features/create-post/model/createPost'
 
-test('Marketplace create adapter reports the unresolved contract gap outside tests', async () => {
-  await expect(createOpportunity({}, { mode: 'development' })).rejects.toMatchObject({ code: 'BACKEND_CONTRACT_GAP' })
+test('Marketplace create adapter rejects unmapped catalog input outside tests', async () => {
+  await expect(createOpportunity({}, { mode: 'development' })).rejects.toMatchObject({ code: 'INVALID_CATALOG_ID' })
 })
 
 test('unsupported social content adapters do not report local mock success', async () => {

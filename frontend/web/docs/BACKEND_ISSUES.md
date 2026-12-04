@@ -354,22 +354,21 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   exist yet, so clients do not derive it.
 
 <a id="be-021"></a>
-## BE-021 — FRONTEND_CONTRACT_INPUT: Marketplace request form identifiers and fee shape
+## BE-021 — FRONTEND_CONTRACT_INPUT: Marketplace catalog and single-fee UX
 
-- **Evidence:** `src/features/create-tutor-request/model/createTutorRequest.js` currently
-  passes presentation subject/grade values and a local rate range to
-  `src/features/create-tutor-request/api/createOpportunity.js`; that adapter does not
-  make an HTTP request.
+- **Evidence:** `src/features/create-tutor-request/api/skillCatalogApi.js` now reads the
+  active Skill subject/grade catalogs, and `createOpportunity.js` maps production creates
+  and updates to the published Marketplace payload.
 - **Published Backend contract:**
   `services/marketplace-service/src/main/java/com/tutornet/marketplace/adapter/in/web/OpportunityController.java`
   exposes `POST /api/v1/opportunities`. Its `CreateOpportunityRequest` requires UUID
   `subjectId` and `gradeId`, `feeAmount`, `feeUnit`, and the contract's location/mode/
   schedule fields. It does not accept the FE string IDs or `{min,max}` rate shape.
-- **Impact:** the current form cannot be mapped safely without inventing subject/grade
-  UUIDs or collapsing a min/max budget range into one backend `feeAmount`.
-- **Required owner input:** publish the source of truth for subject/grade UUIDs and
-  confirm fee conversion semantics. This is a frontend mapping prerequisite; the FE
-  must not fabricate successful create/update.
+- **Impact:** the form still presents a min/max budget range, while the published API
+  accepts one `feeAmount`; unequal ranges are rejected explicitly rather than collapsed.
+- **Required owner input:** decide whether the UI should become a single fee input or a
+  future range contract should be approved. No backend endpoint is missing for the current
+  single-fee mapping.
 
 <a id="be-022"></a>
 ## BE-022 — Messaging local functional fixture and persistence proof
