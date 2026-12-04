@@ -75,17 +75,39 @@ export function browser(driver) {
       return driver.sendDevToolsCommand('Network.emulateNetworkConditions', { offline: false, latency: ms, downloadThroughput: -1, uploadThroughput: -1 })
     },
     // /api traffic observed by Chrome (method, path, status), from the performance log.
-    async apiTraffic() {
+    async apiTraffic({ includeOptions = false } = {}) {
       const entries = (await driver.manage().logs().get(logging.Type.PERFORMANCE)).map(e => JSON.parse(e.message).message)
       self._log = [...(self._log ?? []), ...entries]
       const requests = new Map()
       for (const { method, params } of self._log) {
         if (method === 'Network.requestWillBeSent' && new URL(params.request.url).pathname.startsWith('/api/')) {
-          requests.set(params.requestId, { method: params.request.method, path: new URL(params.request.url).pathname, status: null })
+          requests.set(params.requestId, {
+            method: params.request.method,
+            path: new URL(params.request.url).pathname,
+            status: null,
+            startedAt: params.timestamp,
+            originPresent: Object.keys(params.request.headers ?? {}).some(key => key.toLowerCase() === 'origin'),
+          })
         }
-        if (method === 'Network.responseReceived' && requests.has(params.requestId)) requests.get(params.requestId).status = params.response.status
+        if (method === 'Network.responseReceived' && requests.has(params.requestId)) {
+          const request = requests.get(params.requestId)
+          const headers = Object.fromEntries(Object.entries(params.response.headers ?? {})
+            .filter(([key]) => ['content-type', 'server', 'access-control-allow-origin', 'www-authenticate', 'x-correlation-id', 'x-request-id'].includes(key.toLowerCase()))
+            .map(([key, value]) => [key.toLowerCase(), value]))
+          request.status = params.response.status
+          request.durationMs = request.startedAt && params.timestamp
+            ? Math.round((params.timestamp - request.startedAt) * 1000)
+            : null
+          request.contentType = headers['content-type'] ?? null
+          request.server = headers.server ?? null
+          request.acao = headers['access-control-allow-origin'] ?? null
+          request.wwwAuthenticate = headers['www-authenticate'] ?? null
+          request.correlationId = headers['x-correlation-id'] ?? null
+          request.requestId = headers['x-request-id'] ?? null
+          delete request.startedAt
+        }
       }
-      return [...requests.values()].filter(r => r.method !== 'OPTIONS')
+      return [...requests.values()].filter(r => includeOptions || r.method !== 'OPTIONS')
     },
   }
   return self

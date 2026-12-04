@@ -47,7 +47,7 @@ export async function waitForVerificationLink(email, { after = 0, timeoutMs = 30
     }
     await sleep(400)
   }
-  throw new Error(`No verification email for ${email} within ${timeoutMs} ms`)
+  throw new Error(`No verification email within ${timeoutMs} ms`)
 }
 
 async function withRateRetry(call) {

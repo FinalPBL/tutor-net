@@ -26,6 +26,7 @@ export function e2eTest(id, title, expected, steps, { timeout = 180_000 } = {}) 
     } catch (error) {
       failure = error
       evidence.status = 'FAIL'
+      if (error?.safeEvidence) evidence.safe = error.safeEvidence
       evidence.error = error?.stack || String(error)
       if (driver) {
         try { evidence.screenshot = `screenshots/${id}.png`; t.diagnostic(`Screenshot: ${await screenshot(driver, id)}`) }

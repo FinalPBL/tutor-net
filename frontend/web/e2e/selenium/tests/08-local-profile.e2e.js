@@ -23,7 +23,13 @@ e2eTest(
     await b.waitPath('/verify', 15000)
     await b.waitText(email)
 
-    const mail = await waitForVerificationLink(email)
+    let mail
+    try {
+      mail = await waitForVerificationLink(email)
+    } catch (error) {
+      error.safeEvidence = { mailpitMatch: false, tokenPresent: false }
+      throw error
+    }
     await b.go(mail.url)
     await b.waitText('Email verified successfully', 15000)
     assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
@@ -44,6 +50,13 @@ e2eTest(
     assert.deepEqual(traffic.filter(r => r.path === REGISTER).map(r => r.status), [201])
     assert.ok(traffic.some(r => r.method === 'GET' && r.path === ME && r.status === 200), 'Profile GET succeeded')
     assert.equal(countApi(traffic, 'PATCH', ME), 1, 'one Profile PATCH succeeded')
-    return { registration: 201, verification: 204, profilePatch: 200, profileReload: true }
+    return {
+      registration: 201,
+      verification: 204,
+      tokenPresent: Boolean(mail.token),
+      profilePatch: 200,
+      profileReload: true,
+      requests: traffic.filter(r => [REGISTER, CONFIRM, ME].includes(r.path)),
+    }
   },
 )
