@@ -57,7 +57,7 @@ def gateway_config():
             **({"role": role} if role else {}),
         })
 
-    for action in ("register", "login", "token/refresh", "logout", "verification/confirm",
+    for action in ("register", "login", "token/refresh", "logout", "verification/request", "verification/confirm",
                    "email-verifications/confirm", "email-verifications/resend"):
         route("identity", "auth/" + action, "POST", public=True)
     route("identity", "users/me", "GET")

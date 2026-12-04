@@ -65,6 +65,7 @@
   "routes": [
     {"id":"identity-register","path":"/api/v1/auth/register","methods":["POST"],"target":"http://127.0.0.1:48080","publicRoute":true,"relayToken":false},
     {"id":"identity-login","path":"/api/v1/auth/login","methods":["POST"],"target":"http://127.0.0.1:48080","publicRoute":true,"relayToken":false},
+    {"id":"identity-verification-request","path":"/api/v1/auth/verification/request","methods":["POST"],"target":"http://127.0.0.1:48080","publicRoute":true,"relayToken":false},
     {"id":"identity-refresh","path":"/api/v1/auth/token/refresh","methods":["POST"],"target":"http://127.0.0.1:48080","publicRoute":true,"relayToken":false},
     {"id":"identity-jwks","path":"/.well-known/jwks.json","methods":["GET"],"target":"http://127.0.0.1:48080","publicRoute":true,"relayToken":false},
     {"id":"identity-users-me","path":"/api/v1/users/me","methods":["GET"],"target":"http://127.0.0.1:48080","publicRoute":false,"relayToken":true},
