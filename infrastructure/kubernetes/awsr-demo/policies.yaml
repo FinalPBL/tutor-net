@@ -70,7 +70,7 @@ spec:
   podSelector:
     matchExpressions:
       - {key: app.kubernetes.io/component, operator: In, values: [microservice]}
-      - {key: app.kubernetes.io/name, operator: In, values: [identity-service, profile-service, skill-service, marketplace-service, social-content-service, feed-service, messaging-service, notification-service, search-service, review-service]}
+      - {key: app.kubernetes.io/name, operator: In, values: [identity-service, profile-service, skill-service, marketplace-service, social-content-service, feed-service, messaging-service, notification-service, search-service, review-service, subscription-service]}
   policyTypes: [Egress]
   egress:
     - to:
