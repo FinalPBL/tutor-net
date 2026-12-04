@@ -2,10 +2,24 @@
   "profile": "local-test",
   "purpose": "Real local E2E only; never publish or deploy this catalog",
   "upstreams": {
-    "identity": "http://127.0.0.1:48080",
-    "profile": "http://127.0.0.1:48083",
-    "gateway": "http://127.0.0.1:48589"
+    "identity": {"target":"http://127.0.0.1:48080","state":"running"},
+    "profile": {"target":"http://127.0.0.1:48083","state":"running"},
+    "gateway": {"target":"http://127.0.0.1:48589","state":"running"}
   },
+  "plannedUpstreams": [
+    {"service":"skill","dockerDns":"skill-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"marketplace","dockerDns":"marketplace-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"scheduling","dockerDns":"scheduling-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"review","dockerDns":"review-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"messaging","dockerDns":"messaging-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"notification","dockerDns":"notification-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"subscription","dockerDns":"subscription-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"social-graph","dockerDns":"social-graph-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"social-content","dockerDns":"social-content-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"feed","dockerDns":"feed-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"search","dockerDns":"search-service","appPort":8080,"state":"disabled-until-health"},
+    {"service":"ai-matching","dockerDns":"ai-matching-service","appPort":8080,"state":"disabled-until-health"}
+  ],
   "security": {
     "issuer": "runtime-local-identity",
     "audience": "tutornet-api",
@@ -37,17 +51,17 @@
     {"id":"profile-teaching-verification","path":"/api/v1/profiles/me/tutor/verification-requests","methods":["POST"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true}
   ],
   "disabledServiceFamilies": [
-    {"service":"skill","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"marketplace","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"scheduling","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"review","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"messaging","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"notification","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"subscription","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"social-graph","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"social-content","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"feed","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"search","reason":"No real local process/port is active; no guessed upstream"},
-    {"service":"ai-matching","reason":"No real local process/port is active; no guessed upstream"}
+    {"service":"skill","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"marketplace","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"scheduling","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"review","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"messaging","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"notification","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"subscription","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"social-graph","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"social-content","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"feed","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"search","reason":"Planned Docker DNS binding exists; disabled-until-health"},
+    {"service":"ai-matching","reason":"Planned Docker DNS binding exists; disabled-until-health"}
   ]
 }
