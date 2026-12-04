@@ -53,7 +53,7 @@ metadata:
 data:
   SERVICE_NAME: subscription-service
   APP_PORT: "8080"
-  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/subscription_db?sslmode=verify-full
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/subscription_db?sslmode=verify-full&sslrootcert=/etc/tutornet/postgres-ca/ca.crt
   DB_USERNAME: subscription_user
   REDIS_HOST: redis.tutornet-infra.svc.cluster.local
   REDIS_PORT: "6379"
@@ -62,6 +62,8 @@ data:
   INBOX_ENABLED: "false"
   SECURITY_MODE: JWT
   CORS_ENABLED: "false"
+  LOG_FILE: /app/logs/application.log
+  LOG_FILE_PATTERN: /app/logs/application-%d{yyyy-MM-dd}.%i.log.gz
 ---
 apiVersion: v1
 kind: Service
@@ -137,6 +139,7 @@ spec:
       automountServiceAccountToken: false
       terminationGracePeriodSeconds: 30
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      imagePullSecrets: [{name: ecr-registry}]
       containers:
         - name: subscription-service
           image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/subscription@sha256:17f012b8117d134ac00a22d8d9d9719df6f4b9debc45412abe34a84ab01b3821
@@ -144,11 +147,20 @@ spec:
           envFrom:
             - configMapRef: {name: subscription-service-config}
             - secretRef: {name: subscription-service-runtime}
+          env:
+            - name: JWT_ISSUER_URI
+              valueFrom: {secretKeyRef: {name: identity-service-runtime, key: JWT_ISSUER_URI}}
           ports: [{name: http, containerPort: 8080}]
           startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
           readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: tmp, mountPath: /tmp}]
-      volumes: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          volumeMounts:
+            - {name: postgres-ca, mountPath: /etc/tutornet/postgres-ca, readOnly: true}
+            - {name: logs, mountPath: /app/logs}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: postgres-ca, secret: {secretName: postgres-ca, optional: false}}
+        - {name: logs, emptyDir: {sizeLimit: 64Mi}}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
