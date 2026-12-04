@@ -29,7 +29,8 @@ $identityOut = Join-Path $artifacts 'identity-service.stdout.log'
 $identityErr = Join-Path $artifacts 'identity-service.stderr.log'
 $profileOut = Join-Path $artifacts 'profile-service.stdout.log'
 $profileErr = Join-Path $artifacts 'profile-service.stderr.log'
-$composeProject = $runtimeId + '-' + $PID
+$composeProject = if ([string]::IsNullOrWhiteSpace($env:A04_COMPOSE_PROJECT)) { $runtimeId + '-' + $PID } else { $env:A04_COMPOSE_PROJECT }
+$skipComposeStart = $env:A04_SKIP_COMPOSE_START -eq 'true'
 $composeArgs = @('-p', $composeProject, '-f', $compose)
 if (-not [string]::IsNullOrWhiteSpace($composeOverride)) { $composeArgs += @('-f', $composeOverride) }
 $identityProcess = $null
@@ -104,7 +105,7 @@ function Write-RuntimeOwnershipReceipt([string]$status) {
     $evidenceDirectory = Join-Path $artifacts 'evidence'
     New-Item -ItemType Directory -Force -Path $evidenceDirectory | Out-Null
     $containers = @()
-    if ($composeStarted) {
+    if ($composeStarted -or $skipComposeStart) {
         $containers = @(& docker compose @composeArgs ps -aq 2>$null | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_.Trim() })
     }
     [pscustomobject]@{
@@ -112,6 +113,7 @@ function Write-RuntimeOwnershipReceipt([string]$status) {
         status = $status
         composeProject = $composeProject
         composeFiles = @($compose, $composeOverride) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        resourceOwnership = if ($skipComposeStart) { 'REFERENCED_EXISTING' } else { 'OWNED' }
         ownedProcessIds = @($identityProcess, $profileProcess, $profileNegativeProcess) | Where-Object { $null -ne $_ } | ForEach-Object { $_.Id }
         ownedContainerIds = $containers
         teardownRequested = [bool]$TeardownOwnedRuntime
@@ -252,9 +254,11 @@ try {
     $hash = ([BitConverter]::ToString($sha256.ComputeHash([Text.Encoding]::UTF8.GetBytes($serviceSecret)))).Replace('-', '').ToLowerInvariant()
     $sha256.Dispose()
 
-    $composeStarted = $true
-    & docker compose @composeArgs up -d --wait
-    if ($LASTEXITCODE -ne 0) { throw 'Dependency startup failed' }
+    if (-not $skipComposeStart) {
+        & docker compose @composeArgs up -d --wait
+        if ($LASTEXITCODE -ne 0) { throw 'Dependency startup failed' }
+        $composeStarted = $true
+    }
 
     $env:DB_URL = "jdbc:postgresql://127.0.0.1:$identityDbPort/identity_e2e"; $env:DB_USERNAME = 'identity_e2e'; $env:DB_PASSWORD = 'identity_e2e_only'
     $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:SMTP_HOST = '127.0.0.1'; $env:SMTP_PORT = $smtpPort; $env:APP_PORT = $identityAppPort

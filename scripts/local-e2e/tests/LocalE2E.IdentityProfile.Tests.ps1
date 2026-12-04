@@ -7,6 +7,14 @@ Describe 'identity-profile local adapter' {
         $runner | Should Not Match 'docker compose @composeArgs down --remove-orphans'
     }
 
+    It 'supports attaching to an existing named compose project without starting or stopping it' {
+        $runner = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\..\integration-tests\identity-profile-e2e\run.ps1') -Raw
+        $runner | Should Match 'A04_COMPOSE_PROJECT'
+        $runner | Should Match 'A04_SKIP_COMPOSE_START'
+        $runner | Should Match 'resourceOwnership'
+        $runner | Should Match 'REFERENCED_EXISTING'
+    }
+
     It 'fails closed without executing the existing runtime harness' {
         $resultPath = Join-Path $TestDrive 'identity-profile.json'
         & (Join-Path $PSScriptRoot '..\run-identity-profile-local.ps1') -ResultsFile $resultPath | Out-Null
