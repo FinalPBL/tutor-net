@@ -68,6 +68,64 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void existingInboxV300HistoryAcceptsSnapshotRevisionForwardMigration() throws Exception {
+        Flyway beforeSnapshot = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .target("300")
+                .cleanDisabled(false)
+                .load();
+        beforeSnapshot.clean();
+        beforeSnapshot.migrate();
+
+        Flyway afterSnapshot = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .cleanDisabled(false)
+                .load();
+        afterSnapshot.migrate();
+
+        assertThat(columnNames("tutor_reputation_summaries")).contains("search_revision");
+    }
+
+    @Test
+    void legacyV202HistoryRemainsValidWhenCurrentV301IsPresent() throws Exception {
+        Flyway legacy = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .target("202")
+                .cleanDisabled(false)
+                .load();
+        legacy.clean();
+        legacy.migrate();
+
+        Flyway current = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .cleanDisabled(false)
+                .load();
+        current.migrate();
+
+        assertThat(columnNames("tutor_reputation_summaries")).contains("search_revision");
+    }
+
+    @Test
     void idempotencyMigrationAppliesSelectively() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
