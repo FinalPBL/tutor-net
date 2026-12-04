@@ -80,13 +80,7 @@ public class ElasticsearchIndex implements SearchIndex {
     @Override
     public void create(IndexType type, String index) {
         checkName(index);
-        try (var stream = new ClassPathResource("search/" + type.prefix() + "-v1.json").getInputStream()) {
-            call(HttpMethod.PUT, "/" + index, json.readTree(stream));
-        } catch (SearchFailure e) {
-            throw e;
-        } catch (Exception e) {
-            throw new IllegalStateException("Cannot load Search index mapping", e);
-        }
+        call(HttpMethod.PUT, "/" + index, mapping(type));
     }
 
     @Override
@@ -201,7 +195,8 @@ public class ElasticsearchIndex implements SearchIndex {
     @Override
     public void initialize(IndexType type) {
         try {
-            current(type);
+            String existing = current(type);
+            updateMapping(type, existing);
             return;
         } catch (SearchFailure e) {
             if (!e.code().equals("ELASTICSEARCH_NOT_FOUND")) throw e;
@@ -218,6 +213,23 @@ public class ElasticsearchIndex implements SearchIndex {
                                 "add", Map.of("index", target, "alias", type.alias(), "is_write_index", true)))));
         if (!result.path("acknowledged").asBoolean() || !target.equals(current(type)))
             throw SearchFailure.unavailable("SEARCH_INITIALIZATION_FAILED");
+    }
+
+    private void updateMapping(IndexType type, String index) {
+        checkName(index);
+        JsonNode properties = mapping(type).path("mappings").path("properties");
+        if (!properties.isObject()) throw new IllegalStateException("Search mapping has no properties");
+        call(HttpMethod.PUT, "/" + index + "/_mapping", Map.of("properties", properties));
+    }
+
+    private JsonNode mapping(IndexType type) {
+        try (var stream = new ClassPathResource("search/" + type.prefix() + "-v1.json").getInputStream()) {
+            return json.readTree(stream);
+        } catch (SearchFailure e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot load Search index mapping", e);
+        }
     }
 
     public boolean healthy() {
