@@ -1,6 +1,14 @@
 platform:
   security:
     mode: ${SECURITY_MODE:DENY_ALL}
+  messaging:
+    kafka:
+      enabled: ${KAFKA_ENABLED:false}
+    inbox:
+      enabled: ${INBOX_ENABLED:true}
+
+firebase:
+  enabled: ${FIREBASE_ENABLED:false}
 
 spring:
   kafka:
