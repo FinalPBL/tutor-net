@@ -4,7 +4,7 @@ import { BASE_URL, MAILPIT_URL, E2E_PASSWORD } from '../config.js'
 import { pace } from './pacer.js'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-export const TOKEN_IN_LINK = /(https?:\/\/\S+?)#token=([A-Za-z0-9_-]{43})/
+export const TOKEN_IN_LINK = /(?:[#?&]token=)([A-Za-z0-9_-]{43})(?:\b|$)/
 
 export async function api(path, body, { method = 'POST', headers = {} } = {}) {
   const res = await fetch(new URL(path, BASE_URL), {
@@ -38,8 +38,12 @@ export async function waitForVerificationLink(email, { after = 0, timeoutMs = 30
     if (messages.length > after) {
       const res = await fetch(new URL(`/api/v1/message/${messages[0].ID}`, MAILPIT_URL))
       const message = await res.json()
-      const match = message.Text?.match(TOKEN_IN_LINK)
-      if (match) return { url: `${match[1]}#token=${match[2]}`, base: match[1], token: match[2], count: messages.length, subject: message.Subject }
+      const body = [message.Text, message.HTML].filter(Boolean).join('\n')
+      const match = body.match(TOKEN_IN_LINK)
+      if (match) {
+        const base = new URL('/verify-email', BASE_URL).href
+        return { url: `${base}#token=${match[1]}`, base, token: match[1], count: messages.length, subject: message.Subject }
+      }
     }
     await sleep(400)
   }

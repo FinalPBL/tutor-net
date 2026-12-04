@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict'
+import { countApi, e2eTest } from '../helpers/harness.js'
+import { waitForVerificationLink } from '../helpers/backend.js'
+import { fillRegistration, submitRegistration, uiLoginSuccess } from '../helpers/flows.js'
+import { emailFor, E2E_PASSWORD } from '../config.js'
+import { profile, register, verify } from '../pages/locators.js'
+
+const REGISTER = '/api/v1/auth/register'
+const CONFIRM = '/api/v1/auth/verification/confirm'
+const ME = '/api/v1/profiles/me'
+
+e2eTest(
+  'PRO-LOCAL-002',
+  'fresh Web registration → Mailpit verification → Profile persistence',
+  'A fresh local account is created through the real Web form, verified from the matching Mailpit message, logged in through the UI, and persists a Profile update after reload.',
+  async b => {
+    const email = emailFor('local-profile')
+    await fillRegistration(b, { email, password: E2E_PASSWORD })
+    await submitRegistration(b, { callsApi: true })
+    await b.waitPath('/verify', 15000)
+    await b.waitText(email)
+
+    const mail = await waitForVerificationLink(email)
+    await b.go(mail.url)
+    await b.waitText('Email verified successfully', 15000)
+    assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
+    await b.click(verify.continueSignIn)
+    await uiLoginSuccess(b, email, E2E_PASSWORD)
+
+    await b.go('/me')
+    await b.waitText('Edit Profile', 15000)
+    await b.click(profile.edit)
+    const name = `Local E2E ${Date.now()}`
+    await b.type(profile.name, name)
+    await b.click(profile.save)
+    await b.waitText('Profile updated.', 15000)
+    await b.driver.navigate().refresh()
+    await b.waitText(name, 15000)
+
+    const traffic = await b.apiTraffic()
+    assert.deepEqual(traffic.filter(r => r.path === REGISTER).map(r => r.status), [201])
+    assert.ok(traffic.some(r => r.method === 'GET' && r.path === ME && r.status === 200), 'Profile GET succeeded')
+    assert.equal(countApi(traffic, 'PATCH', ME), 1, 'one Profile PATCH succeeded')
+    return { registration: 201, verification: 204, profilePatch: 200, profileReload: true }
+  },
+)

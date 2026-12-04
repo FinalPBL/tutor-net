@@ -43,7 +43,7 @@ async function preflight() {
 }
 
 const only = args.find(a => a.startsWith('--only='))?.slice(7)
-const suiteFiles = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset']
+const suiteFiles = ['01-login', '02-register', '03-verification', '04-session', '05-profile', '06-reset', '08-local-profile']
 const protectedFile = PROTECTED_INPUT ? ['07-protected-profile'] : []
 const files = [...suiteFiles, ...protectedFile]
   .filter(f => !only || f.includes(only)).map(f => `./e2e/selenium/tests/${f}.e2e.js`)
