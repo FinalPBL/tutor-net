@@ -3,7 +3,9 @@ package com.tutornet.subscription.adapter.out.persistence;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tutornet.subscription.domain.QuotaPolicy;
+import java.sql.Types;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -16,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -67,7 +70,7 @@ class JpaSubscriptionStorePostgresIT {
                 "INSERT INTO subscription_accounts "
                         + "(id, user_id, plan, status, quota_limit, quota_consumed, started_at, quota_epoch_id, updated_at) "
                         + "VALUES (?, ?, 'FREE', 'ACTIVE', 2, 0, ?, ?, ?)",
-                subscriptionId, userId, Instant.EPOCH, originalEpoch, Instant.EPOCH);
+                subscriptionId, userId, timestamp(Instant.EPOCH), originalEpoch, timestamp(Instant.EPOCH));
     }
 
     @AfterEach
@@ -85,7 +88,7 @@ class JpaSubscriptionStorePostgresIT {
         UUID nextEpoch = UUID.randomUUID();
         jdbc.update(
                 "UPDATE subscription_accounts SET quota_epoch_id = ?, quota_consumed = 0, updated_at = ? WHERE id = ?",
-                nextEpoch, recoveredAt.plusSeconds(1), subscriptionId);
+                nextEpoch, timestamp(recoveredAt.plusSeconds(1)), subscriptionId);
 
         Future<Boolean> delayedConsume = executor.submit(
                 () -> store.consumeOnce(userId, requestId, recoveredAt.plusSeconds(2), new QuotaPolicy(Map.of())));
@@ -108,5 +111,9 @@ class JpaSubscriptionStorePostgresIT {
                         subscriptionId,
                         requestId))
                 .isEqualTo(originalEpoch);
+    }
+
+    private static SqlParameterValue timestamp(Instant value) {
+        return new SqlParameterValue(Types.TIMESTAMP_WITH_TIMEZONE, value.atOffset(ZoneOffset.UTC));
     }
 }
