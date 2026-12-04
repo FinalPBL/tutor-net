@@ -15,6 +15,7 @@ class MessagingFirebasePropertiesTest {
                     "messaging.firebase.enabled=true",
                     "messaging.firebase.project-id=approved-project",
                     "messaging.firebase.credentials-file=/etc/tutornet/firebase/service-account.json",
+                    "messaging.firebase.firestore-emulator-host=127.0.0.1:8085",
                     "messaging.firebase.service-account-id=firebase-signer@approved-project.iam.gserviceaccount.com");
 
     @Test
@@ -23,6 +24,7 @@ class MessagingFirebasePropertiesTest {
             MessagingFirebaseProperties properties = application.getBean(MessagingFirebaseProperties.class);
             assertThat(properties.enabled()).isTrue();
             assertThat(properties.credentialsFile()).isEqualTo("/etc/tutornet/firebase/service-account.json");
+            assertThat(properties.firestoreEmulatorHost()).isEqualTo("127.0.0.1:8085");
             assertThat(properties.serviceAccountId())
                     .isEqualTo("firebase-signer@approved-project.iam.gserviceaccount.com");
         });

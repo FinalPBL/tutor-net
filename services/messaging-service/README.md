@@ -24,6 +24,13 @@ dispatch records when PostgreSQL enqueue fails.
 Config: `FIREBASE_ENABLED=true`, `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS_FILE` (service-account JSON, or
 Application Default Credentials), `MARKETPLACE_BASE_URL`. With Firebase off, the chat endpoints answer 503.
 
+Local emulator configuration is explicit and isolated: `firebase/firebase.json` uses project `demo-tutornet`,
+Authentication `127.0.0.1:9099` (NEW CONFIG), and Firestore `127.0.0.1:8085` (NEW CONFIG). The Admin SDK
+uses `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` and `FIRESTORE_EMULATOR_HOST=127.0.0.1:8085`; these
+variables are local-runtime inputs only and must never be set in production. The local client must connect to
+both emulators explicitly before `signInWithCustomToken` or Firestore listeners; no cloud project or service
+account is used by this path.
+
 Rules: `cd firebase && npm ci && npm test` (emulator, needs Java 21). Deploy them with
 `npx firebase deploy --only firestore:rules --project <id>`.
 
