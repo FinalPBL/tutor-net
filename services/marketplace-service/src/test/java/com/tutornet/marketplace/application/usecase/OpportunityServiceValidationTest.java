@@ -89,8 +89,8 @@ class OpportunityServiceValidationTest {
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
         verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
-        verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
-        verify(recovery, never()).markCommitted(any(), any(), any(), any(), any());
+        verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any(), any());
+        verify(recovery, never()).markCommitted(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -107,14 +107,18 @@ class OpportunityServiceValidationTest {
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
                 (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
 
+        UUID attemptToken = UUID.randomUUID();
+        when(recovery.prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any()))
+                .thenReturn(attemptToken);
+
         service.create(learner, details(), requestId);
 
         var order = inOrder(recovery, quota, opportunities);
         order.verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
         order.verify(quota).consume(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any());
-        order.verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), eq(attemptToken), any());
         order.verify(opportunities).save(any());
-        order.verify(recovery).markCommitted(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(recovery).markCommitted(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), eq(attemptToken), any());
     }
 
     @Test

@@ -14,8 +14,9 @@ public class QuotaConsumptionJpaEntity {
     @Column(nullable = false) private UUID subscriptionId;
     @Column private UUID quotaEpochId;
     @Column(nullable = false) private UUID requestId;
-    @Column(nullable = false) private Instant consumedAt;
+    @Column private Instant consumedAt;
     @Column private Instant compensatedAt;
+    @Column private Instant cancelledAt;
 
     protected QuotaConsumptionJpaEntity() {}
     public QuotaConsumptionJpaEntity(UUID subscriptionId, UUID quotaEpochId, UUID requestId, Instant consumedAt) {
@@ -23,7 +24,15 @@ public class QuotaConsumptionJpaEntity {
         this.quotaEpochId = quotaEpochId; this.requestId = requestId; this.consumedAt = consumedAt;
     }
 
+    public static QuotaConsumptionJpaEntity cancelled(UUID subscriptionId, UUID quotaEpochId, UUID requestId, Instant at) {
+        var entity = new QuotaConsumptionJpaEntity();
+        entity.id = UUID.randomUUID(); entity.subscriptionId = subscriptionId; entity.quotaEpochId = quotaEpochId;
+        entity.requestId = requestId; entity.cancelledAt = at;
+        return entity;
+    }
+
     public boolean compensated() { return compensatedAt != null; }
+    public boolean cancelled() { return cancelledAt != null; }
 
     public void markCompensated(Instant at) { this.compensatedAt = at; }
     public UUID getQuotaEpochId() { return quotaEpochId; }

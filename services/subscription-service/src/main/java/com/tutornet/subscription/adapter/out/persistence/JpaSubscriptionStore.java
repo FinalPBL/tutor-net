@@ -40,7 +40,7 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
             consumptionRepository.saveAndFlush(new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
         } catch (DataIntegrityViolationException duplicate) {
             return consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
-                    .map(existing -> !existing.compensated())
+                    .map(existing -> !existing.compensated() && !existing.cancelled())
                     .orElseThrow(() -> new IllegalStateException("Quota request state is uncertain"));
         }
         subscription.consumeOne();
@@ -53,8 +53,16 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
     public boolean compensateOnce(UUID userId, UUID requestId, Instant at) {
         var subscription = repository.findLockedByUserId(userId)
                 .orElseThrow(() -> new IllegalStateException("Subscription not found for compensation"));
+        if (subscription.getQuotaEpochId() == null) {
+            throw new IllegalStateException("Quota epoch is unavailable");
+        }
         var consumption = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
-                .orElseThrow(() -> new IllegalStateException("Quota consumption not found for compensation"));
+                .orElseGet(() -> {
+                    var cancelled = QuotaConsumptionJpaEntity.cancelled(
+                            subscription.getId(), subscription.getQuotaEpochId(), requestId, at);
+                    return consumptionRepository.saveAndFlush(cancelled);
+                });
+        if (consumption.cancelled()) return true;
         if (consumption.compensated()) return true;
         if (subscription.getQuotaEpochId() == null || !subscription.getQuotaEpochId().equals(consumption.getQuotaEpochId())) {
             throw new IllegalStateException("Quota consumption belongs to an unknown or different quota epoch");

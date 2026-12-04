@@ -73,12 +73,12 @@ public class OfferService implements OfferServicePort {
         }
         UUID offerId = ids.get();
         compensation.recoverForUser(tutorUserId, now());
-        compensation.prepare(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
+        UUID attemptToken = compensation.prepare(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
         quota.consume(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId);
-        compensation.markRemoteConsumed(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
+        compensation.markRemoteConsumed(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, attemptToken, now());
         TutorOffer offer;
         offer = offers.save(TutorOffer.submit(offerId, opportunity, tutorUserId, message, now()));
-        compensation.markCommitted(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, now());
+        compensation.markCommitted(tutorUserId, offerId, "MARKETPLACE_OFFER", offerId, attemptToken, now());
         events.offerCreated(opportunity, offer);
         return offer;
     }
