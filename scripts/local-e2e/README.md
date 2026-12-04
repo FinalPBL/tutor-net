@@ -15,6 +15,8 @@ $env:TUTORNET_LOCAL_TUTOR_PASSWORD = '<local-only value>'
 .\scripts\local-e2e\run-local-e2e.ps1 -GatewayUrl http://127.0.0.1:48589 -SeedFile .\scripts\local-e2e\fixture-manifest.json -Profile local -ExecuteSeed -ResultsFile .\scripts\local-e2e\.state\local-e2e-results.json
 ```
 
+`start-local-dependencies.ps1` is the non-destructive entrypoint for the existing Identity/Profile E2E compose files. It validates the merged compose model before `up`; use `-WhatIf` to inspect the plan without starting containers. It never runs `down`, removes volumes, or changes compose data.
+
 The manifest contains deterministic fixture keys and `@example.test` accounts only. Passwords are environment-only. Seed state stores IDs and fixture ownership, is idempotent on rerun, and does not delete accounts. Cleanup is intentionally fail-closed until a service contract supplies an explicit owned-resource delete path.
 
 Results use `tutornet.local-e2e.results.v1` with `PASS`, `FAIL`, or `BLOCKED`, per-check method/path, expected/actual status, table/entity, persistence, event, UI evidence, and source SHA. Readiness, HTTP status alone, or a rendered page never upgrades a persistence E2E check to PASS.
