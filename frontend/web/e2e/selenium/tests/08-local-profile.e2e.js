@@ -10,6 +10,7 @@ const CONFIRM = '/api/v1/auth/verification/confirm'
 const ME = '/api/v1/profiles/me'
 const RESUME_REGISTERED = process.env.E2E_RESUME_REGISTERED === 'true'
 const RESUME_VERIFIED = process.env.E2E_RESUME_VERIFIED === 'true'
+const RESEND_VERIFICATION = process.env.E2E_RESEND_VERIFICATION === 'true'
 
 e2eTest(
   'PRO-LOCAL-002',
@@ -29,6 +30,12 @@ e2eTest(
 
     let mail = null
     if (!RESUME_VERIFIED) {
+      if (RESEND_VERIFICATION) {
+        await b.go('/verify')
+        await b.type(verify.emailInput, email)
+        await b.click(verify.resend)
+        await b.waitText('If this email belongs to an unverified account, a new verification email is on its way.')
+      }
       try {
         mail = await waitForVerificationLink(email)
       } catch (error) {
