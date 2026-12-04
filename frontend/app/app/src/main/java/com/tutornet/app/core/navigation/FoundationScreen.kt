@@ -16,7 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.tutornet.app.R
+import com.tutornet.tutornet.R
 import com.tutornet.app.core.design.theme.TutorNETTheme
 
 @Composable
