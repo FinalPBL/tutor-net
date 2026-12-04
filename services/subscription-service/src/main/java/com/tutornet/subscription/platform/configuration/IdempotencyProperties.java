@@ -2,9 +2,11 @@ package com.tutornet.subscription.platform.configuration;
 
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 @ConfigurationProperties("platform.idempotency")
 public record IdempotencyProperties(boolean enabled, Duration ttl, long maxBodyBytes, long maxResponseBytes) {
+    @ConstructorBinding
     public IdempotencyProperties {
         if (ttl == null) {
             ttl = Duration.ofHours(24);
