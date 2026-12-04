@@ -155,7 +155,7 @@ components:
         onlinePlatform: { type: string, maxLength: 255, nullable: true }
         sessionsPerWeek: { type: integer, minimum: 1, nullable: true }
         tutorRequirements: { type: string, nullable: true }
-        feeAmount: { type: number, minimum: 0, nullable: true }
+        feeAmount: { type: number, minimum: 0, maximum: 9999999999.99, multipleOf: 0.01, nullable: true }
         feeUnit: { $ref: '#/components/schemas/FeeUnit' }
         feeNegotiable: { type: boolean, default: false }
         expectedStartDate: { type: string, format: date, nullable: true }
