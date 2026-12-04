@@ -247,4 +247,5 @@ spec:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: messaging-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: search-service}}}
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: review-service}}}
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: subscription-service}}}
       ports: [{protocol: TCP, port: 8080}]
