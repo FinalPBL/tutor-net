@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { getCurrentUser, getSuggestedPeople } from '@/entities/user/api/userApi'
+import { followUser, unfollowUser } from '@/entities/user/api/socialGraphApi'
 
 // Local-only prototype data. Existing feed authors retain the same identity.
 const NETWORK_FIXTURES = [
@@ -30,6 +31,13 @@ export function toggleFollow(id) {
   if (import.meta.env?.MODE !== 'test') return false
   if (!id) return
   update({ ...state, followedIds: state.followedIds.includes(id) ? state.followedIds.filter(item => item !== id) : [...state.followedIds, id] })
+}
+export async function toggleFollowRemote(id) {
+  if (import.meta.env?.MODE === 'test') { toggleFollow(id); return { changed: true, connected: false } }
+  const followed = state.followedIds.includes(id)
+  const result = followed ? await unfollowUser(id) : await followUser(id)
+  if (result?.changed !== false) update({ ...state, followedIds: followed ? state.followedIds.filter(item => item !== id) : [...new Set([...state.followedIds, id])] })
+  return result
 }
 export function dismissRecommendation(id) {
   if (import.meta.env?.MODE !== 'test') return false

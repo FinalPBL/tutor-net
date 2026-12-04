@@ -21,6 +21,13 @@ export function groupNotifications(items, now = new Date()) {
 
 // Only expose actions supported by live local domain data and existing routes.
 export function presentNotification(item, { user, people, posts, applications, conversations }) {
+  if (item.remote) {
+    return {
+      actor: { id: item.actorUserId ?? 'system', name: item.title || 'TutorNET notification', initials: 'TN' },
+      text: item.body || item.title || 'You have a new notification.',
+      action: null,
+    }
+  }
   if (item.recipientUserId !== user.id) return null
   const actor = people.find(person => person.id === item.actorUserId)
   if (!actor) return null

@@ -354,7 +354,7 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   exist yet, so clients do not derive it.
 
 <a id="be-021"></a>
-## BE-021 — BACKEND_CONTRACT_GAP: Marketplace request form identifiers and fee shape
+## BE-021 — FRONTEND_CONTRACT_INPUT: Marketplace request form identifiers and fee shape
 
 - **Evidence:** `src/features/create-tutor-request/model/createTutorRequest.js` currently
   passes presentation subject/grade values and a local rate range to
@@ -365,10 +365,11 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   exposes `POST /api/v1/opportunities`. Its `CreateOpportunityRequest` requires UUID
   `subjectId` and `gradeId`, `feeAmount`, `feeUnit`, and the contract's location/mode/
   schedule fields. It does not accept the FE string IDs or `{min,max}` rate shape.
-- **Impact:** wiring the current form directly would either send an invalid request or
-  require inventing a subject/grade UUID mapping.
-- **Required owner decision:** publish the source of truth for subject/grade IDs and
-  confirm fee conversion semantics. The FE must not fabricate successful create/update.
+- **Impact:** the current form cannot be mapped safely without inventing subject/grade
+  UUIDs or collapsing a min/max budget range into one backend `feeAmount`.
+- **Required owner input:** publish the source of truth for subject/grade UUIDs and
+  confirm fee conversion semantics. This is a frontend mapping prerequisite; the FE
+  must not fabricate successful create/update.
 
 <a id="be-022"></a>
 ## BE-022 — Messaging local functional fixture and persistence proof
