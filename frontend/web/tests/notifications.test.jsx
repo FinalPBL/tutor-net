@@ -1,5 +1,10 @@
 import React from 'react'
 import { beforeEach, afterEach, expect, test, vi } from 'vitest'
+vi.mock('@/entities/notification', async () => import('./fixtures/notificationStore'))
+vi.mock('@/entities/conversation', async () => {
+  const actual = await vi.importActual('@/entities/conversation')
+  return { ...actual, ...(await import('./fixtures/conversationStore')) }
+})
 import { MemoryRouter } from 'react-router-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NotificationsPage } from '@/pages/notifications'

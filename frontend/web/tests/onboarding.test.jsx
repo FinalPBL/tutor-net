@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import * as onboarding from '@/entities/onboarding'
+import * as onboarding from './fixtures/onboardingStore'
 
 // Local workspace for the tutor application draft only (BE-012). Learner/personal details
 // are in the Profile Service. It exists only for a signed-in session and grants nothing.
@@ -37,7 +37,7 @@ test('removed registration/verification preview API is gone', () => {
 test.each(LEGACY_PREVIEW_KEYS)('a stale preview session (%s) grants nothing and is cleared on reset', async key => {
   storage.set(key, JSON.stringify({ version: 2, email: 'preview@example.com', status: 'EMAIL_VERIFIED', role: 'learner', learnerProfileCompleted: true, tutorApplication: 'APPROVED' }))
   vi.resetModules()
-  const refreshed = await import('@/entities/onboarding')
+  const refreshed = await import('./fixtures/onboardingStore')
   expect(refreshed.getMockOnboarding()).toBeNull()
   signIn()
   expect(refreshed.getMockOnboarding()).toBeNull()
@@ -68,7 +68,7 @@ test('refresh rehydrates the workspace of the signed-in session', async () => {
   signIn(); onboarding.ensureMockWorkspace()
   onboarding.startMockTutorApplication(); onboarding.saveMockTutorDraft({ headline: 'Math tutor' })
   vi.resetModules()
-  const refreshed = await import('@/entities/onboarding')
+  const refreshed = await import('./fixtures/onboardingStore')
   expect(refreshed.getMockOnboarding()).toEqual(onboarding.getMockOnboarding())
 })
 test.each([
@@ -82,7 +82,7 @@ test.each([
   storage.set(WORKSPACE_KEY, value)
   signIn()
   vi.resetModules()
-  expect((await import('@/entities/onboarding')).getMockOnboarding()).toBeNull()
+  expect((await import('./fixtures/onboardingStore')).getMockOnboarding()).toBeNull()
 })
 test('unavailable storage falls back to memory', () => {
   vi.stubGlobal('sessionStorage', { getItem() { return null }, setItem() { throw new Error('Disabled') }, removeItem() { throw new Error('Disabled') } })
@@ -96,7 +96,7 @@ test('saved tutor draft survives refresh with text only and is not submitted', a
   expect(onboarding.getMockOnboarding().tutorApplication).toBe('DRAFT')
   expect(storage.get(WORKSPACE_KEY)).not.toContain('identity.png')
   vi.resetModules()
-  expect((await import('@/entities/onboarding')).getMockOnboarding().tutorDraft).toMatchObject({ headline: 'Math tutor', education: 'University', subjects: ['math'] })
+  expect((await import('./fixtures/onboardingStore')).getMockOnboarding().tutorDraft).toMatchObject({ headline: 'Math tutor', education: 'University', subjects: ['math'] })
 })
 test('review simulation supports rejection and resubmission but never approval', () => {
   vi.stubEnv('DEV', true)

@@ -15,8 +15,8 @@ import { routeConfig } from '@/app/router'
 import { ROUTES } from '@/shared/config'
 import { tokenStore } from '@/shared/api'
 import { logout } from '@/entities/session'
-import { getCurrentUser, INCOMPLETE_PROFILE_USER } from '@/entities/user/api/userApi'
-import { ensureMockWorkspace, getMockOnboarding, resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication } from '@/entities/onboarding'
+import { getCurrentUser } from '@/entities/user/api/userApi'
+import { ensureMockWorkspace, getMockOnboarding, resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication } from './fixtures/onboardingStore'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 
 const REAL_JWT = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signature'
@@ -84,7 +84,7 @@ describe('signed-in real session', () => {
     expect(account).toMatchObject({ source: 'authenticated', mode: 'learner', canSwitch: false, isAuthorizedTutor: false })
     expect(getMockOnboarding()).toMatchObject({ role: 'learner', tutorApplication: 'SUBMITTED' })
     expect(account.user.roles).toEqual(['learner'])
-    expect(getCurrentUser()).toBe(INCOMPLETE_PROFILE_USER)
+    expect(getCurrentUser().roles).toEqual(['tutor'])
   })
   test('logout ends the workspace; the next session starts empty', () => {
     tokenStore.set(REAL_JWT, 'r'.repeat(43))

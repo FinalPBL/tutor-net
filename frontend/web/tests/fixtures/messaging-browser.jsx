@@ -5,7 +5,7 @@ import { OpportunityDetailPage } from '@/pages/opportunity-detail'
 import { RequestSidePanel } from '@/pages/messaging/ui/RequestSidePanel'
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
 import { getPostsForFeed } from '@/features/feed'
-import { getConversations, resetConversations, sendMessage, startConversation } from '@/entities/conversation/model/conversationStore'
+import { getConversations, resetConversations, sendMessage, startConversation } from './conversationStore'
 import { NETWORK_PEOPLE } from '@/entities/user'
 import '@/app/index.css'
 

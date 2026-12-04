@@ -5,7 +5,6 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
 import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
 import { logout } from '@/entities/session'
-import { resetMockOnboarding } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
@@ -172,7 +171,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
                     {account.mode === mode && <CheckIcon size="small" className="h-4 w-4 shrink-0 text-primary" />}
                   </button>)}
                 </div>}
-                <button type="button" role="menuitem"                 onClick={() => { logout(); resetMockOnboarding(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
+                <button type="button" role="menuitem"                 onClick={() => { logout(); setAccountMenuOpen(false); navigate(ROUTES.login, { replace: true }) }}
                   className="mt-1 min-h-11 w-full rounded-lg border-t border-stone-200 px-3 py-2 text-left text-sm font-medium text-stone-700 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-primary">Log out</button>
               </div>
             )}

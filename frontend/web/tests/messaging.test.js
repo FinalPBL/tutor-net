@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { MessagingPage } from '@/pages/messaging'
 import { getConversations, resetConversations, selectConversations, sendMessage, startConversation } from '@/entities/conversation'
+vi.mock('@/entities/conversation', async () => {
+  const actual = await vi.importActual('@/entities/conversation')
+  return { ...actual, ...(await import('./fixtures/conversationStore')) }
+})
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
 
 beforeEach(() => { resetConversations(); resetMessagingView(); vi.stubGlobal('React', React) })

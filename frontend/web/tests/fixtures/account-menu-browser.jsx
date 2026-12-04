@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { routeConfig } from '@/app/router'
-import { resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication, getMockOnboarding, saveMockTutorDraft } from '@/entities/onboarding'
+import { resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication, getMockOnboarding, saveMockTutorDraft } from './onboardingStore'
 import '@/app/index.css'
 const pause = () => new Promise(resolve => setTimeout(resolve, 120))
 const assert = (value, message) => { if (!value) throw new Error(message) }
