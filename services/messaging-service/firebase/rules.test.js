@@ -87,8 +87,13 @@ test('message shape is enforced', async () => {
 
 test('members keep their own read marker only', async () => {
   await assertSucceeds(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
+  const marker = await getDoc(doc(db(learner), `${room}/reads/${learner}`));
+  assert.equal(marker.exists(), true);
+  assert.ok(marker.data().lastReadAt, 'serverTimestamp must persist the read receipt');
   await assertSucceeds(getDoc(doc(db(tutor), `${room}/reads/${learner}`)));
+  await assertFails(getDoc(doc(db(stranger), `${room}/reads/${learner}`)));
   await assertFails(setDoc(doc(db(tutor), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db(learner), `${room}/reads/${tutor}`), { lastReadAt: serverTimestamp() }));
   await assertFails(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: new Date(0) }));
   await assertFails(setDoc(doc(db(stranger), `${room}/reads/${stranger}`), { lastReadAt: serverTimestamp() }));
 });
