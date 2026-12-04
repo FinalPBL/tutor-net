@@ -22,6 +22,7 @@ export default defineConfig(({ mode }) => {
   }
   return {
     plugins: [react({ jsxRuntime: 'automatic' }), tailwindcss()],
+    test: { setupFiles: ['./tests/setup.js'] },
     resolve: {
       alias: {
         '@': fileURLToPath(new URL('./src', import.meta.url)),
