@@ -7,7 +7,7 @@ import static org.mockito.Mockito.*;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.review.adapter.in.messaging.SchedulingSessionCompletedConsumer;
-import com.tutornet.review.adapter.out.persistence.JdbcCompletedSessionEligibility;
+import com.tutornet.review.application.port.out.CompletedSessionProjection;
 import com.tutornet.review.platform.persistence.inbox.InboxService;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -37,11 +37,12 @@ class SchedulingSessionCompletedConsumerTest {
     @Test
     void acceptsContractEnvelopeAndDelegatesThroughInbox() {
         InboxService inbox = mock(InboxService.class);
-        JdbcCompletedSessionEligibility projection = mock(JdbcCompletedSessionEligibility.class);
+        CompletedSessionProjection projection = mock(CompletedSessionProjection.class);
         doAnswer(invocation -> { ((Runnable) invocation.getArgument(2)).run(); return true; })
                 .when(inbox).executeOnce(any(), any(), any());
         var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), projection, inbox);
-        UUID session = UUID.randomUUID(), relationship = UUID.randomUUID(), learner = UUID.randomUUID(), tutor = UUID.randomUUID();
+        UUID session = UUID.randomUUID(), relationship = UUID.randomUUID(), learner = UUID.randomUUID(),
+                tutor = UUID.randomUUID();
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":1,"
                 + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"scheduling-service\",\"payload\":{"
@@ -56,13 +57,33 @@ class SchedulingSessionCompletedConsumerTest {
     @Test
     void rejectsWrongProducerOrVersionBeforeProjection() {
         InboxService inbox = mock(InboxService.class);
-        var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), mock(JdbcCompletedSessionEligibility.class), inbox);
+        var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), mock(CompletedSessionProjection.class), inbox);
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":2,"
                 + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"wrong-service\",\"payload\":{}}";
         assertThatThrownBy(() -> consumer.consume(new ConsumerRecord<>("scheduling.events.v1", 0, 0L, "x", json)))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(inbox);
+    }
+
+    @Test
+    void rejectsCompletedEventWithNonCompletedPayloadStatus() {
+        InboxService inbox = mock(InboxService.class);
+        CompletedSessionProjection projection = mock(CompletedSessionProjection.class);
+        var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), projection, inbox);
+        UUID session = UUID.randomUUID(), relationship = UUID.randomUUID(), learner = UUID.randomUUID(), tutor = UUID.randomUUID();
+        String json = "{\"eventId\":\"" + UUID.randomUUID()
+                + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":1,"
+                + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"scheduling-service\",\"payload\":{"
+                + "\"sessionId\":\"" + session + "\",\"relationshipId\":\"" + relationship
+                + "\",\"learnerUserId\":\"" + learner + "\",\"tutorUserId\":\"" + tutor
+                + "\",\"status\":\"CONFIRMED\"}}";
+
+        assertThatThrownBy(() -> consumer.consume(new ConsumerRecord<>(
+                        "scheduling.events.v1", 0, 0L, session.toString(), json)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Invalid scheduling session completion event");
+        verifyNoInteractions(inbox, projection);
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -74,8 +95,8 @@ class SchedulingSessionCompletedConsumerTest {
         }
 
         @Bean
-        JdbcCompletedSessionEligibility projection() {
-            return mock(JdbcCompletedSessionEligibility.class);
+        CompletedSessionProjection projection() {
+            return mock(CompletedSessionProjection.class);
         }
 
         @Bean

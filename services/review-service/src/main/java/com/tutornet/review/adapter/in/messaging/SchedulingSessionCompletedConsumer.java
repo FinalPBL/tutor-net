@@ -1,7 +1,7 @@
 package com.tutornet.review.adapter.in.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.tutornet.review.adapter.out.persistence.JdbcCompletedSessionEligibility;
+import com.tutornet.review.application.port.out.CompletedSessionProjection;
 import com.tutornet.review.platform.persistence.inbox.InboxService;
 import java.time.Instant;
 import java.util.Map;
@@ -20,10 +20,10 @@ import org.springframework.stereotype.Component;
 public class SchedulingSessionCompletedConsumer {
     private static final String CONSUMER = "review-service:scheduling-session-completed:v1";
     private final ObjectMapper json;
-    private final JdbcCompletedSessionEligibility projection;
+    private final CompletedSessionProjection projection;
     private final InboxService inbox;
 
-    public SchedulingSessionCompletedConsumer(ObjectMapper json, JdbcCompletedSessionEligibility projection,
+    public SchedulingSessionCompletedConsumer(ObjectMapper json, CompletedSessionProjection projection,
             InboxService inbox) {
         this.json = json;
         this.projection = projection;
@@ -51,7 +51,8 @@ public class SchedulingSessionCompletedConsumer {
     private static void validate(Envelope e) {
         if (e == null || e.eventId() == null || !"scheduling.session.completed.v1".equals(e.eventType())
                 || e.eventVersion() == null || e.eventVersion() != 1
-                || !"scheduling-service".equals(e.producer()) || e.payload() == null) {
+                || !"scheduling-service".equals(e.producer()) || e.payload() == null
+                || !"COMPLETED".equals(e.payload().get("status"))) {
             throw new IllegalArgumentException("Unsupported scheduling event");
         }
         Instant.parse(e.occurredAt());
