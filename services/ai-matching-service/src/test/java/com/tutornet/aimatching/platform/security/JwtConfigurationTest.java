@@ -65,7 +65,7 @@ class JwtConfigurationTest {
                 .header("alg", algorithm)
                 .header("typ", type)
                 .issuer(issuer)
-                .audience(audience)
+                .audience(List.of(audience))
                 .subject(subject)
                 .issuedAt(Instant.now().minusSeconds(5))
                 .expiresAt(Instant.now().plusSeconds(300))
