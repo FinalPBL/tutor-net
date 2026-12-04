@@ -50,4 +50,26 @@ function Assert-LocalSeedDocument {
     return $true
 }
 
-Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument
+function New-LocalApiRequest {
+    param([Parameter(Mandatory)][string]$Method, [Parameter(Mandatory)][string]$Uri, [string]$Token, [object]$Body, [string]$ContentType = 'application/json')
+    $headers = @{}
+    if (-not [string]::IsNullOrWhiteSpace($Token)) { $headers.Authorization = "Bearer $Token" }
+    $request = @{ Method = $Method; Uri = $Uri; Headers = $headers; UseBasicParsing = $true }
+    if ($null -ne $Body) { $request.ContentType = $ContentType; $request.Body = $Body | ConvertTo-Json -Depth 40 -Compress }
+    return $request
+}
+
+function Assert-LocalSeedStepOrder {
+    param([Parameter(Mandatory)][string[]]$Steps)
+    $expected = @('register', 'verification-request', 'verification-confirm', 'login')
+    $last = -1
+    foreach ($step in $Steps) {
+        $index = [array]::IndexOf($expected, $step)
+        if ($index -lt 0 -or $index -lt $last) { throw 'SEED_AUTH_SEQUENCE_REQUIRED: register, local Mailpit verification, then login.' }
+        $last = $index
+    }
+    if ($Steps -contains 'register' -and $Steps -contains 'login' -and -not ($Steps -contains 'verification-confirm')) { throw 'SEED_AUTH_VERIFICATION_REQUIRED: login cannot precede local Mailpit confirmation.' }
+    return $true
+}
+
+Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument, New-LocalApiRequest, Assert-LocalSeedStepOrder
