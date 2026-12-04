@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -50,6 +51,12 @@ public class SubscriptionController {
             @RequestBody QuotaConsumptionRequest request) {
         boolean accepted = quota.consume(requireUserId(), requestId, clock.instant());
         return ResponseEntity.status(accepted ? HttpStatus.CREATED : HttpStatus.CONFLICT).build();
+    }
+
+    @PostMapping("/quota-consumptions/{requestId}/compensation")
+    public ResponseEntity<Void> compensate(@PathVariable UUID requestId) {
+        quota.compensate(requireUserId(), requestId, clock.instant());
+        return ResponseEntity.noContent().build();
     }
 
     private UUID requireUserId() {

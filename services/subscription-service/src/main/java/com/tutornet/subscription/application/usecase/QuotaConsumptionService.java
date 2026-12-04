@@ -19,4 +19,8 @@ public final class QuotaConsumptionService {
     public boolean consume(UUID userId, UUID requestId, Instant at) {
         return store.consumeOnce(userId, requestId, at, policy);
     }
+
+    public boolean compensate(UUID userId, UUID requestId, Instant at) {
+        return store.compensateOnce(userId, requestId, at);
+    }
 }

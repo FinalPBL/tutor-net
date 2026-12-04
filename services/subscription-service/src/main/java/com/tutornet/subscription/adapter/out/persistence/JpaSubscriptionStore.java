@@ -44,4 +44,18 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
         repository.save(subscription);
         return true;
     }
+
+    @Override
+    @Transactional
+    public boolean compensateOnce(UUID userId, UUID requestId, Instant at) {
+        var subscription = repository.findLockedByUserId(userId)
+                .orElseThrow(() -> new IllegalStateException("Subscription not found for compensation"));
+        var consumption = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
+                .orElseThrow(() -> new IllegalStateException("Quota consumption not found for compensation"));
+        if (consumption.compensated()) return true;
+        consumption.markCompensated(at);
+        repository.save(SubscriptionJpaEntity.from(subscription.toDomain().refundOne(at)));
+        consumptionRepository.save(consumption);
+        return true;
+    }
 }

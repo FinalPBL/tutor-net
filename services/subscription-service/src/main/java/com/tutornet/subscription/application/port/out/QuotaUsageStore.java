@@ -6,4 +6,6 @@ import java.util.UUID;
 
 public interface QuotaUsageStore {
     boolean consumeOnce(UUID userId, UUID requestId, Instant at, QuotaPolicy policy);
+
+    boolean compensateOnce(UUID userId, UUID requestId, Instant at);
 }

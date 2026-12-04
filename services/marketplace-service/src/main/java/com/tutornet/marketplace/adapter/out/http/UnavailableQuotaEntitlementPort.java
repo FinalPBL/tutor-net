@@ -18,4 +18,10 @@ public class UnavailableQuotaEntitlementPort implements QuotaEntitlementPort {
         throw DomainException.unavailable(
                 "Subscription quota entitlement is unavailable while SUBSCRIPTION_ENABLED=false");
     }
+
+    @Override
+    public boolean compensate(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
+        throw DomainException.unavailable(
+                "Subscription quota entitlement is unavailable while SUBSCRIPTION_ENABLED=false");
+    }
 }
