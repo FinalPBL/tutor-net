@@ -115,7 +115,7 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
     }
 
     private UserPage page(String sql, UUID userId, int page, int size) {
-        int offset = Math.multiplyExact(page, size);
+        long offset = Math.multiplyExact((long) page, size);
         List<UUID> items = jdbc.query(
                 sql,
                 (rs, rowNum) -> rs.getObject(1, UUID.class),
@@ -128,7 +128,7 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
     }
 
     private UserPage page(String sql, UUID first, UUID second, UUID third, UUID fourth, int page, int size) {
-        int offset = Math.multiplyExact(page, size);
+        long offset = Math.multiplyExact((long) page, size);
         List<UUID> items = jdbc.query(
                 sql,
                 (rs, rowNum) -> rs.getObject(1, UUID.class),

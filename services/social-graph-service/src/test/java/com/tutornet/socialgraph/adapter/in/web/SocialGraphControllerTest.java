@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -89,5 +91,30 @@ class SocialGraphControllerTest {
                     .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                     .andExpect(jsonPath("$.code").value("INVALID_REQUEST_VALUE"));
         }
+    }
+
+    @Test
+    void relationshipQueryAndWriteUrisMatchThePublishedContract() throws Exception {
+        when(actors.current()).thenReturn(new CurrentActor(ACTOR_ID.toString(), Set.of("ROLE_USER"), true));
+        var page = new SocialGraphQueryPort.UserPage(java.util.List.of(TARGET_ID), 0, 20, false);
+        when(queries.followers(ACTOR_ID, 0, 20)).thenReturn(page);
+        when(queries.following(ACTOR_ID, 0, 20)).thenReturn(page);
+        when(queries.connections(ACTOR_ID, 0, 20)).thenReturn(page);
+        when(follows.follow(ACTOR_ID, TARGET_ID))
+                .thenReturn(new FollowServicePort.FollowResult(true, false));
+        when(follows.unfollow(ACTOR_ID, TARGET_ID))
+                .thenReturn(new FollowServicePort.FollowResult(true, false));
+        var controller = new SocialGraphController(follows, queries, actors);
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
+
+        for (String path : new String[] {"/api/v1/me/followers", "/api/v1/me/following", "/api/v1/me/connections"}) {
+            mvc.perform(get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0]").value(TARGET_ID.toString()));
+        }
+        mvc.perform(put("/api/v1/me/following/{userId}", TARGET_ID))
+                .andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/me/following/{userId}", TARGET_ID))
+                .andExpect(status().isOk());
     }
 }

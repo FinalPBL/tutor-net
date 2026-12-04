@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/v1/me/following")
+@RequestMapping("/api/v1/me")
 public class SocialGraphController {
     private final FollowServicePort follows;
     private final SocialGraphQueryPort queries;
@@ -33,7 +33,7 @@ public class SocialGraphController {
         return UserPage.from(queries.followers(actorId(), page, size));
     }
 
-    @GetMapping
+    @GetMapping("/following")
     public UserPage following(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return UserPage.from(queries.following(actorId(), page, size));
     }
@@ -43,13 +43,13 @@ public class SocialGraphController {
         return UserPage.from(queries.connections(actorId(), page, size));
     }
 
-    @PutMapping("/{userId}")
+    @PutMapping("/following/{userId}")
     public FollowResponse follow(@PathVariable UUID userId) {
         var result = follows.follow(actorId(), userId);
         return new FollowResponse(result.changed(), result.connected());
     }
 
-    @DeleteMapping("/{userId}")
+    @DeleteMapping("/following/{userId}")
     public FollowResponse unfollow(@PathVariable UUID userId) {
         var result = follows.unfollow(actorId(), userId);
         return new FollowResponse(result.changed(), result.connected());
