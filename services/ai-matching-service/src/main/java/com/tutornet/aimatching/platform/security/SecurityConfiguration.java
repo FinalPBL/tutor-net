@@ -83,6 +83,10 @@ public class SecurityConfiguration {
 
     static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String audience) {
         return new DelegatingOAuth2TokenValidator<>(
+                jwt -> "RS256".equals(jwt.getHeaders().get("alg"))
+                        ? OAuth2TokenValidatorResult.success()
+                        : OAuth2TokenValidatorResult.failure(
+                                new OAuth2Error("invalid_token", "Access token algorithm must be RS256", null)),
                 jwt -> "at+jwt".equals(jwt.getHeaders().get("typ"))
                         ? OAuth2TokenValidatorResult.success()
                         : OAuth2TokenValidatorResult.failure(
