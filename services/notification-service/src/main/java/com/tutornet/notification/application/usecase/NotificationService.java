@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +27,7 @@ public class NotificationService implements NotificationServicePort {
     private final Clock clock;
     private final Supplier<UUID> ids;
 
+    @Autowired
     public NotificationService(
             NotificationRepositoryPort notifications,
             Optional<NotificationEventDeduplicator> eventDeduplicator,
