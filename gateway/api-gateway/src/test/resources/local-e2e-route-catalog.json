@@ -2,9 +2,9 @@
   "profile": "local-test",
   "purpose": "Real local E2E only; never publish or deploy this catalog",
   "upstreams": {
-    "identity": {"target":"http://127.0.0.1:48080","state":"running"},
-    "profile": {"target":"http://127.0.0.1:48083","state":"running"},
-    "gateway": {"target":"http://127.0.0.1:48589","state":"running"}
+    "identity": {"target":"http://127.0.0.1:48080","state":"configured-not-running"},
+    "profile": {"target":"http://127.0.0.1:48083","state":"configured-not-running"},
+    "gateway": {"target":"http://127.0.0.1:48589","state":"configured-not-running"}
   },
   "plannedUpstreams": [
     {"service":"skill","dockerDns":"skill-service","appPort":8080,"state":"disabled-until-health"},
