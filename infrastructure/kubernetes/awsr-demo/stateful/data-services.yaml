@@ -81,6 +81,29 @@ spec:
       terminationGracePeriodSeconds: 30
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      initContainers:
+        - name: pgbouncer-userlist
+          image: edoburu/pgbouncer:1.23.1
+          command: [/bin/sh, -c]
+          args:
+            - >-
+              set -eu; printf '"identity_user" "%s"\n"profile_user" "%s"\n"skill_user" "%s"\n"marketplace_user" "%s"\n"social_content_user" "%s"\n"feed_user" "%s"\n"messaging_user" "%s"\n"notification_user" "%s"\n"search_user" "%s"\n"review_user" "%s"\n"scheduling_user" "%s"\n"subscription_user" "%s"\n"social_graph_user" "%s"\n' "$IDENTITY_PASSWORD" "$PROFILE_PASSWORD" "$SKILL_PASSWORD" "$MARKETPLACE_PASSWORD" "$SOCIAL_CONTENT_PASSWORD" "$FEED_PASSWORD" "$MESSAGING_PASSWORD" "$NOTIFICATION_PASSWORD" "$SEARCH_PASSWORD" "$REVIEW_PASSWORD" "$SCHEDULING_PASSWORD" "$SUBSCRIPTION_PASSWORD" "$SOCIAL_GRAPH_PASSWORD" > /etc/pgbouncer/userlist.txt; chmod 600 /etc/pgbouncer/userlist.txt
+          env:
+            - {name: IDENTITY_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: identity-password}}}
+            - {name: PROFILE_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: profile-password}}}
+            - {name: SKILL_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: skill-password}}}
+            - {name: MARKETPLACE_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: marketplace-password}}}
+            - {name: SOCIAL_CONTENT_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: social-content-password}}}
+            - {name: FEED_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: feed-password}}}
+            - {name: MESSAGING_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: messaging-password}}}
+            - {name: NOTIFICATION_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: notification-password}}}
+            - {name: SEARCH_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: search-password}}}
+            - {name: REVIEW_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: review-password}}}
+            - {name: SCHEDULING_PASSWORD, valueFrom: {secretKeyRef: {name: pgbouncer-runtime, key: SCHEDULING_PASSWORD}}}
+            - {name: SUBSCRIPTION_PASSWORD, valueFrom: {secretKeyRef: {name: pgbouncer-runtime, key: SUBSCRIPTION_PASSWORD}}}
+            - {name: SOCIAL_GRAPH_PASSWORD, valueFrom: {secretKeyRef: {name: pgbouncer-runtime, key: SOCIAL_GRAPH_PASSWORD}}}
+          securityContext: {allowPrivilegeEscalation: true, capabilities: {add: [CHOWN], drop: [ALL]}, readOnlyRootFilesystem: false, runAsUser: 0, runAsGroup: 0, runAsNonRoot: false}
+          volumeMounts: [{name: config, mountPath: /etc/pgbouncer}]
       containers:
         - name: pgbouncer
           image: edoburu/pgbouncer:1.23.1
@@ -90,5 +113,5 @@ spec:
           livenessProbe: {tcpSocket: {port: postgres}, periodSeconds: 20, failureThreshold: 6}
           resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 250m, memory: 256Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: tls, mountPath: /etc/pgbouncer/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: tls, secret: {secretName: pgbouncer-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 16Mi}}]
+          volumeMounts: [{name: config, mountPath: /etc/pgbouncer}, {name: tls, mountPath: /etc/pgbouncer/tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: config, emptyDir: {}}, {name: tls, secret: {secretName: pgbouncer-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 16Mi}}]
