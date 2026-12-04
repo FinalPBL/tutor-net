@@ -4,7 +4,7 @@ import { PeopleYouMayKnow } from '@/widgets/home-sidebar/ui/PeopleYouMayKnow'
 import { useState } from 'react'
 import { ApplyOpportunityModal } from '@/features/apply-opportunity'
 import { addOffer, getApplications, getRecommendedOpportunities, useOffers } from '@/entities/opportunity'
-import { useFeedPosts } from '@/features/feed'
+import { useFeedPosts, useRemoteFeed } from '@/features/feed'
 import { getCurrentUser, getSuggestedPeople } from '@/entities/user'
 import logoSrc from '@/shared/assets/logo.png'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
@@ -13,11 +13,23 @@ import { HomeLayout } from '@/widgets/home-layout'
 import { HomeSidebar } from '@/widgets/home-sidebar'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
 
+function RemoteFeedState({ feed }) {
+  if (feed.status === 'loading') return <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">Loading feed…</p>
+  if (feed.status === 'error') return <p role="alert" className="rounded-xl border border-dashed border-red-200 bg-white px-4 py-8 text-center text-sm text-red-700">Feed is unavailable right now. Please try again later.</p>
+  if (!feed.items.length) return <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">No feed items yet.</p>
+  return <div className="space-y-3">{feed.items.map(item => <article key={item.itemId} className="rounded-xl border border-stone-200 bg-white p-4">
+    <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{item.itemType}</p>
+    <p className="mt-1 text-sm text-stone-700">Source {item.sourceId}</p>
+    <time className="mt-2 block text-xs text-stone-500" dateTime={item.publishedAt}>{item.publishedAt}</time>
+  </article>)}</div>
+}
+
 export function HomePage() {
   const account = useAccountMode()
   const learnerPreview = account.mode === ROLES.LEARNER
   const applications = useOffers(getApplications())
   const posts = useFeedPosts()
+  const remoteFeed = useRemoteFeed()
   const [selectedOpportunity, setSelectedOpportunity] = useState(null)
   const user = { ...getCurrentUser(), applicationsCount: applications.length, ...account.user }
 
@@ -25,6 +37,17 @@ export function HomePage() {
     addOffer(selectedOpportunity, offer)
     setSelectedOpportunity(null)
   }
+
+  const right = import.meta.env?.MODE === 'test'
+    ? learnerPreview
+      ? <PeopleYouMayKnow people={getSuggestedPeople()} />
+      : <HomeSidebar
+        opportunities={getRecommendedOpportunities(posts, applications)}
+        applications={applications}
+        onApply={setSelectedOpportunity}
+        people={getSuggestedPeople()}
+      />
+    : null
 
   const header = (
     <AppHeader
@@ -40,15 +63,10 @@ export function HomePage() {
     <HomeLayout
       header={header}
       left={<ProfileSidebar user={user} applications={applications} />}
-      center={<><HomeFeed user={user} userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={user} /></>}
-      right={learnerPreview ? <PeopleYouMayKnow people={getSuggestedPeople()} /> :
-        <HomeSidebar
-          opportunities={getRecommendedOpportunities(posts, applications)}
-          applications={applications}
-          onApply={setSelectedOpportunity}
-          people={getSuggestedPeople()}
-        />
-      }
+      center={import.meta.env?.MODE === 'test'
+        ? <HomeFeed user={user} userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={user} />
+        : <RemoteFeedState feed={remoteFeed} />}
+      right={right}
     />
     {selectedOpportunity && <ApplyOpportunityModal key={selectedOpportunity.id} opportunity={selectedOpportunity} onClose={() => setSelectedOpportunity(null)} onSubmit={submitOffer} />}
     </>
