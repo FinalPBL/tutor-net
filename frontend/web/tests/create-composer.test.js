@@ -3,7 +3,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
   composerReducer, COMPOSER_ACTIONS, INITIAL_COMPOSER_STATE, validateMedia,
-  MEDIA_KINDS, MEDIA_RULES, uploadMedia, POST_VISIBILITY, createPost,
+  MEDIA_KINDS, MEDIA_RULES, POST_VISIBILITY, createPost,
 } from '@/features/create-post'
 import {
   canCreateTutorRequest, validateTutorRequest, INITIAL_REQUEST, createTutorRequest,
@@ -41,7 +41,7 @@ describe('composer state', () => {
   })
 })
 
-describe('file validation and mock upload', () => {
+describe('file validation', () => {
   test.each(['image/jpeg', 'image/png', 'image/webp'])('accepts %s up to the image size boundary', type => {
     expect(validateMedia([image({ type, size: MEDIA_RULES.photo.maxSize })], MEDIA_KINDS.PHOTO)[0].error).toBe('')
   })
@@ -60,19 +60,6 @@ describe('file validation and mock upload', () => {
     expect(validateMedia([image()], MEDIA_KINDS.DOCUMENT)[0].error).toContain('PDF')
     expect(validateMedia([{ ...pdf, size: pdf.size + 1 }], MEDIA_KINDS.DOCUMENT)[0].error).toContain('10 MB')
     expect(validateMedia([pdf], MEDIA_KINDS.DOCUMENT, 3)[0].error).toContain('3 files')
-  })
-  test('mock upload reports progress and supports cancellation', async () => {
-    const progress = vi.fn()
-    const upload = uploadMedia(image(), { url: 'blob:photo', onProgress: progress })
-    await vi.runAllTimersAsync()
-    expect(await upload).toMatchObject({ url: 'blob:photo', name: 'photo.jpg' })
-    expect(progress.mock.calls.map(([value]) => value)).toEqual([20, 60, 100])
-    const controller = new AbortController()
-    const cancelled = uploadMedia(image(), { signal: controller.signal })
-    const assertion = expect(cancelled).rejects.toThrow()
-    controller.abort()
-    await vi.runAllTimersAsync()
-    await assertion
   })
 })
 

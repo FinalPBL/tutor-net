@@ -1,13 +1,10 @@
-import { mockDelay } from '@/shared/utils/mockDelay'
-import { MOCK_UPLOAD_PROGRESS, MOCK_UPLOAD_STEP_MS } from '@/features/create-post/model/constants'
+import { api } from '@/shared/api'
 
-// Replace this mock transport with presigned-URL acquisition and upload later.
-export async function uploadMedia(file, { url, onProgress, signal, mode = import.meta.env?.MODE } = {}) {
-  if (mode !== 'test') throw Object.assign(new Error('Social content media upload is unavailable until the service upload contract is integrated.'), { code: 'SOCIAL_CONTENT_API_UNAVAILABLE' })
-  for (const progress of MOCK_UPLOAD_PROGRESS) {
-    await mockDelay(MOCK_UPLOAD_STEP_MS)
-    signal?.throwIfAborted()
-    onProgress?.(progress)
-  }
-  return { id: crypto.randomUUID(), name: file.name, size: file.size, type: file.type, url }
+export async function uploadMedia(file, { onProgress, signal } = {}) {
+  const { data } = await api.post('/api/v1/images/upload-url', { contentType: file.type, contentLength: file.size }, { signal })
+  if (!data?.objectKey || !data?.url || data.contentType !== file.type) throw new Error('Social Content upload returned an invalid upload contract.')
+  const response = await fetch(data.url, { method: 'PUT', body: file, headers: { 'Content-Type': data.contentType }, signal })
+  if (!response.ok) throw new Error(`Image upload failed (${response.status}).`)
+  onProgress?.(100)
+  return { objectKey: data.objectKey, url: data.url, contentType: data.contentType, expiresIn: data.expiresIn }
 }
