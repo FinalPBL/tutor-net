@@ -8,6 +8,8 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
+  setDoc,
 } from 'firebase/firestore'
 import { tokenStore } from '@/shared/api'
 import { getChatToken, listConversations } from '../api/messagingApi'
@@ -158,8 +160,9 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
     }
 
     const markRead = async conversationId => {
-      // PR116 exposes server-owned message writes only; clients must not write Firestore.
       if (!isCurrentSession() || !UUID.test(conversationId ?? '')) return
+      const readRef = doc(db, 'conversations', conversationId, 'reads', uid)
+      await setDoc(readRef, { lastReadAt: serverTimestamp() })
     }
     return { conversations: validConversations, uid, markRead, dispose: cleanupSession }
   } catch (error) {
