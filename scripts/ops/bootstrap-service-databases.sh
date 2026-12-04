@@ -6,8 +6,11 @@ umask 077
 # Required protected environment (values must never be committed or printed):
 #   POSTGRES_HOST, POSTGRES_USER, POSTGRES_PASSWORD
 #   SCHEDULING_USER_PASSWORD, SUBSCRIPTION_USER_PASSWORD
-# Social Graph is intentionally fail-closed until its service source publishes
-# DB_URL, DB_USERNAME, DB_PASSWORD, and its runtime Secret key name.
+# Select services with BOOTSTRAP_SERVICES (space-separated):
+#   scheduling subscription social-graph
+# The default selects only Scheduling and Subscription.
+# Canonical SocialGraph infrastructure mapping: social_graph_db,
+# social_graph_user, and social-graph-service-runtime:DB_PASSWORD.
 
 fail() {
   printf 'BLOCKED: %s\n' "$1" >&2
@@ -17,16 +20,24 @@ fail() {
 : "${POSTGRES_HOST:?BLOCKED: missing protected POSTGRES_HOST}"
 : "${POSTGRES_USER:?BLOCKED: missing protected POSTGRES_USER}"
 : "${POSTGRES_PASSWORD:?BLOCKED: missing protected POSTGRES_PASSWORD}"
-: "${SCHEDULING_USER_PASSWORD:?BLOCKED: missing protected SCHEDULING_USER_PASSWORD}"
-: "${SUBSCRIPTION_USER_PASSWORD:?BLOCKED: missing protected SUBSCRIPTION_USER_PASSWORD}"
-
-if [[ -z "${SOCIAL_GRAPH_DB_NAME:-}" || -z "${SOCIAL_GRAPH_DB_USER:-}" || -z "${SOCIAL_GRAPH_USER_PASSWORD:-}" || -z "${SOCIAL_GRAPH_RUNTIME_SECRET_KEY:-}" ]]; then
-  fail 'SocialGraph has no instantiated source contract for DB_URL/DB_USERNAME/DB_PASSWORD/Secret key; no database changes made'
-fi
-
 PGPORT="${PGPORT:-5432}"
 PGSSLMODE="${PGSSLMODE:-verify-full}"
 export PGPORT PGSSLMODE
+BOOTSTRAP_SERVICES="${BOOTSTRAP_SERVICES:-scheduling subscription}"
+
+for service in $BOOTSTRAP_SERVICES; do
+  case "$service" in
+    scheduling) : "${SCHEDULING_USER_PASSWORD:?BLOCKED: missing protected SCHEDULING_USER_PASSWORD}" ;;
+    subscription) : "${SUBSCRIPTION_USER_PASSWORD:?BLOCKED: missing protected SUBSCRIPTION_USER_PASSWORD}" ;;
+    social-graph)
+      : "${SOCIAL_GRAPH_DB_NAME:?BLOCKED: missing protected SOCIAL_GRAPH_DB_NAME}"
+      : "${SOCIAL_GRAPH_DB_USER:?BLOCKED: missing protected SOCIAL_GRAPH_DB_USER}"
+      : "${SOCIAL_GRAPH_USER_PASSWORD:?BLOCKED: missing protected SOCIAL_GRAPH_USER_PASSWORD}"
+      : "${SOCIAL_GRAPH_RUNTIME_SECRET_KEY:?BLOCKED: missing protected SOCIAL_GRAPH_RUNTIME_SECRET_KEY}"
+      ;;
+    *) fail "unknown service selection ${service}; use scheduling, subscription, or social-graph" ;;
+  esac
+done
 
 psql_admin() {
   PGPASSWORD="$POSTGRES_PASSWORD" psql \
@@ -65,8 +76,12 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
 SQL
 }
 
-bootstrap_one scheduling_db scheduling_user SCHEDULING_USER_PASSWORD scheduling-service-runtime:DB_PASSWORD
-bootstrap_one subscription_db subscription_user SUBSCRIPTION_USER_PASSWORD subscription-service-runtime:DB_PASSWORD
-bootstrap_one "$SOCIAL_GRAPH_DB_NAME" "$SOCIAL_GRAPH_DB_USER" SOCIAL_GRAPH_USER_PASSWORD "$SOCIAL_GRAPH_RUNTIME_SECRET_KEY"
+for service in $BOOTSTRAP_SERVICES; do
+  case "$service" in
+    scheduling) bootstrap_one scheduling_db scheduling_user SCHEDULING_USER_PASSWORD scheduling-service-runtime:DB_PASSWORD ;;
+    subscription) bootstrap_one subscription_db subscription_user SUBSCRIPTION_USER_PASSWORD subscription-service-runtime:DB_PASSWORD ;;
+    social-graph) bootstrap_one "$SOCIAL_GRAPH_DB_NAME" "$SOCIAL_GRAPH_DB_USER" SOCIAL_GRAPH_USER_PASSWORD "$SOCIAL_GRAPH_RUNTIME_SECRET_KEY" ;;
+  esac
+done
 
 printf 'OK: verified/created requested service databases and roles; no existing password or ownership was changed\n'
