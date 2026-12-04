@@ -5,7 +5,9 @@ import com.tutornet.review.domain.Reputation;
 import com.tutornet.review.domain.Review;
 import com.tutornet.review.platform.messaging.EventEnvelopeFactory;
 import com.tutornet.review.platform.persistence.outbox.OutboxService;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -58,5 +60,20 @@ public class OutboxReviewEvents implements ReviewEvents {
                                 r.status(),
                                 "updatedAt",
                                 r.updatedAt())));
+    }
+
+    @Override
+    public void reputationSnapshot(UUID tutorUserId, Reputation reputation, long revision) {
+        Map<String, Object> snapshot = new HashMap<>();
+        snapshot.put("averageRating", reputation.averageRating());
+        snapshot.put("reviewCount", reputation.reviewCount());
+        outbox.enqueue(
+                "search.reputation.v1",
+                tutorUserId.toString(),
+                envelopes.create(
+                        "search.reputation.snapshot",
+                        1,
+                        null,
+                        Map.of("id", tutorUserId, "revision", revision, "snapshot", snapshot)));
     }
 }
