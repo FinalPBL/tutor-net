@@ -20,3 +20,4 @@ vi.mock('@/entities/user/api/userApi', async () => {
 })
 
 vi.mock('@/entities/user/model/networkStore', async () => vi.importActual('./fixtures/networkStore'))
+vi.mock('@/entities/opportunity/model/opportunityStore', async () => vi.importActual('./fixtures/opportunityStore'))
