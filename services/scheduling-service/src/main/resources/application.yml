@@ -38,7 +38,7 @@ spring:
     consumer:
       enable-auto-commit: false
       auto-offset-reset: earliest
-  jackson:
+  jackson2:
     time-zone: UTC
     serialization:
       write-dates-as-timestamps: false
