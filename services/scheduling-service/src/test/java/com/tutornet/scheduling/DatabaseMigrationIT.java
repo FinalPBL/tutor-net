@@ -102,6 +102,35 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void legacyV4HistoryRemainsValidWhenCurrentV301IsPresent() throws Exception {
+        Flyway legacy = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .target("4")
+                .cleanDisabled(false)
+                .load();
+        legacy.clean();
+        legacy.migrate();
+
+        Flyway current = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations(
+                        "classpath:db/migration/core",
+                        "classpath:db/migration/optional/idempotency",
+                        "classpath:db/migration/optional/outbox",
+                        "classpath:db/migration/optional/inbox")
+                .cleanDisabled(false)
+                .load();
+        current.migrate();
+
+        assertThat(columnNames("scheduling_search_revisions")).contains("revision");
+    }
+
+    @Test
     void idempotencyMigrationAppliesSelectively() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
