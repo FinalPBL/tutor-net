@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { getFeed } from '@/features/feed/api/feedApi'
+import { searchOpportunities, searchTutors } from '@/features/opportunity-search/api/searchApi'
+
+describe('Feed and Search controller contracts', () => {
+  it('requests Feed with bounded limit and optional cursor/type', async () => {
+    const request = async (path, config) => {
+      expect(path).toBe('/api/v1/feed')
+      expect(config.params).toEqual({ itemType: 'SOCIAL_POST', limit: 20, cursor: 'next' })
+      return { data: { items: [], nextCursor: null, hasMore: false } }
+    }
+    await expect(getFeed({ itemType: 'SOCIAL_POST', limit: 20, cursor: 'next' }, request)).resolves.toEqual({ items: [], nextCursor: null, hasMore: false })
+  })
+
+  it('serializes Search repeated UUID filters without inventing projection fields', async () => {
+    const request = async path => {
+      expect(path).toContain('/api/v1/search/tutors?')
+      expect(path).toContain('subjectId=4f7c1d13-6f80-4c1d-9a7f-5f768b9f1d31')
+      expect(path).toContain('subjectId=9c8d2a0e-46b5-4e9e-8f6b-2b8742a5dc2f')
+      expect(path).toContain('size=20')
+      return { data: { items: [], page: 0, size: 20, hasNext: false } }
+    }
+    await expect(searchTutors({ subjectId: ['4f7c1d13-6f80-4c1d-9a7f-5f768b9f1d31', '9c8d2a0e-46b5-4e9e-8f6b-2b8742a5dc2f'], size: 20 }, request)).resolves.toMatchObject({ items: [] })
+  })
+
+  it('uses the opportunities Search route for opportunity queries', async () => {
+    const request = async path => { expect(path).toContain('/api/v1/search/opportunities?'); return { data: { items: [] } } }
+    await expect(searchOpportunities({ page: 0 }, request)).resolves.toEqual({ items: [] })
+  })
+})

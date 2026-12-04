@@ -1,41 +1,49 @@
-# FE–BE integration status (13 microservices)
+# Web FE–BE integration status
 
-As of 2026-11-25 · branch `integration/fe-be-v2`. The service inventory comes from
-`services/README.md`; Backend problems are listed in [BACKEND_ISSUES.md](BACKEND_ISSUES.md).
+Evidence cutoff: 2026-12-04, source `cbd941750ae5e5cac9568463c43d381824a89789`.
+This matrix distinguishes source-level API support from a verified local database
+flow. `VITE_API_URL` remains the only FE base URL and all HTTP calls use the shared
+Axios client in `src/shared/api/client.js`.
 
-**Status legend**
+| Feature | FE source | Mock found | Real API | DB-backed | Status | Evidence / gap |
+|---|---|---|---|---|---|---|
+| Identity auth/session | `src/features/auth`, `src/entities/session` | No runtime auth identity after this change | Yes | Not re-verified in this task | `API_INTEGRATED` | Real token/refresh/logout path retained; no local E2E evidence in this task |
+| Learner Profile | `src/entities/profile`, `src/pages/my-profile` | No profile fallback | Yes | Prior local evidence exists; not rerun here | `API_INTEGRATED` | Unsupported fields remain disabled per `BACKEND_ISSUES.md` |
+| Messaging | `src/entities/conversation/model/firebaseMessaging.js`, `src/entities/conversation/api/messagingApi.js` | Removed runtime demo conversations, local send/start, and demo-mode flag | Yes: `/api/v1/chat-token`, `/api/v1/conversations/**`, Firebase custom-token flow | Not verified here | `API_IMPLEMENTED` | Server-authoritative writes and Firebase config are source-backed; local member conversation/DB proof still required |
+| Marketplace requests/offers | `src/entities/opportunity`, `src/features/create-tutor-request` | Runtime local create path is disabled; no fake success | Skill catalog lookup plus Marketplace create/update payload mapping implemented | No | `API_IMPLEMENTED` | Production maps catalog UUIDs, enum mode, numeric feeAmount and feeUnit; unequal budget ranges remain explicitly unsupported. See BE-021 |
+| Feed/posts/media | `src/features/feed`, `src/entities/post` | Fixtures are test-only; production is empty/unavailable and upload/create reject explicitly | Backend Feed REST and five projection consumers are source-backed; no FE consumer was verified | No | `BLOCKED` | Upstream snapshot delivery and FE/DB E2E remain unverified; do not reintroduce fixtures |
+| Network | `src/entities/user/model/networkStore` | People/network fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Notifications | `src/entities/notification` | Notification fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Reviews | `src/entities/review` | No supported FE runtime data source verified | Scheduling→Review path is source-backed; strict completed-event status validation remains pending | No | `BLOCKED` | FE consumer and runtime/E2E proof remain unverified |
+| Search | `src/features/search`, `src/pages/find-tutors` | No production fixture fallback verified | Search REST/rebuild and five-topic projection consumer are source-backed; no FE consumer was verified | No | `BLOCKED` | Upstream snapshot delivery and FE/DB E2E remain unverified; service runtime is not claimed |
+| Subscription/quota | No supported FE flow verified | No supported FE flow verified | No | No | `BLOCKED` | Backend contract/runtime not verified |
+| Scheduling | No supported FE flow verified | No supported FE flow verified | No | No | `BLOCKED` | Backend contract/runtime not verified |
 
-| Status | Meaning |
-|---|---|
-| **Integrated** | FE calls the real API, and E2E tests pass against the real service |
-| **Not started** | BE source exists, but FE integration is not scheduled yet |
-| **In progress** | Approved and being prepared; may be waiting on Backend issues |
-| **Blocked** | No BE service exists yet; the FE uses mock data |
+## Local verification performed
 
-Base URL: one `VITE_API_URL` for all services, with a single shared Axios client
-(`src/shared/api/client.js`). Gateway route coverage now includes Identity, Profile,
-Skill, Marketplace and the other active service contracts. The AWS activation overlay
-is intentionally dormant until real AWS values and secrets are supplied.
+The bounded source verification for this update passed:
 
-| # | Service | BE source | FE status | FE today | Notes |
-|---|---|---|---|---|---|
-| 01 | identity-service | Yes | **Integrated** (local, direct; Gateway routes verified) | Register, login, verification, resend, forgot and reset password, refresh, logout | AWS HTTPS execution pending. Change password, change email, Google and session management are not integrated yet. [Details](integration/identity-service.md) |
-| 02 | profile-service | Yes | **Learner Profile integrated** (local, via local edge); Tutor deferred | My Profile (email from Identity `users/me`), Personal Information, Learner completion, avatar upload/remove, Education CRUD, locations | No mock or fallback; disabled unsupported fields (BE-013); signed avatar URLs (BE-018); Gateway routes configured on `dev`, runtime verification pending (BE-019); plausibility gaps (BE-020); Tutor blocked (BE-012). [Details](integration/profile-service.md) |
-| 03 | skill-service | Yes | Not started | Subjects and skills are FE constants | REST under `/api/v1/subjects`, `/api/v1/skills`, `/api/v1/tutors/{id}/capabilities`; also gRPC to Marketplace |
-| 04 | social-graph-service | No | Blocked | My Network uses mock data | Service not instantiated |
-| 05 | social-content-service | No | Blocked | Posts and media upload are mock (`postApi`, `uploadMedia`) | Service not instantiated |
-| 06 | marketplace-service | Yes | Not started | Requests, offers and applications are mock (`createOpportunity`, `opportunityApi`) | FR-06 API under `/api/v1/opportunities` (JWT) |
-| 07 | scheduling-service | No | Blocked | No scheduling UI | Service not instantiated |
-| 08 | messaging-service | No | Blocked | Messaging pages use mock data | Service not instantiated |
-| 09 | review-service | No | Blocked | Ratings are sample data | Service not instantiated |
-| 10 | notification-service | No | Blocked | Notifications use mock data | Service not instantiated |
-| 11 | subscription-service | No | Blocked | No request quota enforced (SRS BR-12 undefined) | Service not instantiated |
-| 12 | search-service | No | Blocked | Find Tutors and Find Requests filter locally | Service not instantiated |
-| 13 | feed-service | No | Blocked | Home feed uses mock data | Service not instantiated |
+| Test ID | Action | Result |
+|---|---|---|
+| FE-MSG-REAL-01 | Run real-mode boundary and messaging tests | 5/5 tests passed, exit 0 |
+| FE-LINT-01 | Run `npm run lint` | 0 errors, exit 0 |
+| FE-BUILD-01 | Run `npm run build` | Vite build passed, exit 0 |
+| FE-UNIT-ALL-01 | Run `npm run test` | 755 passed, 11 skipped; one unrelated `tests/local-edge.test.js` suite is blocked by `SyntaxError: Invalid or unexpected token` while importing `scripts/local-edge.mjs` |
 
-Summary: 1 of 13 integrated, 1 partly integrated (Profile: Learner), 2 not started (BE ready), 9 blocked (no BE service). AWS runtime execution and demo seeding remain cloud-authorized work, not local FE acceptance.
+These are unit/source gates, not functional E2E. No WireMock, fixture HTTP,
+credentialed Browser E2E, DB read-after-write, or event proof is claimed here.
+The next required local E2E evidence is an approved real Identity session and
+member conversation fixture routed through the local Gateway/services.
 
-Multi-service local environment: `VITE_API_URL` points at the local edge
-(`scripts/local-edge.mjs`, 127.0.0.1:8090), which routes exact contract paths to Identity
-(`:8081`) and Profile (`:8083`) and denies everything else. Runbook:
-[local-environment.md](integration/local-environment.md). Production target: the API Gateway.
+The local functional runner is therefore `BLOCKED` at the environment boundary:
+the frontend source gates pass, but `scripts/local-edge.mjs` cannot currently be
+loaded by its existing test entrypoint. This task did not modify that runner or
+claim service/DB E2E from the source-only evidence.
+
+## Runtime mock policy
+
+The production Web path no longer has demo modes or fabricated business success.
+Messaging, feed, network, notification, Marketplace create, and social-content
+fixtures are test-only; production receives real API results or explicit empty,
+unavailable, or contract-gap states. Fixture data used by isolated tests is not a
+production data source.

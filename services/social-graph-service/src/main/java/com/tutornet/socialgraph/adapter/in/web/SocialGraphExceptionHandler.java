@@ -31,4 +31,16 @@ public class SocialGraphExceptionHandler {
                         "SELF_FOLLOW_NOT_ALLOWED",
                         request));
     }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ResponseEntity<ProblemDetail> invalidRequestValue(IllegalArgumentException ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest()
+                .body(problems.create(
+                        HttpStatus.BAD_REQUEST,
+                        "invalid-request-value",
+                        "Invalid request value",
+                        ex.getMessage(),
+                        "INVALID_REQUEST_VALUE",
+                        request));
+    }
 }

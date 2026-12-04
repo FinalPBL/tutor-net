@@ -83,3 +83,7 @@ test('every fixture resolves to existing data; unsupported roles, missing target
   expect(presentNotification({ ...item, actorUserId: 'missing' }, context())).toBeNull()
   expect(presentNotification({ ...item, type: 'REVIEW' }, context())).toBeNull()
 })
+test('remote notification presentation preserves server text and marks remote state', () => {
+  const view = presentNotification({ remote: true, title: 'Opportunity accepted', body: 'Your offer was accepted.', isRead: true, createdAt: '2026-12-04T10:00:00Z' }, context())
+  expect(view).toMatchObject({ remote: true, text: 'Your offer was accepted.' })
+})

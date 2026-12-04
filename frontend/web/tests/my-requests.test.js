@@ -17,8 +17,8 @@ const values = {
   gradeId: '6',
   teachingMode: TEACHING_MODES.ONLINE,
   area: 'Hai Chau',
-  budgetMin: '150000',
-  budgetMax: '200000',
+  feeAmount: '150000',
+  feeUnit: 'SESSION',
   days: ['MONDAY'],
   times: ['Evening'],
   description: 'Needs exam preparation.',
@@ -43,7 +43,7 @@ describe('request ownership and persistence', () => {
       save: async opportunity => opportunity,
     })
     const createdAt = created.createdAt
-    const edited = await updateTutorRequest(user, created, { ...values, budgetMax: '220000', description: 'Updated request.' }, { save: async opportunity => opportunity })
+  const edited = await updateTutorRequest(user, created, { ...values, feeAmount: '220000', description: 'Updated request.' }, { save: async opportunity => opportunity })
 
     expect(edited).toMatchObject({
       id: created.id,

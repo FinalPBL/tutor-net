@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loadUpstreams, resolveRoute } from '../scripts/local-edge.mjs'
+import { loadUpstreams, resolveRoute } from '../scripts/local-edge-router.js'
 
 const route = (method, path) => resolveRoute(method, path)
 

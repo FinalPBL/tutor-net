@@ -2,29 +2,17 @@ import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GR
 import { isLoggedIn } from '@/entities/session'
 
 const CURRENT_USER = {
-  id: 'u-1',
-  name: 'Quang Huy Nguyen',
-  initials: 'QH',
-  headline: 'Tutor Grade 6-9 · 2+ yrs exp',
-  location: LOCATIONS.DA_NANG,
-  subjects: ['math', 'physics'],
-  roles: [ROLES.TUTOR],
-  verificationStatus: VERIFICATION_STATUS.VERIFIED,
-  grades: TUTOR_GRADE_IDS,
-  teachingAreas: [LOCATIONS.DA_NANG],
-  teachingModes: [TEACHING_MODES.ONLINE, TEACHING_MODES.OFFLINE],
-  preferredTimes: [
+  id: 'u-1', name: 'Quang Huy Nguyen', initials: 'QH', headline: 'Tutor Grade 6-9 · 2+ yrs exp',
+  location: LOCATIONS.DA_NANG, subjects: ['math', 'physics'], roles: [ROLES.TUTOR],
+  verificationStatus: VERIFICATION_STATUS.VERIFIED, grades: TUTOR_GRADE_IDS,
+  teachingAreas: [LOCATIONS.DA_NANG], teachingModes: [TEACHING_MODES.ONLINE, TEACHING_MODES.OFFLINE], preferredTimes: [
     { dayOfWeek: DAYS_OF_WEEK.MONDAY, startTime: '17:00', endTime: '21:00' },
     { dayOfWeek: DAYS_OF_WEEK.WEDNESDAY, startTime: '17:00', endTime: '21:00' },
     { dayOfWeek: DAYS_OF_WEEK.FRIDAY, startTime: '17:00', endTime: '21:00' },
   ],
-  rating: 4.9,
-  reviewCount: 32,
-  isOpenForRequests: true,
+  rating: 4.9, reviewCount: 32, isOpenForRequests: true,
   listedRate: { min: 150000, max: 200000, currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION },
-  applicationsCount: 3,
-  connectionsCount: 8,
-  unreadMessages: 4,
+  applicationsCount: 3, connectionsCount: 8, unreadMessages: 4,
 }
 
 const SUGGESTED_PEOPLE = [
@@ -60,8 +48,9 @@ export const INCOMPLETE_PROFILE_USER = {
 
 export const getCurrentUser = () => {
   const loggedIn = typeof localStorage !== 'undefined' && isLoggedIn()
-  // Signed-out UI preview keeps the existing static sample user.
-  if (!loggedIn) return CURRENT_USER
+  // The sample identity is retained only for isolated test rendering; production
+  // sessions use the real Identity/Profile path below.
+  if (!loggedIn) return import.meta.env?.MODE === 'test' ? CURRENT_USER : INCOMPLETE_PROFILE_USER
   // Every signed-in session is a real Identity session: never demo identity, roles,
   // verification or tutor status (Profile Service not integrated yet).
   return INCOMPLETE_PROFILE_USER

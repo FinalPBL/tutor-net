@@ -2,12 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { tokenStore } from '@/shared/api'
 import {
   getConversations,
-  isMessagingDemoEnabled,
   markConversationRead,
   replaceConversations,
   replaceConversationMessages,
   resetConversations,
-  sendMessage as sendDemoMessage,
   updateConversationReadMarker,
   useConversations,
 } from '@/entities/conversation'
@@ -15,22 +13,17 @@ import { messagingErrorMessage, sendConversationMessage } from '@/entities/conve
 import { connectMessaging, readFirebaseConfig } from '@/entities/conversation/model/firebaseMessaging'
 
 export function useMessaging() {
-  const demoMode = isMessagingDemoEnabled()
   const access = useSyncExternalStore(tokenStore.subscribe, () => tokenStore.access, () => null)
   useConversations()
   const connection = useRef(null)
-  const initialStatus = demoMode ? 'ready' : !readFirebaseConfig() || !access ? 'unavailable' : 'loading'
+  const initialStatus = !readFirebaseConfig() || !access ? 'unavailable' : 'loading'
   const [status, setStatus] = useState(initialStatus)
-  const [error, setError] = useState(() => demoMode ? '' : !readFirebaseConfig()
+  const [error, setError] = useState(() => !readFirebaseConfig()
     ? messagingErrorMessage({ code: 'FIREBASE_CONFIG_UNAVAILABLE' })
     : !access ? messagingErrorMessage({ code: 'UNAUTHORIZED' }) : '')
   const [uid, setUid] = useState(null)
 
   useEffect(() => {
-    if (demoMode) {
-      return undefined
-    }
-
     resetConversations()
     const config = readFirebaseConfig()
     if (!config) {
@@ -71,7 +64,7 @@ export function useMessaging() {
       resetConversations()
       setUid(null)
     }
-  }, [access, demoMode])
+  }, [access])
 
   const markRead = conversationId => {
     markConversationRead(conversationId)
@@ -79,9 +72,7 @@ export function useMessaging() {
       setError(messagingErrorMessage(cause))
     })
   }
-  const send = input => demoMode
-    ? sendDemoMessage(input.conversationId, input.text, uid ?? 'u-1')
-    : sendConversationMessage(input)
+  const send = input => sendConversationMessage(input)
 
-  return { conversations: getConversations(), status, error, uid, demoMode, markRead, send }
+  return { conversations: getConversations(), status, error, uid, markRead, send }
 }

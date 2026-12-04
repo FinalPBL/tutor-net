@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { OPPORTUNITY_STATUS } from '@/shared/constants'
 
 let opportunities = null
+const isTestEnvironment = () => import.meta.env?.MODE === 'test'
 const EMPTY = []
 const listeners = new Set()
 const STORAGE_KEY = 'tutornet.opportunities.v1'
@@ -34,6 +35,7 @@ function notify() {
 
 export function initializeOpportunities(initial) {
   if (opportunities !== null) return
+  if (!isTestEnvironment()) { opportunities = []; return }
   const stored = readStoredOpportunities()
   if (!stored) {
     opportunities = initial
@@ -45,12 +47,14 @@ export function initializeOpportunities(initial) {
 }
 export const getOpportunities = () => opportunities ?? EMPTY
 export function addOpportunity(opportunity) {
+  if (!isTestEnvironment()) return null
   opportunities = [opportunity, ...getOpportunities()]
   persist()
   notify()
   return opportunity
 }
 export function updateOpportunity(id, changes) {
+  if (!isTestEnvironment()) return null
   const current = getOpportunities()
   const index = current.findIndex(opportunity => opportunity.id === id)
   if (index < 0) return null

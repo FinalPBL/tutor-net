@@ -5,7 +5,7 @@ import { getAcceptedOffer, getApplications, useOffers } from '@/entities/opportu
 import { useFeedPosts } from '@/features/feed'
 import { RequestSidePanel } from './RequestSidePanel'
 import { getMessagingView, rememberMessagingView } from '../model/messagingViewState'
-import { startConversation, selectConversations } from '@/entities/conversation'
+import { selectConversations, startConversation } from '@/entities/conversation'
 import { useMessaging } from '@/features/messaging/model/useMessaging'
 import { Avatar, ArrowLeftIcon, MessageIcon, ComposeIcon, SearchIcon, PillButton, TextField, TextAreaField, SelectField, Dialog, OpportunityStatusLabel } from '@/shared/ui'
 import { formatPriceRange } from '@/shared/utils'
@@ -131,7 +131,7 @@ function ActiveConversation({ conversation, user, onBack, draft, setDraft, onSen
 export function MessagingPage() {
   const user = getCurrentUser()
   const messaging = useMessaging()
-  const { conversations, demoMode, status, error, markRead, send } = messaging
+  const { conversations, status, error, markRead, send } = messaging
   const location = useLocation()
   const returningConversation = conversations.find(item => item.id === location.state?.conversationId)
   const [activeId, setActiveId] = useState(() => returningConversation?.id ?? getMessagingView().activeId)
@@ -140,9 +140,7 @@ export function MessagingPage() {
   const [creating, setCreating] = useState(false)
   const [drafts, setDrafts] = useState(() => getMessagingView().drafts)
   useEffect(() => { rememberMessagingView({ activeId, folder, search, drafts }) }, [activeId, folder, search, drafts])
-  const visible = demoMode
-    ? selectConversations(conversations, NETWORK_PEOPLE, folder, search)
-    : conversations.filter(item => !search.trim() || item.id.toLowerCase().includes(search.trim().toLowerCase()))
+  const visible = selectConversations(conversations, NETWORK_PEOPLE, folder, search)
   const active = conversations.find(item => item.id === activeId)
   useEffect(() => { if (activeId) markRead(activeId) }, [activeId, markRead])
   function select(id) { setActiveId(id); markRead(id) }
@@ -154,11 +152,10 @@ export function MessagingPage() {
     <AppHeader logoSrc={logoSrc} userInitials={user.initials} />
     <main className={`messaging-workspace${active ? ' has-active' : ''}`}>
       <section className="messaging-list" aria-label="Conversations">
-        <div className="messaging-list-heading"><h1 className="text-xl font-semibold">Messaging</h1><button type="button" className="messaging-compose" onClick={() => setCreating(true)} disabled={!demoMode} aria-label="New message" title={demoMode ? 'New message' : 'New conversations require the server peer lookup contract'} aria-haspopup="dialog"><ComposeIcon className="h-5 w-5" /></button></div>
-        {demoMode && <p className="messaging-demo" title="Simulated conversations">Demo Mode</p>}
-        {!demoMode && status !== 'ready' && <p className="messaging-status" role="status">{error}</p>}
+        <div className="messaging-list-heading"><h1 className="text-xl font-semibold">Messaging</h1><button type="button" className="messaging-compose" onClick={() => setCreating(true)} disabled aria-label="New message" title="New conversations require the server peer lookup contract" aria-haspopup="dialog"><ComposeIcon className="h-5 w-5" /></button></div>
+        {status !== 'ready' && <p className="messaging-status" role="status">{error}</p>}
         <div className="messaging-search"><label className="sr-only" htmlFor="conversation-search">Search conversations</label><SearchIcon className="h-4 w-4" /><input id="conversation-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search conversations..." /></div>
-        <div className="messaging-tabs" role="group" aria-label="Conversation folders">{['focused', 'other'].map(value => <button type="button" key={value} title={value === 'focused' ? 'Conversations assigned to Focused in this demo.' : 'Conversations assigned to Other in this demo.'} aria-pressed={folder === value} onClick={() => setFolder(value)}>{value === 'focused' ? 'Focused' : 'Other'}<span className="sr-only"> conversations</span></button>)}</div>
+        <div className="messaging-tabs" role="group" aria-label="Conversation folders">{['focused', 'other'].map(value => <button type="button" key={value} title={`Conversations assigned to ${value === 'focused' ? 'Focused' : 'Other'}.`} aria-pressed={folder === value} onClick={() => setFolder(value)}>{value === 'focused' ? 'Focused' : 'Other'}<span className="sr-only"> conversations</span></button>)}</div>
         <div className="messaging-list-scroll">
           {visible.length ? <ul>{visible.map(conversation => {
             const person = personFor(conversation.participantId)
@@ -170,7 +167,7 @@ export function MessagingPage() {
           })}</ul> : <ConversationEmpty title={search.trim() ? 'No matching conversations' : 'No conversations here'}>{search.trim() ? 'Try another name or check the other folder.' : 'Start a new message to begin a conversation.'}</ConversationEmpty>}
         </div>
       </section>
-      {active ? <ActiveConversation key={active.id} conversation={active} user={user} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onSend={send} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages" onCreate={demoMode ? () => setCreating(true) : undefined}>Select a conversation or start a new one.</ConversationEmpty></section>}
+      {active ? <ActiveConversation key={active.id} conversation={active} user={user} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onSend={send} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages">Select a conversation or start a new one.</ConversationEmpty></section>}
     </main>
     {creating && <NewMessageDialog onClose={() => setCreating(false)} onOpen={create} />}
   </div>

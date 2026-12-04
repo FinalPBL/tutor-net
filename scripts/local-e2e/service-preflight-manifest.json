@@ -1,0 +1,56 @@
+{
+  "schema": "tutornet.local-e2e.service-preflight.v1",
+  "profile": "local-test",
+  "services": [
+    {
+      "name": "skill",
+      "sourcePath": "services/skill-service",
+      "applicationFiles": ["src/main/resources/application.yml", "src/main/resources/application-local.yml"],
+      "composePath": "compose.yaml",
+      "composeState": "source-defined-postgres-only",
+      "hostPort": 55437,
+      "healthPath": "/actuator/health",
+      "sourceDefaultDatabase": "service_db",
+      "dbOverrideEnv": "TUTORNET_LOCAL_SKILL_DB_URL",
+      "runtimeDbEnv": ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"],
+      "requiredEnv": ["SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD", "IDENTITY_ISSUER", "IDENTITY_JWKS_URI", "IDENTITY_AUDIENCE"],
+      "kafkaEnabledDefault": false,
+      "outboxDefault": true,
+      "inboxDefault": false
+    },
+    {
+      "name": "marketplace",
+      "sourcePath": "services/marketplace-service",
+      "applicationFiles": ["src/main/resources/application.yml", "src/main/resources/application-local.yml"],
+      "composePath": "compose.yaml",
+      "composeState": "placeholder-no-dependencies",
+      "hostPort": 0,
+      "healthPath": "/actuator/health",
+      "sourceDefaultDatabase": "service_db",
+      "dbOverrideEnv": "TUTORNET_LOCAL_MARKETPLACE_DB_URL",
+      "runtimeDbEnv": ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"],
+      "requiredEnv": ["SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD", "IDENTITY_ISSUER", "IDENTITY_JWKS_URI", "IDENTITY_AUDIENCE"],
+      "kafkaEnabledDefault": false,
+      "outboxDefault": true,
+      "inboxDefault": false,
+      "optionalBindings": ["SUBSCRIPTION_BASE_URL when SUBSCRIPTION_ENABLED=true", "SKILL_GRPC_TARGET when SKILL_GRPC_ENABLED=true"]
+    },
+    {
+      "name": "subscription",
+      "sourcePath": "services/subscription-service",
+      "applicationFiles": ["src/main/resources/application.yml", "src/main/resources/application-local.yml"],
+      "composePath": "compose.yaml",
+      "composeState": "placeholder-no-dependencies",
+      "hostPort": 0,
+      "healthPath": "/actuator/health",
+      "sourceDefaultDatabase": "service_db",
+      "dbOverrideEnv": "TUTORNET_LOCAL_SUBSCRIPTION_DB_URL",
+      "runtimeDbEnv": ["SPRING_DATASOURCE_URL", "SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD"],
+      "requiredEnv": ["SPRING_DATASOURCE_USERNAME", "SPRING_DATASOURCE_PASSWORD", "JWT_ISSUER_URI"],
+      "kafkaEnabledDefault": false,
+      "outboxDefault": false,
+      "inboxDefault": false
+    }
+  ],
+  "note": "Plan-only. Generic service_db defaults are not accepted as a shared local database; explicit loopback DB overrides are required. No quota, role, route, secret, or dependency values are invented."
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "tutornet.local-e2e.seed.v1",
+  "fixtureId": "campaign-tutornet-real-fe-local-e2e-20261204",
+  "accounts": [
+    { "key": "learner", "email": "learner.campaign@example.test", "profilePatch": { "fullName": "Local E2E Learner" } },
+    { "key": "tutor", "email": "tutor.campaign@example.test", "profilePatch": { "fullName": "Local E2E Tutor" } }
+  ],
+  "opportunities": [],
+  "posts": [],
+  "comments": [],
+  "offers": []
+}

@@ -9,5 +9,5 @@ export const REQUEST_TIME_RANGES = Object.freeze({
 })
 export const INITIAL_REQUEST = Object.freeze({
   subjectId: '', gradeId: '', teachingMode: TEACHING_MODES.ONLINE, area: '',
-  budgetMin: '', budgetMax: '', days: [], times: [], description: '',
+  feeAmount: '', feeUnit: 'SESSION', days: [], times: [], description: '',
 })
