@@ -14,10 +14,15 @@ public class QuotaConsumptionJpaEntity {
     @Column(nullable = false) private UUID subscriptionId;
     @Column(nullable = false) private UUID requestId;
     @Column(nullable = false) private Instant consumedAt;
+    @Column private Instant compensatedAt;
 
     protected QuotaConsumptionJpaEntity() {}
     public QuotaConsumptionJpaEntity(UUID subscriptionId, UUID requestId, Instant consumedAt) {
         this.id = UUID.randomUUID(); this.subscriptionId = subscriptionId;
         this.requestId = requestId; this.consumedAt = consumedAt;
     }
+
+    public boolean compensated() { return compensatedAt != null; }
+
+    public void markCompensated(Instant at) { this.compensatedAt = at; }
 }

@@ -9,6 +9,7 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
 import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
+import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
@@ -68,6 +69,26 @@ class OpportunityServiceValidationTest {
         order.verify(skill).validate(any(), any());
         order.verify(quota).consume(eq(learner), any(), eq("MARKETPLACE_REQUEST"), any());
         order.verify(opportunities).save(any());
+    }
+
+    @Test
+    void recordsCompensationIdentityWhenLocalPersistenceFailsAfterRemoteConsume() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+        QuotaEntitlementPort quota = mock(QuotaEntitlementPort.class);
+        QuotaCompensationRecovery recovery = mock(QuotaCompensationRecovery.class);
+        UUID learner = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+        RuntimeException failure = new RuntimeException("local save failed");
+        when(opportunities.save(any())).thenThrow(failure);
+
+        OpportunityService service = new OpportunityService(
+                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
+                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+
+        assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
+        verify(recovery).record(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
     }
 
     @Test

@@ -55,6 +55,13 @@ public final class Subscription {
         return copy(plan, status, quotaLimit, consumed + 1, now);
     }
 
+    public Subscription refundOne(Instant now) {
+        requireActive();
+        if (now == null) throw new IllegalArgumentException("Compensation time is required");
+        if (consumed <= 0) throw new SubscriptionException("No consumed quota is available for compensation");
+        return copy(plan, status, quotaLimit, consumed - 1, now);
+    }
+
     private void requireActive() {
         if (status != SubscriptionStatus.ACTIVE) throw new SubscriptionException("Subscription is not active");
     }

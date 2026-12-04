@@ -38,10 +38,26 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
         try {
             consumptionRepository.saveAndFlush(new QuotaConsumptionJpaEntity(subscription.getId(), requestId, at));
         } catch (DataIntegrityViolationException duplicate) {
-            return true;
+            return consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
+                    .map(existing -> !existing.compensated())
+                    .orElseThrow(() -> new IllegalStateException("Quota request state is uncertain"));
         }
         subscription.consumeOne();
         repository.save(subscription);
+        return true;
+    }
+
+    @Override
+    @Transactional
+    public boolean compensateOnce(UUID userId, UUID requestId, Instant at) {
+        var subscription = repository.findLockedByUserId(userId)
+                .orElseThrow(() -> new IllegalStateException("Subscription not found for compensation"));
+        var consumption = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
+                .orElseThrow(() -> new IllegalStateException("Quota consumption not found for compensation"));
+        if (consumption.compensated()) return true;
+        consumption.markCompensated(at);
+        repository.save(SubscriptionJpaEntity.from(subscription.toDomain().refundOne(at)));
+        consumptionRepository.save(consumption);
         return true;
     }
 }

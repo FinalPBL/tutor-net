@@ -31,6 +31,14 @@ public class SubscriptionQuotaClient implements QuotaEntitlementPort {
         return true;
     }
 
+    @Override
+    public boolean compensate(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
+        client.post().uri("/api/v1/subscriptions/me/quota-consumptions/{requestId}/compensation", requestId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + currentBearerToken())
+                .retrieve().toBodilessEntity();
+        return true;
+    }
+
     private String currentBearerToken() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (!(authentication instanceof JwtAuthenticationToken jwt)) {
