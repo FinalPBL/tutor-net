@@ -1,0 +1,18 @@
+{
+  "schema": "tutornet.local-e2e.bindings.v1",
+  "sourceSha": "cbd941750ae5e5cac9568463c43d381824a89789",
+  "profile": "local-test",
+  "bindings": [
+    { "service": "identity", "host": "127.0.0.1", "port": 48080, "state": "planned", "source": "gateway route catalog" },
+    { "service": "profile", "host": "127.0.0.1", "port": 48083, "state": "planned", "source": "gateway route catalog" },
+    { "service": "gateway", "host": "127.0.0.1", "port": 48589, "state": "planned", "source": "gateway route catalog" },
+    { "service": "identity-postgres", "host": "127.0.0.1", "port": 46432, "state": "planned", "source": "become-tutor compose override" },
+    { "service": "profile-postgres", "host": "127.0.0.1", "port": 46433, "state": "planned", "source": "become-tutor compose override" },
+    { "service": "kafka", "host": "127.0.0.1", "port": 49094, "state": "planned", "source": "become-tutor compose override" },
+    { "service": "redis", "host": "127.0.0.1", "port": 46379, "state": "planned", "source": "become-tutor compose override" },
+    { "service": "silo", "host": "127.0.0.1", "port": 49000, "state": "planned", "source": "become-tutor compose override" },
+    { "service": "mailpit", "host": "127.0.0.1", "port": 41025, "state": "planned", "source": "become-tutor compose override" }
+  ],
+  "disabledServiceFamilies": ["marketplace", "subscription", "skill", "social-content", "social-graph", "feed", "search", "messaging", "notification", "review", "scheduling", "ai-matching"],
+  "note": "Planned is not running; promote only after real health and route evidence. No cloud targets or synthetic upstreams."
+}
