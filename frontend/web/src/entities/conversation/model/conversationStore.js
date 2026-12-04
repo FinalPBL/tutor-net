@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react'
 
-export const isMessagingDemoEnabled = (env = import.meta.env) =>
-  Boolean(env?.DEV && env?.VITE_MESSAGING_MODE === 'demo')
+export const isMessagingDemoEnabled = () => false
 
-const demoConversations = () => [
+const isTestEnvironment = () => import.meta.env?.MODE === 'test'
+const testConversations = () => [
   { id: 'conversation-mai', participantId: 'mai-tran', folder: 'focused', unread: 2, opportunityId: 'opportunity-feed-1', relationship: { status: 'MATCHED' }, messages: [
     { id: 'mai-1', senderId: 'mai-tran', text: 'Hello! Could we discuss a trial lesson for the Grade 8 math request?', sentAt: '2026-10-29T09:00:00+07:00' },
     { id: 'mai-2', senderId: 'u-1', text: 'Of course. We can use the trial to understand the topics that need more practice.', sentAt: '2026-10-29T09:05:00+07:00' },
@@ -16,8 +16,7 @@ const demoConversations = () => [
     { id: 'vinh-1', senderId: 'vinh-tan', text: 'Hi! Happy to exchange ideas about teaching mathematics.', sentAt: '2026-10-28T10:00:00+07:00' },
   ] },
 ]
-const initialState = () => isMessagingDemoEnabled() ? demoConversations() : []
-let state = initialState()
+let state = isTestEnvironment() ? testConversations() : []
 let sequence = 0
 const listeners = new Set()
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
@@ -48,8 +47,9 @@ export function markConversationRead(id) {
   if (state.some(item => item.id === id && item.unread)) update(state.map(item => item.id === id ? { ...item, unread: 0 } : item))
 }
 
-export function sendMessage(id, text, senderId, sentAt = new Date().toISOString()) {
-  if (!isMessagingDemoEnabled()) return false
+export function sendMessage() {
+  if (!isTestEnvironment()) return false
+  const [id, text, senderId, sentAt = new Date().toISOString()] = arguments
   const value = text.trim()
   if (!value || !senderId || !state.some(item => item.id === id)) return false
   const message = { id: `local-message-${++sequence}`, senderId, text: value, sentAt }
@@ -58,8 +58,10 @@ export function sendMessage(id, text, senderId, sentAt = new Date().toISOString(
   return message
 }
 
-export function startConversation(participantId, validPeople) {
-  if (!isMessagingDemoEnabled() || !validPeople.some(person => person.id === participantId)) return null
+export function startConversation() {
+  if (!isTestEnvironment()) return null
+  const [participantId, validPeople] = arguments
+  if (!validPeople.some(person => person.id === participantId)) return null
   const existing = state.find(item => item.participantId === participantId)
   if (existing) return existing.id
   const id = `conversation-${participantId}`
@@ -72,13 +74,14 @@ export function selectConversations(conversations, people, folder, query = '') {
   return conversations.filter(item => item.folder === folder && people.find(person => person.id === item.participantId)?.name.toLowerCase().includes(term))
 }
 
-export function resetConversations() { sequence = 0; update(initialState()) }
+export function resetConversations() { sequence = 0; update(isTestEnvironment() ? testConversations() : []) }
 
 export const getUnreadMessageCount = conversations => conversations.reduce((sum, item) => sum + item.unread, 0)
 export const getUnreadConversationCount = conversations => conversations.filter(item => item.unread > 0).length
 
-export function openOpportunityConversation(post, validPeople) {
-  if (!isMessagingDemoEnabled()) return null
+export function openOpportunityConversation() {
+  if (!isTestEnvironment()) return null
+  const [post, validPeople] = arguments
   const participantId = post?.author?.id
   const opportunityId = post?.request?.id
   if (!opportunityId || !validPeople.some(person => person.id === participantId)) return null

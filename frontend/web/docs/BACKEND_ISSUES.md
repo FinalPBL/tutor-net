@@ -34,6 +34,8 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 | [BE-018](#be-018) | Medium | Avatar links are signed URLs on the storage host, behind an extra authenticated call | Profile Service | Open (FE handles it) |
 | [BE-019](#be-019) | Medium | Gateway does not route `GET /api/v1/users/me` or any Profile path | API Gateway | Configuration resolved — Runtime verification pending |
 | [BE-020](#be-020) | Medium | BACKEND_CONTRACT_GAP: implausible names, education values and years are accepted; two completion states without a shared meaning | Profile Service | Open |
+| [BE-021](#be-021) | High | Marketplace create-request FE shape does not match the published UUID/fee contract | Marketplace Service + FE contract owners | Open |
+| [BE-022](#be-022) | High | Messaging local fixture and DB persistence proof are still unavailable | Messaging Service + local runtime owner | Open |
 
 <a id="be-001"></a>
 ## BE-001 — Gateway: verification routes are public
@@ -350,4 +352,36 @@ and Identity statuses were then reconciled against the merged Gateway changes in
 - **Proposal:** document both states in the OpenAPI descriptions (what each gates), and
   return a learner status (`missingFields`, `visibility`) even when the extension does not
   exist yet, so clients do not derive it.
+
+<a id="be-021"></a>
+## BE-021 — BACKEND_CONTRACT_GAP: Marketplace request form identifiers and fee shape
+
+- **Evidence:** `src/features/create-tutor-request/model/createTutorRequest.js` currently
+  passes presentation subject/grade values and a local rate range to
+  `src/features/create-tutor-request/api/createOpportunity.js`; that adapter does not
+  make an HTTP request.
+- **Published Backend contract:**
+  `services/marketplace-service/src/main/java/com/tutornet/marketplace/adapter/in/web/OpportunityController.java`
+  exposes `POST /api/v1/opportunities`. Its `CreateOpportunityRequest` requires UUID
+  `subjectId` and `gradeId`, `feeAmount`, `feeUnit`, and the contract's location/mode/
+  schedule fields. It does not accept the FE string IDs or `{min,max}` rate shape.
+- **Impact:** wiring the current form directly would either send an invalid request or
+  require inventing a subject/grade UUID mapping.
+- **Required owner decision:** publish the source of truth for subject/grade IDs and
+  confirm fee conversion semantics. The FE must not fabricate successful create/update.
+
+<a id="be-022"></a>
+## BE-022 — Messaging local functional fixture and persistence proof
+
+- **Evidence:** the FE now uses the real Firebase custom-token path and the
+  server-authoritative messaging endpoints; its runtime demo store and local mutation
+  path were removed. Canonical source defines `POST /api/v1/chat-token`, authenticated
+  conversation/message operations, and Firebase member-only reads.
+- **Remaining gap:** no approved local Identity JWT plus real member conversation fixture
+  was available in this task, so DB read-after-write, event, and Firebase rule/index
+  deployment parity remain unverified.
+- **Required owner input:** a sanitized approved local fixture/account and local
+  Gateway/services run proving chat-token issuance, member read, server message
+  persistence, refresh, and denied direct client writes. Mock HTTP and fixture arrays
+  cannot close this issue.
 
