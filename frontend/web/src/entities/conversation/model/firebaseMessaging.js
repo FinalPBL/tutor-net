@@ -1,7 +1,8 @@
 import { getApp, getApps, initializeApp } from 'firebase/app'
-import { getAuth, signInWithCustomToken, signOut } from 'firebase/auth'
+import { connectAuthEmulator, getAuth, signInWithCustomToken, signOut } from 'firebase/auth'
 import {
   collection,
+  connectFirestoreEmulator,
   doc,
   getFirestore,
   onSnapshot,
@@ -14,6 +15,23 @@ import { getChatToken, listConversations } from '../api/messagingApi'
 const APP_NAME = 'tutornet-messaging'
 const FIREBASE_FIELDS = ['apiKey', 'authDomain', 'projectId', 'appId']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOOPBACK = '127.0.0.1'
+const configuredEmulatorApps = new WeakSet()
+
+function parseLoopbackHost(value, code) {
+  const match = /^(127\.0\.0\.1):(\d{1,5})$/.exec(value?.trim() ?? '')
+  if (!match) throw fail(code, `${code}: Firebase emulator hosts must use the approved loopback address.`)
+  const port = Number(match[2])
+  if (port < 1 || port > 65535) throw fail(code, `${code}: Firebase emulator port is invalid.`)
+  return { host: LOOPBACK, port }
+}
+
+export function readFirebaseEmulatorConfig(env = import.meta.env) {
+  if (env?.PROD === true || env?.VITE_FIREBASE_LOCAL_EMULATORS !== 'true') return null
+  const auth = parseLoopbackHost(env?.VITE_FIREBASE_AUTH_EMULATOR_HOST, 'FIREBASE_EMULATOR_HOST_NOT_LOOPBACK')
+  const firestore = parseLoopbackHost(env?.VITE_FIRESTORE_EMULATOR_HOST, 'FIREBASE_EMULATOR_HOST_NOT_LOOPBACK')
+  return { authHost: auth.host, authPort: auth.port, firestoreHost: firestore.host, firestorePort: firestore.port }
+}
 
 export function readFirebaseConfig(env = import.meta.env) {
   const config = {
@@ -69,6 +87,12 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
   }
   const auth = getAuth(app)
   const db = getFirestore(app)
+  const emulator = readFirebaseEmulatorConfig(env)
+  if (emulator && !configuredEmulatorApps.has(app)) {
+    connectAuthEmulator(auth, `http://${emulator.authHost}:${emulator.authPort}`, { disableWarnings: true })
+    connectFirestoreEmulator(db, emulator.firestoreHost, emulator.firestorePort)
+    configuredEmulatorApps.add(app)
+  }
   let disposed = false
   let signedIn = false
   const unsubscribeListeners = []
