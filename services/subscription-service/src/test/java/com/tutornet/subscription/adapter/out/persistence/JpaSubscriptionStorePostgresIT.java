@@ -25,7 +25,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Real PostgreSQL proof for the cancellation fence; Docker-gated and never a fake repository test. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
-    "platform.security.mode=PERMIT_ALL",
+    // This test exercises persistence only; keep production authorization fail-closed.
+    "platform.security.mode=DENY_ALL",
     "platform.messaging.kafka.enabled=false",
     "platform.messaging.outbox.enabled=false",
     "platform.messaging.inbox.enabled=false"
