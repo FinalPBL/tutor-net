@@ -1,0 +1,118 @@
+import { strict as assert } from 'node:assert';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { connectAuthEmulator, getAuth, signInWithCustomToken, signOut } from 'firebase/auth';
+import {
+  connectFirestoreEmulator,
+  deleteDoc,
+  doc,
+  getFirestore,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+
+const enabled = process.env.TUTORNET_LOCAL_E2E === 'true';
+const required = (name) => {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`${name} is required when TUTORNET_LOCAL_E2E=true`);
+  return value;
+};
+
+const loopback = (name) => {
+  const value = required(name);
+  const [host, port, ...extra] = value.split(':');
+  if (extra.length || !['127.0.0.1', 'localhost'].includes(host) || !/^\d+$/.test(port)) {
+    throw new Error(`${name} must be a loopback host:port`);
+  }
+  return { host, port: Number(port) };
+};
+
+const responseJson = async (response, label) => {
+  const body = await response.json().catch(() => ({}));
+  assert.equal(response.ok, true, `${label} returned HTTP ${response.status}`);
+  return body;
+};
+
+test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
+  const messagingUrl = required('MESSAGING_BASE_URL').replace(/\/$/, '');
+  const learnerJwt = required('LOCAL_E2E_LEARNER_JWT');
+  const learnerId = required('LOCAL_E2E_LEARNER_USER_ID');
+  const tutorId = required('LOCAL_E2E_TUTOR_USER_ID');
+  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || 'demo-tutornet';
+  const authEmulator = loopback('FIREBASE_AUTH_EMULATOR_HOST');
+  const firestoreEmulator = loopback('FIRESTORE_EMULATOR_HOST');
+  const app = initializeApp({
+    apiKey: process.env.FIREBASE_API_KEY?.trim() || 'local-api-key',
+    authDomain: `${projectId}.firebaseapp.com`,
+    projectId,
+    appId: process.env.FIREBASE_APP_ID?.trim() || 'local-messaging-e2e',
+  }, `local-messaging-${Date.now()}`);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  connectAuthEmulator(auth, `http://${authEmulator.host}:${authEmulator.port}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, firestoreEmulator.host, firestoreEmulator.port);
+
+  let unsubscribe = () => {};
+  t.after(async () => {
+    unsubscribe();
+    await signOut(auth).catch(() => {});
+    await deleteApp(app);
+  });
+
+  const openResponse = await fetch(`${messagingUrl}/api/v1/conversations`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${learnerJwt}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ peerUserId: tutorId }),
+  });
+  const conversation = await responseJson(openResponse, 'matched conversation');
+  assert.equal(openResponse.status, 201, 'Marketplace-approved pair must create a conversation');
+  assert.equal(conversation.peerUserId, tutorId);
+
+  const tokenResponse = await fetch(`${messagingUrl}/api/v1/chat-token`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${learnerJwt}` },
+  });
+  const token = await responseJson(tokenResponse, 'chat token');
+  assert.equal(typeof token.token, 'string');
+  await signInWithCustomToken(auth, token.token);
+  assert.equal(auth.currentUser?.uid, learnerId, 'Auth emulator must establish the JWT actor');
+
+  const messageId = randomUUID();
+  const messageBody = { messageId, text: 'local upstream e2e message' };
+  const send = async () => fetch(
+    `${messagingUrl}/api/v1/conversations/${conversation.id}/messages`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${learnerJwt}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(messageBody),
+    },
+  );
+  const firstSend = await send();
+  const firstMessage = await responseJson(firstSend, 'first server-authoritative message send');
+  assert.equal(firstSend.status, 201);
+  const retry = await send();
+  const retryMessage = await responseJson(retry, 'idempotent message retry');
+  assert.equal(retry.status, 200);
+  assert.deepEqual(retryMessage, firstMessage);
+
+  const messageRef = doc(db, 'conversations', conversation.id, 'messages', messageId);
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Firestore realtime listener timed out')), 10000);
+    unsubscribe = onSnapshot(messageRef, (snapshot) => {
+      if (snapshot.exists() && snapshot.data().senderId === learnerId) {
+        clearTimeout(timer);
+        resolve();
+      }
+    }, reject);
+  });
+
+  await assert.rejects(
+    setDoc(messageRef, { senderId: learnerId, text: 'direct client write', sentAt: serverTimestamp() }),
+    /PERMISSION_DENIED|permission/i,
+  );
+  const readRef = doc(db, 'conversations', conversation.id, 'reads', learnerId);
+  await setDoc(readRef, { lastReadAt: serverTimestamp() });
+  await deleteDoc(readRef).catch(() => {});
+});
