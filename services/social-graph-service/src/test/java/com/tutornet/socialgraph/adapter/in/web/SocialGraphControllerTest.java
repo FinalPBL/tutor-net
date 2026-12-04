@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.tutornet.socialgraph.application.port.in.FollowServicePort;
+import com.tutornet.socialgraph.application.port.in.SocialGraphQueryPort;
 import com.tutornet.socialgraph.platform.security.CurrentActor;
 import com.tutornet.socialgraph.platform.security.CurrentActorProvider;
 import java.util.Set;
@@ -25,13 +26,16 @@ class SocialGraphControllerTest {
     private FollowServicePort follows;
 
     @Mock
+    private SocialGraphQueryPort queries;
+
+    @Mock
     private CurrentActorProvider actors;
 
     @Test
     void followUsesAuthenticatedActorAndReturnsStateChange() {
         when(actors.current()).thenReturn(new CurrentActor(ACTOR_ID.toString(), Set.of("ROLE_USER"), true));
         when(follows.follow(ACTOR_ID, TARGET_ID)).thenReturn(new FollowServicePort.FollowResult(true, false));
-        var controller = new SocialGraphController(follows, actors);
+        var controller = new SocialGraphController(follows, queries, actors);
 
         var response = controller.follow(TARGET_ID);
 
@@ -42,8 +46,18 @@ class SocialGraphControllerTest {
     @Test
     void rejectsNonUuidActorIdentity() {
         when(actors.current()).thenReturn(new CurrentActor("messaging-service", Set.of(), true));
-        var controller = new SocialGraphController(follows, actors);
+        var controller = new SocialGraphController(follows, queries, actors);
 
         assertThatThrownBy(() -> controller.follow(TARGET_ID)).isInstanceOf(BadCredentialsException.class);
+    }
+
+    @Test
+    void followingQueryUsesAuthenticatedActorAndPagination() {
+        when(actors.current()).thenReturn(new CurrentActor(ACTOR_ID.toString(), Set.of("ROLE_USER"), true));
+        when(queries.following(ACTOR_ID, 1, 10))
+                .thenReturn(new SocialGraphQueryPort.UserPage(Set.of(TARGET_ID).stream().toList(), 1, 10, false));
+        var controller = new SocialGraphController(follows, queries, actors);
+
+        assertThat(controller.following(1, 10).items()).containsExactly(TARGET_ID);
     }
 }

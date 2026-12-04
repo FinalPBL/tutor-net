@@ -2,6 +2,7 @@ package com.tutornet.socialgraph.application.port.out;
 
 import com.tutornet.socialgraph.domain.SocialPair;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public interface SocialGraphRepository {
@@ -18,4 +19,12 @@ public interface SocialGraphRepository {
     boolean removeConnection(SocialPair pair);
 
     boolean existsConnection(SocialPair pair);
+
+    UserPage findFollowers(UUID userId, int page, int size);
+
+    UserPage findFollowing(UUID userId, int page, int size);
+
+    UserPage findConnections(UUID userId, int page, int size);
+
+    record UserPage(List<UUID> items, int page, int size, boolean hasNext) {}
 }

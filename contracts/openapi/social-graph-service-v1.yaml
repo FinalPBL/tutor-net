@@ -72,6 +72,60 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         '401':
           description: Authentication required or actor subject is not a UUID.
+  /api/v1/me/followers:
+    get:
+      operationId: listFollowers
+      summary: List users who follow the authenticated actor
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Actor-owned follower page ordered newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '401':
+          description: Authentication required or actor subject is not a UUID.
+  /api/v1/me/following:
+    get:
+      operationId: listFollowing
+      summary: List users followed by the authenticated actor
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Actor-owned following page ordered newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '401':
+          description: Authentication required or actor subject is not a UUID.
+  /api/v1/me/connections:
+    get:
+      operationId: listConnections
+      summary: List mutual connections of the authenticated actor
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Actor-owned connection page ordered newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '401':
+          description: Authentication required or actor subject is not a UUID.
   /internal/api/v1/connections/{userAId}/{userBId}:
     parameters:
       - name: userAId
@@ -110,6 +164,24 @@ paths:
         '403':
           description: Service token lacks the required scope.
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
   securitySchemes:
     bearerAuth:
       type: http
@@ -129,6 +201,23 @@ components:
         changed:
           type: boolean
         connected:
+          type: boolean
+    UserPage:
+      type: object
+      required: [items, page, size, hasNext]
+      properties:
+        items:
+          type: array
+          items:
+            type: string
+            format: uuid
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        hasNext:
           type: boolean
     ConnectionResult:
       type: object

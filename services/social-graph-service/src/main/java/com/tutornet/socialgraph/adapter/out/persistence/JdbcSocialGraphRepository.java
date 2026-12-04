@@ -3,6 +3,7 @@ package com.tutornet.socialgraph.adapter.out.persistence;
 import com.tutornet.socialgraph.application.port.out.SocialGraphRepository;
 import com.tutornet.socialgraph.domain.SocialPair;
 import java.sql.Timestamp;
+import java.util.List;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -79,5 +80,66 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
                 pair.userAId(),
                 pair.userBId());
         return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
+    public UserPage findFollowers(UUID userId, int page, int size) {
+        return page(
+                "SELECT follower_user_id FROM follows WHERE followed_user_id = ? ORDER BY created_at DESC, follower_user_id LIMIT ? OFFSET ?",
+                userId,
+                page,
+                size);
+    }
+
+    @Override
+    public UserPage findFollowing(UUID userId, int page, int size) {
+        return page(
+                "SELECT followed_user_id FROM follows WHERE follower_user_id = ? ORDER BY created_at DESC, followed_user_id LIMIT ? OFFSET ?",
+                userId,
+                page,
+                size);
+    }
+
+    @Override
+    public UserPage findConnections(UUID userId, int page, int size) {
+        return page(
+                "SELECT CASE WHEN user_a_id = ? THEN user_b_id ELSE user_a_id END "
+                        + "FROM connections WHERE user_a_id = ? OR user_b_id = ? "
+                        + "ORDER BY created_at DESC, CASE WHEN user_a_id = ? THEN user_b_id ELSE user_a_id END LIMIT ? OFFSET ?",
+                userId,
+                userId,
+                userId,
+                userId,
+                page,
+                size);
+    }
+
+    private UserPage page(String sql, UUID userId, int page, int size) {
+        int offset = Math.multiplyExact(page, size);
+        List<UUID> items = jdbc.query(
+                sql,
+                (rs, rowNum) -> rs.getObject(1, UUID.class),
+                userId,
+                size + 1,
+                offset);
+        boolean hasNext = items.size() > size;
+        if (hasNext) items = items.subList(0, size);
+        return new UserPage(items, page, size, hasNext);
+    }
+
+    private UserPage page(String sql, UUID first, UUID second, UUID third, UUID fourth, int page, int size) {
+        int offset = Math.multiplyExact(page, size);
+        List<UUID> items = jdbc.query(
+                sql,
+                (rs, rowNum) -> rs.getObject(1, UUID.class),
+                first,
+                second,
+                third,
+                fourth,
+                size + 1,
+                offset);
+        boolean hasNext = items.size() > size;
+        if (hasNext) items = items.subList(0, size);
+        return new UserPage(items, page, size, hasNext);
     }
 }
