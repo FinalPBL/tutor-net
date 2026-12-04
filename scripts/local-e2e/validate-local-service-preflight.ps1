@@ -32,7 +32,7 @@ $plans = foreach ($service in @($manifest.services)) {
     [pscustomobject]@{
         service=$service.name; state=if($dbReady -and $missing.Count -eq 0){'PREFLIGHT_READY'}else{'BLOCKED'}
         appPort=if([int]$service.hostPort -gt 0){$service.hostPort}else{8080}; healthPath=$service.healthPath
-        sourceDefaultDatabase=$service.sourceDefaultDatabase; dbOverrideEnv=$service.dbOverrideEnv; dbOverrideConfigured=$dbReady
+        sourceDefaultDatabase=$service.sourceDefaultDatabase; runtimeDbEnv=$service.runtimeDbEnv; dbOverrideEnv=$service.dbOverrideEnv; dbOverrideConfigured=$dbReady
         missingRequiredEnv=$missing; composeState=$service.composeState; started=$false; routesEnabled=$false
     }
 }

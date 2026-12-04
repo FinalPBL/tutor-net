@@ -38,7 +38,7 @@ Next unsupported workflows remain explicitly blocked: the 12 non-Identity/Profil
 
 ## Incremental Skill/Marketplace/Subscription preflight
 
-`service-preflight-manifest.json` and `validate-local-service-preflight.ps1` cover only Skill, Marketplace, and Subscription. The validator reads the checked-in source paths and `/actuator/health` contracts, rejects cloud credentials/database URLs, and requires explicit loopback DB overrides (`TUTORNET_LOCAL_SKILL_DB_URL`, `TUTORNET_LOCAL_MARKETPLACE_DB_URL`, `TUTORNET_LOCAL_SUBSCRIPTION_DB_URL`) instead of accepting the generic shared `service_db` default. It also checks the service-specific Identity JWT environment requirements without printing values.
+`service-preflight-manifest.json` and `validate-local-service-preflight.ps1` cover only Skill, Marketplace, and Subscription. The validator reads the checked-in source paths and `/actuator/health` contracts, rejects cloud credentials/database URLs, and requires explicit loopback DB overrides (`TUTORNET_LOCAL_SKILL_DB_URL`, `TUTORNET_LOCAL_MARKETPLACE_DB_URL`, `TUTORNET_LOCAL_SUBSCRIPTION_DB_URL`) instead of accepting the generic shared `service_db` default. Runtime processes must receive the source-backed `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and `SPRING_DATASOURCE_PASSWORD` bindings, plus each service’s exact JWT environment names; the validator never prints values.
 
 ```powershell
 .\scripts\local-e2e\validate-local-service-preflight.ps1
