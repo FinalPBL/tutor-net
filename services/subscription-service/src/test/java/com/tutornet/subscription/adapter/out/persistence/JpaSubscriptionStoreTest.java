@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
 
 class JpaSubscriptionStoreTest {
     @Test
@@ -33,8 +32,6 @@ class JpaSubscriptionStoreTest {
         var tombstone = new java.util.concurrent.atomic.AtomicReference<QuotaConsumptionJpaEntity>();
         verify(consumptions).saveAndFlush(argThat(entity -> { tombstone.set(entity); return true; }));
         assertThat(tombstone.get().getQuotaEpochId()).isEqualTo(epoch);
-        when(consumptions.saveAndFlush(any(QuotaConsumptionJpaEntity.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate request"));
         when(consumptions.findBySubscriptionIdAndRequestId(subscriptionId, request)).thenReturn(Optional.of(tombstone.get()));
 
         assertThat(store.consumeOnce(user, request, Instant.EPOCH.plusSeconds(1), null)).isFalse();

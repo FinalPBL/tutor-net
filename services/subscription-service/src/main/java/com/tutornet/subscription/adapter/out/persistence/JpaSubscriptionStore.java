@@ -6,7 +6,6 @@ import com.tutornet.subscription.domain.QuotaPolicy;
 import java.time.Instant;
 import com.tutornet.subscription.domain.Subscription;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Repository;
 
@@ -35,14 +34,13 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
     public boolean consumeOnce(UUID userId, UUID requestId, Instant at, QuotaPolicy policy) {
         var subscription = repository.findLockedByUserId(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Subscription not found"));
-        try {
-            if (subscription.getQuotaEpochId() == null) throw new IllegalStateException("Quota epoch is unavailable");
-            consumptionRepository.saveAndFlush(new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
-        } catch (DataIntegrityViolationException duplicate) {
-            return consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
-                    .map(existing -> !existing.compensated() && !existing.cancelled())
-                    .orElseThrow(() -> new IllegalStateException("Quota request state is uncertain"));
+        var existing = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId);
+        if (existing.isPresent()) {
+            return !existing.get().compensated() && !existing.get().cancelled();
         }
+        if (subscription.getQuotaEpochId() == null) throw new IllegalStateException("Quota epoch is unavailable");
+        consumptionRepository.saveAndFlush(
+                new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
         subscription.consumeOne();
         repository.save(subscription);
         return true;
