@@ -9,6 +9,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import jwt
 import psycopg
@@ -170,8 +171,18 @@ def wait_for(url, timeout=120):
 
 def post(url, payload, **kwargs):
     response = requests.post(url, json=payload, timeout=15, **kwargs)
-    assert response.status_code < 400, f"POST {url}: {response.status_code} {response.text}"
+    assert response.status_code < 400, f"POST {urlsplit(url).path}: status={response.status_code}; body=[REDACTED]"
     return response
+
+
+def assert_http_status(response, expected, method, url):
+    """Assert status without allowing response bodies or signed URLs into pytest output."""
+    assert response.status_code == expected, f"{method} {urlsplit(url).path}: expected_status={expected} actual_status={response.status_code}; body=[REDACTED]"
+
+
+def assert_http_status_range(response, minimum, maximum, method, url):
+    """Assert a status range without exposing response payloads."""
+    assert minimum <= response.status_code < maximum, f"{method} {urlsplit(url).path}: expected_status_range=[{minimum},{maximum}); actual_status={response.status_code}; body=[REDACTED]"
 
 
 def db(service):
@@ -427,7 +438,7 @@ def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
         cur.execute("select count(*), full_name from user_profiles where user_id=%s group by full_name", (user_id,))
         assert cur.fetchone() == (1, None)
     response = requests.patch(PROFILE + "/api/v1/profiles/me", headers={"Authorization": f"Bearer {token}", "Content-Type": "application/merge-patch+json"}, json={"fullName": "A04 Owner"}, timeout=15)
-    assert response.status_code == 200, response.text
+    assert_http_status(response, 200, "PATCH", PROFILE + "/api/v1/profiles/me")
     assert response.json()["fullName"] == "A04 Owner"
     assert wait_profile(user_id, "A04 Owner") == "A04 Owner"
     avatar_bytes = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
@@ -443,16 +454,19 @@ def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
         },
         timeout=15,
     )
-    assert avatar.status_code == 200, avatar.text
+    assert_http_status(avatar, 200, "PUT", PROFILE + "/api/v1/profiles/me/avatar")
     avatar_url = requests.get(
         PROFILE + f"/api/v1/profiles/{user_id}/avatar",
         headers={"Authorization": f"Bearer {token}"},
         timeout=15,
     )
-    assert avatar_url.status_code == 200, avatar_url.text
+    assert_http_status(avatar_url, 200, "GET", PROFILE + f"/api/v1/profiles/{user_id}/avatar")
     object_url = avatar_url.json()["url"]
-    assert requests.get(object_url, timeout=15).content == avatar_bytes
-    assert requests.delete(PROFILE + "/api/v1/profiles/me/avatar", headers={"Authorization": f"Bearer {token}"}, timeout=15).status_code == 204
+    object_response = requests.get(object_url, timeout=15)
+    assert_http_status(object_response, 200, "GET", PROFILE + "/api/v1/profiles/{userId}/avatar/object")
+    assert object_response.content == avatar_bytes, "GET /avatar/object: body did not match fixture bytes"
+    deleted = requests.delete(PROFILE + "/api/v1/profiles/me/avatar", headers={"Authorization": f"Bearer {token}"}, timeout=15)
+    assert_http_status(deleted, 204, "DELETE", PROFILE + "/api/v1/profiles/me/avatar")
 
 
 def test_identity_refresh_rotates_and_rejects_reuse():
@@ -464,11 +478,11 @@ def test_identity_refresh_rotates_and_rejects_reuse():
     assert me.status_code == 200
     assert me.json()["userId"] == user_id
     logout = requests.post(IDENTITY + "/api/v1/auth/logout", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
-    assert logout.status_code == 204
+    assert_http_status(logout, 204, "POST", IDENTITY + "/api/v1/auth/logout")
     revoked_access = requests.get(IDENTITY + "/api/v1/auth/me", headers={"Authorization": f"Bearer {access}"}, timeout=15)
-    assert revoked_access.status_code == 401
+    assert_http_status(revoked_access, 401, "GET", IDENTITY + "/api/v1/auth/me")
     revoked = requests.post(IDENTITY + "/api/v1/auth/refresh", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
-    assert revoked.status_code >= 400
+    assert_http_status_range(revoked, 400, 600, "POST", IDENTITY + "/api/v1/auth/refresh")
     relogin = post(IDENTITY + "/api/v1/auth/login", {"email": email, "password": PASSWORD}).json()
     assert relogin["accessToken"] and relogin["refreshToken"]
 
@@ -650,7 +664,7 @@ def test_failed_identity_registration_has_no_downstream_profile():
         cur.execute("select count(*) from user_profiles")
         before_profiles = cur.fetchone()[0]
     response = requests.post(IDENTITY + "/api/v1/auth/register", json={"email": "not-an-email", "password": PASSWORD}, timeout=15)
-    assert 400 <= response.status_code < 500, response.text
+    assert_http_status_range(response, 400, 500, "POST", IDENTITY + "/api/v1/auth/register")
     with db("identity") as identity_connection, identity_connection.cursor() as cur:
         cur.execute("select count(*) from platform_outbox_event")
         assert cur.fetchone()[0] == before_outbox

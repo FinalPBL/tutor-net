@@ -61,6 +61,15 @@ def test_suite_asserts_real_service_processes():
         assert marker in suite
 
 
+def test_failure_evidence_redacts_http_bodies_and_disables_pytest_locals():
+    suite = (ROOT / "tests" / "test_e2e.py").read_text()
+    runner = (ROOT / "run.ps1").read_text()
+    assert "response.text" not in suite
+    assert "body=[REDACTED]" in suite
+    assert "assert_http_status" in suite
+    assert "--showlocals" not in runner
+
+
 def run_validator(junit_xml, ci_safe_dir, validate_only=True, startup_diagnostic=None):
     helper = ROOT / "validate.ps1"
     args = [
