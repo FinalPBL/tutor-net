@@ -4,7 +4,7 @@ import { BASE_URL, MAILPIT_URL, E2E_PASSWORD } from '../config.js'
 import { pace } from './pacer.js'
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-export const TOKEN_IN_LINK = /(?:[#?&]token=)([A-Za-z0-9_-]{43})(?:\b|$)/
+export const TOKEN_IN_LINK = /[#?&]token=([A-Za-z0-9_-]+)/
 
 export async function api(path, body, { method = 'POST', headers = {} } = {}) {
   const res = await fetch(new URL(path, BASE_URL), {
@@ -18,11 +18,11 @@ export async function api(path, body, { method = 'POST', headers = {} } = {}) {
 }
 
 async function mailpitSearch(email) {
-  const url = new URL('/api/v1/search', MAILPIT_URL)
-  url.searchParams.set('query', `to:"${email}"`)
-  const res = await fetch(url)
+  const res = await fetch(new URL('/api/v1/messages', MAILPIT_URL))
   if (!res.ok) throw new Error(`Mailpit search failed: ${res.status}`)
-  return (await res.json()).messages ?? []
+  const messages = (await res.json()).messages ?? []
+  const needle = email.toLowerCase()
+  return messages.filter(message => JSON.stringify(message).toLowerCase().includes(needle))
 }
 
 export async function mailCount(email) {

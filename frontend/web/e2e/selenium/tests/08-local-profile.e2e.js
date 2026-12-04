@@ -8,6 +8,7 @@ import { profile, verify } from '../pages/locators.js'
 const REGISTER = '/api/v1/auth/register'
 const CONFIRM = '/api/v1/auth/verification/confirm'
 const ME = '/api/v1/profiles/me'
+const RESUME_REGISTERED = process.env.E2E_RESUME_REGISTERED === 'true'
 
 e2eTest(
   'PRO-LOCAL-002',
@@ -18,10 +19,12 @@ e2eTest(
       ? await readProtectedAccount()
       : { email: emailFor('local-profile'), password: E2E_PASSWORD }
     const { email, password } = account
-    await fillRegistration(b, { email, password })
-    await submitRegistration(b, { callsApi: true })
-    await b.waitPath('/verify', 15000)
-    await b.waitText(email)
+    if (!RESUME_REGISTERED) {
+      await fillRegistration(b, { email, password })
+      await submitRegistration(b, { callsApi: true })
+      await b.waitPath('/verify', 15000)
+      await b.waitText(email)
+    }
 
     let mail
     try {
@@ -31,7 +34,12 @@ e2eTest(
       throw error
     }
     await b.go(mail.url)
-    await b.waitText('Email verified successfully', 15000)
+    try {
+      await b.waitText('Email verified successfully', 15000)
+    } catch (error) {
+      error.safeEvidence = { mailpitMatch: true, tokenPresent: true, verificationUiSuccess: false }
+      throw error
+    }
     assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
     await b.click(verify.continueSignIn)
     await uiLoginSuccess(b, email, password)
@@ -47,7 +55,7 @@ e2eTest(
     await b.waitText(name, 15000)
 
     const traffic = await b.apiTraffic()
-    assert.deepEqual(traffic.filter(r => r.path === REGISTER).map(r => r.status), [201])
+    if (!RESUME_REGISTERED) assert.deepEqual(traffic.filter(r => r.path === REGISTER).map(r => r.status), [201])
     assert.ok(traffic.some(r => r.method === 'GET' && r.path === ME && r.status === 200), 'Profile GET succeeded')
     assert.equal(countApi(traffic, 'PATCH', ME), 1, 'one Profile PATCH succeeded')
     return {

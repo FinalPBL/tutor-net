@@ -35,10 +35,10 @@ export function browser(driver) {
     async text() { return driver.findElement(By.css('body')).getText() },
     async waitText(needle, ms = WAIT_MS) {
       const ok = await driver.wait(async () => (await self.text()).includes(needle), ms).then(() => true, () => false)
-      if (!ok) throw new Error(`Text not found: "${needle}" on ${await driver.getCurrentUrl()}`)
+      if (!ok) throw new Error(`Text not found: "${needle}" on ${await self.path()}`)
     },
     async waitPath(path, ms = WAIT_MS) {
-      await driver.wait(async () => (await self.path()) === path, ms, `Expected route ${path}, got ${await driver.getCurrentUrl()}`)
+      await driver.wait(async () => (await self.path()) === path, ms, `Expected route ${path}, got ${await self.path()}`)
     },
     async el(locator) {
       const element = await driver.wait(until.elementLocated(locator), WAIT_MS)
