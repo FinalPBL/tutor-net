@@ -35,7 +35,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
     // Keep production security fail-closed; PERMIT_ALL is reserved for explicit local/test profiles.
     "platform.security.mode=DENY_ALL",
     "platform.messaging.kafka.enabled=false",
-    "platform.messaging.outbox.enabled=false",
+    // MarketplaceEventJournal is a required collaborator for these persistence scenarios.
+    "platform.messaging.outbox.enabled=true",
     "platform.messaging.inbox.enabled=false"
 })
 class JpaQuotaCompensationPostgresIT {
