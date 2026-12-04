@@ -35,3 +35,13 @@ Results use `tutornet.local-e2e.results.v1` with `PASS`, `FAIL`, or `BLOCKED`, p
 On 2026-12-04, Docker Desktop 4.97.0 / Docker CLI 29.9.2 failed two bounded recovery cycles: hidden launch of the existing Desktop executable, then `docker desktop start` (already running), with readiness polling returning `Docker Desktop is unable to start`. Later read-only checks found the API responsive, but C: free space was only 46,174,208 bytes (44.04 MiB; subsequent Owner report 52,596,736 bytes / ~50.1 MiB), so no containers were started. The Docker WSL data VHDX is `C:\Users\ASUS-PRO\AppData\Local\Docker\wsl\disk\docker_data.vhdx` (17,277,386,752 bytes) on the C: backing volume; `main\ext4.vhdx` is 100,663,296 bytes. Sanitized logs identify `/dev/sde` as unusable/no device or address and `/dev/sdc` virtual-disk I/O/mkswap errors. The single Owner action is to inspect/repair the existing Docker Desktop WSL data/swap disk and host virtualization/storage while preserving VHDX files and volumes. Do not reset, unregister, prune, delete volumes, repair the VHDX in-place, or reboot as part of this lane.
 
 Next unsupported workflows remain explicitly blocked: the 12 non-Identity/Profile service families until owners provide exact local profile/dependency inputs and isolated DB schema names; and browser/UI evidence until W3 has a live Gateway and seeded signed-in account.
+
+## Incremental Skill/Marketplace/Subscription preflight
+
+`service-preflight-manifest.json` and `validate-local-service-preflight.ps1` cover only Skill, Marketplace, and Subscription. The validator reads the checked-in source paths and `/actuator/health` contracts, rejects cloud credentials/database URLs, and requires explicit loopback DB overrides (`TUTORNET_LOCAL_SKILL_DB_URL`, `TUTORNET_LOCAL_MARKETPLACE_DB_URL`, `TUTORNET_LOCAL_SUBSCRIPTION_DB_URL`) instead of accepting the generic shared `service_db` default. It also checks the service-specific Identity JWT environment requirements without printing values.
+
+```powershell
+.\scripts\local-e2e\validate-local-service-preflight.ps1
+```
+
+The current plan is intentionally `BLOCKED`, `started=false`, and `routesEnabled=false` until isolated DB credentials/URLs and local JWT configuration are supplied. Skill is the only one with a source-defined local Postgres compose file (`services/skill-service/compose.yaml`, host port 55437); Marketplace and Subscription compose files are placeholders, so no dependencies are invented. This is configuration/preflight evidence, not seeded data or functional E2E.
