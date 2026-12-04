@@ -17,16 +17,16 @@ async function resolveCatalog(values, save, catalog) {
 
 export async function createTutorRequest(user, values, { save = createOpportunity, catalog } = {}) {
   if (!canCreateTutorRequest(user)) throw new Error('Only learners can create requests.')
-  if (Object.keys(validateTutorRequest(values)).length) throw new Error('Please complete the required request fields.')
   // BR-12: quota policy is not defined; do not impose a client-side limit.
   const resolved = await resolveCatalog(values, save, catalog)
+  if (Object.keys(validateTutorRequest(values, resolved)).length) throw new Error('Please complete the required request fields.')
   const subject = resolved.subjects.find(item => item.id === values.subjectId || item.code === values.subjectId || item.name === values.subjectId)
   const grade = resolved.grades.find(item => item.id === values.gradeId || item.code === values.gradeId || item.name === values.gradeId)
   const opportunity = await save({
     id: crypto.randomUUID(), title: subject.name + ' Tutor · ' + grade.name,
     subjectId: subject.id, gradeId: grade.id, status: OPPORTUNITY_STATUS.OPEN,
     teachingMode: values.teachingMode, location: values.area?.trim() ?? '',
-    rate: { min: Number(values.budgetMin), max: Number(values.budgetMax), currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION },
+    rate: { min: Number(values.feeAmount ?? values.budgetMin), max: Number(values.feeAmount ?? values.budgetMax ?? values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
     preferredTimes: values.days.flatMap(dayOfWeek => values.times.map(time => ({ dayOfWeek, ...REQUEST_TIME_RANGES[time] }))),
     description: values.description.trim(), applicantCount: 0, createdBy: user.id, createdAt: Date.now(),
     poster: { name: user.name, initials: user.initials, action: 'is looking for a tutor', subtitle: [ROLES.LEARNER, values.area?.trim(), 'Just now'].filter(Boolean).join(' · ') },
@@ -39,8 +39,8 @@ export async function updateTutorRequest(user, existing, values, { save = create
   if (!canCreateTutorRequest(user)) throw new Error('Only learners can manage requests.')
   if (!existing || existing.createdBy !== user?.id) throw new Error('You can only edit your own requests.')
   if (existing.status !== OPPORTUNITY_STATUS.OPEN) throw new Error('Only open requests can be edited.')
-  if (Object.keys(validateTutorRequest(values)).length) throw new Error('Please complete the required request fields.')
   const resolved = await resolveCatalog(values, save, catalog)
+  if (Object.keys(validateTutorRequest(values, resolved)).length) throw new Error('Please complete the required request fields.')
   const subject = resolved.subjects.find(item => item.id === values.subjectId || item.code === values.subjectId || item.name === values.subjectId)
   const grade = resolved.grades.find(item => item.id === values.gradeId || item.code === values.gradeId || item.name === values.gradeId)
   const next = {
@@ -50,7 +50,7 @@ export async function updateTutorRequest(user, existing, values, { save = create
     gradeId: grade.id,
     teachingMode: values.teachingMode,
     location: values.area?.trim() ?? '',
-    rate: { min: Number(values.budgetMin), max: Number(values.budgetMax), currency: CURRENCIES.VND, unit: RATE_UNITS.SESSION },
+    rate: { min: Number(values.feeAmount ?? values.budgetMin), max: Number(values.feeAmount ?? values.budgetMax ?? values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
     preferredTimes: values.days.flatMap(dayOfWeek => values.times.map(time => ({ dayOfWeek, ...REQUEST_TIME_RANGES[time] }))),
     description: values.description.trim(),
     poster: { ...existing.poster, name: user.name, initials: user.initials },
