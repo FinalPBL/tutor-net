@@ -2,7 +2,10 @@ package com.tutornet.gateway;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import java.net.URI;
+import java.nio.file.Files;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -44,6 +47,7 @@ class ConfigurationTest {
         new GatewaySettings(
             base.issuer(),
             base.jwks(),
+            null,
             base.audience(),
             base.keySecret(),
             base.origins(),
@@ -55,6 +59,7 @@ class ConfigurationTest {
     return new GatewaySettings(
         "https://issuer.invalid",
         "https://issuer.invalid/jwks",
+        null,
         "api",
         "x".repeat(32),
         List.of("https://frontend.invalid"),
@@ -197,6 +202,48 @@ class ConfigurationTest {
   }
 
   @Test
+  void acceptsExactlyOneTrustedJwksSource() throws Exception {
+    var key = new RSAKeyGenerator(2048).keyID("pinned-test").generate();
+    var file = Files.createTempFile("gateway-jwks", ".json");
+    Files.writeString(file, new JWKSet(key.toPublicJWK()).toString());
+    var route =
+        new GatewaySettings.Route(
+            "profile",
+            "/api/v1/profiles/me",
+            List.of("GET"),
+            URI.create("https://profile-service.tutornet-staging.svc.cluster.local:8080"),
+            false,
+            false,
+            null,
+            30,
+            60000);
+    var pinned =
+        new GatewaySettings(
+            "https://issuer.invalid",
+            null,
+            file.toString(),
+            "api",
+            "x".repeat(32),
+            List.of("https://frontend.invalid"),
+            List.of(route));
+    assertDoesNotThrow(() -> pinned.validate(false));
+    assertNotNull(new GatewayConfiguration().decoder(pinned));
+    Files.writeString(file, "{\"keys\":[]}");
+    assertThrows(IllegalArgumentException.class, () -> new GatewayConfiguration().decoder(pinned));
+    var both =
+        new GatewaySettings(
+            "https://issuer.invalid",
+            "https://issuer.invalid/jwks",
+            file.toString(),
+            "api",
+            "x".repeat(32),
+            List.of("https://frontend.invalid"),
+            List.of(route));
+    assertThrows(IllegalArgumentException.class, () -> both.validate(false));
+    Files.deleteIfExists(file);
+  }
+
+  @Test
   void rejectsObsoleteScopeRoutePropertyDuringRealConfigurationBinding() {
     new ApplicationContextRunner()
         .withUserConfiguration(BindingConfiguration.class)
@@ -324,6 +371,7 @@ class ConfigurationTest {
     return new GatewaySettings(
         "https://issuer.invalid",
         jwks,
+        null,
         "api",
         "x".repeat(32),
         List.of("https://frontend.invalid"),
@@ -453,6 +501,7 @@ class ConfigurationTest {
     return new GatewaySettings(
         settings.issuer(),
         settings.jwks(),
+        settings.jwksFile(),
         settings.audience(),
         settings.keySecret(),
         settings.origins(),

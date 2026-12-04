@@ -1,5 +1,14 @@
 package com.tutornet.gateway;
 
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.KeyUse;
+import com.nimbusds.jose.jwk.RSAKey;
+import java.io.File;
+import java.io.IOException;
+import java.security.interfaces.RSAPublicKey;
+import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -68,8 +77,14 @@ class GatewayConfiguration {
 
   @Bean
   ReactiveJwtDecoder decoder(GatewaySettings settings) {
-    if (settings.jwks() == null)
+    if (settings.jwks() == null && settings.jwksFile() == null)
       return token -> Mono.error(new BadJwtException("No Identity contract enabled"));
+    if (settings.jwksFile() != null) {
+      var decoder =
+          NimbusReactiveJwtDecoder.withPublicKey(loadPinnedPublicKey(settings.jwksFile())).build();
+      decoder.setJwtValidator(jwtValidator(settings, Clock.systemUTC()));
+      return decoder;
+    }
     var webClient =
         org.springframework.web.reactive.function.client.WebClient.builder()
             .clientConnector(
@@ -88,6 +103,25 @@ class GatewayConfiguration {
             .build();
     decoder.setJwtValidator(jwtValidator(settings, Clock.systemUTC()));
     return decoder;
+  }
+
+  private static RSAPublicKey loadPinnedPublicKey(String configuredPath) {
+    try {
+      JWKSet set = JWKSet.load(new File(configuredPath));
+      if (set.getKeys().size() != 1)
+        throw new IllegalArgumentException("Pinned JWKS must contain exactly one public key");
+      JWK jwk = set.getKeys().getFirst();
+      if (!(jwk instanceof RSAKey rsa)
+          || rsa.isPrivate()
+          || rsa.getKeyUse() != null && !rsa.getKeyUse().equals(KeyUse.SIGNATURE))
+        throw new IllegalArgumentException("Pinned JWKS must contain one public RSA signing key");
+      RSAPublicKey key = rsa.toRSAPublicKey();
+      if (key.getModulus().bitLength() < 2048)
+        throw new IllegalArgumentException("Pinned RSA signing key must be at least 2048 bits");
+      return key;
+    } catch (IOException | ParseException | JOSEException | RuntimeException failure) {
+      throw new IllegalArgumentException("Unable to load pinned Identity JWKS", failure);
+    }
   }
 
   static OAuth2TokenValidator<Jwt> jwtValidator(GatewaySettings settings, Clock clock) {
