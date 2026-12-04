@@ -107,6 +107,34 @@ class SearchDomainTest {
     }
 
     @Test
+    void codecAcceptsSkillProducerShapeWithIndependentSkillIds() throws Exception {
+        var json = JsonMapper.builder().addModule(new JavaTimeModule()).build();
+        var codec = new ProjectionCodec(json);
+        var id = UUID.fromString("00000000-0000-4000-8000-000000000001");
+        var skillId = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        var decoded = codec.decode(ProjectionSource.SKILLS, json.readTree("""
+            {
+              "id":"00000000-0000-4000-8000-000000000001",
+              "revision":7,
+              "snapshot":{
+                "capabilities":[{
+                  "subjectId":"00000000-0000-4000-8000-000000000003",
+                  "gradeIds":["00000000-0000-4000-8000-000000000004"]
+                }],
+                "skillIds":["00000000-0000-4000-8000-000000000002"]
+              }
+            }
+            """));
+
+        assertThat(decoded.id()).isEqualTo(id);
+        assertThat(decoded.revision()).isEqualTo(7);
+        var skills = (ProjectionData.Skills) decoded.snapshot();
+        assertThat(skills.skillIds()).containsExactly(skillId);
+        assertThat(skills.capabilities()).hasSize(1);
+        assertThat(skills.capabilities().getFirst().skillIds()).isEmpty();
+    }
+
+    @Test
     void windowRequiresAnIncreasingInterval() {
         assertThatThrownBy(() -> new ProjectionData.Window(Instant.EPOCH, Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class);

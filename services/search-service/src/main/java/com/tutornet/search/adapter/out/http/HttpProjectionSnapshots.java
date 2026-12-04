@@ -154,7 +154,9 @@ public class HttpProjectionSnapshots implements ProjectionSnapshots {
             }
             // Owner skillIds are independent of teachingPairs, not per-subject skills.
             // Do not invent a relationship or use updatedAt as a monotonic revision.
-            return new ProjectionData.Skills(capabilities);
+            var skillIds = new ArrayList<UUID>();
+            for (var skillId : response.path("skillIds")) skillIds.add(UUID.fromString(skillId.asText()));
+            return new ProjectionData.Skills(capabilities, skillIds);
         } catch (RuntimeException e) {
             throw SearchFailure.unavailable("SKILL_SNAPSHOT_INVALID");
         }
