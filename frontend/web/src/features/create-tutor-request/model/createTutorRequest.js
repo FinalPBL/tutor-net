@@ -6,7 +6,7 @@ import { createOpportunity } from '@/features/create-tutor-request/api/createOpp
 import { loadMarketplaceCatalog } from '@/features/create-tutor-request/api/skillCatalogApi'
 
 async function resolveCatalog(values, save, catalog) {
-  if (save !== createOpportunity || import.meta.env?.MODE === 'test') return { subjects: SUBJECTS, grades: GRADES }
+  if (save !== createOpportunity) return { subjects: SUBJECTS, grades: GRADES }
   const resolved = catalog ?? await loadMarketplaceCatalog()
   const find = (items, value) => items.find(item => item.id === value || item.code === value || item.name === value)
   const subject = find(resolved.subjects, values.subjectId)
@@ -26,7 +26,7 @@ export async function createTutorRequest(user, values, { save = createOpportunit
     id: crypto.randomUUID(), title: subject.name + ' Tutor · ' + grade.name,
     subjectId: subject.id, gradeId: grade.id, status: OPPORTUNITY_STATUS.OPEN,
     teachingMode: values.teachingMode, location: values.area?.trim() ?? '',
-    rate: { min: Number(values.feeAmount ?? values.budgetMin), max: Number(values.feeAmount ?? values.budgetMax ?? values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
+    rate: { min: Number(values.feeAmount), max: Number(values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
     preferredTimes: values.days.flatMap(dayOfWeek => values.times.map(time => ({ dayOfWeek, ...REQUEST_TIME_RANGES[time] }))),
     description: values.description.trim(), applicantCount: 0, createdBy: user.id, createdAt: Date.now(),
     poster: { name: user.name, initials: user.initials, action: 'is looking for a tutor', subtitle: [ROLES.LEARNER, values.area?.trim(), 'Just now'].filter(Boolean).join(' · ') },
@@ -50,7 +50,7 @@ export async function updateTutorRequest(user, existing, values, { save = create
     gradeId: grade.id,
     teachingMode: values.teachingMode,
     location: values.area?.trim() ?? '',
-    rate: { min: Number(values.feeAmount ?? values.budgetMin), max: Number(values.feeAmount ?? values.budgetMax ?? values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
+    rate: { min: Number(values.feeAmount), max: Number(values.feeAmount), currency: CURRENCIES.VND, unit: values.feeUnit === 'HOUR' ? RATE_UNITS.HOUR : values.feeUnit === 'MONTH' ? RATE_UNITS.MONTH : RATE_UNITS.SESSION },
     preferredTimes: values.days.flatMap(dayOfWeek => values.times.map(time => ({ dayOfWeek, ...REQUEST_TIME_RANGES[time] }))),
     description: values.description.trim(),
     poster: { ...existing.poster, name: user.name, initials: user.initials },

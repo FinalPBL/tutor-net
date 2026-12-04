@@ -22,7 +22,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 const user = (roles = [ROLES.LEARNER]) => ({ id: crypto.randomUUID(), name: 'Test Learner', initials: 'TL', roles, location: 'Da Nang' })
 const validRequest = {
   ...INITIAL_REQUEST, subjectId: 'math', gradeId: '8', area: 'Hai Chau',
-  budgetMin: '150000', budgetMax: '200000', days: ['MONDAY'], times: ['Evening'],
+  feeAmount: '150000', feeUnit: 'SESSION', days: ['MONDAY'], times: ['Evening'],
 }
 const image = (changes = {}) => ({ name: 'photo.jpg', type: 'image/jpeg', size: 1000, ...changes })
 
@@ -93,10 +93,10 @@ describe('request roles and validation', () => {
   })
   test('required fields, mode, schedule and budget are validated', () => {
     expect(validateTutorRequest(validRequest)).toEqual({})
-    expect(validateTutorRequest(INITIAL_REQUEST)).toMatchObject({ subjectId: expect.any(String), gradeId: expect.any(String), budget: expect.any(String), days: expect.any(String), times: expect.any(String) })
-    expect(validateTutorRequest({ ...validRequest, budgetMin: '210000' }).budget).toContain('less than or equal')
-    expect(validateTutorRequest({ ...validRequest, budgetMin: '200000' })).toEqual({})
-    expect(validateTutorRequest({ ...validRequest, budgetMax: 'NaN' }).budget).toBeTruthy()
+    expect(validateTutorRequest(INITIAL_REQUEST)).toMatchObject({ subjectId: expect.any(String), gradeId: expect.any(String), feeAmount: expect.any(String), days: expect.any(String), times: expect.any(String) })
+    expect(validateTutorRequest({ ...validRequest, feeAmount: '-1' }).feeAmount).toContain('non-negative')
+    expect(validateTutorRequest({ ...validRequest, feeAmount: '200000' })).toEqual({})
+    expect(validateTutorRequest({ ...validRequest, feeUnit: 'BAD' }).feeUnit).toBeTruthy()
     expect(validateTutorRequest({ ...validRequest, description: 'x'.repeat(501) }).description).toBeTruthy()
   })
 })
@@ -121,7 +121,7 @@ test.each(['FREE', 'PLUS', 'PRO', undefined])('does not invent a monthly quota f
 
 test('created requests remain OPEN and visible in Home and Find Requests', async () => {
   const account = user()
-  const pending = createTutorRequest(account, validRequest)
+  const pending = createTutorRequest(account, validRequest, { save: async opportunity => opportunity })
   await vi.runAllTimersAsync()
   const request = await pending
   expect(request.status).toBe(OPPORTUNITY_STATUS.OPEN)
