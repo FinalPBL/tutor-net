@@ -149,6 +149,9 @@ data:
         - {id: review-tutor-list, path: "/api/v1/tutors/{tutorId}/reviews", methods: [GET], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: review-tutor-reputation, path: "/api/v1/tutors/{tutorId}/reputation", methods: [GET], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: review-visibility, path: "/api/v1/admin/reviews/{id}/visibility", methods: [PATCH], target: http://review-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 30, window-ms: 60000}
+        - {id: subscription-me, path: /api/v1/subscriptions/me, methods: [GET], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: subscription-me-plan, path: /api/v1/subscriptions/me/plan, methods: [PUT], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: subscription-me-quota-consumption, path: /api/v1/subscriptions/me/quota-consumptions, methods: [POST], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
       origins: []
     spring:
       data:
