@@ -78,6 +78,16 @@ public class JdbcSchedulingStore implements SchedulingStore {
     }
 
     @Override
+    public long advanceAvailabilityRevision(UUID tutorUserId) {
+        return jdbc.queryForObject(
+                "INSERT INTO scheduling_search_revisions(tutor_user_id,revision) VALUES (?,1) "
+                        + "ON CONFLICT (tutor_user_id) DO UPDATE SET revision=scheduling_search_revisions.revision+1 "
+                        + "RETURNING revision",
+                Long.class,
+                tutorUserId);
+    }
+
+    @Override
     public void cancelAvailability(UUID id) {
         jdbc.update("UPDATE scheduling_availability SET status='CANCELLED' WHERE id=?", id);
     }

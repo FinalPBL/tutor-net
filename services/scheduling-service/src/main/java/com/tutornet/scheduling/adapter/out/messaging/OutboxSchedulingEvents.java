@@ -6,6 +6,8 @@ import com.tutornet.scheduling.domain.Session;
 import com.tutornet.scheduling.platform.messaging.EventEnvelopeFactory;
 import com.tutornet.scheduling.platform.persistence.outbox.OutboxService;
 import java.util.Map;
+import java.util.List;
+import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -37,6 +39,17 @@ public class OutboxSchedulingEvents implements SchedulingEvents {
                         "startsAt", availability.startsAt(),
                         "endsAt", availability.endsAt(),
                         "timeZone", availability.timeZone().getId()));
+    }
+
+    @Override
+    public void availabilitySnapshot(UUID tutorUserId, long revision, List<Availability> current) {
+        var windows = current.stream()
+                .map(a -> Map.of("start", a.startsAt(), "end", a.endsAt()))
+                .toList();
+        enqueue(
+                "search.availability.snapshot",
+                tutorUserId.toString(),
+                Map.of("id", tutorUserId, "revision", revision, "snapshot", Map.of("windows", windows)));
     }
 
     @Override

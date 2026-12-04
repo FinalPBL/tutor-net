@@ -15,6 +15,10 @@ public interface SchedulingStore {
 
     List<Availability> listAvailability(UUID tutorUserId);
 
+    default long advanceAvailabilityRevision(UUID tutorUserId) {
+        return 1L;
+    }
+
     void cancelAvailability(UUID id);
 
     void insertSession(Session session);

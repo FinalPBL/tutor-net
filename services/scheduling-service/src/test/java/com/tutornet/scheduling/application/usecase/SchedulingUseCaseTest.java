@@ -40,6 +40,31 @@ class SchedulingUseCaseTest {
     }
 
     @Test
+    void publishesDurableSearchAvailabilitySnapshotWithSourceRevision() {
+        MemoryStore store = new MemoryStore();
+        List<Long> revisions = new ArrayList<>();
+        var useCase = new SchedulingUseCase(
+                store,
+                id -> new LearningRelationshipVerifier.Evidence(id, LEARNER, TUTOR, true),
+                () -> new SchedulingActor.Actor(TUTOR, Set.of("ROLE_TUTOR"), true),
+                new SchedulingEvents() {
+                    public void availabilityPublished(Availability availability) {}
+
+                    public void availabilitySnapshot(UUID tutor, long revision, List<Availability> current) {
+                        revisions.add(revision);
+                    }
+
+                    public void sessionChanged(Session session) {}
+                },
+                () -> AVAILABILITY,
+                Clock.fixed(NOW, ZoneId.of("UTC")));
+
+        useCase.publishAvailability(NOW.plusSeconds(3600), NOW.plusSeconds(7200), ZoneId.of("UTC"));
+
+        assertThat(revisions).containsExactly(1L);
+    }
+
+    @Test
     void completedSessionBecomesReviewEligibleOnlyAfterBothConfirmations() {
         MemoryStore store = new MemoryStore();
         store.availability = new Availability(
@@ -92,7 +117,13 @@ class SchedulingUseCaseTest {
         }
 
         public List<Availability> listAvailability(UUID tutorUserId) {
-            return List.of(availability);
+            return availability == null || availability.status() != Availability.Status.ACTIVE
+                    ? List.of()
+                    : List.of(availability);
+        }
+
+        public long advanceAvailabilityRevision(UUID tutorUserId) {
+            return 1L;
         }
 
         public void cancelAvailability(UUID id) {

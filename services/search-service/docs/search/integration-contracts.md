@@ -1,7 +1,8 @@
-# Projection contracts — draft snapshots and branch-backed notifications
+# Projection contracts — dedicated snapshots and legacy notifications
 
-The user authorized draft contracts for Search testing. These are NOT published
-Profile/Skill/Scheduling/Review/Marketplace implementations. No Identity files change.
+Dedicated snapshot envelopes are consumed by Search on the `search.*.v1` topics. Legacy
+owner invalidation events remain separate compatibility paths and are never relabeled as
+dedicated snapshots.
 
 ## Versioned event mode
 
@@ -139,7 +140,21 @@ Re-read owner branches; owner code is still unchanged by Search:
 | `origin/feat/marketplace-service` | `f9a66dbc` | `OpportunityController`, `MarketplaceEventJournal`, `OpportunityService`, `OfferService`, `OpportunityDetails` |
 | `origin/feat/review-reputation-service` | `5a52dcd6` | `ReviewController`, `OutboxReviewEvents`, `Reputation`, `HttpReviewEligibility` |
 
-### Review: opt-in event-carried reputation implemented
+### Review: dedicated event-carried reputation
+
+Review now persists a monotonic per-tutor `search_revision` in its authoritative reputation
+summary row and emits `search.reputation.snapshot` on `search.reputation.v1` in the same
+transaction as the review write. The payload is `{id, revision, snapshot}` where `id` is the
+tutor UUID and the snapshot contains only `averageRating` and `reviewCount`.
+
+### Scheduling: dedicated event-carried availability
+
+Scheduling persists a monotonic per-tutor revision in `scheduling_search_revisions` and emits
+`search.availability.snapshot` on `search.availability.v1` in the same transaction as an
+availability publish or cancellation. The snapshot contains active UTC `{start,end}` windows;
+an empty window list is the authoritative no-availability state.
+
+### Legacy Review: opt-in event-carried reputation
 
 Set `SEARCH_LEGACY_REPUTATION_ENABLED=true` with `SEARCH_ENABLED=true` and
 `KAFKA_ENABLED=true`. Search consumes `review.events.v1`, producer `review-service`,

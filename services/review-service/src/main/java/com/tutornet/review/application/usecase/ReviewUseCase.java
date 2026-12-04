@@ -71,6 +71,7 @@ public class ReviewUseCase implements ReviewOperations {
                 now);
         var reputation = store.insertAndSummarize(review);
         events.created(review, reputation);
+        events.reputationSnapshot(review.tutorUserId(), reputation, store.advanceReputationRevision(review.tutorUserId()));
         return review;
     }
 

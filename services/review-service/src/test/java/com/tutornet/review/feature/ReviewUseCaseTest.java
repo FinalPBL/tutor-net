@@ -39,11 +39,13 @@ class ReviewUseCaseTest {
     void createsFromVerifiedIdentityAndEmitsSummary() {
         var summary = new Reputation(tutor, new BigDecimal("5.00"), 1, now);
         when(store.insertAndSummarize(any())).thenReturn(summary);
+        when(store.advanceReputationRevision(tutor)).thenReturn(4L);
         var result = service.create(relationship, 5, "good");
         assertThat(result.learnerUserId()).isEqualTo(learner);
         assertThat(result.tutorUserId()).isEqualTo(tutor);
         assertThat(result.status()).isEqualTo(Review.Status.VISIBLE);
         verify(events).created(result, summary);
+        verify(events).reputationSnapshot(tutor, summary, 4L);
     }
 
     @Test

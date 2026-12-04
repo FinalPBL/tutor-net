@@ -51,6 +51,10 @@ public class SchedulingUseCase implements SchedulingOperations {
                     new Availability(ids.get(), actor.userId(), startsAt, endsAt, timeZone, Availability.Status.ACTIVE);
             store.insertAvailability(availability);
             events.availabilityPublished(availability);
+            events.availabilitySnapshot(
+                    availability.tutorUserId(),
+                    store.advanceAvailabilityRevision(availability.tutorUserId()),
+                    store.listAvailability(availability.tutorUserId()));
             return availability;
         } catch (IllegalArgumentException e) {
             throw new SchedulingFailure(INVALID, e.getMessage());
@@ -74,6 +78,10 @@ public class SchedulingUseCase implements SchedulingOperations {
         if (!availability.tutorUserId().equals(actor.userId()))
             throw new SchedulingFailure(FORBIDDEN, "Only the owner can cancel availability");
         store.cancelAvailability(availabilityId);
+        events.availabilitySnapshot(
+                availability.tutorUserId(),
+                store.advanceAvailabilityRevision(availability.tutorUserId()),
+                store.listAvailability(availability.tutorUserId()));
     }
 
     @Override
