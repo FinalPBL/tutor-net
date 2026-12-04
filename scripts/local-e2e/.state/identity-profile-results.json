@@ -1,0 +1,45 @@
+{
+  "schema": "tutornet.local-e2e.identity-profile.v1",
+  "source": "72efcfd1ac3d47fc97fd3b75b03a7ac315dbb3d9",
+  "target": "loopback-existing-compose-project",
+  "profile": "local",
+  "overall": "PASS",
+  "execution": "EXECUTED",
+  "runtime": {
+    "composeProject": "tutornet-identity-become-tutor",
+    "resourceOwnership": "REFERENCED_EXISTING",
+    "preserved": true,
+    "servicesHealthy": ["identity-postgres", "profile-postgres", "kafka", "mailpit", "redis", "silo"],
+    "s3Provider": "pgsty/silo",
+    "s3ImageDigest": "sha256:08ce1505b5eacefbad1ca07159b242b9ce045a11c2817e3bc257b25f77bbc02d"
+  },
+  "junit": {
+    "tests": 33,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "artifact": "integration-tests/identity-profile-e2e/artifacts/junit.xml"
+  },
+  "dbReadback": {
+    "identityUsers": 3,
+    "identityOutboxRows": 3,
+    "identityOutboxStatuses": ["PUBLISHED", "PUBLISHED", "PUBLISHED"],
+    "profileRows": 7,
+    "profileNamedRows": 1,
+    "profileOutboxRows": 11,
+    "profileTable": "user_profiles",
+    "identityOutboxTable": "platform_outbox_event"
+  },
+  "checks": [
+    {"id": "E01", "masterId": "E01", "status": "PASS", "method": "POST/GET", "path": "/api/v1/auth/register, Mailpit verification, /api/v1/auth/login, /.well-known/jwks.json", "tableOrEntity": "users, platform_outbox_event", "expectedPersistence": "identity user + outbox + profile projection", "actualPersistence": "verified by JUnit and aggregate DB readback", "events": "Kafka/outbox/profile projection verified by real harness", "ui": "NOT_APPLICABLE"},
+    {"id": "E02", "masterId": "E01", "status": "PASS", "method": "PATCH/PUT/GET/DELETE", "path": "/api/v1/profiles/me, /api/v1/profiles/me/avatar", "tableOrEntity": "user_profiles + Silo object", "expectedPersistence": "Profile DB read-after-write + S3 object", "actualPersistence": "verified by real harness", "events": "NOT_APPLICABLE", "ui": "NOT_APPLICABLE"},
+    {"id": "E03", "masterId": "E01", "status": "PASS", "method": "DB/Kafka/GET", "path": "platform_outbox_event -> Profile projection", "tableOrEntity": "platform_outbox_event, user_profiles", "expectedPersistence": "published event + profile row", "actualPersistence": "verified by real harness and DB aggregate", "events": "Kafka projection verified", "ui": "NOT_APPLICABLE"},
+    {"id": "E04", "masterId": "E01", "status": "PASS", "method": "Kafka/DB", "path": "outbox recovery, legacy/replay, DLT", "tableOrEntity": "platform_outbox_event, user_profiles", "expectedPersistence": "recovery and idempotent projection", "actualPersistence": "verified by real harness", "events": "recovery/replay/DLT verified", "ui": "NOT_APPLICABLE"},
+    {"id": "identity-profile:E05", "masterId": "E01", "status": "PASS", "method": "POST", "path": "/api/v1/auth/refresh, /api/v1/auth/logout, /api/v1/auth/login", "tableOrEntity": "identity refresh-token family", "expectedPersistence": "refresh rotation/revocation", "actualPersistence": "verified by real harness", "events": "NOT_APPLICABLE", "ui": "NOT_APPLICABLE"}
+  ],
+  "notes": [
+    "All auth failure evidence is sanitized; no credential or sensitive response values are stored here.",
+    "This result covers the existing Identity/Profile harness only; it is not full E01-E16 acceptance.",
+    "The preserved project remains available for follow-up flows."
+  ]
+}
