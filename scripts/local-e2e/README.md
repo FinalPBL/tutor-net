@@ -45,3 +45,25 @@ Next unsupported workflows remain explicitly blocked: the 12 non-Identity/Profil
 ```
 
 The current plan is intentionally `BLOCKED`, `started=false`, and `routesEnabled=false` until isolated DB credentials/URLs and local JWT configuration are supplied. Skill is the only one with a source-defined local Postgres compose file (`services/skill-service/compose.yaml`, host port 55437); Marketplace and Subscription compose files are placeholders, so no dependencies are invented. This is configuration/preflight evidence, not seeded data or functional E2E.
+
+## Reviewer bootstrap (dry-run only)
+
+`reviewer-bootstrap-local.ps1` prepares a reviewable, fail-closed role proposal. Its
+default is `DRY_RUN` with `liveEnabled=false`; it never grants a role, deletes data,
+or enables a live path. The protected input must contain only the deterministic
+fixture ID, reviewer UUID, `@example.test` email, `createdBy=identity-api`,
+`verifiedBy=identity-api`, and an Identity-API role snapshot. Passwords, JWTs,
+tokens, secrets, and direct-SQL provenance are rejected. The database contract is
+loopback PostgreSQL `identity_e2e`, schema `public`, owner `identity_e2e`.
+
+```powershell
+.\scripts\local-e2e\reviewer-bootstrap-local.ps1 `
+  -ProtectedInput C:\path\outside\repo\reviewer-fixture.json `
+  -IdentityUrl http://127.0.0.1:48080 `
+  -DatabaseTarget jdbc:postgresql://127.0.0.1:46432/identity_e2e
+```
+
+The output snapshots existing roles and proposes exactly one `ADMIN` grant with
+`status=PROPOSED` and `execute=false`. Live mode is intentionally disabled until
+an owner explicitly approves it and a source-backed grant API contract is supplied;
+no protected ADMIN/TUTOR role is inferred or granted by this script.

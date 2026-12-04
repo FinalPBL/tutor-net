@@ -72,4 +72,79 @@ function Assert-LocalSeedStepOrder {
     return $true
 }
 
-Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument, New-LocalApiRequest, Assert-LocalSeedStepOrder
+function Assert-LocalReviewerFixture {
+    param([Parameter(Mandatory)][object]$Fixture)
+    if ([string]$Fixture.schema -ne 'tutornet.local-e2e.reviewer-fixture.v1') { throw 'REVIEWER_SCHEMA_REQUIRED' }
+    if ([string]$Fixture.fixtureId -notmatch '^[A-Za-z0-9._-]+$') { throw 'REVIEWER_FIXTURE_ID_REQUIRED' }
+    $parsed = [guid]::Empty
+    if (-not [guid]::TryParse([string]$Fixture.reviewerUserId, [ref]$parsed)) { throw 'REVIEWER_USER_UUID_REQUIRED' }
+    if ([string]$Fixture.reviewerEmail -notmatch '(?i)^[^@\s]+@example\.test$') { throw 'REVIEWER_EMAIL_DOMAIN_REQUIRED' }
+    if ([string]$Fixture.createdBy -ne 'identity-api' -or [string]$Fixture.verifiedBy -ne 'identity-api') {
+        throw 'REVIEWER_API_PROVENANCE_REQUIRED: creation and verification must be performed by Identity APIs.'
+    }
+    $json = $Fixture | ConvertTo-Json -Depth 20 -Compress
+    if ($json -match '(?i)"(password|accessToken|refreshToken|verificationToken|sessionToken|secret|privateKey|credential)"\s*:') {
+        throw 'REVIEWER_CREDENTIAL_FIELD_FORBIDDEN: protected fixture stores IDs/provenance only.'
+    }
+    foreach ($role in @($Fixture.roleSnapshot)) {
+        if ([string]::IsNullOrWhiteSpace([string]$role.role)) { throw 'REVIEWER_ROLE_SNAPSHOT_REQUIRED' }
+        if ([string]$role.source -ne 'identity-api') { throw 'REVIEWER_ROLE_SNAPSHOT_SOURCE_REQUIRED' }
+    }
+    return $true
+}
+
+function Assert-LocalReviewerDatabaseBinding {
+    param(
+        [Parameter(Mandatory)][string]$DatabaseTarget,
+        [string]$DatabaseSchema = 'public',
+        [string]$DatabaseOwner = 'identity_e2e'
+    )
+    Assert-LocalDatabaseTarget $DatabaseTarget
+    $uri = [uri]($DatabaseTarget -replace '^jdbc:', '')
+    if ($uri.AbsolutePath.Trim('/') -ne 'identity_e2e') { throw 'REVIEWER_DATABASE_REQUIRED: identity_e2e database required.' }
+    if ($DatabaseSchema -ne 'public') { throw 'REVIEWER_SCHEMA_OWNER_REQUIRED: public schema required.' }
+    if ($DatabaseOwner -ne 'identity_e2e') { throw 'REVIEWER_SCHEMA_OWNER_REQUIRED: identity_e2e owner required.' }
+    return $true
+}
+
+function New-LocalReviewerBootstrapPlan {
+    param(
+        [Parameter(Mandatory)][object]$Fixture,
+        [Parameter(Mandatory)][string]$DatabaseTarget,
+        [string]$DatabaseSchema = 'public',
+        [string]$DatabaseOwner = 'identity_e2e',
+        [ValidateSet('local','test','local-test')][string]$Profile = 'local',
+        [switch]$Live,
+        [switch]$OwnerApproved
+    )
+    Assert-LocalReviewerFixture $Fixture
+    Assert-LocalReviewerDatabaseBinding -DatabaseTarget $DatabaseTarget -DatabaseSchema $DatabaseSchema -DatabaseOwner $DatabaseOwner
+    if ($Live -and -not $OwnerApproved) { throw 'REVIEWER_LIVE_DISABLED_UNTIL_OWNER_APPROVAL: grant execution is disabled.' }
+    if ($Live) { throw 'REVIEWER_GRANT_API_CONTRACT_REQUIRED: no grant endpoint is enabled by assumption.' }
+    [pscustomobject]@{
+        schema = 'tutornet.local-e2e.reviewer-bootstrap-plan.v1'
+        status = 'DRY_RUN'
+        liveEnabled = $false
+        profile = $Profile
+        databaseTarget = $DatabaseTarget
+        databaseSchema = $DatabaseSchema
+        databaseOwner = $DatabaseOwner
+        fixtureId = [string]$Fixture.fixtureId
+        reviewerUserId = [string]$Fixture.reviewerUserId
+        existingRoleSnapshot = @($Fixture.roleSnapshot | ForEach-Object { [pscustomobject]@{ role=[string]$_.role; source=[string]$_.source } })
+        requiredProof = @(
+            [pscustomobject]@{ check='identity-reviewer-login'; status='NOT_RUN' },
+            [pscustomobject]@{ check='profile-approval'; status='NOT_RUN' },
+            [pscustomobject]@{ check='identity-kafka-role-projection'; status='NOT_RUN' }
+        )
+        proposedGrants = @([pscustomobject]@{
+            role = 'ADMIN'
+            status = 'PROPOSED'
+            execute = $false
+            reason = 'single missing ADMIN grant; owner approval and exact supported API are required'
+        })
+        cleanup = 'DISABLED'
+    }
+}
+
+Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument, New-LocalApiRequest, Assert-LocalSeedStepOrder, Assert-LocalReviewerFixture, Assert-LocalReviewerDatabaseBinding, New-LocalReviewerBootstrapPlan
