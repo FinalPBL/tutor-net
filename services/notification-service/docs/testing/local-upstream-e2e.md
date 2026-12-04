@@ -1,5 +1,20 @@
 # Local upstream E2E case
 
+W132 runs `NotificationUpstreamE2ETest` only after Kafka, PostgreSQL, Notification,
+and Messaging are already running. `NotificationFlowIT` is component/infrastructure
+evidence only: it uses Testcontainers, MockMvc, and a mock JWT decoder.
+
+Required protected local inputs are `NOTIFICATION_BASE_URL`,
+`LOCAL_KAFKA_BOOTSTRAP_SERVERS`, `LOCAL_E2E_NOTIFICATION_JWT`,
+`LOCAL_E2E_NOTIFICATION_RECIPIENT_ID`, `LOCAL_E2E_NOTIFICATION_SENDER_ID`, and
+`LOCAL_E2E_NOTIFICATION_CONVERSATION_ID`. Run the exact test selector with
+`TUTORNET_LOCAL_E2E=true` and retain the Maven/Surefire summary. The test sends
+the same opaque event twice to `messaging.events.v1`, verifies one Inbox row,
+then marks it read through REST and verifies `readAt` persists.
+
+Invocation from `services/notification-service`:
+`.\mvnw.cmd -Dtest=NotificationUpstreamE2ETest test`
+
 W132 runs this flow only after Kafka, PostgreSQL, and the Messaging upstream are already running:
 
 1. Publish a real `messaging.message.sent` envelope from Messaging through local Kafka.

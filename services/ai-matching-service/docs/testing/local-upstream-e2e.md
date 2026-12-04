@@ -1,5 +1,14 @@
 # Local upstream E2E case
 
+W132 runs `AiUpstreamE2ETest` with `TUTORNET_LOCAL_E2E=true`, real local AI,
+Marketplace, and Search endpoints, and protected inputs
+`AI_BASE_URL`, `LOCAL_E2E_AI_OPPORTUNITY_ID`, `LOCAL_E2E_AI_LEARNER_JWT`, and
+`LOCAL_E2E_AI_NON_LEARNER_JWT`. The exact Maven/Surefire summary is required;
+missing inputs mean `NOT_RUN`.
+
+Invocation from `services/ai-matching-service`:
+`.\mvnw.cmd -Dtest=AiUpstreamE2ETest test`
+
 W132 runs this flow with real local Marketplace and Search endpoints and a valid learner JWT:
 
 1. POST an eligible Marketplace opportunity and retain only its opaque UUID.
