@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public record GatewaySettings(
     String issuer,
     String jwks,
+    String jwksFile,
     String audience,
     String keySecret,
     List<String> origins,
@@ -55,14 +56,17 @@ public record GatewaySettings(
         && (issuer == null
             || audience == null
             || audience.isBlank()
-            || jwks == null
+            || jwks == null && jwksFile == null
+            || jwks != null && jwksFile != null
             || keySecret == null
             || keySecret.length() < 32))
       throw new IllegalArgumentException(
           "Enabled routes require issuer, JWKS, audience and a 32-byte minimum HMAC key");
     if (!routes.isEmpty()) {
       requireHttps(issuer, localTest);
-      requireHttps(jwks, localTest);
+      if (jwks != null) requireHttps(jwks, localTest);
+      if (jwksFile != null && jwksFile.isBlank())
+        throw new IllegalArgumentException("Pinned JWKS file must not be blank");
     }
     for (String origin : origins) {
       var u = URI.create(origin);

@@ -19,8 +19,13 @@ backends; Redis failure causes request-level 503 and does not restart the fleet.
 Configuration is supplied through a mounted application YAML and Secret refs.
 Never put secrets into target URIs or Git. Enabling routes requires:
 
-- `gateway.issuer`, `jwks` (HTTPS), `audience`, and `key-secret` (minimum 32 bytes;
+- `gateway.issuer`, one of `jwks` (HTTPS remote JWKS) or `jwks-file` (a mounted
+  single-public-key JWK Set containing Identity's public RSA key), `audience`, and
+  `key-secret` (minimum 32 bytes;
   random high-entropy value, identical across replicas, delivered as a Secret).
+  The two JWKS sources are mutually exclusive. `jwks-file` must never contain
+  private key material; it is intended for the Gateway's trusted local Identity
+  public-key pin when the public HTTPS JWKS route would be circular.
 - `spring.data.redis.host`, `port`, `username`, `password`, `ssl.enabled=true`:
   authenticated VM3 TLS endpoint and JVM-trusted CA. Do not use Argo Redis.
 - `gateway.origins`: exact approved HTTPS origins. No wildcard or credentialed
