@@ -399,7 +399,7 @@ def register_and_verify():
     signing_key = jwt.PyJWKClient(IDENTITY + "/.well-known/jwks.json").get_signing_key_from_jwt(access)
     claims = jwt.decode(access, signing_key.key, algorithms=["RS256"], audience="tutornet-api", issuer=os.getenv("A04_ISSUER", "http://127.0.0.1:18080"))
     assert claims["sub"] == user_id
-    return user_id, access
+    return user_id, access, tokens["refreshToken"], email
 
 
 def register_identity_account():
@@ -416,7 +416,7 @@ def services_ready():
 
 
 def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
-    user_id, token = register_and_verify()
+    user_id, token, _, _ = register_and_verify()
     with db("identity") as connection, connection.cursor() as cur:
         cur.execute("select count(*), min(status), min(id::text), min(payload::text) from platform_outbox_event where message_key=%s", (user_id,))
         count, status, event_id, payload = cur.fetchone()
@@ -453,6 +453,22 @@ def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
     object_url = avatar_url.json()["url"]
     assert requests.get(object_url, timeout=15).content == avatar_bytes
     assert requests.delete(PROFILE + "/api/v1/profiles/me/avatar", headers={"Authorization": f"Bearer {token}"}, timeout=15).status_code == 204
+
+
+def test_identity_refresh_rotates_and_rejects_reuse():
+    user_id, access, refresh, email = register_and_verify()
+    rotated = post(IDENTITY + "/api/v1/auth/refresh", {"refreshToken": refresh}).json()
+    assert rotated["accessToken"] and rotated["refreshToken"]
+    assert rotated["refreshToken"] != refresh
+    me = requests.get(IDENTITY + "/api/v1/auth/me", headers={"Authorization": f"Bearer {rotated['accessToken']}"}, timeout=15)
+    assert me.status_code == 200
+    assert me.json()["userId"] == user_id
+    logout = requests.post(IDENTITY + "/api/v1/auth/logout", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
+    assert logout.status_code == 204
+    revoked = requests.post(IDENTITY + "/api/v1/auth/refresh", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
+    assert revoked.status_code >= 400
+    relogin = post(IDENTITY + "/api/v1/auth/login", {"email": email, "password": PASSWORD}).json()
+    assert relogin["accessToken"] and relogin["refreshToken"]
 
 
 def test_identity_kafka_outage_recovers_same_outbox_event_and_provisions_profile():
