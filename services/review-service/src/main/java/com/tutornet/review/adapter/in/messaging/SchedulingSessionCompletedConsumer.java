@@ -7,12 +7,16 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 @Component
-@ConditionalOnProperty(prefix = "platform.messaging.kafka", name = "enabled", havingValue = "true")
+@ConditionalOnProperties({
+    @ConditionalOnProperty(prefix = "platform.messaging.kafka", name = "enabled", havingValue = "true"),
+    @ConditionalOnProperty(prefix = "platform.messaging.inbox", name = "enabled", havingValue = "true")
+})
 public class SchedulingSessionCompletedConsumer {
     private static final String CONSUMER = "review-service:scheduling-session-completed:v1";
     private final ObjectMapper json;
