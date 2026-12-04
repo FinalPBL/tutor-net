@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -22,7 +23,7 @@ import org.springframework.kafka.support.SendResult;
 class KafkaEventPublisherTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(KafkaErrorHandlingConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(KafkaAutoConfiguration.class, KafkaErrorHandlingConfiguration.class))
             .withUserConfiguration(KafkaEventPublisher.class)
             .withBean(ObjectMapper.class, () -> new ObjectMapper().registerModule(new JavaTimeModule()));
 
@@ -46,13 +47,10 @@ class KafkaEventPublisherTest {
 
     @Test
     void testKafkaEnabled() {
-        @SuppressWarnings("unchecked")
-        KafkaTemplate<String, String> mockKafkaTemplate = mock(KafkaTemplate.class);
-
         contextRunner
                 .withPropertyValues("platform.messaging.kafka.enabled=true")
-                .withBean(KafkaTemplate.class, () -> mockKafkaTemplate)
                 .run(context -> {
+                    assertThat(context).hasSingleBean(KafkaTemplate.class);
                     assertThat(context).hasSingleBean(KafkaEventPublisher.class);
                     assertThat(context).hasSingleBean(KafkaErrorHandlingConfiguration.class);
                 });
