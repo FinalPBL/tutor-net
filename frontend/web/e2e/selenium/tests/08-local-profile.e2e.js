@@ -3,7 +3,7 @@ import { countApi, e2eTest } from '../helpers/harness.js'
 import { waitForVerificationLink } from '../helpers/backend.js'
 import { fillRegistration, submitRegistration, uiLoginSuccess } from '../helpers/flows.js'
 import { emailFor, E2E_PASSWORD } from '../config.js'
-import { profile, register, verify } from '../pages/locators.js'
+import { profile, verify } from '../pages/locators.js'
 
 const REGISTER = '/api/v1/auth/register'
 const CONFIRM = '/api/v1/auth/verification/confirm'
