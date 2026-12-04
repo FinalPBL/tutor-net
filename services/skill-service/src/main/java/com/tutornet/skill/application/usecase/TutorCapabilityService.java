@@ -88,6 +88,7 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
         TutorCapability saved = capabilityRepository.save(capability);
         events.ifPresent(e -> e.publish(
                 "skill.tutor.capability.updated", tutorUserId.toString(), Map.of("tutorUserId", tutorUserId)));
+        events.ifPresent(e -> e.publishSearchSnapshot(saved));
         return saved;
     }
 
@@ -117,6 +118,7 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
         TutorCapability saved = capabilityRepository.save(capability);
         events.ifPresent(e ->
                 e.publish("skill.tutor.skills.updated", tutorUserId.toString(), Map.of("tutorUserId", tutorUserId)));
+        events.ifPresent(e -> e.publishSearchSnapshot(saved));
         return saved;
     }
 
