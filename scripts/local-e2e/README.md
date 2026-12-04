@@ -17,10 +17,21 @@ $env:TUTORNET_LOCAL_TUTOR_PASSWORD = '<local-only value>'
 
 `start-local-dependencies.ps1` is the non-destructive entrypoint for the existing Identity/Profile E2E compose files. It validates the merged compose model before `up`; use `-WhatIf` to inspect the plan without starting containers. It never runs `down`, removes volumes, or changes compose data.
 
+The source-backed Identity/Profile adapter is `run-identity-profile-local.ps1`. It delegates to the existing `integration-tests/identity-profile-e2e/run.ps1`, `compose.yaml`, and `compose.local-integration.override.yaml`; it does not recreate the harness or count manifest-only entries as seeded. It is non-mutating unless `-Execute` is supplied and refuses execution below its 512 MiB free-space guard:
+
+```powershell
+.\scripts\local-e2e\run-identity-profile-local.ps1 -ResultsFile .\scripts\local-e2e\.state\identity-profile-results.json
+.\scripts\local-e2e\run-identity-profile-local.ps1 -Execute -ResultsFile .\scripts\local-e2e\.state\identity-profile-results.json
+```
+
+The existing harness proves concrete registration/Mailpit verification/login/JWT, Profile PATCH and PostgreSQL readback, Silo avatar PUT/GET/DELETE, outbox/Kafka projection, and Kafka outage/replay recovery. The adapter maps only those exact pytest methods. Refresh/relogin (`POST /api/v1/auth/token/refresh`) is explicitly `BLOCKED` pending the source-owner contract and test; it is not inferred from login.
+
 The manifest contains deterministic fixture keys and `@example.test` accounts only. Passwords are environment-only. Seed state stores IDs and fixture ownership, is idempotent on rerun, and does not delete accounts. Cleanup is intentionally fail-closed until a service contract supplies an explicit owned-resource delete path.
 
 Results use `tutornet.local-e2e.results.v1` with `PASS`, `FAIL`, or `BLOCKED`, per-check method/path, expected/actual status, table/entity, persistence, event, UI evidence, and source SHA. Readiness, HTTP status alone, or a rendered page never upgrades a persistence E2E check to PASS.
 
 ## Current substrate diagnosis
 
-On 2026-12-04, Docker Desktop 4.97.0 / Docker CLI 29.9.2 failed both bounded recovery cycles. WSL `Ubuntu-24.04` and `docker-desktop` remained stopped. Sanitized Desktop logs identify the WSL data disk `/dev/sde` as unusable/no device or address; VM logs also contain virtual-disk I/O on `/dev/sdc`. Owner action is required to inspect/repair Docker Desktop's existing WSL data/swap disk or host virtualization/storage. Do not reset, unregister, prune, delete volumes, repair the VHDX in-place, or reboot as part of this lane.
+On 2026-12-04, Docker Desktop 4.97.0 / Docker CLI 29.9.2 failed two bounded recovery cycles: hidden launch of the existing Desktop executable, then `docker desktop start` (already running), with readiness polling returning `Docker Desktop is unable to start`. Later read-only checks found the API responsive, but C: free space was only 46,174,208 bytes (44.04 MiB; subsequent Owner report 52,596,736 bytes / ~50.1 MiB), so no containers were started. The Docker WSL data VHDX is `C:\Users\ASUS-PRO\AppData\Local\Docker\wsl\disk\docker_data.vhdx` (17,277,386,752 bytes) on the C: backing volume; `main\ext4.vhdx` is 100,663,296 bytes. Sanitized logs identify `/dev/sde` as unusable/no device or address and `/dev/sdc` virtual-disk I/O/mkswap errors. The single Owner action is to inspect/repair the existing Docker Desktop WSL data/swap disk and host virtualization/storage while preserving VHDX files and volumes. Do not reset, unregister, prune, delete volumes, repair the VHDX in-place, or reboot as part of this lane.
+
+Next unsupported workflows remain explicitly blocked: Identity refresh/relogin until its source contract exists; the 12 non-Identity/Profile service families until owners provide exact local profile/dependency inputs and isolated DB schema names; and browser/UI evidence until W3 has a live Gateway and seeded signed-in account.
