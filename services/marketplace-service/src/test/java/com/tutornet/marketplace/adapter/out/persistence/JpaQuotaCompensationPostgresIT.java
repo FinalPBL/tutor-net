@@ -31,7 +31,9 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Real PostgreSQL proof for lease fencing, recovery, and local transaction ordering. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
-    "platform.security.mode=PERMIT_ALL",
+    // This IT proves repository/recovery transaction behavior, not HTTP authorization.
+    // Keep production security fail-closed; PERMIT_ALL is reserved for explicit local/test profiles.
+    "platform.security.mode=DENY_ALL",
     "platform.messaging.kafka.enabled=false",
     "platform.messaging.outbox.enabled=false",
     "platform.messaging.inbox.enabled=false"
