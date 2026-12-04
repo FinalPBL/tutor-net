@@ -13,6 +13,10 @@ and its authoritative Connection query supports the Social Graph portion of FR-1
   accepted without an Identity lookup. The internal REST query reads PostgreSQL and requires
   `social-graph.connection.read`. The test provides a scoped JWT; issuing a Messaging service JWT
   is a separate integration.
+- Authenticated self-scoped reads expose `GET /api/v1/me/followers`,
+  `GET /api/v1/me/following`, and `GET /api/v1/me/connections`. Each accepts zero-based `page`
+  and bounded `size` (1–100), returns UUID `items`, `page`, `size`, and `hasNext`, and derives
+  the owner from the JWT subject; callers cannot select another user's graph.
 - Kafka and Outbox are enabled for the service. Neo4j is off by default and enables Inbox by default
   when enabled. Set `NEO4J_PROJECTION_ENABLED=true`, `NEO4J_HTTP_ENDPOINT`, `NEO4J_DATABASE`,
   `NEO4J_USERNAME` and `NEO4J_PASSWORD` to opt in. Before enabling the consumer, create the
