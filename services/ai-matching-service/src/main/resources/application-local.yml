@@ -1,6 +1,10 @@
 platform:
   security:
-    mode: ${SECURITY_MODE:PERMIT_ALL}
+    mode: ${SECURITY_MODE:DENY_ALL}
+
+matching:
+  marketplace-base-url: ${MARKETPLACE_BASE_URL:http://marketplace-service:8080}
+  search-base-url: ${SEARCH_BASE_URL:http://search-service:8080}
 
 springdoc:
   api-docs:

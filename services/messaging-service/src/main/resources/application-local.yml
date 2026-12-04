@@ -1,6 +1,6 @@
 platform:
   security:
-    mode: ${SECURITY_MODE:PERMIT_ALL}
+    mode: ${SECURITY_MODE:DENY_ALL}
 
 spring:
   kafka:
