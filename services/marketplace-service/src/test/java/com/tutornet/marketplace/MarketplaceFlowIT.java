@@ -108,7 +108,7 @@ class MarketplaceFlowIT {
     private List<String> events(String opportunityId) {
         return jdbc.queryForList(
                 "SELECT event_type || coalesce(':' || (payload::jsonb -> 'payload' ->> 'reason'), '')"
-                        + " FROM platform_outbox_event WHERE message_key = ? ORDER BY created_at",
+                        + " FROM platform_outbox_event WHERE message_key = ? AND topic = 'marketplace.events.v1' ORDER BY created_at",
                 String.class,
                 opportunityId);
     }
