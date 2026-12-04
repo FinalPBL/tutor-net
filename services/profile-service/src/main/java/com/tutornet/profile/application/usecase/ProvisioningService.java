@@ -39,6 +39,7 @@ public class ProvisioningService implements com.tutornet.profile.application.por
                 ids.get(), event.payload().userId(), event.payload().fullName(), Instant.now(clock), ids);
         if (profiles.provision(p)) {
             p.events().forEach(events::append);
+            events.appendSearchSnapshot(p.snapshot());
             return;
         }
         var existing = profiles.lock(event.payload().userId());
@@ -49,6 +50,7 @@ public class ProvisioningService implements com.tutornet.profile.application.por
             existing.changed(com.tutornet.profile.domain.shared.ProfileChanged.Kind.PROFILE);
             profiles.save(existing);
             existing.events().forEach(events::append);
+            events.appendSearchSnapshot(existing.snapshot());
         }
     }
 
@@ -58,6 +60,9 @@ public class ProvisioningService implements com.tutornet.profile.application.por
             throw new InvalidEventException();
         event.validate(event.payload().userId().toString());
         var p = Profile.provision(ids.get(), event.payload().userId(), null, Instant.now(clock), ids);
-        if (profiles.provision(p)) p.events().forEach(events::append);
+        if (profiles.provision(p)) {
+            p.events().forEach(events::append);
+            events.appendSearchSnapshot(p.snapshot());
+        }
     }
 }

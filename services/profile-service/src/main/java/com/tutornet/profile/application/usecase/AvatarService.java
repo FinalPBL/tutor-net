@@ -40,6 +40,7 @@ public class AvatarService implements com.tutornet.profile.application.port.in.A
         p.avatar(new ObjectKey(key), Instant.now(clock));
         profiles.save(p);
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
         return new com.tutornet.profile.application.port.in.dto.Responses.Avatar(
                 "/api/v1/profiles/" + user + "/avatar");
     }
@@ -52,6 +53,7 @@ public class AvatarService implements com.tutornet.profile.application.port.in.A
         profiles.save(p);
         storage.deleteAfterCommit(old);
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
     }
 
     @Transactional(readOnly = true)

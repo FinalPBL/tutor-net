@@ -43,6 +43,7 @@ public class DetailsService implements com.tutornet.profile.application.port.in.
     private void save(Profile p) {
         profiles.save(p);
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
     }
 
     @Transactional(readOnly = true)
