@@ -385,3 +385,5 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   persistence, refresh, and denied direct client writes. Mock HTTP and fixture arrays
   cannot close this issue.
 
+- **BE-023 — Feed/Search snapshots and Scheduling→Review event validation:** Canonical source contains Feed REST plus five projection consumers and Search REST/rebuild plus five-topic projection consumption, but upstream snapshot delivery and runtime/DB E2E are not verified. The Scheduling→Review path exists; its first backend fix is strict validation that only completed Review events advance the path. The Web remains `BLOCKED` until a published FE contract and real local persistence/event evidence are available.
+
