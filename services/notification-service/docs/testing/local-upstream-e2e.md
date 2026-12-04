@@ -15,6 +15,15 @@ then marks it read through REST and verifies `readAt` persists.
 Invocation from `services/notification-service`:
 `.\mvnw.cmd -Dtest=NotificationUpstreamE2ETest test`
 
+The direct-Kafka case proves Notification consumer/Inbox behavior only; it does
+not prove that Messaging produced the event. The same class also has the full
+chain case, requiring `MESSAGING_BASE_URL`, `LOCAL_E2E_MESSAGING_JWT`,
+`LOCAL_E2E_MESSAGING_CONVERSATION_ID`, and `LOCAL_E2E_MESSAGING_MESSAGE_ID`.
+It POSTs the message to Messaging REST and waits for the corresponding real
+`NEW_MESSAGE` Inbox item. W132 must run it with the eligible conversation
+fixture and record Messaging response, outbox/Kafka delivery, and Notification
+evidence separately.
+
 W132 runs this flow only after Kafka, PostgreSQL, and the Messaging upstream are already running:
 
 1. Publish a real `messaging.message.sent` envelope from Messaging through local Kafka.

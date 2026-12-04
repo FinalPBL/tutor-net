@@ -30,7 +30,7 @@ class NotificationUpstreamE2ETest {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     @Test
-    void messagingEventCreatesOneInboxRowAndReadStatePersists() throws Exception {
+    void directKafkaEventCreatesOneInboxRowAndReadStatePersists() throws Exception {
         assumeTrue("true".equalsIgnoreCase(System.getenv("TUTORNET_LOCAL_E2E")));
         String baseUrl = required("NOTIFICATION_BASE_URL");
         String bootstrap = required("LOCAL_KAFKA_BOOTSTRAP_SERVERS");
@@ -71,6 +71,35 @@ class NotificationUpstreamE2ETest {
         assertThat(persisted.path("readAt").isTextual()).isTrue();
     }
 
+    @Test
+    void messagingRestSendProducesNotificationThroughTheRealChain() throws Exception {
+        assumeTrue("true".equalsIgnoreCase(System.getenv("TUTORNET_LOCAL_E2E")));
+        String notificationUrl = required("NOTIFICATION_BASE_URL");
+        String messagingUrl = required("MESSAGING_BASE_URL");
+        String notificationJwt = required("LOCAL_E2E_NOTIFICATION_JWT");
+        String messagingJwt = required("LOCAL_E2E_MESSAGING_JWT");
+        UUID conversation = UUID.fromString(required("LOCAL_E2E_MESSAGING_CONVERSATION_ID"));
+        UUID messageId = UUID.fromString(required("LOCAL_E2E_MESSAGING_MESSAGE_ID"));
+        String sendBody = "{\"messageId\":\"" + messageId + "\",\"text\":\"local e2e message\"}";
+
+        HttpResponse<String> send = requestJson(
+                messagingUrl + "/api/v1/conversations/" + conversation + "/messages", messagingJwt, "POST", sendBody);
+        assertThat(send.statusCode()).isIn(200, 201);
+        JsonNode sent = JSON.readTree(send.body());
+        assertThat(sent.path("messageId").asText()).isEqualTo(messageId.toString());
+
+        JsonNode inbox = awaitNotifications(notificationUrl, notificationJwt, conversation);
+        boolean observed = false;
+        for (JsonNode item : inbox) {
+            if ("NEW_MESSAGE".equals(item.path("type").asText())
+                    && conversation.toString().equals(item.path("data").path("conversationId").asText())
+                    && messageId.toString().equals(item.path("data").path("messageId").asText())) {
+                observed = true;
+            }
+        }
+        assertThat(observed).isTrue();
+    }
+
     private static JsonNode awaitNotifications(String baseUrl, String jwt, UUID conversation) throws Exception {
         Instant deadline = Instant.now().plusSeconds(30);
         JsonNode latest;
@@ -96,10 +125,17 @@ class NotificationUpstreamE2ETest {
     }
 
     private static HttpResponse<String> request(String url, String jwt, String method) throws Exception {
+        return requestJson(url, jwt, method, null);
+    }
+
+    private static HttpResponse<String> requestJson(String url, String jwt, String method, String body) throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + jwt)
-                .method(method, HttpRequest.BodyPublishers.noBody())
+                .header("Content-Type", "application/json")
+                .method(method, body == null
+                        ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(body))
                 .build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
