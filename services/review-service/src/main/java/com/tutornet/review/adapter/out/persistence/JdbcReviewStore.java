@@ -101,4 +101,12 @@ public class JdbcReviewStore implements ReviewStore {
                 .stream()
                 .findFirst();
     }
+
+    @Override
+    public long advanceReputationRevision(UUID tutorId) {
+        return jdbc.queryForObject(
+                "UPDATE tutor_reputation_summaries SET search_revision = search_revision + 1 WHERE tutor_user_id=? RETURNING search_revision",
+                Long.class,
+                tutorId);
+    }
 }

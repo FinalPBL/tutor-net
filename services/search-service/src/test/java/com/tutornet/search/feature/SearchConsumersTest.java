@@ -58,6 +58,26 @@ class SearchConsumersTest {
     }
 
     @Test
+    void acceptsDedicatedOpportunitySnapshotEnvelopeAndRejectsNonPositiveRevision() throws Exception {
+        UUID opportunityId = UUID.randomUUID();
+        var dedicated = event();
+        dedicated.put("producer", "marketplace-service");
+        dedicated.put("eventType", "search.opportunity.snapshot");
+        dedicated.put("payload", Map.of("id", opportunityId, "revision", 12, "snapshot", opportunity("OPEN")));
+
+        consumer.consume(record(ProjectionSource.OPPORTUNITY.topic(), opportunityId.toString(), dedicated));
+
+        verify(operations).apply(new ProjectionChange(
+                opportunityId, ProjectionSource.OPPORTUNITY, 12, opportunity("OPEN")));
+        reset(operations);
+        dedicated.put("payload", Map.of("id", opportunityId, "revision", 0, "snapshot", opportunity("OPEN")));
+        assertThatThrownBy(() -> consumer.consume(
+                        record(ProjectionSource.OPPORTUNITY.topic(), opportunityId.toString(), dedicated)))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(operations);
+    }
+
+    @Test
     void legacyNotificationsOnlyTriggerRefetchForTheActualProfileContract() throws Exception {
         var legacy = new ProfileNotificationConsumer(json, operations);
         for (String type : List.of("profile.changed", "profile.rate.changed")) {
