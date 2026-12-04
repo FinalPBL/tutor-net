@@ -5,11 +5,7 @@ plugins {
 
 android {
     namespace = "com.tutornet.tutornet"
-    compileSdk {
-        version = release(36) {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.tutornet.tutornet"
