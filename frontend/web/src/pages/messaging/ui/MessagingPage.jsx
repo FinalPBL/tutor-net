@@ -5,7 +5,7 @@ import { getAcceptedOffer, getApplications, useOffers } from '@/entities/opportu
 import { useFeedPosts } from '@/features/feed'
 import { RequestSidePanel } from './RequestSidePanel'
 import { getMessagingView, rememberMessagingView } from '../model/messagingViewState'
-import { startConversation } from '@/entities/conversation'
+import { selectConversations, startConversation } from '@/entities/conversation'
 import { useMessaging } from '@/features/messaging/model/useMessaging'
 import { Avatar, ArrowLeftIcon, MessageIcon, ComposeIcon, SearchIcon, PillButton, TextField, TextAreaField, SelectField, Dialog, OpportunityStatusLabel } from '@/shared/ui'
 import { formatPriceRange } from '@/shared/utils'
@@ -140,7 +140,7 @@ export function MessagingPage() {
   const [creating, setCreating] = useState(false)
   const [drafts, setDrafts] = useState(() => getMessagingView().drafts)
   useEffect(() => { rememberMessagingView({ activeId, folder, search, drafts }) }, [activeId, folder, search, drafts])
-  const visible = conversations.filter(item => item.folder === folder && (!search.trim() || item.id.toLowerCase().includes(search.trim().toLowerCase())))
+  const visible = selectConversations(conversations, NETWORK_PEOPLE, folder, search)
   const active = conversations.find(item => item.id === activeId)
   useEffect(() => { if (activeId) markRead(activeId) }, [activeId, markRead])
   function select(id) { setActiveId(id); markRead(id) }

@@ -3,7 +3,7 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { MessagingPage } from '@/pages/messaging'
-import { getConversations, resetConversations, sendMessage, startConversation } from '@/entities/conversation'
+import { getConversations, resetConversations, selectConversations, sendMessage, startConversation } from '@/entities/conversation'
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
 
 beforeEach(() => { resetConversations(); resetMessagingView(); vi.stubGlobal('React', React) })
@@ -34,4 +34,10 @@ test('empty folder search remains side-effect free', () => {
   const markup = render()
   expect(markup).toContain('Conversations')
   expect(getConversations()).toBe(before)
+})
+
+test('real REST conversations without folder metadata remain visible', () => {
+  const conversations = [{ id: '4f7c1d13-6f80-4c1d-9a7f-5f768b9f1d31', participantId: '9c8d2a0e-46b5-4e9e-8f6b-2b8742a5dc2f', messages: [] }]
+  const people = [{ id: conversations[0].participantId, name: 'TutorNET member' }]
+  expect(selectConversations(conversations, people, 'other')).toEqual(conversations)
 })
