@@ -2,6 +2,12 @@ platform:
   security:
     mode: ${SECURITY_MODE:DENY_ALL}
 
+messaging:
+  firebase:
+    enabled: ${FIREBASE_ENABLED:false}
+    project-id: ${FIREBASE_PROJECT_ID:demo-tutornet}
+    firestore-emulator-host: ${FIRESTORE_EMULATOR_HOST:127.0.0.1:8085}
+
 spring:
   kafka:
     properties:
