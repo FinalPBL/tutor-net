@@ -465,6 +465,8 @@ def test_identity_refresh_rotates_and_rejects_reuse():
     assert me.json()["userId"] == user_id
     logout = requests.post(IDENTITY + "/api/v1/auth/logout", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
     assert logout.status_code == 204
+    revoked_access = requests.get(IDENTITY + "/api/v1/auth/me", headers={"Authorization": f"Bearer {access}"}, timeout=15)
+    assert revoked_access.status_code == 401
     revoked = requests.post(IDENTITY + "/api/v1/auth/refresh", json={"refreshToken": rotated["refreshToken"]}, timeout=15)
     assert revoked.status_code >= 400
     relogin = post(IDENTITY + "/api/v1/auth/login", {"email": email, "password": PASSWORD}).json()
