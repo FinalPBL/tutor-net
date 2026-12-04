@@ -17,4 +17,13 @@ class NoopEventJournalTest {
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("platform.messaging.outbox.enabled=true");
     }
+
+    @Test
+    void searchSnapshotAppendFailsInsteadOfDiscardingAnEvent() {
+        var journal = new NoopEventJournal();
+
+        assertThatThrownBy(() -> journal.appendSearchSnapshot(null))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("platform.messaging.outbox.enabled=true");
+    }
 }
