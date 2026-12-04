@@ -100,6 +100,24 @@ class DatabaseMigrationIT {
     }
 
     @Test
+    void forwardOutboxMigrationAppliesAfterCurrentCoreRange() {
+        Flyway flyway = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core", "classpath:db/migration/optional/outbox-forward")
+                .cleanDisabled(false)
+                .load();
+
+        flyway.clean();
+        flyway.migrate();
+
+        assertThat(getTableNames()).contains("platform_outbox_event");
+        assertThat(flyway.info().applied())
+                .extracting(info -> info.getVersion().getVersion())
+                .contains("406")
+                .doesNotContain("200");
+    }
+
+    @Test
     void inboxMigrationAppliesSelectively() {
         Flyway flyway = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
