@@ -41,10 +41,17 @@ public class FlywayCapabilityConfiguration {
     private static boolean legacyOutboxMigrationWasApplied(DataSource dataSource) {
         try (var connection = dataSource.getConnection();
                 var statement = connection.prepareStatement(
-                        "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema()"
-                                + " AND table_name='flyway_schema_history')")) {
+                        "SELECT COUNT(*), COALESCE(BOOL_OR(table_schema=current_schema()), false)"
+                                + " FROM information_schema.tables WHERE table_name='flyway_schema_history'")) {
             try (var result = statement.executeQuery()) {
-                if (!result.next() || !result.getBoolean(1)) return false;
+                if (!result.next()) return false;
+                int historyTableCount = result.getInt(1);
+                boolean currentSchemaHasHistory = result.getBoolean(2);
+                if (historyTableCount == 0) return false;
+                if (historyTableCount != 1 || !currentSchemaHasHistory) {
+                    throw new IllegalStateException(
+                            "Flyway history schema is ambiguous; refusing to select optional migrations");
+                }
             }
             try (var version = connection.prepareStatement(
                     "SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE version='200' AND success=true)")) {
