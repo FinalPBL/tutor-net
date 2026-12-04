@@ -81,8 +81,10 @@ export function NotificationsPage() {
                     {view && <span className={`notification-type-icon ${view.post ? 'is-accepted' : ''}`} aria-hidden="true">{view.post ? <CheckIcon size="small" /> : <MessageIcon size="small" />}</span>}
                   </div>
                   <div className="min-w-0 flex-1">
-                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.post
-                      ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
+                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.remote
+                      ? view.text
+                      : view.post
+                        ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
                       : <><strong>{view.actor.name}</strong> sent you a message.</>}</button> : <p className="text-sm text-stone-600">This notification’s content is no longer available.</p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
                       <time dateTime={item.createdAt} title={`${formatMessageDate(item.createdAt)} · ${formatMessageTime(item.createdAt)} (Vietnam time)`}>{formatConversationDate(item.createdAt)}</time>
@@ -91,7 +93,7 @@ export function NotificationsPage() {
                     <div className="notification-actions">
                       {view?.action && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
                       {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
-                      <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>
+                      {(!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
                     </div>
                   </div>
                 </li>

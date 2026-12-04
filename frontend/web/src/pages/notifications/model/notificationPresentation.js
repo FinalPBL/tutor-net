@@ -23,6 +23,7 @@ export function groupNotifications(items, now = new Date()) {
 export function presentNotification(item, { user, people, posts, applications, conversations }) {
   if (item.remote) {
     return {
+      remote: true,
       actor: { id: item.actorUserId ?? 'system', name: item.title || 'TutorNET notification', initials: 'TN' },
       text: item.body || item.title || 'You have a new notification.',
       action: null,

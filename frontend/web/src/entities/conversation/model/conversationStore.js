@@ -73,7 +73,8 @@ export function selectConversations(conversations, people, folder, query = '') {
   const term = query.trim().toLowerCase()
   const hasServerFolder = conversations.some(item => item.folder === 'focused' || item.folder === 'other')
   return conversations.filter(item => (!hasServerFolder || item.folder === folder)
-    && (!term || people.find(person => person.id === item.participantId)?.name.toLowerCase().includes(term)))
+    && (!term || item.participantId?.toLowerCase().includes(term)
+      || people.find(person => person.id === item.participantId)?.name.toLowerCase().includes(term)))
 }
 
 export function resetConversations() { sequence = 0; update(isTestEnvironment() ? testConversations() : []) }

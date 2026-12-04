@@ -40,4 +40,5 @@ test('real REST conversations without folder metadata remain visible', () => {
   const conversations = [{ id: '4f7c1d13-6f80-4c1d-9a7f-5f768b9f1d31', participantId: '9c8d2a0e-46b5-4e9e-8f6b-2b8742a5dc2f', messages: [] }]
   const people = [{ id: conversations[0].participantId, name: 'TutorNET member' }]
   expect(selectConversations(conversations, people, 'other')).toEqual(conversations)
+  expect(selectConversations(conversations, [], 'other', conversations[0].participantId.slice(0, 8))).toEqual(conversations)
 })
