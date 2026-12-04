@@ -12,6 +12,8 @@ public interface QuotaCompensationRepository extends JpaRepository<QuotaCompensa
 
     java.util.List<QuotaCompensationJpaEntity> findByUserIdAndStatus(UUID userId, QuotaCompensationJpaEntity.Status status);
 
+    java.util.List<QuotaCompensationJpaEntity> findByUserIdAndRemoteConsumedAtNotNullAndCommittedAtNull(UUID userId);
+
     List<QuotaCompensationJpaEntity> findTop50ByStatusAndNextAttemptAtBeforeOrderByCreatedAt(
             QuotaCompensationJpaEntity.Status status, Instant at);
 }

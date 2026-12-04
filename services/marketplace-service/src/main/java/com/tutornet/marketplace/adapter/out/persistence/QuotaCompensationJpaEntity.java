@@ -24,6 +24,8 @@ public class QuotaCompensationJpaEntity {
     @Column(nullable = false) private Instant nextAttemptAt;
     @Column(nullable = false) private Instant createdAt;
     @Column(nullable = false) private Instant updatedAt;
+    @Column private Instant remoteConsumedAt;
+    @Column private Instant committedAt;
 
     protected QuotaCompensationJpaEntity() {}
 
@@ -39,5 +41,8 @@ public class QuotaCompensationJpaEntity {
     public UUID getResourceId() { return resourceId; }
     public Status getStatus() { return status; }
     public void completed(Instant at) { status = Status.COMPLETED; updatedAt = at; }
+    public void markRemoteConsumed(Instant at) { remoteConsumedAt = at; updatedAt = at; }
+    public void markCommitted(Instant at) { committedAt = at; updatedAt = at; }
+    public boolean committed() { return committedAt != null; }
     public void retry(Instant at) { attempts++; nextAttemptAt = at.plusSeconds(Math.min(300, attempts * 5L)); updatedAt = at; }
 }

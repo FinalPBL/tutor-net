@@ -88,7 +88,33 @@ class OpportunityServiceValidationTest {
                 (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
-        verify(recovery).record(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        verify(recovery, never()).markCommitted(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void fencesIntentBeforeRemoteConsumeAndCommitsItAfterLocalSave() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
+        QuotaEntitlementPort quota = mock(QuotaEntitlementPort.class);
+        QuotaCompensationRecovery recovery = mock(QuotaCompensationRecovery.class);
+        UUID learner = UUID.randomUUID();
+        UUID requestId = UUID.randomUUID();
+
+        OpportunityService service = new OpportunityService(
+                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
+                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+
+        service.create(learner, details(), requestId);
+
+        var order = inOrder(recovery, quota, opportunities);
+        order.verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(quota).consume(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any());
+        order.verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(opportunities).save(any());
+        order.verify(recovery).markCommitted(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
     }
 
     @Test

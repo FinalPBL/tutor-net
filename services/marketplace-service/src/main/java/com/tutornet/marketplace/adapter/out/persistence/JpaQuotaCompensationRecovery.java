@@ -19,7 +19,7 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void record(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
+    public void prepare(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
         var row = repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
                 .orElseGet(() -> repository.save(new QuotaCompensationJpaEntity(userId, requestId, resourceType, resourceId, at)));
         try {
@@ -33,9 +33,25 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markRemoteConsumed(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
+        repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
+                .orElseThrow(() -> new IllegalStateException("Quota intent missing after remote consume"))
+                .markRemoteConsumed(at);
+    }
+
+    @Override
+    @Transactional
+    public void markCommitted(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
+        repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
+                .orElseThrow(() -> new IllegalStateException("Quota intent missing before local commit"))
+                .markCommitted(at);
+    }
+
+    @Override
     @Transactional
     public void recoverForUser(UUID userId, Instant at) {
-        for (var row : repository.findByUserIdAndStatus(userId, QuotaCompensationJpaEntity.Status.PENDING)) {
+        for (var row : repository.findByUserIdAndRemoteConsumedAtNotNullAndCommittedAtNull(userId)) {
             try {
                 quota.compensate(row.getUserId(), row.getRequestId(), row.getResourceType(), row.getResourceId());
                 row.completed(at);

@@ -75,13 +75,12 @@ public class OpportunityService implements OpportunityServicePort {
         skillValidation.validate(details.subjectId(), details.gradeId());
         UUID opportunityId = ids.get();
         compensation.recoverForUser(learnerUserId, now());
+        compensation.prepare(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
         quota.consume(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId);
-        try {
-            return opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
-        } catch (RuntimeException failure) {
-            compensation.record(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
-            throw failure;
-        }
+        compensation.markRemoteConsumed(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        var saved = opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
+        compensation.markCommitted(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        return saved;
     }
 
     @Override
