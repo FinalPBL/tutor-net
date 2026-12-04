@@ -1,0 +1,154 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: scheduling-service
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: scheduling-service, app.kubernetes.io/part-of: tutornet}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: subscription-service
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: subscription-service, app.kubernetes.io/part-of: tutornet}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: scheduling-service-config
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: scheduling-service, app.kubernetes.io/part-of: tutornet}
+  annotations:
+    tutornet.io/required-runtime-keys: DB_PASSWORD,JWT_ISSUER_URI,RELATIONSHIP_VERIFIER_URL,RELATIONSHIP_VERIFIER_TOKEN,SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG,SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD
+data:
+  SERVICE_NAME: scheduling-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/scheduling_db?sslmode=verify-full
+  DB_USERNAME: scheduling_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_BOOTSTRAP_SERVERS: kafka.tutornet-infra.svc.cluster.local:9092
+  KAFKA_ENABLED: "true"
+  OUTBOX_ENABLED: "true"
+  INBOX_ENABLED: "true"
+  SCHEDULING_EVENTS_TOPIC: scheduling.events.v1
+  SECURITY_MODE: JWT
+  CORS_ENABLED: "false"
+  SPRING_KAFKA_PROPERTIES_SECURITY_PROTOCOL: SASL_SSL
+  SPRING_KAFKA_PROPERTIES_SASL_MECHANISM: SCRAM-SHA-256
+  SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_LOCATION: /etc/tutornet/kafka-tls/ca.p12
+  SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_TYPE: PKCS12
+  SPRING_KAFKA_PROPERTIES_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM: HTTPS
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: subscription-service-config
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: subscription-service, app.kubernetes.io/part-of: tutornet}
+  annotations:
+    tutornet.io/required-runtime-keys: DB_PASSWORD,JWT_ISSUER_URI
+data:
+  SERVICE_NAME: subscription-service
+  APP_PORT: "8080"
+  DB_URL: jdbc:postgresql://pgbouncer.tutornet-infra.svc.cluster.local:5432/subscription_db?sslmode=verify-full
+  DB_USERNAME: subscription_user
+  REDIS_HOST: redis.tutornet-infra.svc.cluster.local
+  REDIS_PORT: "6379"
+  KAFKA_ENABLED: "false"
+  OUTBOX_ENABLED: "false"
+  INBOX_ENABLED: "false"
+  SECURITY_MODE: JWT
+  CORS_ENABLED: "false"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: scheduling-service
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: scheduling-service, app.kubernetes.io/part-of: tutornet}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: scheduling-service}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: subscription-service
+  namespace: tutornet-staging
+  labels: {app.kubernetes.io/name: subscription-service, app.kubernetes.io/part-of: tutornet}
+spec:
+  type: ClusterIP
+  selector: {app.kubernetes.io/name: subscription-service}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scheduling-service
+  namespace: tutornet-staging
+  annotations:
+    tutornet.io/activation: owner-review-db-jwt-kafka-capacity-required
+    tutornet.io/status: IMAGE_READY_CONFIG_PENDING
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: scheduling-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: scheduling-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: scheduling-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: scheduling-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/scheduling@sha256:ffe73a9b2f665689471857c1d15c154ec98900ab36f7a622481aa9b007630b12
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: scheduling-service-config}
+            - secretRef: {name: scheduling-service-runtime}
+          ports: [{name: http, containerPort: 8080}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: subscription-service
+  namespace: tutornet-staging
+  annotations:
+    tutornet.io/activation: owner-review-db-jwt-capacity-required
+    tutornet.io/status: IMAGE_READY_CONFIG_PENDING
+spec:
+  replicas: 0
+  selector: {matchLabels: {app.kubernetes.io/name: subscription-service}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: subscription-service, app.kubernetes.io/component: microservice}}
+    spec:
+      serviceAccountName: subscription-service
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: subscription-service
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/subscription@sha256:17f012b8117d134ac00a22d8d9d9719df6f4b9debc45412abe34a84ab01b3821
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef: {name: subscription-service-config}
+            - secretRef: {name: subscription-service-runtime}
+          ports: [{name: http, containerPort: 8080}]
+          startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {sizeLimit: 64Mi}}]

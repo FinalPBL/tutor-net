@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init-scheduling-subscription
+  namespace: tutornet-infra
+  labels: {app.kubernetes.io/name: postgres, app.kubernetes.io/part-of: tutornet}
+  annotations:
+    tutornet.io/activation: owner-review-protected-runtime-secrets-required
+    tutornet.io/purpose: idempotent-additive-database-bootstrap
+data:
+  01-create-scheduling-subscription-databases.sh: |
+    set -eu
+    psql=(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres)
+    for item in scheduling_db:scheduling_user:SCHEDULING_USER_PASSWORD subscription_db:subscription_user:SUBSCRIPTION_USER_PASSWORD; do
+      IFS=: read -r db role password_var <<<$item
+      password="${!password_var:?missing $password_var}"
+      "${psql[@]}" --set=db="$db" --set=role="$role" --set=pw="$password" <<'SQL'
+    SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'pw')
+      WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
+    SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
+      WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
+    SQL
+    done
