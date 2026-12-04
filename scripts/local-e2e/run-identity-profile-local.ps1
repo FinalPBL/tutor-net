@@ -18,7 +18,7 @@ $checks = @(
     [pscustomobject]@{ id='E02'; name='profile-write-readback-and-object-storage'; method='PATCH/PUT/GET/DELETE'; path='/api/v1/profiles/me, /api/v1/profiles/me/avatar'; tableOrEntity='user_profiles'; expectedStatus='pytest PASS'; expectedPersistence='Profile DB read-after-write + Silo object'; sourceTests=@('test_real_identity_outbox_kafka_profile_pending_and_onboarding') },
     [pscustomobject]@{ id='E03'; name='identity-outbox-kafka-profile-projection'; method='DB/Kafka/GET'; path='platform_outbox_event -> Profile projection'; tableOrEntity='platform_outbox_event, user_profiles'; expectedStatus='pytest PASS'; expectedPersistence='published event + profile row'; sourceTests=@('test_real_identity_outbox_kafka_profile_pending_and_onboarding') },
     [pscustomobject]@{ id='E04'; name='kafka-recovery-and-replay-deduplication'; method='Kafka/DB'; path='outbox recovery, legacy/replay, DLT'; tableOrEntity='platform_outbox_event, user_profiles'; expectedStatus='pytest PASS'; expectedPersistence='recovery and idempotent projection'; sourceTests=@('test_identity_kafka_outage_recovers_same_outbox_event_and_provisions_profile','test_legacy_and_replay_are_idempotent_and_never_downgrade') },
-    [pscustomobject]@{ id='E05'; name='refresh-logout-relogin'; method='POST'; path='/api/v1/auth/refresh, /api/v1/auth/logout, /api/v1/auth/login'; tableOrEntity='identity refresh-token family'; expectedStatus='refresh 200 + logout 204 + revoked reuse 4xx + relogin 200'; expectedPersistence='refresh rotation/revocation'; sourceTests=@('test_identity_refresh_rotates_and_rejects_reuse') }
+    [pscustomobject]@{ id='identity-profile:E05'; masterId='E01'; name='refresh-logout-relogin'; method='POST'; path='/api/v1/auth/refresh, /api/v1/auth/logout, /api/v1/auth/login'; tableOrEntity='identity refresh-token family'; expectedStatus='refresh 200 + logout 204 + revoked access 401 + revoked reuse 4xx + relogin 200'; expectedPersistence='refresh rotation/revocation'; sourceTests=@('test_identity_refresh_rotates_and_rejects_reuse') }
 )
 
 function Write-Result([string]$Overall, [string]$Execution, [string]$Reason, [object[]]$Evidence) {
@@ -35,7 +35,7 @@ function Write-Result([string]$Overall, [string]$Execution, [string]$Reason, [ob
 foreach ($path in @($runner, $compose, $override)) { if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "IDENTITY_PROFILE_HARNESS_FILE_REQUIRED:$path" } }
 if (-not $Execute) {
     $evidence = foreach ($check in $checks) {
-        [pscustomobject]@{ id=$check.id; name=$check.name; action="$($check.method) $($check.path)"; method=$check.method; path=$check.path; expectedStatus=$check.expectedStatus; actualStatus=$null; status='BLOCKED'; tableOrEntity=$check.tableOrEntity; expectedPersistence=$check.expectedPersistence; actualPersistence='NOT_VERIFIED'; events='NOT_VERIFIED'; ui='NOT_APPLICABLE'; sourceTests=$check.sourceTests }
+        [pscustomobject]@{ id=$check.id; masterId=$check.masterId; name=$check.name; action="$($check.method) $($check.path)"; method=$check.method; path=$check.path; expectedStatus=$check.expectedStatus; actualStatus=$null; status='BLOCKED'; tableOrEntity=$check.tableOrEntity; expectedPersistence=$check.expectedPersistence; actualPersistence='NOT_VERIFIED'; events='NOT_VERIFIED'; ui='NOT_APPLICABLE'; sourceTests=$check.sourceTests }
     }
     Write-Result 'BLOCKED' 'NOT_REQUESTED' 'Use -Execute only after disk/runtime approval; no service or compose mutation was requested.' $evidence
     exit 0
@@ -66,7 +66,7 @@ $cases=@($junit.testsuites.testsuite.testcase)
 $evidence=foreach($check in $checks){
     $matched=@($cases|Where-Object{$check.sourceTests -contains [string]$_.name});$failed=@($matched|Where-Object{$_.failure -or $_.error});$skipped=@($matched|Where-Object{$_.skipped})
     $status=if($matched.Count -gt 0 -and $failed.Count -eq 0 -and $skipped.Count -eq 0){'PASS'}elseif($failed.Count -gt 0){'FAIL'}else{'BLOCKED'}
-    [pscustomobject]@{ id=$check.id; name=$check.name; action="$($check.method) $($check.path)"; method=$check.method; path=$check.path; expectedStatus=$check.expectedStatus; actualStatus=$status; status=$status; tableOrEntity=$check.tableOrEntity; expectedPersistence=$check.expectedPersistence; actualPersistence=if($status -eq 'PASS'){$check.expectedPersistence}else{'NOT_VERIFIED'}; events=if($status -eq 'PASS'){'REAL_HARNESS_EVIDENCE'}else{'NOT_VERIFIED'}; ui='NOT_APPLICABLE'; sourceTests=$check.sourceTests }
+    [pscustomobject]@{ id=$check.id; masterId=$check.masterId; name=$check.name; action="$($check.method) $($check.path)"; method=$check.method; path=$check.path; expectedStatus=$check.expectedStatus; actualStatus=$status; status=$status; tableOrEntity=$check.tableOrEntity; expectedPersistence=$check.expectedPersistence; actualPersistence=if($status -eq 'PASS'){$check.expectedPersistence}else{'NOT_VERIFIED'}; events=if($status -eq 'PASS'){'REAL_HARNESS_EVIDENCE'}else{'NOT_VERIFIED'}; ui='NOT_APPLICABLE'; sourceTests=$check.sourceTests }
 }
 $overall=if(@($evidence|Where-Object status -eq 'FAIL').Count -gt 0){'FAIL'}elseif(@($evidence|Where-Object status -ne 'PASS').Count -gt 0){'BLOCKED'}else{'PASS'}
 Write-Result $overall 'EXECUTED' "EXISTING_HARNESS_EXIT:$runnerExit" $evidence
