@@ -9,6 +9,7 @@ const REGISTER = '/api/v1/auth/register'
 const CONFIRM = '/api/v1/auth/verification/confirm'
 const ME = '/api/v1/profiles/me'
 const RESUME_REGISTERED = process.env.E2E_RESUME_REGISTERED === 'true'
+const RESUME_VERIFIED = process.env.E2E_RESUME_VERIFIED === 'true'
 
 e2eTest(
   'PRO-LOCAL-002',
@@ -26,22 +27,24 @@ e2eTest(
       await b.waitText(email)
     }
 
-    let mail
-    try {
-      mail = await waitForVerificationLink(email)
-    } catch (error) {
-      error.safeEvidence = { mailpitMatch: false, tokenPresent: false }
-      throw error
+    let mail = null
+    if (!RESUME_VERIFIED) {
+      try {
+        mail = await waitForVerificationLink(email)
+      } catch (error) {
+        error.safeEvidence = { mailpitMatch: false, tokenPresent: false }
+        throw error
+      }
+      await b.go(mail.url)
+      try {
+        await b.waitText('Email verified successfully', 15000)
+      } catch (error) {
+        error.safeEvidence = { mailpitMatch: true, tokenPresent: true, verificationUiSuccess: false }
+        throw error
+      }
+      assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
+      await b.click(verify.continueSignIn)
     }
-    await b.go(mail.url)
-    try {
-      await b.waitText('Email verified successfully', 15000)
-    } catch (error) {
-      error.safeEvidence = { mailpitMatch: true, tokenPresent: true, verificationUiSuccess: false }
-      throw error
-    }
-    assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
-    await b.click(verify.continueSignIn)
     await uiLoginSuccess(b, email, password)
 
     await b.go('/me')
@@ -59,9 +62,9 @@ e2eTest(
     assert.ok(traffic.some(r => r.method === 'GET' && r.path === ME && r.status === 200), 'Profile GET succeeded')
     assert.equal(countApi(traffic, 'PATCH', ME), 1, 'one Profile PATCH succeeded')
     return {
-      registration: 201,
-      verification: 204,
-      tokenPresent: Boolean(mail.token),
+      registration: RESUME_REGISTERED ? null : 201,
+      verification: RESUME_VERIFIED ? null : 204,
+      tokenPresent: mail ? Boolean(mail.token) : null,
       profilePatch: 200,
       profileReload: true,
       requests: traffic.filter(r => [REGISTER, CONFIRM, ME].includes(r.path)),
