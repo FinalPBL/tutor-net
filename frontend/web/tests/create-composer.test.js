@@ -178,7 +178,12 @@ test.each([[ROLES.PARENT], [ROLES.TUTOR], [ROLES.PARENT, ROLES.TUTOR], []])('den
 test('posts publish text/attachments/visibility at the top of the feed', async () => {
   const account = user([ROLES.TUTOR])
   vi.setSystemTime(Math.max(Date.now(), ...getOpportunities().map(item => item.createdAt ?? 0)) + 1000)
-  const pending = createPost(account, { content: 'Exam prep tips', visibility: POST_VISIBILITY.CONNECTIONS, attachments: [image({ url: 'blob:published' })] })
+  const publish = async ({ user: author, content, attachments, visibility }) => {
+    const created = { id: crypto.randomUUID(), type: FEED_ITEM_TYPES.SOCIAL_POST, author, content, attachments, visibility, createdAt: Date.now(), engagement: { likes: 0, comments: 0 } }
+    getCreatedPosts().unshift(created)
+    return created
+  }
+  const pending = createPost(account, { content: 'Exam prep tips', visibility: POST_VISIBILITY.CONNECTIONS, attachments: [image({ url: 'blob:published' })] }, { publish })
   await vi.runAllTimersAsync()
   const created = await pending
   expect(created.type).toBe(FEED_ITEM_TYPES.SOCIAL_POST)
@@ -186,6 +191,6 @@ test('posts publish text/attachments/visibility at the top of the feed', async (
   expect(created.attachments).toHaveLength(1)
   expect(getCreatedPosts()[0]).toBe(created)
   expect(getPostsForFeed()[0]).toBe(created)
-  await expect(createPost(account, { content: '' })).rejects.toThrow()
-  await expect(createPost(account, { content: 'x'.repeat(1001) })).rejects.toThrow()
+  await expect(createPost(account, { content: '' }, { publish })).rejects.toThrow()
+  await expect(createPost(account, { content: 'x'.repeat(1001) }, { publish })).rejects.toThrow()
 })
