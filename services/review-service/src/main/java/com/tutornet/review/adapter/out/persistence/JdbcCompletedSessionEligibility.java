@@ -1,12 +1,13 @@
 package com.tutornet.review.adapter.out.persistence;
 
+import com.tutornet.review.application.port.out.CompletedSessionProjection;
 import com.tutornet.review.application.port.out.ReviewEligibility;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 @Repository
-public class JdbcCompletedSessionEligibility implements ReviewEligibility {
+public class JdbcCompletedSessionEligibility implements ReviewEligibility, CompletedSessionProjection {
     private final JdbcTemplate jdbc;
 
     public JdbcCompletedSessionEligibility(JdbcTemplate jdbc) {
