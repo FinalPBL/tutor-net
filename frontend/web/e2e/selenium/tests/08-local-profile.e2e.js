@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { countApi, e2eTest } from '../helpers/harness.js'
 import { waitForVerificationLink } from '../helpers/backend.js'
 import { fillRegistration, submitRegistration, uiLoginSuccess } from '../helpers/flows.js'
-import { emailFor, E2E_PASSWORD } from '../config.js'
+import { emailFor, E2E_PASSWORD, PROTECTED_INPUT, readProtectedAccount } from '../config.js'
 import { profile, verify } from '../pages/locators.js'
 
 const REGISTER = '/api/v1/auth/register'
@@ -14,8 +14,11 @@ e2eTest(
   'fresh Web registration → Mailpit verification → Profile persistence',
   'A fresh local account is created through the real Web form, verified from the matching Mailpit message, logged in through the UI, and persists a Profile update after reload.',
   async b => {
-    const email = emailFor('local-profile')
-    await fillRegistration(b, { email, password: E2E_PASSWORD })
+    const account = PROTECTED_INPUT
+      ? await readProtectedAccount()
+      : { email: emailFor('local-profile'), password: E2E_PASSWORD }
+    const { email, password } = account
+    await fillRegistration(b, { email, password })
     await submitRegistration(b, { callsApi: true })
     await b.waitPath('/verify', 15000)
     await b.waitText(email)
@@ -25,7 +28,7 @@ e2eTest(
     await b.waitText('Email verified successfully', 15000)
     assert.equal(countApi(await b.apiTraffic(), 'POST', CONFIRM), 1, 'one verification request')
     await b.click(verify.continueSignIn)
-    await uiLoginSuccess(b, email, E2E_PASSWORD)
+    await uiLoginSuccess(b, email, password)
 
     await b.go('/me')
     await b.waitText('Edit Profile', 15000)
