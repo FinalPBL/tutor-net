@@ -42,7 +42,7 @@ done
 psql_admin() {
   PGPASSWORD="$POSTGRES_PASSWORD" psql \
     --host="$POSTGRES_HOST" --port="$PGPORT" --username="$POSTGRES_USER" \
-    --dbname=postgres "$@"
+    --dbname=postgres -v ON_ERROR_STOP=1 "$@"
 }
 
 bootstrap_one() {
@@ -50,11 +50,11 @@ bootstrap_one() {
   local role_exists db_exists owner
   [[ -n "${!password_env:-}" ]] || fail "missing protected ${password_env} for ${role}/${db} (${runtime_key})"
 
-  role_exists="$(psql_admin -Atq --set=role="$role" -c "SELECT 1 FROM pg_roles WHERE rolname = :'role'")"
-  db_exists="$(psql_admin -Atq --set=db="$db" -c "SELECT 1 FROM pg_database WHERE datname = :'db'")"
+  role_exists="$(psql_admin -Atq -c "SELECT 1 FROM pg_roles WHERE rolname = '$role'")"
+  db_exists="$(psql_admin -Atq -c "SELECT 1 FROM pg_database WHERE datname = '$db'")"
 
   if [[ "$db_exists" == 1 ]]; then
-    owner="$(psql_admin -Atq --set=db="$db" -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = :'db'")"
+    owner="$(psql_admin -Atq -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = '$db'")"
     [[ "$owner" == "$role" ]] || fail "existing database ${db} is owned by ${owner}, not ${role}; refusing ownership or data changes"
     [[ "$role_exists" == 1 ]] || fail "existing database ${db} has no matching role ${role}; refusing to alter ownership"
     return 0
@@ -65,14 +65,20 @@ bootstrap_one() {
       --host="$POSTGRES_HOST" --port="$PGPORT" --username="$POSTGRES_USER" \
       --dbname=postgres --set=role="$role" <<'SQL'
 \getenv pw DB_ROLE_PASSWORD
+\o /dev/null
 SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'pw')
-WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role');
+\gexec
+\o
 SQL
   fi
 
   psql_admin --set=db="$db" --set=role="$role" <<'SQL'
+\o /dev/null
 SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
-WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db');
+\gexec
+\o
 SQL
 }
 
