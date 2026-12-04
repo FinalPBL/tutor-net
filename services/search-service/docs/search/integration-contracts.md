@@ -15,7 +15,7 @@ the same revision always denotes the same full fragment, including removals.
 | Source | Producer | Topic | Event type | Snapshot |
 |---|---|---|---|---|
 | PROFILE | profile-service | search.profile.v1 | search.profile.snapshot | visible, fullName, bio, areaIds, modes, rates |
-| SKILLS | skill-service | search.skills.v1 | search.skills.snapshot | capabilities: subjectId, gradeIds, skillIds |
+| SKILLS | skill-service | search.skills.v1 | search.skills.snapshot | capabilities: subjectId, gradeIds; top-level independent skillIds |
 | AVAILABILITY | scheduling-service | search.availability.v1 | search.availability.snapshot | windows: start, end (UTC instants) |
 | REPUTATION | review-service | search.reputation.v1 | search.reputation.snapshot | averageRating (nullable), reviewCount |
 | OPPORTUNITY | marketplace-service | search.opportunity.v1 | search.opportunity.snapshot | status, title, subjectId, gradeId, areaIds, modes, budget, preferredWindows, createdAt, expiresAt |
