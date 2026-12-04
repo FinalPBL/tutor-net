@@ -4,6 +4,7 @@ import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
 import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
+import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
 import com.tutornet.skill.domain.Subject;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,16 +23,23 @@ public class SubjectService implements SubjectServicePort {
     private final SubjectRepositoryPort repository;
     private final Clock clock;
     private final Optional<SkillEventPublisher> events;
+    private final Optional<TutorCapabilityRepositoryPort> capabilities;
 
     public SubjectService(SubjectRepositoryPort repository, Clock clock) {
         this(repository, clock, Optional.empty());
     }
 
-    @Autowired
     public SubjectService(SubjectRepositoryPort repository, Clock clock, Optional<SkillEventPublisher> events) {
+        this(repository, clock, events, Optional.empty());
+    }
+
+    @Autowired
+    public SubjectService(SubjectRepositoryPort repository, Clock clock, Optional<SkillEventPublisher> events,
+            Optional<TutorCapabilityRepositoryPort> capabilities) {
         this.repository = repository;
         this.clock = clock;
         this.events = events;
+        this.capabilities = capabilities;
     }
 
     @Override
@@ -71,6 +79,10 @@ public class SubjectService implements SubjectServicePort {
         Subject saved = repository.save(subject);
         events.ifPresent(
                 e -> e.publish("skill.subject.updated", saved.getId().toString(), Map.of("subjectId", saved.getId())));
+        if (active != null) {
+            capabilities.ifPresent(r -> r.findBySubjectId(saved.getId())
+                    .forEach(c -> events.ifPresent(e -> e.publishSearchSnapshot(c))));
+        }
         return saved;
     }
 

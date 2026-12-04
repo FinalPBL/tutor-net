@@ -1,6 +1,10 @@
 package com.tutornet.skill.adapter.out.messaging;
 
 import com.tutornet.skill.application.port.out.SkillEventPublisher;
+import com.tutornet.skill.application.port.out.GradeRepositoryPort;
+import com.tutornet.skill.application.port.out.SkillRepositoryPort;
+import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
+import com.tutornet.skill.domain.EntityStatus;
 import com.tutornet.skill.adapter.out.persistence.entity.SearchTutorRevisionEntity;
 import com.tutornet.skill.adapter.out.persistence.repository.SearchTutorRevisionRepository;
 import com.tutornet.skill.domain.TutorCapability;
@@ -19,12 +23,23 @@ public class SkillOutboxEventPublisher implements SkillEventPublisher {
     private final OutboxService outbox;
     private final EventEnvelopeFactory envelopes;
     private final SearchTutorRevisionRepository revisions;
+    private final SubjectRepositoryPort subjects;
+    private final GradeRepositoryPort grades;
+    private final SkillRepositoryPort skills;
 
-    public SkillOutboxEventPublisher(OutboxService outbox, EventEnvelopeFactory envelopes,
-            SearchTutorRevisionRepository revisions) {
+    public SkillOutboxEventPublisher(
+            OutboxService outbox,
+            EventEnvelopeFactory envelopes,
+            SearchTutorRevisionRepository revisions,
+            SubjectRepositoryPort subjects,
+            GradeRepositoryPort grades,
+            SkillRepositoryPort skills) {
         this.outbox = outbox;
         this.envelopes = envelopes;
         this.revisions = revisions;
+        this.subjects = subjects;
+        this.grades = grades;
+        this.skills = skills;
     }
 
     @Override
@@ -40,11 +55,16 @@ public class SkillOutboxEventPublisher implements SkillEventPublisher {
         revisions.saveAndFlush(revision);
         var pairs = new ArrayList<Map<String, Object>>();
         capability.getTeachingPairs().stream()
+                .filter(pair -> subjects.findById(pair.getSubjectId()).map(s -> s.getStatus() == EntityStatus.ACTIVE).orElse(false))
+                .filter(pair -> grades.findById(pair.getGradeId()).map(g -> g.getStatus() == EntityStatus.ACTIVE).orElse(false))
                 .sorted(Comparator.comparing((com.tutornet.skill.domain.TeachingPair p) -> p.getSubjectId().toString())
                         .thenComparing(p -> p.getGradeId().toString()))
                 .forEach(pair -> pairs.add(Map.of(
                         "subjectId", pair.getSubjectId(), "gradeIds", List.of(pair.getGradeId()))));
-        var skillIds = capability.getSkillIds().stream().sorted().toList();
+        var skillIds = capability.getSkillIds().stream()
+                .filter(id -> skills.findById(id).map(s -> s.getStatus() == EntityStatus.ACTIVE).orElse(false))
+                .sorted()
+                .toList();
         outbox.enqueue("search.skills.v1", capability.getTutorUserId().toString(), envelopes.create(
                 "search.skills.snapshot", 1, null, Map.of(
                         "id", capability.getTutorUserId(),

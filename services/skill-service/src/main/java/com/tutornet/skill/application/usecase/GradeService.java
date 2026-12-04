@@ -4,6 +4,7 @@ import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.in.GradeServicePort;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.application.port.out.SkillEventPublisher;
+import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
 import com.tutornet.skill.domain.Grade;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,16 +23,23 @@ public class GradeService implements GradeServicePort {
     private final GradeRepositoryPort repository;
     private final Clock clock;
     private final Optional<SkillEventPublisher> events;
+    private final Optional<TutorCapabilityRepositoryPort> capabilities;
 
     public GradeService(GradeRepositoryPort repository, Clock clock) {
         this(repository, clock, Optional.empty());
     }
 
-    @Autowired
     public GradeService(GradeRepositoryPort repository, Clock clock, Optional<SkillEventPublisher> events) {
+        this(repository, clock, events, Optional.empty());
+    }
+
+    @Autowired
+    public GradeService(GradeRepositoryPort repository, Clock clock, Optional<SkillEventPublisher> events,
+            Optional<TutorCapabilityRepositoryPort> capabilities) {
         this.repository = repository;
         this.clock = clock;
         this.events = events;
+        this.capabilities = capabilities;
     }
 
     @Override
@@ -83,6 +91,10 @@ public class GradeService implements GradeServicePort {
         Grade saved = repository.save(grade);
         events.ifPresent(
                 e -> e.publish("skill.grade.updated", saved.getId().toString(), Map.of("gradeId", saved.getId())));
+        if (active != null) {
+            capabilities.ifPresent(r -> r.findByGradeId(saved.getId())
+                    .forEach(c -> events.ifPresent(e -> e.publishSearchSnapshot(c))));
+        }
         return saved;
     }
 

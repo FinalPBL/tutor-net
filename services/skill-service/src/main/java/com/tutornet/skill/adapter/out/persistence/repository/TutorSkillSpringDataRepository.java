@@ -11,5 +11,7 @@ public interface TutorSkillSpringDataRepository extends JpaRepository<TutorSkill
 
     List<TutorSkillJpaEntity> findByTutorUserId(UUID tutorUserId);
 
+    List<TutorSkillJpaEntity> findBySkillId(UUID skillId);
+
     void deleteByTutorUserId(UUID tutorUserId);
 }
