@@ -1,5 +1,6 @@
 package com.tutornet.review.feature;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -11,8 +12,28 @@ import com.tutornet.review.platform.persistence.inbox.InboxService;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
 
 class SchedulingSessionCompletedConsumerTest {
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(ConsumerConfiguration.class)
+            .withPropertyValues("platform.messaging.kafka.enabled=true");
+
+    @Test
+    void consumerStaysInactiveWhenInboxCapabilityIsDisabled() {
+        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=false").run(context ->
+                assertThat(context).doesNotHaveBean(SchedulingSessionCompletedConsumer.class));
+    }
+
+    @Test
+    void consumerActivatesOnlyWhenInboxCapabilityIsEnabled() {
+        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=true").run(context ->
+                assertThat(context).hasSingleBean(SchedulingSessionCompletedConsumer.class));
+    }
+
     @Test
     void acceptsContractEnvelopeAndDelegatesThroughInbox() {
         InboxService inbox = mock(InboxService.class);
@@ -42,5 +63,24 @@ class SchedulingSessionCompletedConsumerTest {
         assertThatThrownBy(() -> consumer.consume(new ConsumerRecord<>("scheduling.events.v1", 0, 0L, "x", json)))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(inbox);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @Import(SchedulingSessionCompletedConsumer.class)
+    static class ConsumerConfiguration {
+        @Bean
+        ObjectMapper objectMapper() {
+            return new ObjectMapper();
+        }
+
+        @Bean
+        JdbcCompletedSessionEligibility projection() {
+            return mock(JdbcCompletedSessionEligibility.class);
+        }
+
+        @Bean
+        InboxService inbox() {
+            return mock(InboxService.class);
+        }
     }
 }
