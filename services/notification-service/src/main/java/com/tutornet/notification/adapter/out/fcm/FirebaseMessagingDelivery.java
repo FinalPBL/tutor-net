@@ -4,7 +4,9 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.tutornet.notification.application.port.out.PushDeliveryPort;
 import com.tutornet.notification.application.port.out.PushTokenStore;
 import com.tutornet.notification.domain.Notification;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,9 +30,19 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
         this.tokens = tokens;
         this.projectId = properties.projectId();
         try {
-            this.credentials = GoogleCredentials.getApplicationDefault().createScoped(List.of(SCOPE));
+            this.credentials = loadCredentials(properties).createScoped(List.of(SCOPE));
         } catch (IOException e) {
             throw new IllegalStateException("Firebase ADC/WIF credentials are unavailable", e);
+        }
+    }
+
+    private static GoogleCredentials loadCredentials(FirebaseProperties properties) throws IOException {
+        String credentialsFile = properties.credentialsFile();
+        if (credentialsFile == null || credentialsFile.isBlank()) {
+            return GoogleCredentials.getApplicationDefault();
+        }
+        try (InputStream input = new FileInputStream(credentialsFile)) {
+            return GoogleCredentials.fromStream(input);
         }
     }
 
