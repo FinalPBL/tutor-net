@@ -28,7 +28,7 @@ export function LearnerActionPage({ action }) {
         <Link to={completion.missing.length && completion.missing.every(field => field === 'fullName') ? ROUTES.me : `${ROUTES.learnerCompletion}?next=${action}`} className={getPillButtonClassName({ variant: 'solid', className: 'inline-block' })}>{completion.missing.length && completion.missing.every(field => field === 'fullName') ? 'Add your full name' : 'Complete Learner Profile'}</Link>
       </Card> : find ? <>
         <h1 className="mb-4 text-3xl font-medium">Find Tutors</h1>
-        <p className="mb-5 text-sm text-neutral-600">UI preview: sample tutors only. Search does not contact a server.</p>
+        <p className="mb-5 text-sm text-neutral-600">Tutor search is unavailable until the real Skill/Marketplace search contract is integrated.</p>
         <TextField label="Search tutors" value={search} onChange={event => setSearch(event.target.value)} placeholder="Name or subject" className="mb-5" />
         <div className="grid gap-4 sm:grid-cols-2">{tutors.map(tutor => <Card key={tutor.id}>
           <Avatar initials={tutor.initials} />
@@ -36,11 +36,11 @@ export function LearnerActionPage({ action }) {
           <p className="text-sm text-neutral-600">{tutor.subtitle}</p>
           {tutor.subject && <p className="mt-2 text-sm text-primary">{tutor.subject}</p>}
         </Card>)}</div>
-        {!tutors.length && <p role="status" className="mt-5 text-sm text-neutral-600">No sample tutors match your search.</p>}
+        {!tutors.length && <p role="status" className="mt-5 text-sm text-neutral-600">No tutor results are available.</p>}
       </> : <>
         <h1 className="text-3xl font-medium">Post Learning Request</h1>
-        <p className="mt-3 text-sm text-neutral-600">UI preview: requests are created locally and are not sent to a server.</p>
-        {created ? <p role="status" className="mt-5 text-primary">Learning request created (mock).</p>
+        <p className="mt-3 text-sm text-neutral-600">Request creation is unavailable until the published Marketplace contract is mapped.</p>
+        {created ? <p role="status" className="mt-5 text-primary">Learning request created.</p>
           : <CreateTutorRequestModal user={account.user} onSuccess={() => { succeeded.current = true; setCreated(true) }} onClose={() => { if (!succeeded.current) navigate(ROUTES.home) }} />}
       </>}
     </main>

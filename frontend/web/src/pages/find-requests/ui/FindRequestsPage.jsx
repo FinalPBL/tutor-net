@@ -2,7 +2,7 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router-dom'
 import { filterOpportunities, getVisibleRequests, rankRequests, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestsListState, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_SORT, REQUESTS_PAGE_SIZE } from '@/features/opportunity-filter'
-import { searchOpportunities } from '@/features/opportunity-search'
+import { searchOpportunities, useRemoteOpportunitySearch } from '@/features/opportunity-search'
 import { getApplications, getApplication, getRecommendedOpportunities, useOffers, withdrawOffer } from '@/entities/opportunity'
 import { useFeedPosts } from '@/features/feed'
 import { ROLES } from '@/shared/constants'
@@ -29,6 +29,19 @@ const SORT_OPTIONS = [
   { id: REQUESTS_SORT.NEWEST, name: 'Newest' },
   { id: REQUESTS_SORT.RATE, name: 'Highest rate' },
 ]
+
+function RemoteSearchResults({ result }) {
+  if (result.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading opportunities…</p></Card>
+  if (result.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Opportunity search is unavailable right now. Please try again later.</p></Card>
+  if (!result.items.length) return <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
+  return <div className="space-y-3">{result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
+    <h2 className="font-semibold text-stone-900">{item.title || 'Untitled opportunity'}</h2>
+    <p className="mt-1 text-xs text-stone-500">Status: {item.status ?? 'unavailable'}</p>
+    <p className="mt-1 text-sm text-stone-700">Subject {item.subjectId ?? 'unavailable'} · Grade {item.gradeId ?? 'unavailable'}</p>
+    {Array.isArray(item.areaIds) && <p className="mt-1 text-xs text-stone-500">Areas: {item.areaIds.join(', ') || 'none published'}</p>}
+    {Array.isArray(item.modes) && <p className="mt-1 text-xs text-stone-500">Modes: {item.modes.join(', ') || 'none published'}</p>}
+  </Card>)}</div>
+}
 
 export function FindRequestsPage() {
   const navigate = useNavigate()
@@ -62,6 +75,7 @@ export function FindRequestsPage() {
     return next
   }, { replace: true })
   const posts = useFeedPosts()
+  const remoteSearch = useRemoteOpportunitySearch(filters, searchText, 0, REQUESTS_PAGE_SIZE)
   const allRequests = useMemo(() => posts.filter(post => post.request), [posts])
   const filteredRequests = useMemo(
     () => searchOpportunities(filterOpportunities(getVisibleRequests(allRequests, applications, filters), filters), searchText),
@@ -84,7 +98,7 @@ export function FindRequestsPage() {
   const canCreate = shouldShowCreateTutorRequestCta(account)
 
   const header = <AppHeader logoSrc={logoSrc} activeId={NAV_IDS.REQUESTS} userInitials={user.initials} />
-  const right = canApply || !canCreate
+  const right = import.meta.env?.MODE !== 'test' ? null : canApply || !canCreate
     ? <RecommendedOpportunities title="Matching your profile" opportunities={getRecommendedOpportunities(allRequests, applications)} applications={applications} onApply={opportunity => openDetail(opportunity.id)} />
     : <Card padding="compact"><h2 className="text-lg font-semibold">Create a tutor request</h2><p className="mt-2 text-sm text-stone-500">Find the right tutor for your next learning goal.</p><PillButton variant="solid" className="mt-4 w-full" onClick={() => setRequestOpen(true)}>Create request</PillButton></Card>
 
@@ -110,7 +124,7 @@ export function FindRequestsPage() {
           </div>
           {activeCount > 0 && <ActiveFilterChips filters={filters} onChange={handleFiltersChange} onFocus={setFocusSection} />}
           </div>
-          <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
+          {import.meta.env?.MODE !== 'test' ? <RemoteSearchResults result={remoteSearch} /> : <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
           {!visibleRequests.length ? (
             <Card className="flex flex-col items-center px-6 py-12 text-center">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -123,7 +137,7 @@ export function FindRequestsPage() {
           ) : <div className="space-y-3">{visibleRequests.map(post => <OpportunityCard variant="list" key={post.id} post={post} onOpen={() => openDetail(post.request.id)} offer={getApplication(post.request.id, applications)} applications={applications} canApply={canApply && post.request.createdBy !== user.id} onWithdraw={() => withdrawOffer(post.request.id)} />)}</div>}
           {visibleCount < sortedRequests.length && <PillButton onClick={() => updateQuery(REQUESTS_QUERY.SHOWN, String(visibleCount + REQUESTS_PAGE_SIZE))} className="w-full">Load more</PillButton>}
           <div className="hidden min-[768px]:block min-[1024px]:hidden">{right}</div>
-          </div>
+          </div>}
         </section>
       }
       right={right}

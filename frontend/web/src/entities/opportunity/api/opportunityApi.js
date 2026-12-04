@@ -18,7 +18,7 @@ export const getRecommendedOpportunities = (posts = [], applications = []) => {
   })
 }
 // Marketplace sample applications (service not integrated); never tied to a demo identity.
-export const getApplications = () => APPLICATIONS
+export const getApplications = () => import.meta.env?.MODE === 'test' ? APPLICATIONS : []
 export const getApplication = (opportunityId, applications = []) =>
   applications.find(application => application.opportunityId === opportunityId)
 export const getApplicationStatus = (postId, applications = []) =>

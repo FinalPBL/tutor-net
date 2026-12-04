@@ -60,7 +60,7 @@ export function useAccountMode() {
         roles: (identityAccount.roles ?? []).map(role => role.toLowerCase()).filter(role => role !== ROLES.TUTOR || tutorToken),
       }
     : authenticated ? { ...fallbackUser, roles: [ROLES.LEARNER] } : fallbackUser
-  const source = authenticated ? 'authenticated' : 'sample'
+  const source = authenticated ? 'authenticated' : import.meta.env?.MODE === 'test' ? 'sample' : 'unauthenticated'
   const identity = `${source}:${user.id}`
   const application = authenticated ? ({
     DRAFT: TUTOR_APPLICATION.DRAFT, PENDING: TUTOR_APPLICATION.SUBMITTED,

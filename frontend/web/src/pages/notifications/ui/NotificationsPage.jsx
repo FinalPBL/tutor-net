@@ -1,7 +1,7 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
-import { useNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead } from '@/entities/notification'
+import { useNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead, loadRemoteNotifications } from '@/entities/notification'
 import { getApplications, getRecommendedOpportunities, useOffers } from '@/entities/opportunity'
 import { useConversations, openOpportunityConversation } from '@/entities/conversation'
 import { useFeedPosts } from '@/features/feed'
@@ -22,6 +22,10 @@ import './notifications.css'
 export function NotificationsPage() {
   const user = getCurrentUser()
   const notifications = useNotifications()
+  const [loadError, setLoadError] = useState('')
+  useEffect(() => {
+    loadRemoteNotifications().catch(() => setLoadError('Notifications are temporarily unavailable.'))
+  }, [])
   const applications = useOffers(getApplications())
   const posts = useFeedPosts()
   const conversations = useConversations()
@@ -41,10 +45,10 @@ export function NotificationsPage() {
   }
   function open(item, view) {
     if (view.conversation) openConversation(item, view)
-    else {
+    else if (view.post) {
       setNotificationRead(item.id, user.id)
       navigate(ROUTES.opportunityDetail(view.post.request.id), { state: { origin: 'notifications' } })
-    }
+    } else setNotificationRead(item.id, user.id)
   }
 
   return <div className="notifications-page">
@@ -60,6 +64,7 @@ export function NotificationsPage() {
           <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
           <button type="button" className="notifications-mark-all" disabled={!unread} onClick={() => markAllNotificationsRead(user.id)}>Mark all as read</button>
         </header>
+        {loadError && <p role="alert" className="px-5 py-3 text-sm text-red-700">{loadError}</p>}
         <div className="notifications-tabs" role="tablist" aria-label="Notification filters" onKeyDown={handleTabKeyDown}>
           {['all', 'unread'].map(value => <button type="button" key={value} role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => setTab(value)}>{value === 'all' ? 'All' : `Unread (${unread})`}</button>)}
         </div>
@@ -76,17 +81,19 @@ export function NotificationsPage() {
                     {view && <span className={`notification-type-icon ${view.post ? 'is-accepted' : ''}`} aria-hidden="true">{view.post ? <CheckIcon size="small" /> : <MessageIcon size="small" />}</span>}
                   </div>
                   <div className="min-w-0 flex-1">
-                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.post
-                      ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
+                    {view ? <button type="button" className="notification-content" onClick={() => open(item, view)}>{view.remote
+                      ? view.text
+                      : view.post
+                        ? <>Your application for <strong>{view.post.request.title}</strong> was accepted by <strong>{view.actor.name}</strong>.</>
                       : <><strong>{view.actor.name}</strong> sent you a message.</>}</button> : <p className="text-sm text-stone-600">This notification’s content is no longer available.</p>}
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
                       <time dateTime={item.createdAt} title={`${formatMessageDate(item.createdAt)} · ${formatMessageTime(item.createdAt)} (Vietnam time)`}>{formatConversationDate(item.createdAt)}</time>
                       {!item.isRead && <span className="font-semibold text-primary">Unread</span>}
                     </div>
                     <div className="notification-actions">
-                      {view && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
+                      {view?.action && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
                       {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
-                      <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>
+                      {(!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
                     </div>
                   </div>
                 </li>
