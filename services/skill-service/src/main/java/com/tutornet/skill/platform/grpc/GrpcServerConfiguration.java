@@ -19,7 +19,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.cert.X509Certificate;
-import java.util.Objects;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import javax.net.ssl.SSLSession;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -147,9 +149,20 @@ public class GrpcServerConfiguration {
                 if (file == null || file.isBlank() || !Files.isRegularFile(Path.of(file)))
                     throw new ConfigurationException("gRPC TLS material is required when the listener is enabled.");
             }
-            if (p.allowedClientIdentity() == null || p.allowedClientIdentity().isBlank())
+            if (allowedClientIdentities(p.allowedClientIdentity()).isEmpty())
                 throw new ConfigurationException("gRPC client identity is required when the listener is enabled.");
         }
+    }
+
+    static Set<String> allowedClientIdentities(String configured) {
+        if (configured == null || configured.isBlank()) return Set.of();
+        Set<String> identities = Arrays.stream(configured.split(",", -1))
+                .map(String::trim)
+                .collect(Collectors.toUnmodifiableSet());
+        if (identities.stream().anyMatch(String::isBlank)) {
+            throw new ConfigurationException("gRPC client identity entries must not be blank.");
+        }
+        return identities;
     }
 
     public static final class AuthorizationInterceptor implements ServerInterceptor {
@@ -165,7 +178,7 @@ public class GrpcServerConfiguration {
         public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(
                 ServerCall<ReqT, RespT> call, Metadata headers, ServerCallHandler<ReqT, RespT> next) {
             String identity = certificateIdentity(call.getAttributes());
-            if (!Objects.equals(identity, properties.allowedClientIdentity())) {
+            if (!allowedClientIdentities(properties.allowedClientIdentity()).contains(identity)) {
                 metrics.authorizationFailure();
                 call.close(Status.PERMISSION_DENIED.withDescription("Caller is not authorized."), new Metadata());
                 return new ServerCall.Listener<>() {};
