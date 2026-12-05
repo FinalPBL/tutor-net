@@ -140,6 +140,9 @@ subscription-client:
   enabled: ${SUBSCRIPTION_ENABLED:false}
   base-url: ${SUBSCRIPTION_BASE_URL:}
 
+matching:
+  search-base-url: ${SEARCH_BASE_URL:}
+
 tutornet:
   grpc:
     skill:

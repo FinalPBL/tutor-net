@@ -71,7 +71,7 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
         return newTransaction.execute(status -> {
             var row = repository.findForUpdateByUserIdAndRequestIdAndResourceTypeAndResourceId(
                     userId, requestId, resourceType, resourceId).orElseThrow();
-            if (!row.fenced() || row.committed() || row.getStatus() == QuotaCompensationJpaEntity.Status.COMPLETED
+            if (row.committed() || row.getStatus() == QuotaCompensationJpaEntity.Status.COMPLETED
                     || row.leaseActive(at)) return null;
             row.claim(at);
             repository.saveAndFlush(row);

@@ -89,9 +89,13 @@ public class ProfileSearchExportService {
                 value = revision.currentRevision();
             }
             try {
+                var profileSnapshot = new LinkedHashMap<String, Object>();
+                profileSnapshot.put("id", userId);
+                profileSnapshot.put("revision", value);
+                profileSnapshot.put("snapshot", snapshot(userId));
                 created.add(new SearchProfileExportItemEntity(
                         UUID.randomUUID(), snapshotId, ordinal++, userId, value,
-                        json.writeValueAsString(snapshot(userId))));
+                        json.writeValueAsString(profileSnapshot)));
             } catch (Exception e) {
                 throw new ApiException(500, "EXPORT_SERIALIZATION_FAILED", "Could not serialize profile snapshot");
             }

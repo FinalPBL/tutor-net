@@ -119,6 +119,7 @@ public class OfferService implements OfferServicePort {
         }
         opportunity.close(now);
         opportunities.save(opportunity);
+        events.opportunitySnapshot(opportunity);
         LearningRelationship relationship =
                 relationships.save(LearningRelationship.from(ids.get(), opportunity, chosen, now));
         events.offerAccepted(opportunity, chosen, relationship);
