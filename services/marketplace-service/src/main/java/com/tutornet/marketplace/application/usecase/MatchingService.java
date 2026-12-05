@@ -2,50 +2,44 @@ package com.tutornet.marketplace.application.usecase;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tutornet.marketplace.application.port.out.MatchingActorPort;
+import com.tutornet.marketplace.application.port.out.TutorSearchPort;
 import com.tutornet.marketplace.domain.TutoringOpportunity;
-import com.tutornet.marketplace.platform.configuration.MatchingProperties;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 public class MatchingService {
-    private final RestClient client;
-    private final MatchingProperties properties;
+    private final TutorSearchPort tutorSearch;
+    private final MatchingActorPort actor;
     private final OpportunityService opportunities;
     private final ObjectMapper objectMapper;
 
     public MatchingService(
-            RestClient platformRestClient,
-            MatchingProperties properties,
+            TutorSearchPort tutorSearch,
+            MatchingActorPort actor,
             OpportunityService opportunities,
             ObjectMapper objectMapper) {
-        this.client = platformRestClient;
-        this.properties = properties;
+        this.tutorSearch = tutorSearch;
+        this.actor = actor;
         this.opportunities = opportunities;
         this.objectMapper = objectMapper;
     }
 
     public Map<String, Object> recommend(UUID opportunityId, int limit) {
-        String bearer = bearerToken();
+        String bearer = actor.learnerBearerToken();
         JsonNode opportunity = opportunityNode(opportunities.get(opportunityId));
         if (!"OPEN".equals(text(opportunity, "status"))) return response(List.of(), List.of(), "marketplace");
 
         List<String> unavailable = unavailableReasons(opportunity);
         if (opportunity.path("feeAmount").isNumber()) unavailable.add("FEE_CURRENCY_UNAVAILABLE");
 
-        JsonNode page = searchTutors(opportunity, bearer);
+        JsonNode page = tutorSearch.search(opportunity, bearer);
         List<Map<String, Object>> matches = new ArrayList<>();
         for (JsonNode candidate : page.path("items")) {
             if (!eligible(candidate, opportunity)) continue;
@@ -61,21 +55,6 @@ public class MatchingService {
         return response(matches.stream().limit(limit).toList(), unavailable, "marketplace,search");
     }
 
-    private JsonNode searchTutors(JsonNode opportunity, String bearer) {
-        if (properties.searchBaseUrl().isBlank()) throw new MatchingDependencyUnavailableException("search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(properties.searchBaseUrl() + "/api/v1/search/tutors")
-                .queryParam("subjectId", text(opportunity, "subjectId"))
-                .queryParam("gradeId", text(opportunity, "gradeId"))
-                .queryParam("size", 100).queryParam("sort", "id");
-        String mode = text(opportunity, "teachingMode");
-        if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
-        try {
-            return client.get().uri(uri.build(true).toUri()).header(HttpHeaders.AUTHORIZATION, bearer)
-                    .retrieve().body(JsonNode.class);
-        } catch (RuntimeException ex) {
-            throw new MatchingDependencyUnavailableException("search", ex);
-        }
-    }
 
     static boolean eligible(JsonNode candidate, JsonNode opportunity) {
         if (!ownerFactsAvailable(candidate)) return false;
@@ -194,13 +173,4 @@ public class MatchingService {
         return value.isValueNode() ? value.asText() : "";
     }
 
-    private static String bearerToken() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (!(authentication instanceof JwtAuthenticationToken jwt))
-            throw new MatchingDependencyUnavailableException("authenticated session");
-        boolean learner = authentication.getAuthorities().stream().anyMatch(a ->
-                "ROLE_LEARNER".equals(a.getAuthority()) || "LEARNER".equals(a.getAuthority()));
-        if (!learner) throw new AccessDeniedException("LEARNER role is required for matching recommendations");
-        return "Bearer " + jwt.getToken().getTokenValue();
-    }
 }
