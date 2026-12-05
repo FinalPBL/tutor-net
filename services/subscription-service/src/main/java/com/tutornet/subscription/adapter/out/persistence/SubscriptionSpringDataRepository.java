@@ -1,9 +1,9 @@
 package com.tutornet.subscription.adapter.out.persistence;
 
+import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
 
 public interface SubscriptionSpringDataRepository extends JpaRepository<SubscriptionJpaEntity, UUID> {

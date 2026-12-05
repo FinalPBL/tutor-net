@@ -27,13 +27,14 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Real PostgreSQL proof for the cancellation fence; Docker-gated and never a fake repository test. */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {
-    // This test exercises persistence only; keep production authorization fail-closed.
-    "platform.security.mode=DENY_ALL",
-    "platform.messaging.kafka.enabled=false",
-    "platform.messaging.outbox.enabled=false",
-    "platform.messaging.inbox.enabled=false"
-})
+@SpringBootTest(
+        properties = {
+            // This test exercises persistence only; keep production authorization fail-closed.
+            "platform.security.mode=DENY_ALL",
+            "platform.messaging.kafka.enabled=false",
+            "platform.messaging.outbox.enabled=false",
+            "platform.messaging.inbox.enabled=false"
+        })
 class JpaSubscriptionStorePostgresIT {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine")
@@ -70,7 +71,11 @@ class JpaSubscriptionStorePostgresIT {
                 "INSERT INTO subscription_accounts "
                         + "(id, user_id, plan, status, quota_limit, quota_consumed, started_at, quota_epoch_id, updated_at) "
                         + "VALUES (?, ?, 'FREE', 'ACTIVE', 2, 0, ?, ?, ?)",
-                subscriptionId, userId, timestamp(Instant.EPOCH), originalEpoch, timestamp(Instant.EPOCH));
+                subscriptionId,
+                userId,
+                timestamp(Instant.EPOCH),
+                originalEpoch,
+                timestamp(Instant.EPOCH));
     }
 
     @AfterEach
@@ -88,7 +93,9 @@ class JpaSubscriptionStorePostgresIT {
         UUID nextEpoch = UUID.randomUUID();
         jdbc.update(
                 "UPDATE subscription_accounts SET quota_epoch_id = ?, quota_consumed = 0, updated_at = ? WHERE id = ?",
-                nextEpoch, timestamp(recoveredAt.plusSeconds(1)), subscriptionId);
+                nextEpoch,
+                timestamp(recoveredAt.plusSeconds(1)),
+                subscriptionId);
 
         Future<Boolean> delayedConsume = executor.submit(
                 () -> store.consumeOnce(userId, requestId, recoveredAt.plusSeconds(2), new QuotaPolicy(Map.of())));

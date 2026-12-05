@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Configuration;
 
 class IdempotencyPropertiesBindingTest {
 
-    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(BindingConfiguration.class);
+    private final ApplicationContextRunner contextRunner =
+            new ApplicationContextRunner().withUserConfiguration(BindingConfiguration.class);
 
     @Test
     void bindsCanonicalConstructorWhenCompatibilityConstructorExists() {

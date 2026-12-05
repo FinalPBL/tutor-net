@@ -22,7 +22,8 @@ class JpaSubscriptionStoreTest {
         when(account.getId()).thenReturn(subscriptionId);
         when(account.getQuotaEpochId()).thenReturn(epoch);
         when(subscriptions.findLockedByUserId(user)).thenReturn(Optional.of(account));
-        when(consumptions.findBySubscriptionIdAndRequestId(subscriptionId, request)).thenReturn(Optional.empty());
+        when(consumptions.findBySubscriptionIdAndRequestId(subscriptionId, request))
+                .thenReturn(Optional.empty());
         when(consumptions.saveAndFlush(any(QuotaConsumptionJpaEntity.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -30,11 +31,16 @@ class JpaSubscriptionStoreTest {
         assertThat(store.compensateOnce(user, request, Instant.EPOCH)).isTrue();
 
         var tombstone = new java.util.concurrent.atomic.AtomicReference<QuotaConsumptionJpaEntity>();
-        verify(consumptions).saveAndFlush(argThat(entity -> { tombstone.set(entity); return true; }));
+        verify(consumptions).saveAndFlush(argThat(entity -> {
+            tombstone.set(entity);
+            return true;
+        }));
         assertThat(tombstone.get().getQuotaEpochId()).isEqualTo(epoch);
-        when(consumptions.findBySubscriptionIdAndRequestId(subscriptionId, request)).thenReturn(Optional.of(tombstone.get()));
+        when(consumptions.findBySubscriptionIdAndRequestId(subscriptionId, request))
+                .thenReturn(Optional.of(tombstone.get()));
 
-        assertThat(store.consumeOnce(user, request, Instant.EPOCH.plusSeconds(1), null)).isFalse();
+        assertThat(store.consumeOnce(user, request, Instant.EPOCH.plusSeconds(1), null))
+                .isFalse();
         verify(account, never()).consumeOne();
         verify(subscriptions, never()).save(account);
     }

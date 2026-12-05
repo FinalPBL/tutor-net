@@ -1,4 +1,4 @@
-package com.tutornet.subscription.platform.configuration;
+package com.tutornet.subscription.configuration;
 
 import com.tutornet.subscription.domain.QuotaPolicy;
 import org.springframework.context.annotation.Bean;

@@ -14,8 +14,16 @@ public final class Subscription {
     private final Instant updatedAt;
     private final UUID quotaEpochId;
 
-    private Subscription(UUID id, UUID userId, Plan plan, SubscriptionStatus status,
-                         int quotaLimit, int consumed, Instant startedAt, Instant updatedAt, UUID quotaEpochId) {
+    private Subscription(
+            UUID id,
+            UUID userId,
+            Plan plan,
+            SubscriptionStatus status,
+            int quotaLimit,
+            int consumed,
+            Instant startedAt,
+            Instant updatedAt,
+            UUID quotaEpochId) {
         this.id = id;
         this.userId = userId;
         this.plan = plan;
@@ -31,17 +39,40 @@ public final class Subscription {
         if (userId == null || plan == null || policy == null || now == null) {
             throw new IllegalArgumentException("Subscription fields are required");
         }
-        return new Subscription(UUID.randomUUID(), userId, plan, SubscriptionStatus.ACTIVE,
-                policy.limit(plan), 0, now, now, UUID.randomUUID());
+        return new Subscription(
+                UUID.randomUUID(),
+                userId,
+                plan,
+                SubscriptionStatus.ACTIVE,
+                policy.limit(plan),
+                0,
+                now,
+                now,
+                UUID.randomUUID());
     }
 
-    public static Subscription restore(UUID id, UUID userId, Plan plan, SubscriptionStatus status,
-                                       int quotaLimit, int consumed, Instant startedAt, Instant updatedAt) {
+    public static Subscription restore(
+            UUID id,
+            UUID userId,
+            Plan plan,
+            SubscriptionStatus status,
+            int quotaLimit,
+            int consumed,
+            Instant startedAt,
+            Instant updatedAt) {
         return new Subscription(id, userId, plan, status, quotaLimit, consumed, startedAt, updatedAt, null);
     }
 
-    public static Subscription restore(UUID id, UUID userId, Plan plan, SubscriptionStatus status,
-                                       int quotaLimit, int consumed, Instant startedAt, Instant updatedAt, UUID quotaEpochId) {
+    public static Subscription restore(
+            UUID id,
+            UUID userId,
+            Plan plan,
+            SubscriptionStatus status,
+            int quotaLimit,
+            int consumed,
+            Instant startedAt,
+            Instant updatedAt,
+            UUID quotaEpochId) {
         return new Subscription(id, userId, plan, status, quotaLimit, consumed, startedAt, updatedAt, quotaEpochId);
     }
 
@@ -73,18 +104,48 @@ public final class Subscription {
         if (status != SubscriptionStatus.ACTIVE) throw new SubscriptionException("Subscription is not active");
     }
 
-    private Subscription copy(Plan next, SubscriptionStatus nextStatus, int nextLimit, int nextConsumed, Instant now, UUID epoch) {
+    private Subscription copy(
+            Plan next, SubscriptionStatus nextStatus, int nextLimit, int nextConsumed, Instant now, UUID epoch) {
         return new Subscription(id, userId, next, nextStatus, nextLimit, nextConsumed, startedAt, now, epoch);
     }
 
-    public UUID id() { return id; }
-    public UUID userId() { return userId; }
-    public Plan plan() { return plan; }
-    public SubscriptionStatus status() { return status; }
-    public int remainingQuota() { return quotaLimit - consumed; }
-    public int quotaLimit() { return quotaLimit; }
-    public int consumed() { return consumed; }
-    public Instant startedAt() { return startedAt; }
-    public Instant updatedAt() { return updatedAt; }
-    public UUID quotaEpochId() { return quotaEpochId; }
+    public UUID id() {
+        return id;
+    }
+
+    public UUID userId() {
+        return userId;
+    }
+
+    public Plan plan() {
+        return plan;
+    }
+
+    public SubscriptionStatus status() {
+        return status;
+    }
+
+    public int remainingQuota() {
+        return quotaLimit - consumed;
+    }
+
+    public int quotaLimit() {
+        return quotaLimit;
+    }
+
+    public int consumed() {
+        return consumed;
+    }
+
+    public Instant startedAt() {
+        return startedAt;
+    }
+
+    public Instant updatedAt() {
+        return updatedAt;
+    }
+
+    public UUID quotaEpochId() {
+        return quotaEpochId;
+    }
 }

@@ -15,30 +15,58 @@ import java.util.UUID;
 @Entity
 @Table(name = "subscription_accounts")
 public class SubscriptionJpaEntity {
-    @Id private UUID id;
-    @Column(nullable = false, unique = true) private UUID userId;
-    @Enumerated(EnumType.STRING) @Column(nullable = false) private Plan plan;
-    @Enumerated(EnumType.STRING) @Column(nullable = false) private SubscriptionStatus status;
-    @Column(nullable = false) private int quotaLimit;
-    @Column(nullable = false) private int quotaConsumed;
-    @Column(nullable = false) private Instant startedAt;
+    @Id
+    private UUID id;
+
+    @Column(nullable = false, unique = true)
+    private UUID userId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Plan plan;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private SubscriptionStatus status;
+
+    @Column(nullable = false)
+    private int quotaLimit;
+
+    @Column(nullable = false)
+    private int quotaConsumed;
+
+    @Column(nullable = false)
+    private Instant startedAt;
+
     private Instant expiresAt;
-    @Column private UUID quotaEpochId;
-    @Column(nullable = false) private Instant updatedAt;
+
+    @Column
+    private UUID quotaEpochId;
+
+    @Column(nullable = false)
+    private Instant updatedAt;
 
     protected SubscriptionJpaEntity() {}
 
     private SubscriptionJpaEntity(Subscription s) {
-        id = s.id(); userId = s.userId(); plan = s.plan(); status = s.status();
-        quotaLimit = s.quotaLimit(); quotaConsumed = s.consumed();
-        startedAt = s.startedAt(); updatedAt = s.updatedAt();
+        id = s.id();
+        userId = s.userId();
+        plan = s.plan();
+        status = s.status();
+        quotaLimit = s.quotaLimit();
+        quotaConsumed = s.consumed();
+        startedAt = s.startedAt();
+        updatedAt = s.updatedAt();
         quotaEpochId = s.quotaEpochId();
     }
 
-    public static SubscriptionJpaEntity from(Subscription s) { return new SubscriptionJpaEntity(s); }
+    public static SubscriptionJpaEntity from(Subscription s) {
+        return new SubscriptionJpaEntity(s);
+    }
 
     public Subscription toDomain() {
-        return Subscription.restore(id, userId, plan, status, quotaLimit, quotaConsumed, startedAt, updatedAt, quotaEpochId);
+        return Subscription.restore(
+                id, userId, plan, status, quotaLimit, quotaConsumed, startedAt, updatedAt, quotaEpochId);
     }
 
     public void consumeOne() {
@@ -46,6 +74,11 @@ public class SubscriptionJpaEntity {
         else throw new IllegalStateException("Quota exhausted or subscription inactive");
     }
 
-    public UUID getId() { return id; }
-    public UUID getQuotaEpochId() { return quotaEpochId; }
+    public UUID getId() {
+        return id;
+    }
+
+    public UUID getQuotaEpochId() {
+        return quotaEpochId;
+    }
 }
