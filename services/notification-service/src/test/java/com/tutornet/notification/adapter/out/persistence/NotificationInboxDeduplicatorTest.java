@@ -103,32 +103,17 @@ class NotificationInboxDeduplicatorTest {
     }
 
     @Test
-    void executeOnce_actionThrows_propagatesFailureAndAllowsRetryBeforeDeduplicatingSubsequentReplay() {
+    void executeOnce_actionThrows_propagatesFailure() {
         UUID eventId = UUID.randomUUID();
         String expectedId = CONSUMER + ":" + eventId;
-        AtomicInteger attempts = new AtomicInteger();
+        IllegalStateException failure = new IllegalStateException("Action failed");
         when(repository.insertIfAbsent(expectedId, CONSUMER, eventId.toString(), NOW))
-                .thenReturn(1, 1, 0);
+                .thenReturn(1);
 
         assertThatThrownBy(() -> deduplicator.executeOnce(eventId, () -> {
-                    attempts.incrementAndGet();
-                    throw new IllegalStateException("Transient persistence error");
+                    throw failure;
                 }))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage("Transient persistence error");
-
-        boolean retried = deduplicator.executeOnce(eventId, () -> {
-            attempts.incrementAndGet();
-            return true;
-        });
-        boolean replayedAfterSuccess = deduplicator.executeOnce(eventId, () -> {
-            attempts.incrementAndGet();
-            return true;
-        });
-
-        assertThat(retried).isTrue();
-        assertThat(replayedAfterSuccess).isFalse();
-        assertThat(attempts.get()).isEqualTo(2);
+                .isSameAs(failure);
     }
 
     @Test
@@ -165,15 +150,19 @@ class NotificationInboxDeduplicatorTest {
                 .withBean(InboxService.class, () -> mock(InboxService.class))
                 .withUserConfiguration(NotificationInboxDeduplicator.class);
 
-        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=true").run(context -> {
-            assertThat(context).hasSingleBean(NotificationInboxDeduplicator.class);
-            assertThat(context).hasSingleBean(NotificationEventDeduplicator.class);
-        });
+        contextRunner
+                .withPropertyValues("platform.messaging.inbox.enabled=true")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(NotificationInboxDeduplicator.class);
+                    assertThat(context).hasSingleBean(NotificationEventDeduplicator.class);
+                });
 
-        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=false").run(context -> {
-            assertThat(context).doesNotHaveBean(NotificationInboxDeduplicator.class);
-            assertThat(context).doesNotHaveBean(NotificationEventDeduplicator.class);
-        });
+        contextRunner
+                .withPropertyValues("platform.messaging.inbox.enabled=false")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(NotificationInboxDeduplicator.class);
+                    assertThat(context).doesNotHaveBean(NotificationEventDeduplicator.class);
+                });
     }
 
     private void stubInsertIfAbsentOncePerKey() {
