@@ -187,3 +187,50 @@ were constructed without changing the existing PR refs or the parent branch:
 - No Maven command was run. The bounded commands prepared earlier remain the
   next gate once capacity is released; full `clean verify` is still required
   before any merge decision.
+
+## #181 local Web candidate and omissions
+
+The #181 base `ca2c52f7…` is already an ancestor of current `dev`, and
+`git cherry dev 5c05a381…` marks all 18 #181 commits `+`; no equivalent Web
+patch is integrated in current `dev`. A no-commit merge of exact provider head
+`5c05a381…` was conflict-free. The retained local merge candidate is
+`ao/tutornet-merge/pr181-candidate` at `cea5e5ce`.
+
+- The candidate changes exactly 67 Web paths (`1,158` insertions,
+  `586` deletions), with no backend paths. Its `frontend/web` tree is
+  identical to provider head `5c05a381…` and its scoped patch-id is
+  `1c9856b6…` on both the original and simulated candidate diffs.
+- `git diff --check` is not clean: four newly added fixture stores have a
+  blank line at EOF: `tests/fixtures/conversationStore.js`,
+  `notificationStore.js`, `onboardingStore.js`, and `postFixtures.js`.
+  This is a candidate merge blocker; no formatting fix was applied.
+- The fixture token in `tests/fixtures/account-menu-browser.jsx` is a benign
+  synthetic JWT with a decodable `sub`, so the specific stale-session concern
+  from #95's review is not reproduced by #181's exact head.
+- Coordinator-provided provider evidence says Web `13/13` and production
+  build `419` modules passed. Those are not local executions in this session;
+  the local candidate still requires the declared `npm test`, `npm run build`,
+  `npm run lint`, and bounded `npm run test:e2e` gates when capacity permits.
+
+### Omitted work from overlapping Web PRs
+
+These are omissions, not automatic cherry-pick recommendations:
+
+- #65 has 22 Web paths; 4 overlap #181 and 18 are omitted, including the
+  shared API client, Identity session APIs, Profile/Skill exports and
+  catalog/form validation, plus API-contract, client-auth, profile, and skill
+  integration tests. It may contain focused auth/catalog work not supplied by
+  #181.
+- #86 has 400 Web paths; 33 overlap #181 and 367 are omitted. The omitted
+  surface includes package metadata, broad profile/chat/admin/opportunity
+  adapters, many Selenium smoke flows, integration docs, and additional UI
+  features. It is too broad/conflicting for direct stacking; salvage requires
+  scoped comparison.
+- #119 has 8 Web paths; 2 overlap #181 and 6 are omitted: `package.json`,
+  `package-lock.json`, the messaging API/index, `useMessaging`, and the
+  messaging-real-mode test. This is the useful unique messaging surface to
+  compare against the existing #181 Web transport before integration.
+
+W3's independent Social Content `CONNECTIONS`-vs-`PUBLIC` contract gap and
+the queued Android verification remain separate blockers; #181 does not close
+either. No source edit, build, push, provider mutation, or merge was performed.
