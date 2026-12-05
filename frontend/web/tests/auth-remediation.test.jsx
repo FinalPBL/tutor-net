@@ -426,7 +426,7 @@ describe('real identity isolation (M-04)', () => {
     expect(user.roles).toEqual(['learner'])
     expect(user.verificationStatus).not.toBe('VERIFIED')
     expect(user.rating).toBeNull()
-    expect(resolveAccountMode({ user, source: 'sample' })).toMatchObject({ isAuthorizedTutor: false, canSwitch: false, mode: 'learner' })
+    expect(resolveAccountMode({ user, source: 'unauthenticated' })).toMatchObject({ isAuthorizedTutor: false, canSwitch: false, mode: 'learner' })
   })
   test.each([
     ['a stale demo account selection', [['access_token', realJwt], ['tutornet.mock.active-account.v1', 'tutor']]],

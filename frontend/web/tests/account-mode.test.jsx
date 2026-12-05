@@ -19,8 +19,8 @@ test('assigned tutors default to Tutor mode without a saved preference', () => {
 test('an approved application flag alone never grants tutor mode', () => {
   expect(resolve(['learner'], 'APPROVED', { preferredMode: 'tutor' })).toMatchObject({ canSwitch: false, mode: 'learner', isAuthorizedTutor: false, applicationLabel: 'View Application Details', applicationStatus: 'Approved' })
 })
-test('static sample cannot establish authorization and ignores application state', () => {
-  expect(resolve(['tutor'], 'APPROVED', { source: 'sample', preferredMode: 'tutor' })).toMatchObject({ canSwitch: false, mode: 'learner', applicationLabel: 'Become a Tutor', user: { roles: ['learner'] } })
+test('unauthenticated account cannot establish authorization or switch mode', () => {
+  expect(resolve(['tutor'], 'NONE', { source: 'unauthenticated', preferredMode: 'tutor' })).toMatchObject({ canSwitch: false, mode: 'learner', applicationLabel: 'Become a Tutor', user: { roles: ['learner'] } })
 })
 test.each(['preview', 'authenticated-account', 'authenticated-demo', 'untrusted', undefined])('source %s is never a role source (removed demo identities)', source => {
   for (const application of ['NONE', 'DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED']) {

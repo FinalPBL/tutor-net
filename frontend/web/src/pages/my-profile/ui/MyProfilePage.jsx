@@ -48,7 +48,7 @@ export function MyProfilePage() {
         <div className="flex flex-wrap items-center gap-5">
           <Avatar initials={user.initials} name={profile?.fullName ?? ''} src={avatar.src} onError={avatar.onError} onLoad={avatar.onLoad} size="profile" />
           <div className="min-w-0 flex-1"><h2 className="break-words text-2xl font-semibold">{user.name}</h2><p className="mt-1 break-all text-sm text-neutral-600">{emailText}</p>
-            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}{account.source === 'sample' ? ' (test fixture)' : ''}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}</Badge>}</div>
+            <div className="mt-3 flex flex-wrap gap-2">{user.roles.map(role => <Badge key={role}>{role.toUpperCase()}</Badge>)}<Badge>Active mode: {account.mode}</Badge>{application !== TUTOR_APPLICATION.NONE && <Badge>Application: {account.applicationStatus}</Badge>}</div>
           </div>
           {editable && !editing && <div className="flex flex-wrap gap-3">
             <PillButton className="inline-flex min-h-11 items-center gap-2 px-5" onClick={() => { setEditing(true); setUpdated(false) }}><PencilIcon size="small" />Edit Profile</PillButton>

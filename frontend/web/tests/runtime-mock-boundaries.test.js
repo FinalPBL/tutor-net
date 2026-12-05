@@ -15,3 +15,10 @@ test('onboarding production module has no test workspace or fake mutation API', 
   const source = await readFile(new URL('../src/entities/onboarding/index.js', import.meta.url), 'utf8')
   expect(source).not.toMatch(/isTestEnvironment|MockOnboarding|MockTutor|sessionStorage|ui-preview|reviewMock/)
 })
+
+test('user production consumers do not select test transport or sample identities', async () => {
+  const networkSource = await readFile(new URL('../src/entities/user/model/useRemoteNetwork.js', import.meta.url), 'utf8')
+  const accountSource = await readFile(new URL('../src/features/account-mode/model/accountMode.js', import.meta.url), 'utf8')
+  expect(networkSource).not.toMatch(/MODE|fixture|mock|demo/)
+  expect(accountSource).not.toMatch(/MODE|source === ['"]sample['"]|Test fixture/)
+})

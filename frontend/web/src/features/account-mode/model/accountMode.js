@@ -23,7 +23,6 @@ export function selectApprovedTutorMode(account) {
 }
 
 export function resolveAccountMode({ user, application = TUTOR_APPLICATION.NONE, source, preferredMode }) {
-  if (source === 'sample') application = TUTOR_APPLICATION.NONE
   // Only a real Identity session ('authenticated') is a role source. Every other source,
   // including the removed preview / demo-account ones, is a plain Learner without switching.
   const trusted = source === 'authenticated'
@@ -60,7 +59,7 @@ export function useAccountMode() {
         roles: (identityAccount.roles ?? []).map(role => role.toLowerCase()).filter(role => role !== ROLES.TUTOR || tutorToken),
       }
     : authenticated ? { ...fallbackUser, roles: [ROLES.LEARNER] } : fallbackUser
-  const source = authenticated ? 'authenticated' : import.meta.env?.MODE === 'test' ? 'sample' : 'unauthenticated'
+  const source = authenticated ? 'authenticated' : 'unauthenticated'
   const identity = `${source}:${user.id}`
   const application = authenticated ? ({
     DRAFT: TUTOR_APPLICATION.DRAFT, PENDING: TUTOR_APPLICATION.SUBMITTED,
