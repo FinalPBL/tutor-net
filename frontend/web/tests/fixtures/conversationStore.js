@@ -100,4 +100,3 @@ export function openOpportunityConversation() {
   update([{ id, participantId, folder: 'focused', unread: 0, messages: [], ...context }, ...state])
   return id
 }
-

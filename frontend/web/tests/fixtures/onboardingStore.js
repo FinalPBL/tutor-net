@@ -96,4 +96,3 @@ export function reviewMockTutorApplication(outcome) {
   if (!isTestEnvironment() || !import.meta.env.DEV || state?.tutorApplication !== TUTOR_APPLICATION.SUBMITTED || outcome !== TUTOR_APPLICATION.REJECTED) return false
   return setState({ ...state, tutorApplication: outcome, rejectionReason: 'Please clarify your teaching experience and add your education details before resubmitting.' })
 }
-

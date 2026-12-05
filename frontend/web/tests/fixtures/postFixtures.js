@@ -138,5 +138,3 @@ const FEED_POSTS = FEED_CONTENT.map(post => ({
 }))
 
 export const getFeedPosts = () => FEED_POSTS
-
-
