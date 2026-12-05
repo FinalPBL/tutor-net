@@ -1,0 +1,76 @@
+# Integration reconciliation — 2026-12-05
+
+This record is an incremental W1 evidence checkpoint. It records read-only
+GitHub/provider observations and local Git inspection; it does not authorize a
+merge and does not mark any hosted or local gate as passed.
+
+## Frozen source boundary
+
+- Current `origin/dev`: `90d66cf27929efa185f0a6d4efe8bb7fa9d00ac5`.
+- W1 worktree was clean at that SHA before this evidence file was added.
+- Baseline plan set: `f096e5fd2cf4daf8562b9a497143e29ef22c00c4`.
+- Newer delivery-doc branch: `a22640f6e617af419f8bb6433287d13728df5bd4`.
+  It changes only the controller-handoff wording in four delivery documents;
+  it does not change the merge dependency or service-ownership decisions.
+
+## Exact provider ledger
+
+The following values were read from the GitHub API on 2026-12-05. A provider
+`mergeable` value is advisory and is not a local verification result.
+
+| PR | Head SHA | Base ref / SHA | Provider state | Reviews / inline / issue comments | Checks summary |
+|---:|---|---|---|---:|---|
+| 65 | `b3b6db282fc6d4014748019334b428433e06bb9e` | `dev` / `0f483fc75a2d383820bb3f36f5ded8711b0e0606` | dirty/conflicting | 0 / 0 / 0 | failure 4, skipped 4 |
+| 70 | `c9f58c36482afa0f69d688c6b62fda1faf682e83` | `dev` / `0f483fc75a2d383820bb3f36f5ded8711b0e0606` | dirty/conflicting | 0 / 0 / 0 | failure 5, skipped 8 |
+| 86 | `5d23a4e712ae279f8a15f258bd1368c0fb57b8f2` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | no check runs returned |
+| 90 | `dbfd8ee3e30c3ae824939121f5d9b2021f8779c5` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | failure 1, skipped 3, success 4 |
+| 92 | `70e8683412e01d7b03ddc8e3a7ae805a83e32aae` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | failure 1, skipped 3, success 4 |
+| 93 | `54e49a99b08de2ebe27cfd916f34ca1a49f61bc9` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting (draft) | 0 / 0 / 0 | failure 7, skipped 3, success 5 |
+| 95 | `ac863c7190a3c566f36f3b2524e1bd97a24d2342` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 1 / 1 / 0 | failure 1, skipped 3, success 4 |
+| 99 | `816820091d2a49247f4c568a9c9ffb69573aeda4` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | failure 13, success 6 |
+| 118 | `28aa520e685d41d5249841d09f1de4c702c01101` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | failure 4, skipped 4 |
+| 119 | `2dfee3d8ea509fa302a57a6f4e1eccfe4276f5cb` | `dev` / `5b65e75896a0152e17cbc529243a15cf14153e24` | dirty/conflicting | 0 / 0 / 0 | failure 9, skipped 4 |
+| 173 | `c96085a6d6c58c41b1872db0a59fbf33bc6f25e8` | `dev` / `cbd941750ae5e5cac9568463c43d381824a89789` | unstable | 0 / 0 / 0 | failure 6, skipped 4 |
+| 180 | `c70dc8c8ea4c2e45d40cd082a32f2df70470e898` | `dev` / `98c64f01ccb29310075fef3187ef7fd892b2393b` | unstable | 0 / 0 / 0 | failure 4, skipped 4 |
+| 181 | `5c05a3816b8819c6074f530a4257846ff248ef70` | `dev` / `ca2c52f76e9f606498f07741f18372ac4ba2bc14` | unstable | 0 / 0 / 0 | failure 4, skipped 4 |
+| 183 | `15852f39e931ff0f0eb8e77b3c0fe22f0cc3f1e5` | `ao/aws-kafka-reconcile/migration-compat-forward` / `ce7c4a5d166b36185558eaf5854163db3b9b3eba` | unstable | 0 / 0 / 0 | failure 4, skipped 4 |
+| 185 | `c0ee8d77fdcc623f3f10a65beaa60cb70128b2c7` | `ao/aws-kafka-reconcile/search-snapshot-codec-parity` / `15852f39e931ff0f0eb8e77b3c0fe22f0cc3f1e5` | unstable | 0 / 0 / 0 | failure 4, skipped 4 |
+
+## Review and branch-rule evidence
+
+- #95 has one change-request review on `ac863c7190a3c566f36f3b2524e1bd97a24d2342`.
+  The inline finding is that `frontend/web/tests/fixtures/account-menu-browser.jsx`
+  must retain a benign JWT with a decodable `sub`; a plain marker makes profile
+  reads silently skip the signed-in path. This remains unresolved.
+- The other 14 PRs returned no submitted reviews, inline review comments, or
+  issue comments from the provider API at this checkpoint.
+- The hosted failure jobs for #173, #183 and #185 had zero executed steps;
+  their verification jobs were skipped. The delivery baseline separately
+  records the account-payment/spending-limit annotation. These are classified
+  as provider-blocked, not source passes.
+- The GitHub branch-protection endpoint returned HTTP 403 because the
+  repository/account plan does not expose that feature. Required branch rules
+  therefore remain unverified; no protection bypass is authorized.
+
+## Dependency stack and compatibility surface
+
+- #173 is based on an older `dev` boundary (`cbd94175…`) and is a 24-commit,
+  four-service change. It adds Marketplace migrations `V404`, `V405`, optional
+  outbox `V406`, Profile migrations `V302`/`V303`, Skill migration `V4`, and
+  Subscription migration `V5`, plus matching/quota, search-export, snapshot,
+  direct-JWKS, and startup/security tests. W2 owns its bounded local gate.
+- #183 is exactly `ce7c4a5d…` → `15852f39…`, with Search snapshot decoding,
+  strict-index mapping upgrade, and an explicit mapping-upgrade integration
+  test. It has no database migration file in its diff.
+- #185 is exactly `15852f39…` → `c0ee8d77…`, changing only Scheduling
+  dependency/configuration and application configuration. It must remain
+  stacked on #183 until the parent is reconciled.
+- No item is merge-approved. Before any merge, refresh current `dev`, re-query
+  the exact head/base, resolve the stack, inspect real review threads, and run
+  the required local equivalent gates.
+
+## Current disposition
+
+`HOLD`: no merge, no force-push, no review bypass, no worktree cleanup, no AWS
+mutation. Local verification for #173 is assigned to W2; W1 will consume only
+the exact evidence and then continue serial reconciliation.
