@@ -106,3 +106,51 @@ This is a source-selection aid, not approval to cherry-pick or merge.
 - #183 and #185 are isolated from the older conflicting PRs: Search mapping
   and snapshot codec first, then Scheduling Boot/Jackson compatibility. Keep
   their exact parent chain intact.
+
+## #183/#185 ancestry and bounded verification plan
+
+Read-only Git checks against current `dev` (`90d66cf2…`) produced:
+
+- `ce7c4a5d…` (the #183 base) **is an ancestor of current `dev`**. The
+  migration-compat-forward parent work is therefore already represented in
+  current `dev`; merging that parent branch again would duplicate history.
+- #183's `c6c4171e…` and `15852f39…` are not ancestors of current `dev` and
+  `git cherry dev ao/aws-kafka-reconcile/search-snapshot-codec-parity` marks
+  both commits `+`; no patch-equivalent integrated copy was found.
+- #185's `c0ee8d77…` is not an ancestor of current `dev` and
+  `git cherry dev ao/aws-kafka-reconcile/startup-compatibility` marks all
+  three stack commits `+`; no patch-equivalent copy was found.
+- The minimal existing-PR strategy is therefore: do not merge the old parent
+  branch; reconcile #183's two unique Search commits onto the current `dev`
+  boundary, then reconcile #185's one Scheduling commit on top of the accepted
+  Search result. This is a future integration decision, not an action taken in
+  this checkpoint.
+
+The service configuration confirms Failsafe owns integration-test execution.
+The exact bounded commands to run later from each service directory are:
+
+```text
+services/search-service> .\mvnw.cmd -U -B -ntp -Dtest=ElasticsearchIndexTest,SearchDomainTest test
+services/search-service> .\mvnw.cmd -U -B -ntp -Dit.test=ElasticsearchIndexMappingUpgradeIT verify
+services/search-service> .\mvnw.cmd -U -B -ntp clean verify
+
+services/scheduling-service> .\mvnw.cmd -U -B -ntp -Dtest=RestClientConfigurationTest,StartupConfigurationValidatorTest test
+services/scheduling-service> .\mvnw.cmd -U -B -ntp clean verify
+```
+
+These commands were selected from the checked-in test classes and Maven
+Failsafe configuration; none was executed in this reconciliation because the
+coordinator reserved the writer slots and explicitly required read-only work.
+
+## Provider rules and mergeability
+
+- GitHub REST `branches/dev/protection` and repository `rulesets` both return
+  HTTP 403 (“Upgrade to GitHub Pro or make this repository public”), so no
+  required status/check or review rule can be asserted from those endpoints.
+- GitHub GraphQL reports #173, #183, and #185 as `MERGEABLE` but
+  `UNSTABLE`, with `reviewDecision: null`. Their check contexts contain failed
+  provider-startup/security/path jobs and skipped verification jobs; this is
+  not approval or a substitute for local gates.
+
+No build, source edit, push, PR publication, or merge was performed for this
+bounded reconciliation.
