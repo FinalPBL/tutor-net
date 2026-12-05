@@ -45,6 +45,7 @@ public class MatchingService {
         List<String> unavailable = new ArrayList<>();
         if (opportunity.path("timePreferences").isMissingNode()
                 || opportunity.path("timePreferences").isEmpty()) unavailable.add("AVAILABILITY_TIMEZONE_UNAVAILABLE");
+        else unavailable.add("AVAILABILITY_EVALUATION_UNAVAILABLE");
         if (opportunity.path("feeAmount").isNumber()) unavailable.add("FEE_CURRENCY_UNAVAILABLE");
 
         JsonNode page = searchTutors(opportunity, bearer);

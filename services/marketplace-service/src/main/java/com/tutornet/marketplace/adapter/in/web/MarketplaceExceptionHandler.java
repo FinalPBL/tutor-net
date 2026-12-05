@@ -1,6 +1,7 @@
 package com.tutornet.marketplace.adapter.in.web;
 
 import com.tutornet.marketplace.domain.DomainException;
+import com.tutornet.marketplace.application.usecase.MatchingDependencyUnavailableException;
 import com.tutornet.marketplace.platform.web.error.ApiProblemFactory;
 import com.tutornet.marketplace.platform.web.error.FieldViolation;
 import com.tutornet.marketplace.platform.web.error.InfrastructureException;
@@ -38,6 +39,17 @@ public class MarketplaceExceptionHandler {
                     default -> HttpStatus.UNPROCESSABLE_CONTENT;
                 };
         return problem(status, e.code(), e.getMessage(), e.field(), request);
+    }
+
+    @ExceptionHandler(MatchingDependencyUnavailableException.class)
+    ResponseEntity<ProblemDetail> matchingDependency(
+            MatchingDependencyUnavailableException e, HttpServletRequest request) {
+        return problem(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "DEPENDENCY_UNAVAILABLE",
+                e.getMessage(),
+                null,
+                request);
     }
 
     // Backstop for races the use cases cannot see, e.g. two identical offers submitted at once.
