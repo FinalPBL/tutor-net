@@ -74,3 +74,35 @@ The following values were read from the GitHub API on 2026-12-05. A provider
 `HOLD`: no merge, no force-push, no review bypass, no worktree cleanup, no AWS
 mutation. Local verification for #173 is assigned to W2; W1 will consume only
 the exact evidence and then continue serial reconciliation.
+
+## Overlap and salvage map
+
+This is a source-selection aid, not approval to cherry-pick or merge.
+
+- #65, #86, #119, and #181 all touch Web authentication/integration surfaces;
+  #86 is the broadest change, #181 is the focused fixture-removal candidate,
+  and #119 additionally overlaps Gateway, Identity, Profile, and Messaging.
+  Compare unique commits only after the current Web gate and #95 fixture review
+  are resolved.
+- #70 and #93 overlap Social Content, Social Graph, Feed, Messaging,
+  Notification, contracts, and security/configuration. #70 is a large service
+  implementation; #93 is a broad draft E2E stack. Neither is a safe direct
+  merge candidate while conflicting.
+- #90 overlaps #173 in Marketplace migrations, security, and lifecycle work;
+  retain only behavior proved unique against the exact #173 head.
+- #92 overlaps #180 in Notification. #180 also changes Messaging and the
+  separately deployed AI-matching service, which conflicts with the Owner's
+  13-service/Marketplace-and-Social-Graph ownership decision. Its Messaging
+  and Notification work requires a split/reviewed extraction; its AI portion
+  is not mergeable by default.
+- #95 and #118 touch the same security-fixture and MiniStack surfaces. #95's
+  unresolved decodable-`sub` review must be addressed before either can be
+  treated as accepted fixture remediation.
+- #99 is a small startup-diagnostic workflow change with no service source
+  migration; it is useful only if its diagnostics are still needed after the
+  current integration harness is inspected.
+- #173 has the broadest core-service surface and all migration/security risk
+  listed above; W2's exact local gate is the controlling next input.
+- #183 and #185 are isolated from the older conflicting PRs: Search mapping
+  and snapshot codec first, then Scheduling Boot/Jackson compatibility. Keep
+  their exact parent chain intact.
