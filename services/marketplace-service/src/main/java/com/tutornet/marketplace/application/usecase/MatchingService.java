@@ -57,7 +57,7 @@ public class MatchingService {
             item.put("rankKey", List.of("subject-grade", "delivery-mode", tutorId));
             matches.add(item);
         }
-        matches.sort(Comparator.comparing(item -> (String) item.get("tutorId")));
+        sortMatches(matches);
         return response(matches.stream().limit(limit).toList(), unavailable, "marketplace,search");
     }
 
@@ -77,17 +77,60 @@ public class MatchingService {
         }
     }
 
-    private static boolean eligible(JsonNode candidate, JsonNode opportunity) {
+    static boolean eligible(JsonNode candidate, JsonNode opportunity) {
+        if (!ownerFactsAvailable(candidate)) return false;
+        return knownCriteriaMatch(candidate, opportunity);
+    }
+
+    static boolean ownerFactsAvailable(JsonNode candidate) {
+        JsonNode profile = candidate.path("profile");
+        return candidate.path("activeAccount").isBoolean()
+                && candidate.path("activeAccount").asBoolean()
+                && candidate.path("eligibleTutor").isBoolean()
+                && candidate.path("eligibleTutor").asBoolean()
+                && profile.path("visible").isBoolean();
+    }
+
+    static boolean knownCriteriaMatch(JsonNode candidate, JsonNode opportunity) {
+        JsonNode profile = candidate.path("profile");
+        if (!profile.path("visible").isBoolean() || !profile.path("visible").asBoolean()) return false;
         String subjectId = text(opportunity, "subjectId");
         String gradeId = text(opportunity, "gradeId");
         if (subjectId.isBlank() || gradeId.isBlank() || text(candidate, "id").isBlank()) return false;
+        if (opportunity.path("feeAmount").isNumber()
+                && (!profile.path("rates").isArray() || profile.path("rates").isEmpty())) return false;
+        JsonNode preferences = opportunity.path("timePreferences");
+        if (preferences.isArray() && !preferences.isEmpty()
+                && (!candidate.path("availability").path("windows").isArray()
+                        || !availabilityMatches(candidate.path("availability").path("windows"), preferences))) return false;
+        if (!locationMatches(profile.path("location"), opportunity.path("location"))) return false;
         for (JsonNode item : candidate.path("skills").path("capabilities")) {
             if (subjectId.equals(text(item, "subjectId")) && containsText(item.path("gradeIds"), gradeId)) {
                 String mode = text(opportunity, "teachingMode");
-                return "BOTH".equals(mode) || containsText(candidate.path("profile").path("modes"), mode);
+                return "BOTH".equals(mode) || containsText(profile.path("modes"), mode);
             }
         }
         return false;
+    }
+
+    private static boolean availabilityMatches(JsonNode windows, JsonNode preferences) {
+        if (!preferences.isArray() || preferences.isEmpty()) return false;
+        for (JsonNode preference : preferences) {
+            for (JsonNode window : windows) {
+                if (text(preference, "dayOfWeek").equals(text(window, "dayOfWeek"))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean locationMatches(JsonNode candidate, JsonNode opportunity) {
+        if (!opportunity.isObject() || opportunity.isEmpty()) return true;
+        if (!candidate.isObject()) return false;
+        for (String field : List.of("province", "district")) {
+            String expected = text(opportunity, field);
+            if (!expected.isBlank() && !expected.equals(text(candidate, field))) return false;
+        }
+        return true;
     }
 
     private JsonNode opportunityNode(TutoringOpportunity opportunity) {
@@ -98,6 +141,14 @@ public class MatchingService {
         node.put("gradeId", details.gradeId().toString());
         node.put("teachingMode", details.teachingMode().name());
         if (details.feeAmount() != null) node.put("feeAmount", details.feeAmount());
+        if (details.province() != null) node.put("province", details.province());
+        if (details.district() != null) node.put("district", details.district());
+        if (details.province() != null || details.district() != null) {
+            var location = objectMapper.createObjectNode();
+            if (details.province() != null) location.put("province", details.province());
+            if (details.district() != null) location.put("district", details.district());
+            node.set("location", location);
+        }
         node.set("timePreferences", objectMapper.valueToTree(details.timePreferences()));
         return node;
     }
@@ -129,9 +180,13 @@ public class MatchingService {
     static List<String> unavailableReasons(JsonNode opportunity) {
         if (opportunity.path("timePreferences").isMissingNode()
                 || opportunity.path("timePreferences").isEmpty()) {
-            return List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE");
+            return new ArrayList<>(List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE"));
         }
-        return List.of("AVAILABILITY_EVALUATION_UNAVAILABLE");
+        return new ArrayList<>(List.of("AVAILABILITY_EVALUATION_UNAVAILABLE"));
+    }
+
+    static void sortMatches(List<Map<String, Object>> matches) {
+        matches.sort(Comparator.comparing(item -> (String) item.get("tutorId")));
     }
 
     private static String text(JsonNode node, String field) {
