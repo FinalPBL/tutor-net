@@ -31,7 +31,7 @@ class MatchingEligibilityTest {
 
     @Test
     void rejectsInactiveOrIneligibleTutorEvenWhenFactsAreExplicit() throws Exception {
-        var opportunity = json.readTree("""{"subjectId":"s","gradeId":"g","teachingMode":"ONLINE"}""");
+        var opportunity = json.readTree("{\"subjectId\":\"s\",\"gradeId\":\"g\",\"teachingMode\":\"ONLINE\"}");
         var candidate = json.readTree("""
                 {"id":"t","activeAccount":false,"eligibleTutor":true,"profile":{"visible":true,"modes":["ONLINE"]},
                  "skills":{"capabilities":[{"subjectId":"s","gradeIds":["g"]}]}}
@@ -56,7 +56,7 @@ class MatchingEligibilityTest {
 
     @Test
     void rejectsKnownButMismatchedAvailability() throws Exception {
-        var opportunity = json.readTree("""{"subjectId":"s","gradeId":"g","teachingMode":"ONLINE","timePreferences":[{"dayOfWeek":"MONDAY"}]}""");
+        var opportunity = json.readTree("{\"subjectId\":\"s\",\"gradeId\":\"g\",\"teachingMode\":\"ONLINE\",\"timePreferences\":[{\"dayOfWeek\":\"MONDAY\"}]}");
         var candidate = json.readTree("""
                 {"id":"t","activeAccount":true,"eligibleTutor":true,"profile":{"visible":true,"modes":["ONLINE"]},
                  "skills":{"capabilities":[{"subjectId":"s","gradeIds":["g"]}]},"availability":{"windows":[{"dayOfWeek":"TUESDAY"}]}}
