@@ -1,27 +1,30 @@
 package com.tutornet.subscription.adapter.out.persistence;
 
-import com.tutornet.subscription.application.port.out.SubscriptionStore;
 import com.tutornet.subscription.application.port.out.QuotaUsageStore;
+import com.tutornet.subscription.application.port.out.SubscriptionStore;
 import com.tutornet.subscription.domain.QuotaPolicy;
-import java.time.Instant;
 import com.tutornet.subscription.domain.Subscription;
+import java.time.Instant;
 import java.util.UUID;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore {
     private final SubscriptionSpringDataRepository repository;
     private final QuotaConsumptionRepository consumptionRepository;
 
-    public JpaSubscriptionStore(SubscriptionSpringDataRepository repository, QuotaConsumptionRepository consumptionRepository) {
-        this.repository = repository; this.consumptionRepository = consumptionRepository;
+    public JpaSubscriptionStore(
+            SubscriptionSpringDataRepository repository, QuotaConsumptionRepository consumptionRepository) {
+        this.repository = repository;
+        this.consumptionRepository = consumptionRepository;
     }
 
     @Override
     public Subscription findByUserId(UUID userId) {
-        return repository.findByUserId(userId).orElseThrow(() -> new IllegalArgumentException("Subscription not found"))
+        return repository
+                .findByUserId(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Subscription not found"))
                 .toDomain();
     }
 
@@ -33,16 +36,16 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
     @Override
     @Transactional
     public boolean consumeOnce(UUID userId, UUID requestId, Instant at, QuotaPolicy policy) {
-        var subscription = repository.findLockedByUserId(userId)
+        var subscription = repository
+                .findLockedByUserId(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Subscription not found"));
-        try {
-            if (subscription.getQuotaEpochId() == null) throw new IllegalStateException("Quota epoch is unavailable");
-            consumptionRepository.saveAndFlush(new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
-        } catch (DataIntegrityViolationException duplicate) {
-            return consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
-                    .map(existing -> !existing.compensated())
-                    .orElseThrow(() -> new IllegalStateException("Quota request state is uncertain"));
+        var existing = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId);
+        if (existing.isPresent()) {
+            return !existing.get().compensated() && !existing.get().cancelled();
         }
+        if (subscription.getQuotaEpochId() == null) throw new IllegalStateException("Quota epoch is unavailable");
+        consumptionRepository.saveAndFlush(
+                new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
         subscription.consumeOne();
         repository.save(subscription);
         return true;
@@ -51,12 +54,23 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
     @Override
     @Transactional
     public boolean compensateOnce(UUID userId, UUID requestId, Instant at) {
-        var subscription = repository.findLockedByUserId(userId)
+        var subscription = repository
+                .findLockedByUserId(userId)
                 .orElseThrow(() -> new IllegalStateException("Subscription not found for compensation"));
-        var consumption = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
-                .orElseThrow(() -> new IllegalStateException("Quota consumption not found for compensation"));
+        var consumption = consumptionRepository
+                .findBySubscriptionIdAndRequestId(subscription.getId(), requestId)
+                .orElseGet(() -> {
+                    if (subscription.getQuotaEpochId() == null) {
+                        throw new IllegalStateException("Quota epoch is unavailable");
+                    }
+                    var cancelled = QuotaConsumptionJpaEntity.cancelled(
+                            subscription.getId(), subscription.getQuotaEpochId(), requestId, at);
+                    return consumptionRepository.saveAndFlush(cancelled);
+                });
+        if (consumption.cancelled()) return true;
         if (consumption.compensated()) return true;
-        if (subscription.getQuotaEpochId() == null || !subscription.getQuotaEpochId().equals(consumption.getQuotaEpochId())) {
+        if (subscription.getQuotaEpochId() == null
+                || !subscription.getQuotaEpochId().equals(consumption.getQuotaEpochId())) {
             throw new IllegalStateException("Quota consumption belongs to an unknown or different quota epoch");
         }
         consumption.markCompensated(at);

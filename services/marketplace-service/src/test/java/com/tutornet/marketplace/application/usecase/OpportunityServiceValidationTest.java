@@ -8,8 +8,8 @@ import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidatio
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
@@ -83,14 +83,19 @@ class OpportunityServiceValidationTest {
         when(opportunities.save(any())).thenThrow(failure);
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
         verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
-        verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
-        verify(recovery, never()).markCommitted(any(), any(), any(), any(), any());
+        verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any(), any());
+        verify(recovery, never()).markCommitted(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -103,18 +108,30 @@ class OpportunityServiceValidationTest {
         UUID requestId = UUID.randomUUID();
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
+
+        UUID attemptToken = UUID.randomUUID();
+        when(recovery.prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any()))
+                .thenReturn(attemptToken);
 
         service.create(learner, details(), requestId);
 
         var order = inOrder(recovery, quota, opportunities);
         order.verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
         order.verify(quota).consume(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any());
-        order.verify(recovery).markRemoteConsumed(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(recovery)
+                .markRemoteConsumed(
+                        eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), eq(attemptToken), any());
         order.verify(opportunities).save(any());
-        order.verify(recovery).markCommitted(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
+        order.verify(recovery)
+                .markCommitted(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), eq(attemptToken), any());
     }
 
     @Test
