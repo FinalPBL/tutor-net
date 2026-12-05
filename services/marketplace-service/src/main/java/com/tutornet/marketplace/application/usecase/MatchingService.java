@@ -42,10 +42,7 @@ public class MatchingService {
         JsonNode opportunity = opportunityNode(opportunities.get(opportunityId));
         if (!"OPEN".equals(text(opportunity, "status"))) return response(List.of(), List.of(), "marketplace");
 
-        List<String> unavailable = new ArrayList<>();
-        if (opportunity.path("timePreferences").isMissingNode()
-                || opportunity.path("timePreferences").isEmpty()) unavailable.add("AVAILABILITY_TIMEZONE_UNAVAILABLE");
-        else unavailable.add("AVAILABILITY_EVALUATION_UNAVAILABLE");
+        List<String> unavailable = unavailableReasons(opportunity);
         if (opportunity.path("feeAmount").isNumber()) unavailable.add("FEE_CURRENCY_UNAVAILABLE");
 
         JsonNode page = searchTutors(opportunity, bearer);
@@ -127,6 +124,14 @@ public class MatchingService {
         response.put("items", items);
         response.put("unavailableReasons", unavailable);
         return response;
+    }
+
+    static List<String> unavailableReasons(JsonNode opportunity) {
+        if (opportunity.path("timePreferences").isMissingNode()
+                || opportunity.path("timePreferences").isEmpty()) {
+            return List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE");
+        }
+        return List.of("AVAILABILITY_EVALUATION_UNAVAILABLE");
     }
 
     private static String text(JsonNode node, String field) {

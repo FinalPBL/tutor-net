@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -70,5 +71,16 @@ class ProfileSearchExportServiceTest {
 
         verify(items, never()).findTop500BySnapshotIdAndOrdinalGreaterThanOrderByOrdinalAsc(
                 org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void exportEnvelopeContainsStableIdRevisionAndSnapshot() {
+        UUID userId = UUID.randomUUID();
+        var envelope = ProfileSearchExportService.snapshotEnvelope(userId, 7, Map.of("visible", true));
+
+        org.assertj.core.api.Assertions.assertThat(envelope)
+                .containsEntry("id", userId)
+                .containsEntry("revision", 7L)
+                .containsEntry("snapshot", Map.of("visible", true));
     }
 }

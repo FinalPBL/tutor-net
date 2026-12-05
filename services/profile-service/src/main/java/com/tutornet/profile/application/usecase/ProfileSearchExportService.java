@@ -27,6 +27,14 @@ import tools.jackson.databind.ObjectMapper;
 public class ProfileSearchExportService {
     public record Page(UUID snapshotId, List<JsonNode> items, String nextCursor) {}
 
+    static Map<String, Object> snapshotEnvelope(UUID userId, long revision, Map<String, Object> snapshot) {
+        var envelope = new LinkedHashMap<String, Object>();
+        envelope.put("id", userId);
+        envelope.put("revision", revision);
+        envelope.put("snapshot", snapshot);
+        return envelope;
+    }
+
     private final ProfileReadStore db;
     private final ProfileQueries profiles;
     private final SearchProfileRevisionRepository revisions;
@@ -89,13 +97,9 @@ public class ProfileSearchExportService {
                 value = revision.currentRevision();
             }
             try {
-                var profileSnapshot = new LinkedHashMap<String, Object>();
-                profileSnapshot.put("id", userId);
-                profileSnapshot.put("revision", value);
-                profileSnapshot.put("snapshot", snapshot(userId));
                 created.add(new SearchProfileExportItemEntity(
                         UUID.randomUUID(), snapshotId, ordinal++, userId, value,
-                        json.writeValueAsString(profileSnapshot)));
+                        json.writeValueAsString(snapshotEnvelope(userId, value, snapshot(userId)))));
             } catch (Exception e) {
                 throw new ApiException(500, "EXPORT_SERIALIZATION_FAILED", "Could not serialize profile snapshot");
             }
