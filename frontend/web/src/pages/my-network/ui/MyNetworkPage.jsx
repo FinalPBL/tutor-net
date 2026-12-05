@@ -77,7 +77,13 @@ function RemoteNetworkView({ network }) {
   if (network.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading your network…</p></Card>
   if (network.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Your network is unavailable right now. Please try again later.</p></Card>
   const groups = [['Followers', network.followers], ['Following', network.following], ['Connections', network.connections]]
-  return <div className="space-y-4">{groups.map(([label, ids]) => <Card key={label}><h2 className={HOME_STYLES.cardTitle}>{label}</h2>{ids.length ? <ul className="mt-3 space-y-2">{ids.map(id => <li key={id} className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">{id}</li>)}</ul> : <p role="status" className="mt-3 text-sm text-stone-600">No {label.toLowerCase()} yet.</p>}</Card>)}</div>
+  return <div className="space-y-4">{groups.map(([label, ids]) => <Card key={label}><h2 className={HOME_STYLES.cardTitle}>{label}</h2>{ids.length ? <ul className="mt-3 space-y-2">{ids.map(id => <li key={id} className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700">{id}</li>)}</ul> : <p role="status" className="mt-3 text-sm text-stone-600">No {label.toLowerCase()} yet.</p>}</Card>)}
+    <Card><h2 className={HOME_STYLES.cardTitle}>People you may know</h2>
+      {network.recommendationsStatus === 'loading' && <p role="status" className="mt-3 text-sm text-stone-500">Loading recommendations…</p>}
+      {network.recommendationsStatus === 'error' && <p role="alert" className="mt-3 text-sm text-red-700">Recommendations are unavailable right now.</p>}
+      {network.recommendationsStatus === 'ready' && (network.recommendations.length ? <ul className="mt-3 space-y-2">{network.recommendations.map(id => <li key={id} className="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700"><span className="text-xs text-stone-500">Candidate ID</span><br />{id}</li>)}</ul> : <p role="status" className="mt-3 text-sm text-stone-600">No recommendations yet.</p>)}
+    </Card>
+  </div>
 }
 
 export function MyNetworkPage() {

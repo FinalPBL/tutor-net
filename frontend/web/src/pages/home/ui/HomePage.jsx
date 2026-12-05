@@ -12,6 +12,7 @@ import { HomeFeed } from '@/widgets/home-feed'
 import { HomeLayout } from '@/widgets/home-layout'
 import { HomeSidebar } from '@/widgets/home-sidebar'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
+import { Composer } from '@/widgets/home-feed/ui/Composer'
 
 function RemoteFeedState({ feed }) {
   if (feed.status === 'loading') return <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">Loading feed…</p>
@@ -64,7 +65,7 @@ export function HomePage() {
       left={<ProfileSidebar user={user} applications={applications} />}
       center={import.meta.env?.MODE === 'test'
         ? <HomeFeed user={user} userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={user} />
-        : <RemoteFeedState feed={remoteFeed} />}
+        : <div className="space-y-3"><Composer user={user} onPublished={remoteFeed.refresh} /><RemoteFeedState feed={remoteFeed} /></div>}
       right={right}
     />
     {selectedOpportunity && <ApplyOpportunityModal key={selectedOpportunity.id} opportunity={selectedOpportunity} onClose={() => setSelectedOpportunity(null)} onSubmit={submitOffer} />}

@@ -24,3 +24,9 @@ export async function listNetwork(kind, { page = 0, size = 20 } = {}, request = 
   const { data } = await request(`/api/v1/me/${kind}`, { params: { page, size } })
   return data
 }
+
+export async function listRecommendations({ size = 20 } = {}, request = api.get) {
+  if (!Number.isInteger(size) || size < 1 || size > 100) throw new Error('INVALID_SOCIAL_GRAPH_RECOMMENDATION_SIZE')
+  const { data } = await request('/api/v1/me/recommendations', { params: { size } })
+  return data
+}

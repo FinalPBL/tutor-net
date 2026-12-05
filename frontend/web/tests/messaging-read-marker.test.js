@@ -73,11 +73,13 @@ describe('Firebase read markers', () => {
     })
 
     await connection.markRead('22222222-2222-4222-8222-222222222222')
+    await connection.markRead('22222222-2222-4222-8222-222222222222')
 
     expect(firebase.setDoc).toHaveBeenCalledWith(
       { parts: [firebase.db, 'conversations', '22222222-2222-4222-8222-222222222222', 'reads', '11111111-1111-4111-8111-111111111111'] },
       { lastReadAt: 'SERVER_TIMESTAMP' },
     )
     expect(firebase.serverTimestamp).toHaveBeenCalledOnce()
+    expect(firebase.setDoc).toHaveBeenCalledOnce()
   })
 })

@@ -23,6 +23,11 @@ describe('Social Content adapters', () => {
       .rejects.toMatchObject({ code: 'UNSUPPORTED_ATTACHMENT_COUNT' })
   })
 
+  test('rejects unsupported connections-only visibility instead of silently publishing publicly', async () => {
+    await expect(publishSocialPost({ content: 'hello', visibility: 'CONNECTIONS' }))
+      .rejects.toMatchObject({ code: 'UNSUPPORTED_POST_VISIBILITY' })
+  })
+
   test('requests a signed upload URL then puts the file directly to it', async () => {
     const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {
       objectKey: 'social-content/user-1/photo.jpg',
@@ -37,6 +42,9 @@ describe('Social Content adapters', () => {
       objectKey: 'social-content/user-1/photo.jpg',
       url: 'https://storage.example/upload',
       contentType: 'image/jpeg',
+      type: 'image/jpeg',
+      size: 12,
+      name: undefined,
       expiresIn: 300,
     })
 

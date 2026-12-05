@@ -2,6 +2,8 @@
 // Covers C-01, H-01, H-03, M-01..M-04, N-01..N-03 and L-02 at unit / static-render level.
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+// These tests assert real identity isolation; do not inherit the shared fixture user API mock.
+vi.unmock('@/entities/user/api/userApi')
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return { ...actual, createBrowserRouter: () => null }

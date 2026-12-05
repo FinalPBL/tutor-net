@@ -6,5 +6,5 @@ export async function uploadMedia(file, { onProgress, signal } = {}) {
   const response = await fetch(data.url, { method: 'PUT', body: file, headers: { 'Content-Type': data.contentType }, signal })
   if (!response.ok) throw new Error(`Image upload failed (${response.status}).`)
   onProgress?.(100)
-  return { objectKey: data.objectKey, url: data.url, contentType: data.contentType, expiresIn: data.expiresIn }
+  return { objectKey: data.objectKey, url: data.url, contentType: data.contentType, type: file.type, size: file.size, expiresIn: data.expiresIn }
 }

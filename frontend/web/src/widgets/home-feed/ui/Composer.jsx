@@ -11,14 +11,13 @@ import { COMPOSER_TOKENS } from '@/widgets/home-feed/ui/composerTokens'
 
 const VISIBILITY_OPTIONS = [
   { value: POST_VISIBILITY.PUBLIC, label: 'Public' },
-  { value: POST_VISIBILITY.CONNECTIONS, label: 'Connections' },
 ]
 
-export function Composer({ user = getCurrentUser(), userInitials = user.initials, onCreateRequest }) {
+export function Composer({ user = getCurrentUser(), userInitials = user.initials, onCreateRequest, onPublished }) {
   const account = useAccountMode()
   const [toast, setToast] = useState('')
   const [requestOpen, setRequestOpen] = useState(false)
-  const model = useCreatePost(user, setToast)
+  const model = useCreatePost(user, message => { setToast(message); onPublished?.() })
   const photoRef = useRef(null)
   const documentRef = useRef(null)
   const requestTrigger = useRef(null)

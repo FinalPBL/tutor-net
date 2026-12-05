@@ -97,6 +97,7 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
   }
   let disposed = false
   let signedIn = false
+  const markedReads = new Set()
   const unsubscribeListeners = []
   const dispose = () => {
     if (disposed) return
@@ -161,8 +162,15 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
 
     const markRead = async conversationId => {
       if (!isCurrentSession() || !UUID.test(conversationId ?? '')) return
+      if (markedReads.has(conversationId)) return
+      markedReads.add(conversationId)
       const readRef = doc(db, 'conversations', conversationId, 'reads', uid)
-      await setDoc(readRef, { lastReadAt: serverTimestamp() })
+      try {
+        await setDoc(readRef, { lastReadAt: serverTimestamp() })
+      } catch (error) {
+        markedReads.delete(conversationId)
+        throw error
+      }
     }
     return { conversations: validConversations, uid, markRead, dispose: cleanupSession }
   } catch (error) {
