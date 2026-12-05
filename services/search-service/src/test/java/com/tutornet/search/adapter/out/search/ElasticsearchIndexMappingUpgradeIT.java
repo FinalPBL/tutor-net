@@ -54,7 +54,7 @@ class ElasticsearchIndexMappingUpgradeIT {
                         .path("skills")
                         .path("properties"))
                 .remove("skillIds");
-        put(client, baseUrl + "/" + indexName, oldMapping);
+        put(client, baseUrl + "/" + indexName, json.writeValueAsString(oldMapping));
         put(
                 client,
                 baseUrl + "/" + indexName + "/_doc/" + SearchFixtures.TUTOR + "?refresh=true",
@@ -104,7 +104,7 @@ class ElasticsearchIndexMappingUpgradeIT {
                         new ProjectionData.Skills(
                                 List.of(new ProjectionData.Capability(SearchFixtures.MATH, List.of(), List.of())),
                                 List.of(SearchFixtures.MATH))));
-        post(client, baseUrl + "/" + indexName + "/_refresh", Map.of());
+        assertThat(index.refreshAndCount(indexName)).isEqualTo(1);
         JsonNode after = get(json, client, baseUrl + "/" + indexName + "/_doc/" + SearchFixtures.TUTOR);
         assertThat(after.path("_source").path("profile").path("fullName").asText())
                 .isEqualTo("Existing tutor");

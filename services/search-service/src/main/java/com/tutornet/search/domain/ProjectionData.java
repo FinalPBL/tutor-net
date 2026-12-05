@@ -72,7 +72,7 @@ public sealed interface ProjectionData {
 
         public Skills {
             capabilities = bounded(capabilities);
-            skillIds = bounded(skillIds);
+            skillIds = bounded(skillIds == null ? List.of() : skillIds);
         }
     }
 

@@ -135,6 +135,17 @@ class SearchDomainTest {
     }
 
     @Test
+    void codecAcceptsLegacySkillsWithoutTopLevelSkillIds() throws Exception {
+        var json = JsonMapper.builder().build();
+        var codec = new ProjectionCodec(json);
+        var decoded = codec.decode(ProjectionSource.SKILLS, json.readTree("""
+            {"id":"00000000-0000-4000-8000-000000000001","revision":1,"snapshot":{"capabilities":[]}}
+            """));
+
+        assertThat(((ProjectionData.Skills) decoded.snapshot()).skillIds()).isEmpty();
+    }
+
+    @Test
     void windowRequiresAnIncreasingInterval() {
         assertThatThrownBy(() -> new ProjectionData.Window(Instant.EPOCH, Instant.EPOCH))
                 .isInstanceOf(IllegalArgumentException.class);
