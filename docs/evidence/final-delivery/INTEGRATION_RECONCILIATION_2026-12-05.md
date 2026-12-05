@@ -154,3 +154,36 @@ coordinator reserved the writer slots and explicitly required read-only work.
 
 No build, source edit, push, PR publication, or merge was performed for this
 bounded reconciliation.
+
+## Local non-published integration candidates
+
+Using the clean evidence tip `599c2def` as the base, local-only candidate refs
+were constructed without changing the existing PR refs or the parent branch:
+
+- #183 candidate: `ao/tutornet-merge/pr183-candidate` at `04d6f96c`, created
+  by clean cherry-picks of `c6c4171e` and `15852f39`.
+  `git diff --check` passed; the candidate has exactly the eight #183 Search
+  paths, no migration path, and no path outside `services/search-service`.
+  Its Search source tree is identical to provider head `15852f39` (`git diff`
+  exit 0), and its scoped patch-id matches the original (`6b13f234…`).
+- #185 candidate: `ao/tutornet-merge/pr185-candidate` at `3b30ac13`, created
+  by a clean cherry-pick of `c0ee8d77` on the #183 candidate.
+  `git diff --check` passed; it has exactly the two #185 Scheduling paths,
+  no migration path, and no path outside Search/Scheduling relative to the
+  evidence base. Its scoped Search+Scheduling source tree is identical to
+  provider head `c0ee8d77` (`git diff` exit 0), and its scoped patch-id matches
+  the original (`53bf9472…`).
+- The overall candidate tree hashes intentionally differ from provider heads
+  because the local candidates preserve W1's evidence commits. The exact
+  source-scope comparisons above exclude that documentation-only ancestry.
+- W2's reported 28 forbidden Spring RestClient/Security/platform couplings
+  are a source failure on the separate old follow-up `b7ea8566` after its
+  compilation/architecture gate. That failure is not present in, and must
+  not be attributed to, these #183/#185 candidates; no W2 source fix was
+  applied here. W2's separate `4/4` PostgreSQL, `9/9` architecture, and
+  `14/14` focused-unit evidence remains associated with its changed candidate
+  only where W2 explicitly identifies it, while the old `b7ea8566` boundary
+  remains recorded as the failing baseline.
+- No Maven command was run. The bounded commands prepared earlier remain the
+  next gate once capacity is released; full `clean verify` is still required
+  before any merge decision.
