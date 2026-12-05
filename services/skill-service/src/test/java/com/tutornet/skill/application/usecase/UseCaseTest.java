@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.tutornet.skill.application.ConflictException;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
+import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
 import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
 import com.tutornet.skill.domain.*;
@@ -47,6 +48,9 @@ class UseCaseTest {
     private GradeService gradeService;
     private SkillService skillService;
     private TutorCapabilityService capabilityService;
+
+    @Mock
+    private SkillEventPublisher eventPublisher;
 
     @BeforeEach
     void setUp() {
@@ -212,5 +216,24 @@ class UseCaseTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Skill is not active");
         verify(capabilityRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Subject deactivation refreshes affected tutor Search snapshot")
+    void subjectDeactivationRefreshesSearchSnapshot() {
+        UUID subjectId = UUID.randomUUID();
+        UUID tutorId = UUID.randomUUID();
+        Subject subject = Subject.create(subjectId, "MATH", "Math", null, now);
+        TutorCapability capability = new TutorCapability(
+                tutorId, Set.of(TeachingPair.of(subjectId, UUID.randomUUID())), Set.of(), now);
+        when(subjectRepository.findById(subjectId)).thenReturn(Optional.of(subject));
+        when(subjectRepository.save(any(Subject.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(capabilityRepository.findBySubjectId(subjectId)).thenReturn(List.of(capability));
+        subjectService = new SubjectService(
+                subjectRepository, clock, Optional.of(eventPublisher), Optional.of(capabilityRepository));
+
+        subjectService.updateSubject(subjectId, null, null, false);
+
+        verify(eventPublisher).publishSearchSnapshot(capability);
     }
 }

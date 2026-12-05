@@ -1,6 +1,7 @@
 package com.tutornet.profile.adapter.out.messaging;
 
 import com.tutornet.profile.application.port.out.EventJournal;
+import com.tutornet.profile.domain.profile.Profile;
 import com.tutornet.profile.domain.shared.ProfileChanged;
 import com.tutornet.profile.domain.shared.TutorVerificationDecided;
 import com.tutornet.profile.platform.web.error.ConfigurationException;
@@ -17,6 +18,11 @@ public class NoopEventJournal implements EventJournal {
 
     @Override
     public void appendDecision(TutorVerificationDecided event) {
+        throw publicationDisabled();
+    }
+
+    @Override
+    public void appendSearchSnapshot(Profile.State profile) {
         throw publicationDisabled();
     }
 

@@ -75,11 +75,12 @@ public class OpportunityService implements OpportunityServicePort {
         skillValidation.validate(details.subjectId(), details.gradeId());
         UUID opportunityId = ids.get();
         compensation.recoverForUser(learnerUserId, now());
-        compensation.prepare(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        UUID attemptToken = compensation.prepare(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
         quota.consume(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId);
-        compensation.markRemoteConsumed(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        compensation.markRemoteConsumed(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, attemptToken, now());
         var saved = opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
-        compensation.markCommitted(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
+        compensation.markCommitted(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, attemptToken, now());
+        events.opportunitySnapshot(saved);
         return saved;
     }
 
@@ -114,7 +115,9 @@ public class OpportunityService implements OpportunityServicePort {
         if (details == null) throw DomainException.invalid("opportunity", "details are required");
         skillValidation.validate(details.subjectId(), details.gradeId());
         opportunity.update(learnerUserId, details, now());
-        return opportunities.save(opportunity);
+        var saved = opportunities.save(opportunity);
+        events.opportunitySnapshot(saved);
+        return saved;
     }
 
     @Override
@@ -133,7 +136,9 @@ public class OpportunityService implements OpportunityServicePort {
             }
         }
         events.opportunityCancelled(opportunity);
-        return opportunities.save(opportunity);
+        var saved = opportunities.save(opportunity);
+        events.opportunitySnapshot(saved);
+        return saved;
     }
 
     private Instant now() {

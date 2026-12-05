@@ -96,6 +96,7 @@ public class ProfileService implements com.tutornet.profile.application.port.in.
         p.changed(ProfileChanged.Kind.PROFILE);
         profiles.save(p);
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
         return queries.mine(user, access);
     }
 }

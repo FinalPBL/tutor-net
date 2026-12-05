@@ -23,8 +23,10 @@ class QuotaConsumptionServiceTest {
         var store = new InMemoryStore(Subscription.start(user, Plan.FREE, policy, Instant.EPOCH));
         var service = new QuotaConsumptionService(store, policy);
 
-        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(1))).isTrue();
-        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(2))).isTrue();
+        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(1)))
+                .isTrue();
+        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(2)))
+                .isTrue();
         assertThat(store.subscription().remainingQuota()).isZero();
     }
 
@@ -39,12 +41,15 @@ class QuotaConsumptionServiceTest {
 
         service.consume(user, requestId, Instant.EPOCH.plusSeconds(1));
 
-        assertThat(service.compensate(user, requestId, Instant.EPOCH.plusSeconds(2))).isTrue();
-        assertThat(service.compensate(user, requestId, Instant.EPOCH.plusSeconds(3))).isTrue();
+        assertThat(service.compensate(user, requestId, Instant.EPOCH.plusSeconds(2)))
+                .isTrue();
+        assertThat(service.compensate(user, requestId, Instant.EPOCH.plusSeconds(3)))
+                .isTrue();
         assertThat(store.subscription().remainingQuota()).isEqualTo(1);
         assertThatThrownBy(() -> service.compensate(otherUser, requestId, Instant.EPOCH.plusSeconds(4)))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(5))).isFalse();
+        assertThat(service.consume(user, requestId, Instant.EPOCH.plusSeconds(5)))
+                .isFalse();
     }
 
     private static final class InMemoryStore implements QuotaUsageStore {

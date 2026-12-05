@@ -20,4 +20,7 @@ public interface MarketplaceEvents {
     void offerRejected(TutoringOpportunity opportunity, TutorOffer offer, RejectReason reason);
 
     void opportunityCancelled(TutoringOpportunity opportunity);
+
+    /** Publishes the versioned Search snapshot in the same transaction as the owner change. */
+    default void opportunitySnapshot(TutoringOpportunity opportunity) {}
 }

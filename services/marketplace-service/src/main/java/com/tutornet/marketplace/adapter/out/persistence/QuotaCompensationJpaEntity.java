@@ -26,6 +26,8 @@ public class QuotaCompensationJpaEntity {
     @Column(nullable = false) private Instant updatedAt;
     @Column private Instant remoteConsumedAt;
     @Column private Instant committedAt;
+    @Column private UUID attemptToken;
+    @Column private Instant leaseUntil;
 
     protected QuotaCompensationJpaEntity() {}
 
@@ -33,6 +35,8 @@ public class QuotaCompensationJpaEntity {
         this.id = UUID.randomUUID(); this.userId = userId; this.requestId = requestId;
         this.resourceType = resourceType; this.resourceId = resourceId; this.status = Status.PENDING;
         this.nextAttemptAt = at; this.createdAt = at; this.updatedAt = at;
+        this.attemptToken = UUID.randomUUID();
+        this.leaseUntil = at.plusSeconds(300);
     }
 
     public UUID getUserId() { return userId; }
@@ -40,9 +44,23 @@ public class QuotaCompensationJpaEntity {
     public String getResourceType() { return resourceType; }
     public UUID getResourceId() { return resourceId; }
     public Status getStatus() { return status; }
+    public boolean fenced() { return attemptToken != null && leaseUntil != null; }
+    public boolean leaseActive(Instant at) { return leaseUntil != null && leaseUntil.isAfter(at); }
+    public UUID attemptToken() { return attemptToken; }
+    public void claim(Instant at) {
+        if (attemptToken == null || leaseUntil == null || !leaseUntil.isAfter(at)) {
+            attemptToken = UUID.randomUUID();
+            leaseUntil = at.plusSeconds(300);
+            updatedAt = at;
+        }
+    }
+    public boolean owns(UUID token) { return attemptToken != null && attemptToken.equals(token); }
     public void completed(Instant at) { status = Status.COMPLETED; updatedAt = at; }
-    public void markRemoteConsumed(Instant at) { remoteConsumedAt = at; updatedAt = at; }
-    public void markCommitted(Instant at) { committedAt = at; updatedAt = at; }
+    public void markRemoteConsumed(UUID token, Instant at) { requireOwner(token); remoteConsumedAt = at; updatedAt = at; }
+    public void markCommitted(UUID token, Instant at) { requireOwner(token); committedAt = at; updatedAt = at; }
+    private void requireOwner(UUID token) {
+        if (!owns(token)) throw new IllegalStateException("Quota compensation attempt is no longer current");
+    }
     public boolean committed() { return committedAt != null; }
     public void retry(Instant at) { attempts++; nextAttemptAt = at.plusSeconds(Math.min(300, attempts * 5L)); updatedAt = at; }
 }

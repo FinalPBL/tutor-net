@@ -24,10 +24,12 @@ import org.springframework.boot.jpa.autoconfigure.EntityManagerFactoryBuilderCus
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.orm.jpa.persistenceunit.MutablePersistenceUnitInfo;
 import org.springframework.orm.jpa.persistenceunit.PersistenceUnitPostProcessor;
+import javax.sql.DataSource;
 
 class CapabilityActivationIntegrationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withBean(DataSource.class, () -> mock(DataSource.class))
             .withUserConfiguration(FlywayCapabilityConfiguration.class, CapabilityJpaConfiguration.class);
 
     @Test

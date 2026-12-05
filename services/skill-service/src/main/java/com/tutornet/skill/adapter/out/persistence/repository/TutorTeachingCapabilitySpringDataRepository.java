@@ -12,5 +12,9 @@ public interface TutorTeachingCapabilitySpringDataRepository
 
     List<TutorTeachingCapabilityJpaEntity> findByTutorUserId(UUID tutorUserId);
 
+    List<TutorTeachingCapabilityJpaEntity> findBySubjectId(UUID subjectId);
+
+    List<TutorTeachingCapabilityJpaEntity> findByGradeId(UUID gradeId);
+
     void deleteByTutorUserId(UUID tutorUserId);
 }

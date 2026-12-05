@@ -81,4 +81,37 @@ public class TutorCapabilityPersistenceAdapter implements TutorCapabilityReposit
 
         return Optional.of(new TutorCapability(tutorUserId, pairs, skills, updatedAt));
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TutorCapability> findBySubjectId(UUID subjectId) {
+        return capabilityRepository.findBySubjectId(subjectId).stream()
+                .map(TutorTeachingCapabilityJpaEntity::getTutorUserId)
+                .distinct()
+                .map(this::findByTutorUserId)
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TutorCapability> findByGradeId(UUID gradeId) {
+        return capabilityRepository.findByGradeId(gradeId).stream()
+                .map(TutorTeachingCapabilityJpaEntity::getTutorUserId)
+                .distinct()
+                .map(this::findByTutorUserId)
+                .flatMap(Optional::stream)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TutorCapability> findBySkillId(UUID skillId) {
+        return skillRepository.findBySkillId(skillId).stream()
+                .map(TutorSkillJpaEntity::getTutorUserId)
+                .distinct()
+                .map(this::findByTutorUserId)
+                .flatMap(Optional::stream)
+                .toList();
+    }
 }

@@ -149,5 +149,5 @@ tutornet:
       certificate-chain: ${GRPC_TLS_CERTIFICATE_CHAIN:}
       private-key: ${GRPC_TLS_PRIVATE_KEY:}
       trust-certificate-collection: ${GRPC_TLS_TRUST_CERTIFICATE_COLLECTION:}
-      allowed-client-identity: ${GRPC_ALLOWED_CLIENT_IDENTITY:spiffe://tutornet/marketplace-service}
+      allowed-client-identity: ${GRPC_ALLOWED_CLIENT_IDENTITIES:${GRPC_ALLOWED_CLIENT_IDENTITY:spiffe://tutornet/marketplace-service}}
       shutdown-timeout: ${GRPC_SHUTDOWN_TIMEOUT:20s}

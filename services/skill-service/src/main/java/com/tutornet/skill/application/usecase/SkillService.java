@@ -4,6 +4,7 @@ import com.tutornet.skill.application.port.in.SkillServicePort;
 import com.tutornet.skill.application.port.out.SkillEventPublisher;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
+import com.tutornet.skill.application.port.out.TutorCapabilityRepositoryPort;
 import com.tutornet.skill.domain.Skill;
 import java.time.Clock;
 import java.time.Instant;
@@ -24,9 +25,18 @@ public class SkillService implements SkillServicePort {
     private final SubjectRepositoryPort subjectRepository;
     private final Clock clock;
     private final Optional<SkillEventPublisher> events;
+    private final Optional<TutorCapabilityRepositoryPort> capabilities;
 
     public SkillService(SkillRepositoryPort skillRepository, SubjectRepositoryPort subjectRepository, Clock clock) {
         this(skillRepository, subjectRepository, clock, Optional.empty());
+    }
+
+    public SkillService(
+            SkillRepositoryPort skillRepository,
+            SubjectRepositoryPort subjectRepository,
+            Clock clock,
+            Optional<SkillEventPublisher> events) {
+        this(skillRepository, subjectRepository, clock, events, Optional.empty());
     }
 
     @Autowired
@@ -34,11 +44,13 @@ public class SkillService implements SkillServicePort {
             SkillRepositoryPort skillRepository,
             SubjectRepositoryPort subjectRepository,
             Clock clock,
-            Optional<SkillEventPublisher> events) {
+            Optional<SkillEventPublisher> events,
+            Optional<TutorCapabilityRepositoryPort> capabilities) {
         this.skillRepository = skillRepository;
         this.subjectRepository = subjectRepository;
         this.clock = clock;
         this.events = events;
+        this.capabilities = capabilities;
     }
 
     @Override
@@ -82,6 +94,10 @@ public class SkillService implements SkillServicePort {
         Skill saved = skillRepository.save(skill);
         events.ifPresent(
                 e -> e.publish("skill.skill.updated", saved.getId().toString(), Map.of("skillId", saved.getId())));
+        if (active != null) {
+            capabilities.ifPresent(r -> r.findBySkillId(saved.getId())
+                    .forEach(c -> events.ifPresent(e -> e.publishSearchSnapshot(c))));
+        }
         return saved;
     }
 

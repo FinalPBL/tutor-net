@@ -40,6 +40,7 @@ public class ProfileVerificationService
         profiles.save(p);
         events.appendDecision(new TutorVerificationDecided(user, status, actor, decidedAt));
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
         return queries.adminDetail(user);
     }
 
@@ -50,6 +51,7 @@ public class ProfileVerificationService
         p.resubmit(Instant.now(clock));
         profiles.save(p);
         p.events().forEach(events::append);
+        events.appendSearchSnapshot(p.snapshot());
         return new com.tutornet.profile.application.port.in.dto.Responses.Verification("PENDING");
     }
 }
