@@ -16,6 +16,8 @@ public interface IdentityStore {
 
     Optional<IdentityAccount> findUser(UUID userId);
 
+    boolean userCreatedBefore(UUID userId, Instant cutoff);
+
     void recordLogin(UUID user, String provider, Instant now);
 
     Optional<SessionToken> session(String hash);

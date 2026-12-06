@@ -1,5 +1,6 @@
 package com.tutornet.identity.adapter.in.scheduling;
 
+import com.tutornet.identity.domain.UnverifiedAccountAge;
 import com.tutornet.identity.platform.scheduling.JobRunner;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -12,16 +13,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deletes self-registered accounts whose owner never proved the email before every verification or reset link
- * expired, freeing the address. Accounts older than {@code MAX_UNVERIFIED_AGE} are deleted even with live
- * links, because anyone can request links for an unverified address. Accounts with audit history, a linked provider or a pending email change
- * are kept: they were touched by someone and are not just abandoned sign-ups.
+ * expired, freeing the address. The cutoff in {@link UnverifiedAccountAge} applies even when a link
+ * is live, because anyone can request links for an unverified address. Accounts with audit history,
+ * a linked provider or a pending email change are kept.
  */
 public class UnverifiedAccountCleanupJob {
     private static final int BATCH = 500;
-    /** Hard ceiling: anyone can request links for an unverified address, so live links alone must
-     * not keep a squatted account alive forever. */
-    private static final Duration MAX_UNVERIFIED_AGE = Duration.ofDays(7);
-
     private static final String CANDIDATES = """
             SELECT u.id FROM users u
             WHERE u.status='ACTIVE' AND u.created_at < ?
@@ -75,14 +72,13 @@ public class UnverifiedAccountCleanupJob {
     }
 
     private int purgeBatch() {
-        Timestamp now = Timestamp.from(clock.instant());
-        Duration maxAge = verificationTtl.compareTo(MAX_UNVERIFIED_AGE) > 0 ? verificationTtl : MAX_UNVERIFIED_AGE;
+        var now = clock.instant();
         List<UUID> ids = jdbc.queryForList(
                 CANDIDATES,
                 UUID.class,
-                Timestamp.from(clock.instant().minus(verificationTtl)),
-                Timestamp.from(clock.instant().minus(maxAge)),
-                now,
+                Timestamp.from(now.minus(verificationTtl)),
+                Timestamp.from(UnverifiedAccountAge.cutoff(now, verificationTtl)),
+                Timestamp.from(now),
                 BATCH);
         if (ids.isEmpty()) return 0;
         UUID[] array = ids.toArray(UUID[]::new);
