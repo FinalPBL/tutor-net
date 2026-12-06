@@ -5,10 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -37,8 +41,42 @@ class DatabaseMigrationIT {
 
         Set<String> tableNames = getTableNames();
         assertThat(tableNames)
-                .contains("follows", "connections")
+                .contains("follows", "connections", "social_graph_edge_revision")
                 .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
+    }
+
+    @Test
+    void projectionRevisionMigrationBackfillsExistingRelationships() throws Exception {
+        UUID a = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID b = UUID.fromString("80000000-0000-0000-0000-000000000002");
+        Flyway throughSocialGraph = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .target(MigrationVersion.fromVersion("2"))
+                .cleanDisabled(false)
+                .load();
+        throughSocialGraph.clean();
+        throughSocialGraph.migrate();
+
+        try (Connection connection = DriverManager.getConnection(
+                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+                Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO follows VALUES ('" + a + "', '" + b + "', now())");
+            statement.executeUpdate("INSERT INTO connections VALUES ('" + a + "', '" + b + "', now())");
+        }
+
+        Flyway latest = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .cleanDisabled(false)
+                .load();
+        latest.migrate();
+
+        try (Connection connection = DriverManager.getConnection(
+                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            assertProjectionRevision(connection, "FOLLOW", a, b);
+            assertProjectionRevision(connection, "CONNECTION", a, b);
+        }
     }
 
     @Test
@@ -160,5 +198,22 @@ class DatabaseMigrationIT {
             }
         }
         return names;
+    }
+
+    private void assertProjectionRevision(Connection connection, String edgeType, UUID a, UUID b)
+            throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT revision, edge_exists FROM social_graph_edge_revision "
+                        + "WHERE edge_type = ? AND user_a_id = ? AND user_b_id = ?")) {
+            statement.setString(1, edgeType);
+            statement.setObject(2, a);
+            statement.setObject(3, b);
+            try (ResultSet result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getLong("revision")).isEqualTo(1L);
+                assertThat(result.getBoolean("edge_exists")).isTrue();
+                assertThat(result.next()).isFalse();
+            }
+        }
     }
 }

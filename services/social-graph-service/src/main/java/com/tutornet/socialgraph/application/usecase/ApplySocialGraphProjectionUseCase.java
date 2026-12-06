@@ -3,12 +3,11 @@ package com.tutornet.socialgraph.application.usecase;
 import com.tutornet.socialgraph.application.port.in.ApplySocialGraphProjectionPort;
 import com.tutornet.socialgraph.application.port.out.SocialGraphProjectionRepository;
 import com.tutornet.socialgraph.application.port.out.SocialGraphRepository;
+import com.tutornet.socialgraph.application.port.out.SocialGraphRepository.ProjectionState;
 import com.tutornet.socialgraph.domain.SocialPair;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnProperty(prefix = "social-graph.neo4j", name = "enabled", havingValue = "true")
@@ -23,7 +22,6 @@ public class ApplySocialGraphProjectionUseCase implements ApplySocialGraphProjec
     }
 
     @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void apply(UUID eventId, String eventType, UUID firstUserId, UUID secondUserId) {
         boolean follow =
                 switch (eventType) {
@@ -33,12 +31,12 @@ public class ApplySocialGraphProjectionUseCase implements ApplySocialGraphProjec
                 };
 
         SocialPair pair = SocialPair.between(firstUserId, secondUserId);
-        // Hold the same pair lock as follow commands through the Neo4j write.
-        relationships.lockPair(pair);
         if (follow) {
-            projection.applyFollow(firstUserId, secondUserId, relationships.existsFollow(firstUserId, secondUserId));
+            ProjectionState state = relationships.followProjectionState(firstUserId, secondUserId);
+            projection.applyFollow(firstUserId, secondUserId, state.exists(), state.revision());
         } else {
-            projection.applyConnection(pair.userAId(), pair.userBId(), relationships.existsConnection(pair));
+            ProjectionState state = relationships.connectionProjectionState(pair);
+            projection.applyConnection(pair.userAId(), pair.userBId(), state.exists(), state.revision());
         }
     }
 }

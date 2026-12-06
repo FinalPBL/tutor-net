@@ -59,7 +59,8 @@ class SocialGraphPersistenceIT {
 
     @BeforeEach
     void reset() {
-        jdbc.execute("TRUNCATE follows, connections, platform_outbox_event, platform_inbox_event");
+        jdbc.execute(
+                "TRUNCATE follows, connections, social_graph_edge_revision, platform_outbox_event, platform_inbox_event");
     }
 
     @Test
@@ -130,6 +131,33 @@ class SocialGraphPersistenceIT {
     }
 
     @Test
+    void projectionRevisionsAdvanceOnlyOnRelationshipTransitionsAndSurviveDeletion() {
+        follows.follow(A, B);
+        assertRevision("FOLLOW", A, B, 1, true);
+
+        follows.follow(A, B);
+        assertRevision("FOLLOW", A, B, 1, true);
+
+        follows.unfollow(A, B);
+        assertRevision("FOLLOW", A, B, 2, false);
+
+        follows.unfollow(A, B);
+        assertRevision("FOLLOW", A, B, 2, false);
+
+        follows.follow(A, B);
+        assertRevision("FOLLOW", A, B, 3, true);
+
+        follows.follow(B, A);
+        assertRevision("CONNECTION", A, B, 1, true);
+
+        follows.follow(B, A);
+        assertRevision("CONNECTION", A, B, 1, true);
+
+        follows.unfollow(B, A);
+        assertRevision("CONNECTION", A, B, 2, false);
+    }
+
+    @Test
     void outboxInsertFailureRollsBackBothTheReverseFollowAndConnection() {
         follows.follow(A, B);
         jdbc.execute("TRUNCATE platform_outbox_event");
@@ -176,5 +204,24 @@ class SocialGraphPersistenceIT {
     private int events(String type) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM platform_outbox_event WHERE event_type = ?", Integer.class, type);
+    }
+
+    private void assertRevision(String edgeType, UUID userAId, UUID userBId, long revision, boolean exists) {
+        assertThat(jdbc.queryForObject(
+                        "SELECT revision FROM social_graph_edge_revision "
+                                + "WHERE edge_type = ? AND user_a_id = ? AND user_b_id = ?",
+                        Long.class,
+                        edgeType,
+                        userAId,
+                        userBId))
+                .isEqualTo(revision);
+        assertThat(jdbc.queryForObject(
+                        "SELECT edge_exists FROM social_graph_edge_revision "
+                                + "WHERE edge_type = ? AND user_a_id = ? AND user_b_id = ?",
+                        Boolean.class,
+                        edgeType,
+                        userAId,
+                        userBId))
+                .isEqualTo(exists);
     }
 }

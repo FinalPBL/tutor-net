@@ -3,10 +3,12 @@ package com.tutornet.socialgraph.application.usecase;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tutornet.socialgraph.application.port.out.SocialGraphProjectionRepository;
 import com.tutornet.socialgraph.application.port.out.SocialGraphRepository;
+import com.tutornet.socialgraph.application.port.out.SocialGraphRepository.ProjectionState;
 import com.tutornet.socialgraph.domain.SocialPair;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -32,15 +34,14 @@ class ApplySocialGraphProjectionUseCaseTest {
     @CsvSource({"created, true", "created, false", "deleted, false", "deleted, true"})
     void reconcilesFollowEventWithAuthoritativeDirection(String change, boolean exists) {
         var useCase = new ApplySocialGraphProjectionUseCase(projection, relationships);
-        var pair = SocialPair.between(USER_A, USER_B);
-        when(relationships.existsFollow(USER_B, USER_A)).thenReturn(exists);
+        when(relationships.followProjectionState(USER_B, USER_A)).thenReturn(new ProjectionState(exists, 7));
 
         useCase.apply(EVENT_ID, "social-graph.follow." + change + ".v1", USER_B, USER_A);
 
         var calls = inOrder(relationships, projection);
-        calls.verify(relationships).lockPair(pair);
-        calls.verify(relationships).existsFollow(USER_B, USER_A);
-        calls.verify(projection).applyFollow(USER_B, USER_A, exists);
+        calls.verify(relationships).followProjectionState(USER_B, USER_A);
+        calls.verify(projection).applyFollow(USER_B, USER_A, exists, 7);
+        verifyNoMoreInteractions(relationships, projection);
     }
 
     @ParameterizedTest
@@ -48,14 +49,14 @@ class ApplySocialGraphProjectionUseCaseTest {
     void reconcilesConnectionEventWithAuthoritativePair(String change, boolean exists) {
         var useCase = new ApplySocialGraphProjectionUseCase(projection, relationships);
         var pair = SocialPair.between(USER_A, USER_B);
-        when(relationships.existsConnection(pair)).thenReturn(exists);
+        when(relationships.connectionProjectionState(pair)).thenReturn(new ProjectionState(exists, 7));
 
         useCase.apply(EVENT_ID, "social-graph.connection." + change + ".v1", USER_A, USER_B);
 
         var calls = inOrder(relationships, projection);
-        calls.verify(relationships).lockPair(pair);
-        calls.verify(relationships).existsConnection(pair);
-        calls.verify(projection).applyConnection(USER_A, USER_B, exists);
+        calls.verify(relationships).connectionProjectionState(pair);
+        calls.verify(projection).applyConnection(USER_A, USER_B, exists, 7);
+        verifyNoMoreInteractions(relationships, projection);
     }
 
     @Test
