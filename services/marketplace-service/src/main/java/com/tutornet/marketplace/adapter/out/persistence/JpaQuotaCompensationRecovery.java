@@ -5,6 +5,7 @@ import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -14,6 +15,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
+    private static final PageRequest RECOVERY_BATCH = PageRequest.of(0, 5);
+
     private final QuotaCompensationRepository repository;
     private final QuotaEntitlementPort quota;
     private final TransactionTemplate newTransaction;
@@ -63,8 +66,8 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
 
     @Override
     public void recoverForUser(UUID userId, Instant at) {
-        for (var candidate :
-                repository.findByUserIdAndStatusAndCommittedAtNull(userId, QuotaCompensationJpaEntity.Status.PENDING)) {
+        for (var candidate : repository.findRecoveryCandidates(
+                userId, QuotaCompensationJpaEntity.Status.PENDING, at, RECOVERY_BATCH)) {
             UUID token = claimForRecovery(candidate, at);
             if (token == null) continue;
             try {

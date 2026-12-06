@@ -43,6 +43,10 @@ public class FlywayCapabilityConfiguration {
             if (inboxEnabled) {
                 locations.add(inboxLocation);
             }
+            if (idempotencyEnabled || outboxEnabled || inboxEnabled) {
+                // Optional V100/V200/V300 can be enabled after core V401 is already applied.
+                configuration.outOfOrder(true);
+            }
             configuration.locations(locations.toArray(new String[0]));
         };
     }

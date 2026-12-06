@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -32,6 +33,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -69,7 +73,7 @@ class JpaQuotaCompensationRecoveryRetryIT {
     @MockitoBean
     private ActiveSubjectGradeValidationPort skill;
 
-    @Autowired
+    @MockitoSpyBean
     private JpaQuotaCompensationRecovery recovery;
 
     @Autowired
@@ -80,6 +84,9 @@ class JpaQuotaCompensationRecoveryRetryIT {
 
     @Autowired
     private OpportunityService opportunities;
+
+    @Autowired
+    private TransactionTemplate transaction;
 
     private final UUID userId = UUID.randomUUID();
     private final UUID requestId = UUID.randomUUID();
@@ -241,8 +248,107 @@ class JpaQuotaCompensationRecoveryRetryIT {
     }
 
     @Test
-    void explicitRequestKeyCommitsTheOpportunityAndItsJournalTogether() {
-        var details = new OpportunityDetails(
+    void boundsRecoveryAndReachesLaterEligibleIntentsPastLegacyDuplicates() {
+        for (int i = 0; i < 6; i++) {
+            insertLegacyIntent(UUID.randomUUID());
+        }
+        UUID lastRequest = UUID.randomUUID();
+        UUID lastResource = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            recovery.prepare(userId, UUID.randomUUID(), RESOURCE_TYPE, UUID.randomUUID(), START.plusSeconds(i + 1));
+        }
+        recovery.prepare(userId, lastRequest, RESOURCE_TYPE, lastResource, START.plusSeconds(6));
+        when(quota.compensate(eq(userId), any(), eq(RESOURCE_TYPE), any())).thenReturn(true);
+
+        recovery.recoverForUser(userId, NEXT_RECOVERY);
+
+        verify(quota, times(5)).compensate(eq(userId), any(), eq(RESOURCE_TYPE), any());
+        assertThat(repository.findByUserIdAndStatus(userId, QuotaCompensationJpaEntity.Status.PENDING))
+                .hasSize(7);
+
+        recovery.recoverForUser(userId, NEXT_RECOVERY);
+
+        verify(quota).compensate(userId, lastRequest, RESOURCE_TYPE, lastResource);
+        assertThat(repository.findByUserIdAndStatus(userId, QuotaCompensationJpaEntity.Status.PENDING))
+                .hasSize(6)
+                .allSatisfy(row -> {
+                    assertThat(row.getRequestId()).isEqualTo(requestId);
+                    assertThat(row.attemptToken()).isNull();
+                });
+    }
+
+    @Test
+    void explicitRequestKeyKeepsRemoteCallsOutsideTheTransactionAndCommitsLocally() {
+        UUID pendingRequest = UUID.randomUUID();
+        recovery.prepare(userId, pendingRequest, RESOURCE_TYPE, resourceId, Instant.EPOCH);
+        when(quota.compensate(userId, pendingRequest, RESOURCE_TYPE, resourceId))
+                .thenAnswer(call -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    return true;
+                });
+        doAnswer(call -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isFalse();
+                    return null;
+                })
+                .when(skill)
+                .validate(any(), any());
+        when(quota.consume(eq(userId), eq(requestId), eq(RESOURCE_TYPE), any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            return true;
+        });
+
+        var created = transaction.execute(status -> {
+            var saved = opportunities.create(userId, opportunityDetails(), requestId);
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isTrue();
+            return saved;
+        });
+
+        verify(quota).compensate(userId, pendingRequest, RESOURCE_TYPE, resourceId);
+        assertThat(opportunities.get(created.id()).id()).isEqualTo(created.id());
+        assertThat(repository
+                        .findByUserIdAndRequestIdAndResourceTypeAndResourceId(
+                                userId, requestId, RESOURCE_TYPE, created.id())
+                        .orElseThrow()
+                        .committed())
+                .isTrue();
+    }
+
+    @Test
+    void rollsBackOpportunityAndCommitMarkerTogetherWhenLocalCommitFails() {
+        when(quota.consume(eq(userId), any(), eq(RESOURCE_TYPE), any())).thenAnswer(call -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                    .isFalse();
+            return true;
+        });
+        var failure = new IllegalStateException("local commit failed");
+        doAnswer(call -> {
+                    assertThat(TransactionSynchronizationManager.isActualTransactionActive())
+                            .isTrue();
+                    call.callRealMethod();
+                    throw failure;
+                })
+                .when(recovery)
+                .markCommitted(eq(userId), any(), eq(RESOURCE_TYPE), any(), any(), any());
+
+        assertThatThrownBy(() -> opportunities.create(userId, opportunityDetails()))
+                .isSameAs(failure);
+
+        assertThat(opportunities.listMine(userId)).isEmpty();
+        assertThat(repository.findByUserIdAndStatus(userId, QuotaCompensationJpaEntity.Status.PENDING))
+                .singleElement()
+                .satisfies(row -> assertThat(row.committed()).isFalse());
+        assertThat(jdbc.queryForObject("""
+                SELECT remote_consumed_at IS NOT NULL
+                FROM marketplace_quota_compensations WHERE user_id = ?
+                """, Boolean.class, userId)).isTrue();
+    }
+
+    private static OpportunityDetails opportunityDetails() {
+        return new OpportunityDetails(
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 "Math",
@@ -258,17 +364,6 @@ class JpaQuotaCompensationRecoveryRetryIT {
                 false,
                 null,
                 Set.of());
-        when(quota.consume(eq(userId), eq(requestId), eq(RESOURCE_TYPE), any())).thenReturn(true);
-
-        var created = opportunities.create(userId, details, requestId);
-
-        assertThat(opportunities.get(created.id()).id()).isEqualTo(created.id());
-        assertThat(repository
-                        .findByUserIdAndRequestIdAndResourceTypeAndResourceId(
-                                userId, requestId, RESOURCE_TYPE, created.id())
-                        .orElseThrow()
-                        .committed())
-                .isTrue();
     }
 
     @Test

@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 class OpportunityServiceValidationTest {
     @Test
@@ -62,7 +63,9 @@ class OpportunityServiceValidationTest {
                         Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
                         (Supplier<UUID>) UUID::randomUUID,
                         skill,
-                        quota)
+                        quota,
+                        QuotaCompensationRecovery.noOp(),
+                        TransactionOperations.withoutTransaction())
                 .create(learner, details());
 
         var order = inOrder(skill, quota, opportunities);
@@ -90,7 +93,8 @@ class OpportunityServiceValidationTest {
                 (Supplier<UUID>) UUID::randomUUID,
                 skill,
                 quota,
-                recovery);
+                recovery,
+                TransactionOperations.withoutTransaction());
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
         verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
@@ -115,7 +119,8 @@ class OpportunityServiceValidationTest {
                 (Supplier<UUID>) UUID::randomUUID,
                 skill,
                 quota,
-                recovery);
+                recovery,
+                TransactionOperations.withoutTransaction());
 
         UUID attemptToken = UUID.randomUUID();
         when(recovery.prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any()))
@@ -180,7 +185,10 @@ class OpportunityServiceValidationTest {
                 mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
                 (Supplier<UUID>) UUID::randomUUID,
-                skill);
+                skill,
+                QuotaEntitlementPort.noOp(),
+                QuotaCompensationRecovery.noOp(),
+                TransactionOperations.withoutTransaction());
     }
 
     private static OpportunityDetails details() {

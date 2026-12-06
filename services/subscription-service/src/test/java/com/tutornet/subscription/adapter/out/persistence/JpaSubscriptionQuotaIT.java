@@ -79,6 +79,26 @@ class JpaSubscriptionQuotaIT {
     }
 
     @Test
+    void rejectsAnAcceptedRequestFromThePreviousQuotaEpochWithoutChangingItsAuditRow() {
+        UUID user = createAccount();
+        UUID request = UUID.randomUUID();
+        UUID previousEpoch = store.findByUserId(user).quotaEpochId();
+        assertThat(store.consumeOnce(user, request, AT, null)).isTrue();
+        jdbc.update(
+                "UPDATE subscription_accounts SET quota_epoch_id = ?, quota_consumed = 0 WHERE user_id = ?",
+                UUID.randomUUID(),
+                user);
+
+        assertThat(store.consumeOnce(user, request, AT.plusSeconds(1), null)).isFalse();
+        assertThat(store.findByUserId(user).consumed()).isZero();
+        assertThat(jdbc.queryForObject("""
+                SELECT quota_epoch_id FROM subscription_quota_consumptions
+                WHERE request_id = ? AND consumed_at IS NOT NULL
+                    AND compensated_at IS NULL AND cancelled_at IS NULL
+                """, UUID.class, request)).isEqualTo(previousEpoch);
+    }
+
+    @Test
     void addsCancellationAfterOptionalMigrationsWithoutRewritingExistingConsumption() {
         var migrations = Flyway.configure()
                 .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

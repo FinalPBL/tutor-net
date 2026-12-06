@@ -6,8 +6,8 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -18,11 +18,13 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.stereotype.Service;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Service
 public class OpportunityService implements OpportunityServicePort {
+    private static final String QUOTA_RESOURCE_TYPE = "MARKETPLACE_REQUEST";
 
     private final OpportunityRepositoryPort opportunities;
     private final OfferRepositoryPort offers;
@@ -32,6 +34,7 @@ public class OpportunityService implements OpportunityServicePort {
     private final ActiveSubjectGradeValidationPort skillValidation;
     private final QuotaEntitlementPort quota;
     private final QuotaCompensationRecovery compensation;
+    private final TransactionOperations localTransaction;
 
     public OpportunityService(
             OpportunityRepositoryPort opportunities,
@@ -39,22 +42,10 @@ public class OpportunityService implements OpportunityServicePort {
             MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids,
-            ActiveSubjectGradeValidationPort skillValidation) {
-        this(opportunities, offers, events, clock, ids, skillValidation, QuotaEntitlementPort.noOp(), QuotaCompensationRecovery.noOp());
-    }
-
-    public OpportunityService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
-            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
-            QuotaEntitlementPort quota) {
-        this(opportunities, offers, events, clock, ids, skillValidation, quota, QuotaCompensationRecovery.noOp());
-    }
-
-    @Autowired
-    public OpportunityService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
-            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
-            QuotaEntitlementPort quota, QuotaCompensationRecovery compensation) {
+            ActiveSubjectGradeValidationPort skillValidation,
+            QuotaEntitlementPort quota,
+            QuotaCompensationRecovery compensation,
+            TransactionOperations localTransaction) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
@@ -63,25 +54,31 @@ public class OpportunityService implements OpportunityServicePort {
         this.skillValidation = skillValidation;
         this.quota = quota;
         this.compensation = compensation;
+        this.localTransaction = localTransaction;
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details) {
         return create(learnerUserId, details, ids.get());
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TutoringOpportunity create(UUID learnerUserId, OpportunityDetails details, UUID quotaRequestId) {
         skillValidation.validate(details.subjectId(), details.gradeId());
         UUID opportunityId = ids.get();
         compensation.recoverForUser(learnerUserId, now());
-        UUID attemptToken = compensation.prepare(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, now());
-        quota.consume(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId);
-        compensation.markRemoteConsumed(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, attemptToken, now());
-        var saved = opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
-        compensation.markCommitted(learnerUserId, quotaRequestId, "MARKETPLACE_REQUEST", opportunityId, attemptToken, now());
-        return saved;
+        UUID attemptToken =
+                compensation.prepare(learnerUserId, quotaRequestId, QUOTA_RESOURCE_TYPE, opportunityId, now());
+        quota.consume(learnerUserId, quotaRequestId, QUOTA_RESOURCE_TYPE, opportunityId);
+        compensation.markRemoteConsumed(
+                learnerUserId, quotaRequestId, QUOTA_RESOURCE_TYPE, opportunityId, attemptToken, now());
+        return localTransaction.execute(status -> {
+            var saved = opportunities.save(TutoringOpportunity.open(opportunityId, learnerUserId, details, now()));
+            compensation.markCommitted(
+                    learnerUserId, quotaRequestId, QUOTA_RESOURCE_TYPE, opportunityId, attemptToken, now());
+            return saved;
+        });
     }
 
     @Override

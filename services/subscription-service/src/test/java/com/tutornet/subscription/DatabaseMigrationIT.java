@@ -3,6 +3,7 @@ package com.tutornet.subscription;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.tutornet.subscription.platform.configuration.FlywayCapabilityConfiguration;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -38,6 +39,28 @@ class DatabaseMigrationIT {
         Set<String> tableNames = getTableNames();
         assertThat(tableNames)
                 .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
+    }
+
+    @Test
+    void enablesOptionalCapabilitiesInStagesAfterTheCoreHasAppliedV401() {
+        var configuration = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .schemas("late_capabilities")
+                .locations("classpath:db/migration/core");
+        var customizers = new FlywayCapabilityConfiguration();
+        customizers.flywayCapabilityCustomizer(false, false, false).customize(configuration);
+        var core = configuration.load();
+        core.migrate();
+        assertThat(core.info().current().getVersion().getVersion()).isEqualTo("401");
+
+        customizers.flywayCapabilityCustomizer(false, true, false).customize(configuration);
+        assertThat(configuration.load().migrate().migrationsExecuted).isEqualTo(1);
+
+        customizers.flywayCapabilityCustomizer(true, true, true).customize(configuration);
+        var all = configuration.load();
+        assertThat(all.migrate().migrationsExecuted).isEqualTo(2);
+        all.validate();
+        assertThat(all.migrate().migrationsExecuted).isZero();
     }
 
     @Test

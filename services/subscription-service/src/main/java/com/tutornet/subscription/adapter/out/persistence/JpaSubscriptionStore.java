@@ -39,13 +39,18 @@ public class JpaSubscriptionStore implements SubscriptionStore, QuotaUsageStore 
         var subscription = repository
                 .findLockedByUserId(userId)
                 .orElseThrow(() -> new IllegalArgumentException("Subscription not found"));
+        UUID currentEpoch = subscription.getQuotaEpochId();
         var existing = consumptionRepository.findBySubscriptionIdAndRequestId(subscription.getId(), requestId);
         if (existing.isPresent()) {
-            return !existing.get().compensated() && !existing.get().cancelled();
+            var consumption = existing.get();
+            return currentEpoch != null
+                    && currentEpoch.equals(consumption.getQuotaEpochId())
+                    && !consumption.compensated()
+                    && !consumption.cancelled();
         }
-        if (subscription.getQuotaEpochId() == null) throw new IllegalStateException("Quota epoch is unavailable");
+        if (currentEpoch == null) throw new IllegalStateException("Quota epoch is unavailable");
         consumptionRepository.saveAndFlush(
-                new QuotaConsumptionJpaEntity(subscription.getId(), subscription.getQuotaEpochId(), requestId, at));
+                new QuotaConsumptionJpaEntity(subscription.getId(), currentEpoch, requestId, at));
         subscription.consumeOne();
         repository.save(subscription);
         return true;
