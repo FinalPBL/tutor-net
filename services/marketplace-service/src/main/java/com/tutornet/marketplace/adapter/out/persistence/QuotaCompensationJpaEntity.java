@@ -101,6 +101,10 @@ public class QuotaCompensationJpaEntity {
         return leaseUntil != null && leaseUntil.isAfter(at);
     }
 
+    boolean retryDue(Instant at) {
+        return !nextAttemptAt.isAfter(at);
+    }
+
     public UUID attemptToken() {
         return attemptToken;
     }

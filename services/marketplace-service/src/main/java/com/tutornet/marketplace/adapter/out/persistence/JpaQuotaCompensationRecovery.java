@@ -70,18 +70,25 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
                 userId, QuotaCompensationJpaEntity.Status.PENDING, at, RECOVERY_BATCH)) {
             UUID token = claimForRecovery(candidate, at);
             if (token == null) continue;
+            boolean compensated = tryCompensate(candidate);
             try {
-                // Uses only the current authenticated bearer; no token is stored in the journal.
-                if (quota.compensate(
-                        candidate.getUserId(),
-                        candidate.getRequestId(),
-                        candidate.getResourceType(),
-                        candidate.getResourceId())) {
-                    completeRecovery(candidate, token, at);
-                }
+                recordRecoveryOutcome(candidate, token, at, compensated);
             } catch (RuntimeException unavailable) {
-                // Remain pending; the current authenticated bearer or remote state is not sufficient.
+                // If the outcome cannot be recorded, the lease expiry allows another recovery attempt.
             }
+        }
+    }
+
+    private boolean tryCompensate(QuotaCompensationJpaEntity candidate) {
+        try {
+            // Uses only the current authenticated bearer; no token is stored in the journal.
+            return quota.compensate(
+                    candidate.getUserId(),
+                    candidate.getRequestId(),
+                    candidate.getResourceType(),
+                    candidate.getResourceId());
+        } catch (RuntimeException unavailable) {
+            return false;
         }
     }
 
@@ -96,7 +103,8 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
                     .orElseThrow();
             if (row.committed()
                     || row.getStatus() == QuotaCompensationJpaEntity.Status.COMPLETED
-                    || row.leaseActive(at)) return null;
+                    || row.leaseActive(at)
+                    || !row.retryDue(at)) return null;
             // Historical rows can share a Subscription request key without sharing a resource ID.
             if (row.attemptToken() == null
                     && repository.countByUserIdAndRequestId(row.getUserId(), row.getRequestId()) != 1) {
@@ -107,14 +115,23 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
         });
     }
 
-    private void completeRecovery(QuotaCompensationJpaEntity candidate, UUID token, Instant at) {
+    private void recordRecoveryOutcome(
+            QuotaCompensationJpaEntity candidate, UUID token, Instant at, boolean compensated) {
         newTransaction.executeWithoutResult(status -> repository
                 .findForUpdateByUserIdAndRequestIdAndResourceTypeAndResourceId(
                         candidate.getUserId(),
                         candidate.getRequestId(),
                         candidate.getResourceType(),
                         candidate.getResourceId())
-                .filter(row -> row.owns(token))
-                .ifPresent(row -> row.completed(at)));
+                .filter(row -> row.owns(token)
+                        && row.getStatus() == QuotaCompensationJpaEntity.Status.PENDING
+                        && !row.committed())
+                .ifPresent(row -> {
+                    if (compensated) {
+                        row.completed(at);
+                    } else {
+                        row.retry(at);
+                    }
+                }));
     }
 }

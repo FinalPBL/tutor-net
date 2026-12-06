@@ -17,6 +17,7 @@ import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -275,6 +276,43 @@ class JpaQuotaCompensationRecoveryRetryIT {
                     assertThat(row.getRequestId()).isEqualTo(requestId);
                     assertThat(row.attemptToken()).isNull();
                 });
+    }
+
+    @Test
+    void failedRefundsDoNotStarveNewerEligibleIntentWhenLeasesExpire() {
+        var olderRequests = new ArrayList<UUID>();
+        for (int i = 0; i < 5; i++) {
+            UUID olderRequest = UUID.randomUUID();
+            UUID olderResource = UUID.randomUUID();
+            olderRequests.add(olderRequest);
+            UUID token = recovery.prepare(userId, olderRequest, RESOURCE_TYPE, olderResource, START.plusSeconds(i));
+            recovery.markRemoteConsumed(
+                    userId, olderRequest, RESOURCE_TYPE, olderResource, token, START.plusSeconds(i));
+            var refund = when(quota.compensate(userId, olderRequest, RESOURCE_TYPE, olderResource));
+            if (i % 2 == 0) {
+                refund.thenReturn(false);
+            } else {
+                refund.thenThrow(new IllegalStateException("Quota consumption belongs to a different quota epoch"));
+            }
+        }
+        Instant newerAt = START.plusSeconds(5);
+        UUID newerToken = recovery.prepare(userId, requestId, RESOURCE_TYPE, resourceId, newerAt);
+        recovery.markRemoteConsumed(userId, requestId, RESOURCE_TYPE, resourceId, newerToken, newerAt);
+        when(quota.compensate(userId, requestId, RESOURCE_TYPE, resourceId)).thenReturn(true);
+
+        recovery.recoverForUser(userId, NEXT_RECOVERY);
+
+        verify(quota, times(5)).compensate(eq(userId), any(), eq(RESOURCE_TYPE), any());
+        assertThat(intent().getStatus()).isEqualTo(QuotaCompensationJpaEntity.Status.PENDING);
+
+        recovery.recoverForUser(userId, NEXT_RECOVERY.plusSeconds(301));
+
+        verify(quota, times(10)).compensate(eq(userId), any(), eq(RESOURCE_TYPE), any());
+        verify(quota).compensate(userId, requestId, RESOURCE_TYPE, resourceId);
+        assertThat(intent().getStatus()).isEqualTo(QuotaCompensationJpaEntity.Status.COMPLETED);
+        assertThat(repository.findByUserIdAndStatus(userId, QuotaCompensationJpaEntity.Status.PENDING))
+                .extracting(QuotaCompensationJpaEntity::getRequestId)
+                .containsExactlyInAnyOrderElementsOf(olderRequests);
     }
 
     @Test
