@@ -240,6 +240,7 @@ public final class Profile {
 
     public void decide(VerificationStatus status, Instant now) {
         setTutorStatus(requireTutor().verificationStatus().decide(status), now);
+        touch(now);
         changed(ProfileChanged.Kind.PROFILE);
     }
 
@@ -250,6 +251,7 @@ public final class Profile {
         }
         if (current.application()) Values.text(name, "fullName", 150, true);
         setTutorStatus(VerificationStatus.PENDING, now);
+        touch(now);
         changed(ProfileChanged.Kind.PROFILE);
     }
 
