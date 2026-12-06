@@ -6,9 +6,11 @@ import com.tutornet.contracts.skill.v1.ValidateActiveSubjectGradeRequest;
 import com.tutornet.skill.application.port.in.ActiveSubjectGradeValidationPort;
 import com.tutornet.skill.application.usecase.ActiveSubjectGradeValidationException;
 import io.grpc.Context;
+import io.grpc.Contexts;
 import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
@@ -38,7 +40,12 @@ public final class SkillValidationGrpcService extends SkillValidationServiceGrpc
         } catch (DataAccessException ex) {
             fail(responseObserver, Status.UNAVAILABLE.withDescription("Skill catalog is temporarily unavailable."));
         } catch (RuntimeException ex) {
-            fail(responseObserver, Status.INTERNAL.withDescription("Skill validation failed."));
+            Status cancellation = Contexts.statusFromCancelled(Context.current());
+            if (cancellation != null) {
+                fail(responseObserver, cancellation.withDescription("Request cancelled.").withCause(null));
+            } else {
+                fail(responseObserver, Status.INTERNAL.withDescription("Skill validation failed."));
+            }
         }
     }
 
@@ -50,11 +57,8 @@ public final class SkillValidationGrpcService extends SkillValidationServiceGrpc
     }
 
     private static void checkCancelled() {
-        Context context = Context.current();
-        if (context.isCancelled()) {
-            throw Status.fromThrowable(context.cancellationCause())
-                    .withDescription("Request cancelled.")
-                    .asRuntimeException();
+        if (Context.current().isCancelled()) {
+            throw new CancellationException();
         }
     }
 

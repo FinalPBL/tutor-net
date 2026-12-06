@@ -1,16 +1,20 @@
 package com.tutornet.skill.adapter.in.grpc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import com.google.protobuf.Empty;
 import com.tutornet.contracts.skill.v1.ValidateActiveSubjectGradeRequest;
 import com.tutornet.skill.application.port.in.ActiveSubjectGradeValidationPort;
+import io.grpc.Context;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import java.util.UUID;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.Test;
 
 class SkillValidationGrpcServiceTest {
@@ -81,6 +85,34 @@ class SkillValidationGrpcServiceTest {
         TestObserver observer = new TestObserver();
         service.validateActiveSubjectGrade(request(subjectId, gradeId), observer);
         assertThat(Status.fromThrowable(observer.error).getCode()).isEqualTo(Status.Code.FAILED_PRECONDITION);
+    }
+
+    @Test
+    void reportsDeadlineExceededWhenValidationObservesDeadlineExpiry() {
+        assertValidationCancellation(new TimeoutException("deadline expired"), Status.Code.DEADLINE_EXCEEDED);
+    }
+
+    @Test
+    void reportsCancelledWhenValidationObservesCallerCancellation() {
+        assertValidationCancellation(null, Status.Code.CANCELLED);
+    }
+
+    private void assertValidationCancellation(Throwable cause, Status.Code expectedCode) {
+        try (var context = Context.current().withCancellation()) {
+            doAnswer(invocation -> {
+                        context.cancel(cause);
+                        invocation.<Runnable>getArgument(2).run();
+                        return null;
+                    })
+                    .when(validation)
+                    .validate(any(UUID.class), any(UUID.class), any(Runnable.class));
+            var request = request(UUID.randomUUID(), UUID.randomUUID());
+            TestObserver observer = new TestObserver();
+            context.run(() -> service.validateActiveSubjectGrade(request, observer));
+
+            assertThat(observer.value).isNull();
+            assertThat(Status.fromThrowable(observer.error).getCode()).isEqualTo(expectedCode);
+        }
     }
 
     private static ValidateActiveSubjectGradeRequest request(UUID subjectId, UUID gradeId) {
