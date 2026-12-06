@@ -12,6 +12,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +34,43 @@ class AuthenticationProvisioningEventTest {
             Duration.ofDays(30),
             Duration.ofDays(1),
             Duration.ofMinutes(15));
+
+    @Test
+    void resendDoesNotQueueVerificationPastCleanupAge() {
+        var account = unverifiedAccount();
+        when(store.lockByEmail(account.email())).thenReturn(Optional.of(account));
+        when(store.userCreatedBefore(account.userId(), clock.instant().minus(Duration.ofDays(7))))
+                .thenReturn(true);
+        when(tokens.opaque()).thenReturn("verification-token");
+        when(tokens.hash("verification-token")).thenReturn("verification-hash");
+
+        auth.requestVerification(account.email());
+
+        verify(store, never()).addAction(any(), any());
+        verifyNoInteractions(mail);
+    }
+
+    @Test
+    void resendQueuesVerificationForEligibleUnverifiedAccount() {
+        var account = unverifiedAccount();
+        when(store.lockByEmail(account.email())).thenReturn(Optional.of(account));
+        when(tokens.opaque()).thenReturn("verification-token");
+        when(tokens.hash("verification-token")).thenReturn("verification-hash");
+
+        auth.requestVerification(account.email());
+
+        verify(store)
+                .addAction(
+                        argThat(action -> action.userId().equals(account.userId())
+                                && action.purpose().equals("VERIFY_EMAIL")),
+                        eq(clock.instant()));
+        verify(mail).send(account.email(), "VERIFY_EMAIL", "verification-token");
+    }
+
+    private IdentityAccount unverifiedAccount() {
+        return new IdentityAccount(
+                UUID.randomUUID(), UUID.randomUUID(), "a@example.test", "hash", false, "ACTIVE", 1, List.of("LEARNER"));
+    }
 
     @Test
     void publishesCreatedEventForNewRegistration() {

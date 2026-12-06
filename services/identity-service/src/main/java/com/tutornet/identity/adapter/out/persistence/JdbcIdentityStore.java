@@ -131,6 +131,15 @@ public final class JdbcIdentityStore implements IdentityStore {
     }
 
     @Override
+    public boolean userCreatedBefore(UUID userId, Instant cutoff) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM users WHERE id=? AND created_at<?)",
+                Boolean.class,
+                userId,
+                Timestamp.from(cutoff)));
+    }
+
+    @Override
     public int deleteExpiredTokens(Instant now, int batchSize) {
         int deleted = 0;
         // Keep consumed refresh tokens until absolute expiry: replay must still revoke the family.

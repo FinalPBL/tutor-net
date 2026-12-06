@@ -137,8 +137,11 @@ public final class AuthenticationUseCase implements AuthOperations {
                     if (!account.active()
                             || account.passwordHash() == null
                             || (purpose.equals("VERIFY_EMAIL") && account.verified())) return;
-                    if (store.actionRecentlySent(
-                            account.userId(), purpose, clock.instant().minusSeconds(60))) return;
+                    var now = clock.instant();
+                    if (store.actionRecentlySent(account.userId(), purpose, now.minusSeconds(60))) return;
+                    if (purpose.equals("VERIFY_EMAIL")
+                            && store.userCreatedBefore(
+                                    account.userId(), UnverifiedAccountAge.cutoff(now, verificationTtl))) return;
                     sendAction(account, purpose, ttl);
                 });
     }

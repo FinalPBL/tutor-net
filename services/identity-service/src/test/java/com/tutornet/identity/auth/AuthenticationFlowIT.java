@@ -568,6 +568,26 @@ class AuthenticationFlowIT {
     }
 
     @Test
+    void resendDoesNotQueueVerificationPastCleanupAge() throws Exception {
+        String email = email();
+        UUID user = auth.register(email, PASSWORD).userId();
+        mail.token(email, "VERIFY_EMAIL");
+        jdbc.update("UPDATE users SET created_at=created_at - interval '8 days' WHERE id=?", user);
+        jdbc.update(
+                "UPDATE identity_action_tokens SET created_at=created_at - interval '2 minutes' WHERE user_id=?", user);
+        String countTokens = "SELECT count(*) FROM identity_action_tokens WHERE user_id=? AND purpose='VERIFY_EMAIL'";
+        String countMail = "SELECT count(*) FROM identity_mail_deliveries";
+        Long beforeTokens = jdbc.queryForObject(countTokens, Long.class, user);
+        Long beforeMail = jdbc.queryForObject(countMail, Long.class);
+
+        assertThat(post("email-verifications/resend", Map.of("email", email)).statusCode())
+                .isEqualTo(202);
+
+        assertThat(jdbc.queryForObject(countTokens, Long.class, user)).isEqualTo(beforeTokens);
+        assertThat(jdbc.queryForObject(countMail, Long.class)).isEqualTo(beforeMail);
+    }
+
+    @Test
     void unknownEmailHasSameRequestResponseAndNoTokenInBody() throws Exception {
         String known = verifiedUser();
         for (String path : List.of("verification/request", "password/reset/request")) {

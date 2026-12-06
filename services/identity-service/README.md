@@ -21,7 +21,8 @@ Tài liệu gồm ba phần chính:
 - Chuẩn hoá email; mật khẩu tối thiểu 15 ký tự, tối đa 72 byte UTF-8, chuẩn hoá NFC, băm BCrypt cost 12.
 - Tạo user, tài khoản LOCAL, định danh email, mật khẩu và gán role `LEARNER`.
 - Gửi link xác minh (hạn 24 giờ). DB chỉ lưu bản băm SHA-256 của token.
-- Gửi lại link có thời gian chờ 60 giây; link mới làm link cũ mất hiệu lực.
+- Gửi lại link có thời gian chờ 60 giây. Link mới làm link cũ mất hiệu lực.
+  Yêu cầu gửi lại vẫn trả về `202` nhưng không cấp link mới nếu tài khoản chưa xác minh đã quá giới hạn dọn dẹp.
 - Email chưa xác minh thì không đăng nhập được.
 - **Đăng ký lại email chưa xác minh:** đổi mật khẩu thành chuỗi ngẫu nhiên và huỷ mọi link
   **xác minh**, rồi gửi link reset (hạn 15 phút) để chủ hộp thư tự đặt mật khẩu. Link reset đã
@@ -155,7 +156,6 @@ token hết hạn; bổ sung unit test use case.
 | API đổi email trả 409 khi email đã có tài khoản → dò được email | Cần đổi contract API |
 | Không phát event khi job dọn xoá user (FR-ID21) | Cần thêm event vào `contracts/events` |
 | Bấm đăng ký 2 lần nhận mail reset thay vì mail xác minh | Đánh đổi bảo mật có chủ ý; UI nên thông báo rõ |
-| Người đăng ký hơn 7 ngày mới xin link xác minh có thể bị xoá trước khi bấm | Cần chặn cấp link cho tài khoản quá 7 ngày |
 | SRS BR-ID06/07/08 mô tả khác code (mật khẩu mới, huỷ mọi token, không có giới hạn 7 ngày) | Đề xuất cập nhật SRS cho khớp code |
 
 ---
@@ -198,8 +198,9 @@ Trong `sendEmail()`: yêu cầu trước còn hiệu lực (chưa dùng, đúng 
 
 **Job dọn tài khoản** · [UnverifiedAccountCleanupJob.java](src/main/java/com/tutornet/identity/adapter/in/scheduling/UnverifiedAccountCleanupJob.java)
 
-Điều kiện "còn link hợp lệ" chỉ áp dụng khi tài khoản chưa quá `MAX_UNVERIFIED_AGE` (7 ngày, hoặc
-bằng `verification-ttl` nếu TTL dài hơn).
+Job dọn và yêu cầu gửi lại link xác minh dùng cùng giới hạn trong `UnverifiedAccountAge`.
+Giới hạn là 7 ngày, hoặc bằng `verification-ttl` nếu TTL dài hơn. Trong job dọn, link còn hạn
+chỉ giữ được tài khoản khi tài khoản chưa quá giới hạn này.
 
 **Hàng đợi mail** · [JdbcIdentityMailQueue.java](src/main/java/com/tutornet/identity/adapter/out/persistence/JdbcIdentityMailQueue.java)
 
