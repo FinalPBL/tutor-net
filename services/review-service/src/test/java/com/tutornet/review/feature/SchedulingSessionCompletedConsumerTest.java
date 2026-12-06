@@ -45,7 +45,8 @@ class SchedulingSessionCompletedConsumerTest {
                 tutor = UUID.randomUUID();
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":1,"
-                + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"scheduling-service\",\"payload\":{"
+                + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"scheduling-service\","
+                + "\"traceId\":\"trace-1\",\"correlationId\":\"request-1\",\"causationId\":null,\"payload\":{"
                 + "\"sessionId\":\"" + session + "\",\"relationshipId\":\"" + relationship
                 + "\",\"learnerUserId\":\"" + learner + "\",\"tutorUserId\":\"" + tutor
                 + "\",\"status\":\"COMPLETED\",\"startsAt\":\"2026-12-03T00:00:00Z\",\"endsAt\":\"2026-12-03T01:00:00Z\"}}";

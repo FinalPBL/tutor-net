@@ -1,5 +1,6 @@
 package com.tutornet.review.adapter.in.messaging;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.review.application.port.out.CompletedSessionProjection;
 import com.tutornet.review.platform.persistence.inbox.InboxService;
@@ -30,6 +31,7 @@ public class SchedulingSessionCompletedConsumer {
         this.inbox = inbox;
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
     record Envelope(UUID eventId, String eventType, Integer eventVersion, String occurredAt,
             String producer, Map<String, Object> payload) {}
 
