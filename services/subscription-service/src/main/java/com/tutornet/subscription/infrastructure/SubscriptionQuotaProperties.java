@@ -1,4 +1,4 @@
-package com.tutornet.subscription.platform.configuration;
+package com.tutornet.subscription.infrastructure;
 
 import com.tutornet.subscription.domain.Plan;
 import com.tutornet.subscription.domain.QuotaPolicy;
