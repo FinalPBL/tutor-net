@@ -78,6 +78,32 @@ class DomainModelTest {
     }
 
     @Test
+    void verificationDecisionUpdatesProfileSnapshotTimestamp() {
+        var p = Profile.restore(tutor().snapshot(), UUID::randomUUID);
+        var decidedAt = now.plusSeconds(1);
+
+        p.decide(VerificationStatus.VERIFIED, decidedAt);
+
+        assertThat(p.events()).containsExactly(new ProfileChanged(
+                p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, decidedAt));
+        assertThat(p.snapshot().updatedAt()).isEqualTo(decidedAt);
+    }
+
+    @Test
+    void verificationResubmissionUpdatesProfileSnapshotTimestamp() {
+        var rejected = tutor();
+        rejected.decide(VerificationStatus.REJECTED, now);
+        var p = Profile.restore(rejected.snapshot(), UUID::randomUUID);
+        var submittedAt = now.plusSeconds(1);
+
+        p.resubmit(submittedAt);
+
+        assertThat(p.events()).containsExactly(new ProfileChanged(
+                p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, submittedAt));
+        assertThat(p.snapshot().updatedAt()).isEqualTo(submittedAt);
+    }
+
+    @Test
     void rateUpdatesPreserveIdentityAndCreationTime() {
         var p = tutor();
         p.rate(BillingUnit.HOUR, new VndAmount(new BigDecimal("100")), now);
