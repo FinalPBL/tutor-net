@@ -18,6 +18,10 @@ names are never used as machine identity. Missing or invalid enabled-listener
 configuration fails startup closed. The listener is not routed through the
 public gateway.
 
+The validation RPC checks for cancellation before and between catalog lookups.
+When a checkpoint observes a caller cancellation or an expired RPC deadline,
+the adapter uses `CANCELLED` or `DEADLINE_EXCEEDED`, respectively.
+
 Certificates, private keys, CA bundles, and generated Java sources must not be
 committed. The production CA/SPIFFE issuer and rotation mechanism remain the
 operational decisions recorded as unresolved in ADR 0005.
