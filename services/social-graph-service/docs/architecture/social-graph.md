@@ -21,8 +21,10 @@ and its authoritative Connection query supports the Social Graph portion of FR-1
   when enabled. Set `NEO4J_PROJECTION_ENABLED=true`, `NEO4J_HTTP_ENDPOINT`, `NEO4J_DATABASE`,
   `NEO4J_USERNAME` and `NEO4J_PASSWORD` to opt in. Before enabling the consumer, create the
   Neo4j constraint `CREATE CONSTRAINT social_graph_user_id IF NOT EXISTS FOR (u:User) REQUIRE u.userId IS UNIQUE`.
-  Projection replay of the same event ID is
-  deduplicated. Rebuild and reconciliation for out-of-order distinct events remain open.
+  Inbox deduplicates replay of the same event ID. Each newly processed event reconciles the
+  affected edge from current PostgreSQL state, holding the same pair lock as follow commands
+  through the Neo4j write. This handles distinct events delivered out of order. A full rebuild or
+  repair of edges with no subsequent event remains open.
 
 [OpenAPI](../../../../contracts/openapi/social-graph-service-v1.yaml) ·
 [Kafka contract](../../../../contracts/events/social-graph-events-v1.md)
