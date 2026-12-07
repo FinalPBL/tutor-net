@@ -63,10 +63,10 @@ public class SchedulingUseCase implements SchedulingOperations {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Availability> listAvailability(UUID tutorUserId) {
+    public List<Availability> listAvailability(UUID tutorUserId, int page, int size) {
         requireAuthenticated();
         if (tutorUserId == null) throw new SchedulingFailure(INVALID, "Tutor id is required");
-        return store.listAvailability(tutorUserId);
+        return store.listAvailability(tutorUserId, size, pageOffset(page, size));
     }
 
     @Override
@@ -122,9 +122,15 @@ public class SchedulingUseCase implements SchedulingOperations {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Session> listSessions() {
+    public List<Session> listSessions(int page, int size) {
         SchedulingActor.Actor actor = requireAuthenticated();
-        return store.listSessions(actor.userId());
+        return store.listSessions(actor.userId(), size, pageOffset(page, size));
+    }
+
+    private static long pageOffset(int page, int size) {
+        if (page < 0 || page > 10_000 || size < 1 || size > 50)
+            throw new SchedulingFailure(INVALID, "Page must be between 0 and 10000 and size between 1 and 50");
+        return (long) page * size;
     }
 
     @Override

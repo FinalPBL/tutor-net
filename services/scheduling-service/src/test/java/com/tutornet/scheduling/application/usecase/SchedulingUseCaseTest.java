@@ -85,6 +85,29 @@ class SchedulingUseCaseTest {
         assertThat(completed.reviewEligible()).isTrue();
     }
 
+    @Test
+    void pagedReadsForwardScopeAndOffsetAndRejectUnboundedRequests() {
+        SchedulingStore store = org.mockito.Mockito.mock(SchedulingStore.class);
+        SchedulingUseCase useCase = new SchedulingUseCase(
+                store,
+                org.mockito.Mockito.mock(LearningRelationshipVerifier.class),
+                () -> new SchedulingActor.Actor(LEARNER, Set.of("ROLE_LEARNER"), true),
+                org.mockito.Mockito.mock(SchedulingEvents.class),
+                UUID::randomUUID,
+                Clock.fixed(NOW, ZoneId.of("UTC")));
+
+        useCase.listAvailability(TUTOR, 2, 20);
+        useCase.listSessions(1, 50);
+        assertThatThrownBy(() -> useCase.listAvailability(TUTOR, -1, 20))
+                .isInstanceOf(SchedulingFailure.class);
+        assertThatThrownBy(() -> useCase.listSessions(0, 51))
+                .isInstanceOf(SchedulingFailure.class);
+
+        org.mockito.Mockito.verify(store).listAvailability(TUTOR, 20, 40L);
+        org.mockito.Mockito.verify(store).listSessions(LEARNER, 50, 50L);
+        org.mockito.Mockito.verifyNoMoreInteractions(store);
+    }
+
     private static SchedulingUseCase useCase(MemoryStore store, SchedulingActor.Actor actor) {
         return new SchedulingUseCase(
                 store,
@@ -122,6 +145,10 @@ class SchedulingUseCaseTest {
                     : List.of(availability);
         }
 
+        public List<Availability> listAvailability(UUID tutorUserId, int size, long offset) {
+            return listAvailability(tutorUserId).stream().skip(offset).limit(size).toList();
+        }
+
         public long advanceAvailabilityRevision(UUID tutorUserId) {
             return 1L;
         }
@@ -143,8 +170,8 @@ class SchedulingUseCaseTest {
             return Optional.ofNullable(session);
         }
 
-        public List<Session> listSessions(UUID userId) {
-            return sessions;
+        public List<Session> listSessions(UUID userId, int size, long offset) {
+            return sessions.stream().skip(offset).limit(size).toList();
         }
 
         public void updateSession(Session value) {
