@@ -40,13 +40,13 @@ class LocalCpuAdapterTests(unittest.TestCase):
         command = adapter.build_command(Path("llama-completion.exe"), Path("model.gguf"), prompt)
         self.assertEqual(command, [
             "llama-completion.exe", "-m", "model.gguf", "-p", prompt,
-            "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
+            "--predict", "192", "--ctx-size", "512", "--temp", "0", "--seed", "0",
             "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
             "--single-turn", "--simple-io", "--color", "off", "--reasoning", "off",
             "--json-schema-file", str(schema),
         ])
         self.assertIn("--predict", command)
-        self.assertEqual(command[command.index("--predict") + 1], "128")
+        self.assertEqual(command[command.index("--predict") + 1], "192")
         self.assertEqual(command[command.index("--ctx-size") + 1], "512")
         self.assertEqual(command[command.index("--temp") + 1], "0")
         self.assertEqual(command[command.index("--seed") + 1], "0")

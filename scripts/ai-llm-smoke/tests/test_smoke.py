@@ -166,7 +166,7 @@ class ExplanationContractTests(unittest.TestCase):
             "expectedRuntimeVersion": "b13040",
             "runtimeArtifactSha256": "f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe",
             "modelArtifactSha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
-            "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 128, "temperature": 0, "seed": 0, "network": False, "tools": False},
+            "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 192, "temperature": 0, "seed": 0, "network": False, "tools": False},
             "elapsedMs": 731,
             "inputBytes": 294,
             "outputBytes": 412,

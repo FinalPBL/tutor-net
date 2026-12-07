@@ -342,7 +342,7 @@ def build_runtime_receipt(result: Any, evidence_document: Any, *, runtime_sha256
         "expectedRuntimeVersion": RUNTIME_VERSION,
         "runtimeArtifactSha256": runtime_sha256 if isinstance(runtime_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", runtime_sha256) else None,
         "modelArtifactSha256": model_sha256 if isinstance(model_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", model_sha256) else None,
-        "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 128, "temperature": 0, "seed": 0, "network": False, "tools": False},
+        "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 192, "temperature": 0, "seed": 0, "network": False, "tools": False},
         "elapsedMs": elapsed_ms,
         "inputBytes": input_bytes,
         "outputBytes": output_bytes,

@@ -25,6 +25,7 @@ SLOT_VARIABLE = "T14_LOCAL_CPU_SLOT"
 SLOT_VALUE = "admitted"
 MAX_RUNTIME_SECONDS = 90
 MAX_OUTPUT_BYTES = smoke.MAX_DOCUMENT_BYTES
+MAX_GENERATION_TOKENS = 192
 MODEL_SHA256 = smoke.MODEL_ARTIFACT_SHA256
 RUNTIME_SHA256 = smoke.RUNTIME_ARTIFACT_SHA256
 COMPLETION_SHA256 = "6bdda6e59cad9e9ee09756829d7efbd4a72c00713f777180f9bca27464359b68"
@@ -53,7 +54,7 @@ def build_prompt(evidence: Any) -> str:
 def build_command(executable: Path, model: Path, prompt: str) -> list[str]:
     return [
         str(executable), "-m", str(model), "-p", prompt,
-        "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
+        "--predict", str(MAX_GENERATION_TOKENS), "--ctx-size", "512", "--temp", "0", "--seed", "0",
         "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
         "--single-turn", "--simple-io", "--color", "off", "--reasoning", "off",
         "--json-schema-file", str(MODEL_OUTPUT_SCHEMA_PATH),
