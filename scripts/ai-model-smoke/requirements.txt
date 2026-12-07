@@ -1,0 +1,5 @@
+# Minimal offline CPU-only smoke dependencies (do not install until preflight & manifest lock approved).
+# No PyTorch, transformers, sentence-transformers, huggingface-hub, or HTTP server packages.
+onnxruntime==1.22.0
+tokenizers==0.21.4
+numpy==2.2.6
