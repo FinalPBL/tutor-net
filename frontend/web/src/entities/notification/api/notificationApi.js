@@ -14,8 +14,8 @@ export function toNotification(item) {
   return mapped
 }
 
-export async function listNotifications({ page = 0, size = 20 } = {}, request = api.get) {
-  const { data } = await request('/api/v1/notifications', { params: { page, size } })
+export async function listNotifications({ page = 0, size = 20, signal } = {}, request = api.get) {
+  const { data } = await request('/api/v1/notifications', { params: { page, size }, signal })
   return Array.isArray(data) ? data.map(toNotification) : []
 }
 

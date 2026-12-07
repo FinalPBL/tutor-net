@@ -6,6 +6,7 @@ describe('notification API contract', () => {
     const request = async (path, config) => {
       expect(path).toBe('/api/v1/notifications')
       expect(config.params).toEqual({ page: 0, size: 20 })
+      expect(config.signal).toBeUndefined()
       return { data: [{ id: 'n-1', type: 'NEW_MESSAGE', title: 'New message', body: 'Hello', data: { conversationId: 'c-1' }, readAt: null, createdAt: '2026-12-04T05:00:00Z' }] }
     }
 

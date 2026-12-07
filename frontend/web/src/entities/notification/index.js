@@ -1,1 +1,1 @@
-export { getNotifications, useNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead, resetNotifications, loadRemoteNotifications } from './model/notificationStore'
+export { getNotifications, useNotifications, getNotificationPageState, useNotificationPageState, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead, resetNotifications, loadRemoteNotifications, loadMoreNotifications } from './model/notificationStore'

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { tokenStore } from '@/shared/api'
 import { listNotifications, markAllNotificationsRead as persistAllRead, markNotificationRead as persistRead } from '@/entities/notification/api/notificationApi'
 
 // Local demo inbox only. References existing accepted application and message fixtures.
@@ -12,15 +13,34 @@ const NOTIFICATION_FIXTURES = [
 const initialState = () => import.meta.env?.MODE === 'test' ? NOTIFICATION_FIXTURES.map(item => ({ ...item })) : []
 let state = initialState()
 const listeners = new Set()
-let loadPromise = null
+const PAGE_SIZE = 20
+let pageState = { nextPage: 1, hasMore: true, hasLoadedPage: false, isLoading: false, isLoadingMore: false, revision: 0 }
+let activeActor = null
+let generation = 0
+let controller = null
+let firstPagePromise = null
+let nextPagePromise = null
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 export const getNotifications = () => state
 export const useNotifications = () => useSyncExternalStore(subscribe, getNotifications, getNotifications)
+const subscribePageState = listener => { listeners.add(listener); return () => listeners.delete(listener) }
+export const getNotificationPageState = () => pageState
+export const useNotificationPageState = () => useSyncExternalStore(subscribePageState, getNotificationPageState, getNotificationPageState)
 export const selectNotifications = (items, userId, unreadOnly = false) => items
   .filter(item => (!item.recipientUserId || item.recipientUserId === userId) && (!unreadOnly || !item.isRead))
   .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
 export const getUnreadNotificationCount = (items, userId) => selectNotifications(items, userId, true).length
 function update(next) { state = next; listeners.forEach(listener => listener()) }
+function updatePageState(next) { pageState = next; listeners.forEach(listener => listener()) }
+function mergeItems(existing, incoming) {
+  const byId = new Map(existing.map(item => [item.id, item]))
+  for (const item of incoming) {
+    if (item?.id == null) throw new Error('Notifications returned an invalid notification.')
+    const previous = byId.get(item.id)
+    byId.set(item.id, previous ? { ...item, isRead: previous.isRead, readAt: previous.readAt ?? item.readAt } : item)
+  }
+  return [...byId.values()]
+}
 export function setNotificationRead(id, userId, isRead = true) {
   if (import.meta.env?.MODE !== 'test') {
     if (typeof isRead !== 'boolean' || !isRead) return false
@@ -44,14 +64,79 @@ export function markAllNotificationsRead(userId) {
   update(state.map(item => item.recipientUserId === userId && !item.isRead ? { ...item, isRead: true } : item))
   return true
 }
-export function resetNotifications() { update(initialState()) }
-
-export function loadRemoteNotifications() {
-  if (import.meta.env?.MODE === 'test') return Promise.resolve(state)
-  if (!loadPromise) {
-    loadPromise = listNotifications()
-      .then(items => { update(items); return items })
-      .finally(() => { loadPromise = null })
-  }
-  return loadPromise
+export function resetNotifications(actorId = null) {
+  generation += 1
+  controller?.abort()
+  controller = null
+  firstPagePromise = null
+  nextPagePromise = null
+  activeActor = actorId
+  update(initialState())
+  updatePageState({ nextPage: 1, hasMore: true, hasLoadedPage: false, isLoading: false, isLoadingMore: false, revision: pageState.revision + 1 })
 }
+
+export async function loadRemoteNotifications({ actorId = null, size = PAGE_SIZE } = {}) {
+  if (import.meta.env?.MODE === 'test') return Promise.resolve(state)
+  if (activeActor !== actorId) resetNotifications(actorId)
+  if (firstPagePromise) return firstPagePromise
+  const requestGeneration = generation
+  const requestController = new AbortController()
+  controller = requestController
+  updatePageState({ ...pageState, isLoading: true })
+  firstPagePromise = listNotifications({ page: 0, size, signal: requestController.signal })
+    .then(items => {
+      if (requestGeneration !== generation || requestController.signal.aborted) return state
+      update(mergeItems([], items))
+      updatePageState({ nextPage: 1, hasMore: items.length === size, hasLoadedPage: true, isLoading: false, isLoadingMore: false, revision: pageState.revision })
+      return state
+    })
+    .catch(error => {
+      if (requestGeneration !== generation || requestController.signal.aborted) return state
+      throw error
+    })
+    .finally(() => {
+      if (requestGeneration === generation) {
+        firstPagePromise = null
+        controller = null
+        updatePageState({ ...pageState, isLoading: false })
+      }
+    })
+  return firstPagePromise
+}
+
+export async function loadMoreNotifications({ actorId = activeActor, size = PAGE_SIZE } = {}) {
+  if (import.meta.env?.MODE === 'test') return state
+  if (activeActor !== actorId) {
+    await loadRemoteNotifications({ actorId, size })
+    return state
+  }
+  if (!pageState.hasMore || nextPagePromise || firstPagePromise) return state
+  const requestGeneration = generation
+  const requestController = new AbortController()
+  controller = requestController
+  const page = pageState.nextPage
+  updatePageState({ ...pageState, isLoadingMore: true })
+  nextPagePromise = listNotifications({ page, size, signal: requestController.signal })
+    .then(items => {
+      if (requestGeneration !== generation || requestController.signal.aborted) return state
+      update(mergeItems(state, items))
+      updatePageState({ nextPage: page + 1, hasMore: items.length === size, hasLoadedPage: true, isLoading: false, isLoadingMore: false, revision: pageState.revision })
+      return state
+    })
+    .catch(error => {
+      if (requestGeneration !== generation || requestController.signal.aborted) return state
+      throw error
+    })
+    .finally(() => {
+      if (requestGeneration === generation) {
+        nextPagePromise = null
+        controller = null
+        updatePageState({ ...pageState, isLoadingMore: false })
+      }
+    })
+  return nextPagePromise
+}
+
+tokenStore.subscribe(cause => {
+  if (cause === 'set' || cause === 'clear' || cause === 'storage') resetNotifications()
+})
