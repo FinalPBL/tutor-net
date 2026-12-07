@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.google.auth.oauth2.GoogleCredentials;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.notification.adapter.out.fcm.FirebaseMessagingDelivery;
 import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 import com.tutornet.notification.application.port.out.PushTokenStore;
@@ -35,7 +36,7 @@ class FirebaseCredentialsSourceTest {
             new FirebaseMessagingDelivery(
                     RestClient.builder(),
                     mock(PushTokenStore.class),
-                    new FirebaseProperties(true, "approved-project", credentialsFile.toString()));
+                    new FirebaseProperties(true, "approved-project", credentialsFile.toString()), new ObjectMapper());
 
             googleCredentials.verify(() -> GoogleCredentials.fromStream(any(InputStream.class)));
             googleCredentials.verifyNoMoreInteractions();
@@ -50,7 +51,8 @@ class FirebaseCredentialsSourceTest {
         try (MockedStatic<GoogleCredentials> googleCredentials = org.mockito.Mockito.mockStatic(GoogleCredentials.class)) {
             googleCredentials.when(GoogleCredentials::getApplicationDefault).thenReturn(adcCredentials);
             new FirebaseMessagingDelivery(
-                    RestClient.builder(), mock(PushTokenStore.class), new FirebaseProperties(true, "approved-project", ""));
+                    RestClient.builder(), mock(PushTokenStore.class), new FirebaseProperties(true, "approved-project", ""),
+                    new ObjectMapper());
 
             googleCredentials.verify(GoogleCredentials::getApplicationDefault);
             googleCredentials.verifyNoMoreInteractions();

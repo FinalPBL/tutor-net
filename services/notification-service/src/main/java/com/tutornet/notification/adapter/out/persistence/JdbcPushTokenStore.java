@@ -17,12 +17,12 @@ public class JdbcPushTokenStore implements PushTokenStore {
     @Override
     public UUID register(UUID userId, String token, String platform, Instant now) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        return jdbc.queryForObject("""
                 INSERT INTO notification_push_devices(id,user_id,token,platform,created_at,updated_at)
-                VALUES (?,?,?,?,?,?) ON CONFLICT (token) DO UPDATE SET user_id=EXCLUDED.user_id,
-                platform=EXCLUDED.platform, updated_at=EXCLUDED.updated_at
-                """, id, userId, token, platform, Timestamp.from(now), Timestamp.from(now));
-        return jdbc.queryForObject("SELECT id FROM notification_push_devices WHERE token=?", UUID.class, token);
+                VALUES (?,?,?,?,?,?) ON CONFLICT (token) DO UPDATE SET id=EXCLUDED.id,
+                user_id=EXCLUDED.user_id, platform=EXCLUDED.platform, updated_at=EXCLUDED.updated_at
+                RETURNING id
+                """, UUID.class, id, userId, token, platform, Timestamp.from(now), Timestamp.from(now));
     }
 
     @Override
@@ -31,7 +31,15 @@ public class JdbcPushTokenStore implements PushTokenStore {
     }
 
     @Override
-    public List<String> tokensFor(UUID userId) {
-        return jdbc.query("SELECT token FROM notification_push_devices WHERE user_id=?", (r, n) -> r.getString(1), userId);
+    public boolean removeIfCurrent(TokenRegistration registration) {
+        return jdbc.update("DELETE FROM notification_push_devices WHERE id=? AND user_id=? AND token=?",
+                registration.id(), registration.userId(), registration.token()) == 1;
+    }
+
+    @Override
+    public List<TokenRegistration> registrationsFor(UUID userId) {
+        return jdbc.query("SELECT id, user_id, token FROM notification_push_devices WHERE user_id=?", (r, n) ->
+                new TokenRegistration(r.getObject("id", UUID.class),
+                        r.getObject("user_id", UUID.class), r.getString("token")), userId);
     }
 }
