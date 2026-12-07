@@ -71,6 +71,9 @@
                 "type": "keyword"
               }
             }
+          },
+          "skillIds": {
+            "type": "keyword"
           }
         }
       },
