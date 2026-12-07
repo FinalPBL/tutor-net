@@ -8,6 +8,8 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
+  setDoc,
 } from 'firebase/firestore'
 import { tokenStore } from '@/shared/api'
 import { getChatToken, listConversations } from '../api/messagingApi'
@@ -95,6 +97,9 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
   }
   let disposed = false
   let signedIn = false
+  let uid = null
+  const latestIncomingMessageIds = new Map()
+  const markedReadGenerations = new Map()
   const unsubscribeListeners = []
   const dispose = () => {
     if (disposed) return
@@ -117,7 +122,7 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
       cleanupSession()
       return { conversations: [], uid: null, markRead: async () => {}, dispose: cleanupSession }
     }
-    const uid = auth.currentUser?.uid
+    uid = auth.currentUser?.uid
     if (!uid) throw fail('UNAUTHORIZED', 'Firebase did not establish the TutorNET user session.')
 
     const validConversations = conversations.filter(conversation =>
@@ -147,6 +152,8 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
           if (typeof data.senderId !== 'string' || typeof data.text !== 'string' || !sentAt) return []
           return [{ id: messageDoc.id, senderId: data.senderId, text: data.text, sentAt }]
         })
+        const latestIncoming = [...messages].reverse().find(message => message.senderId !== uid)
+        if (latestIncoming) latestIncomingMessageIds.set(conversation.id, latestIncoming.id)
         onMessages(conversation.id, messages, uid)
       }, onError))
 
@@ -158,8 +165,23 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
     }
 
     const markRead = async conversationId => {
-      // PR116 exposes server-owned message writes only; clients must not write Firestore.
-      if (!isCurrentSession() || !UUID.test(conversationId ?? '')) return
+      const currentUid = auth.currentUser?.uid
+      if (!isCurrentSession() || !uid || currentUid !== uid || !UUID.test(conversationId ?? '')) return
+      const generation = latestIncomingMessageIds.get(conversationId) ?? null
+      if (markedReadGenerations.has(conversationId)
+        && markedReadGenerations.get(conversationId) === generation) return
+
+      markedReadGenerations.set(conversationId, generation)
+      try {
+        await setDoc(doc(db, 'conversations', conversationId, 'reads', currentUid), {
+          lastReadAt: serverTimestamp(),
+        })
+      } catch (error) {
+        if (markedReadGenerations.get(conversationId) === generation) {
+          markedReadGenerations.delete(conversationId)
+        }
+        throw error
+      }
     }
     return { conversations: validConversations, uid, markRead, dispose: cleanupSession }
   } catch (error) {
