@@ -18,6 +18,7 @@ public class OutboxSchedulingEvents implements SchedulingEvents {
     private final ObjectProvider<OutboxService> outbox;
     private final EventEnvelopeFactory envelopes;
     private final String topic;
+    private static final String AVAILABILITY_SEARCH_TOPIC = "search.availability.v1";
 
     public OutboxSchedulingEvents(
             ObjectProvider<OutboxService> outbox,
@@ -47,6 +48,7 @@ public class OutboxSchedulingEvents implements SchedulingEvents {
                 .map(a -> Map.of("start", a.startsAt(), "end", a.endsAt()))
                 .toList();
         enqueue(
+                AVAILABILITY_SEARCH_TOPIC,
                 "search.availability.snapshot",
                 tutorUserId.toString(),
                 Map.of("id", tutorUserId, "revision", revision, "snapshot", Map.of("windows", windows)));
@@ -68,7 +70,11 @@ public class OutboxSchedulingEvents implements SchedulingEvents {
     }
 
     private void enqueue(String eventType, String key, Map<String, Object> payload) {
+        enqueue(topic, eventType, key, payload);
+    }
+
+    private void enqueue(String targetTopic, String eventType, String key, Map<String, Object> payload) {
         OutboxService service = outbox.getIfAvailable();
-        if (service != null) service.enqueue(topic, key, envelopes.create(eventType, 1, null, payload));
+        if (service != null) service.enqueue(targetTopic, key, envelopes.create(eventType, 1, null, payload));
     }
 }
