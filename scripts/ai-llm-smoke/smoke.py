@@ -71,7 +71,11 @@ def _unique_text_list(value: Any, where: str, *, max_items: int = MAX_EVIDENCE) 
 
 
 def _read_json(path: Path) -> Any:
-    raw = path.read_bytes()
+    return parse_json_bytes(path.read_bytes())
+
+
+def parse_json_bytes(raw: bytes) -> Any:
+    """Parse bounded UTF-8 JSON from a subprocess without writing raw output to disk."""
     if len(raw) > MAX_DOCUMENT_BYTES:
         raise ContractError("input document exceeds 64 KiB limit")
     try:

@@ -33,6 +33,21 @@ python -I -B scripts/ai-llm-smoke/smoke.py --runtime-receipt --evidence scripts/
 
 This mode only reads and hashes the supplied files; it never launches llama.cpp, downloads files, or writes a receipt file. The fixed flags describe the intended smoke configuration and are not observed from a runtime process. `elapsed-ms` is supplied by the caller. Therefore this receipt validates the submitted artifact files and candidate but does not prove that the runtime process used those flags or produced that candidate. Tests use tiny mocked files and patched pins only; they do not execute a model.
 
+## Explicit real-process selector
+
+`local_cpu_adapter.py` is the sole real-process path. It requires both `--execute-local-cpu` and `T14_LOCAL_CPU_SLOT=admitted`; the variable is an accident guard, not production authentication. Leave the variable unset until a separate resource-slot admission. The adapter reads only the bundled fixed synthetic Vietnamese evidence, checks the runtime ZIP and GGUF against the pinned SHA-256 values, and confirms the selected `llama-cli.exe` matches the executable inside that ZIP before starting it. It never extracts, installs, or downloads files.
+
+At invocation it uses one non-interactive CPU run: 2 threads, context 512, output cap 128 tokens, temperature 0, seed 0, prompt echo disabled, and a 90-second process deadline. It captures stdout only; stderr and stdin are discarded. Output above 64 KiB, malformed JSON, unsupported fields, or ungrounded claims are rejected and replaced with the existing deterministic Vietnamese fallback. It does not accept arbitrary prompt/evidence arguments. The validator runs after generation; no model-side JSON grammar is used.
+
+Only after a separate slot admission, with the already-present pinned artifacts extracted locally, the selector is:
+
+```powershell
+$env:T14_LOCAL_CPU_SLOT = 'admitted'
+python -I -B scripts/ai-llm-smoke/local_cpu_adapter.py --execute-local-cpu --runtime-archive C:\Temp\llama-b13040-bin-win-cpu-x64.zip --runtime-executable C:\Temp\llama-b13040\llama-cli.exe --model C:\Temp\Qwen3-0.6B-Q8_0.gguf
+```
+
+The adapter emits one JSON envelope with `validatedModelOutput` populated only on acceptance, `deterministicFallback` populated only on failure, and a sanitized `receipt` containing actual archive/executable/model digests, redacted invocation arguments, exit code, elapsed time, stdout byte count, and peak working set when Windows reports it. It never echoes raw model stdout on rejection. Offline tests mock the process call and use tiny synthetic artifacts; they never launch llama.cpp or load the model.
+
 Add `--telemetry` to emit only `schemas/telemetry.v1.schema.json` metadata: outcome, fallback flag, and input/output byte counts. It validates the full structured result against the evidence first, then derives outcome/fallback status from validated fallback provenance. Token counts and provider cost are `null` because this pilot has no provider adapter. No prompt, evidence value, completion text, provider ID, or credential is emitted as telemetry.
 
 ## Privacy, cost, and acceptance boundary
