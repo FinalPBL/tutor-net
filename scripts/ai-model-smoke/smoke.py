@@ -23,7 +23,7 @@ import sys
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 # Defensive offline environment flags; this script also never imports network libraries.
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -207,9 +207,7 @@ def read_verified_artifact(artifact_dir: Path, name: str, entry: dict[str, Any])
     return data
 
 
-def format_e5_input(role: str, raw_text: str) -> str:
-    if role not in EXPECTED_PREFIXES:
-        raise SmokeError("INVALID_INPUT_ROLE", f"role must be QUERY or PASSAGE, got {role}")
+def normalize_e5_text(raw_text: str) -> str:
     if not isinstance(raw_text, str):
         raise SmokeError("INVALID_INPUT_TEXT", "text must be a string")
     if CONTROL_CHAR_RE.search(raw_text):
@@ -219,8 +217,14 @@ def format_e5_input(role: str, raw_text: str) -> str:
         raise SmokeError("INVALID_INPUT_TEXT", "text must be non-blank after NFC normalization")
     if len(normalized) > MAX_CODEPOINTS:
         raise SmokeError("INVALID_INPUT_TEXT", f"text exceeds {MAX_CODEPOINTS} code points")
-    return EXPECTED_PREFIXES[role] + normalized
+    return normalized
 
+
+
+def format_e5_input(role: str, raw_text: str) -> str:
+    if role not in EXPECTED_PREFIXES:
+        raise SmokeError("INVALID_INPUT_ROLE", f"role must be QUERY or PASSAGE, got {role}")
+    return EXPECTED_PREFIXES[role] + normalize_e5_text(raw_text)
 
 def masked_mean_pool_and_l2_normalize_lists(
     hidden_states: Sequence[Sequence[Sequence[float]]],
@@ -358,12 +362,37 @@ def _pool_and_normalize_numpy(last_hidden_state: Any, attention_mask: Any, np: A
     return vectors
 
 
-def run_real_onnx_smoke(
-    *,
-    artifact_dir: Path,
-    bounds: SmokeBounds = SmokeBounds(),
-) -> dict[str, Any]:
-    """Execute real offline CPU ONNX inference; never fabricates or mocks inference."""
+class E5Encoder:
+    def __init__(self, tokenizer: Any, session: Any, np: Any, manifest: dict[str, Any]) -> None:
+        self.tokenizer = tokenizer
+        self.session = session
+        self.np = np
+        self.input_names = {item.name for item in session.get_inputs()}
+        self.manifest = manifest
+
+    def prepare_batch(self, batch: Sequence[tuple[str, str]]) -> Callable[[], Any]:
+        if not 1 <= len(batch) <= MAX_SAMPLES_CAP:
+            raise SmokeError("INVALID_BOUNDS", "embedding batch size is outside the supported bounds")
+        formatted = [format_e5_input(role, text) for role, text in batch]
+        encodings = self.tokenizer.encode_batch(formatted)
+        np = self.np
+        input_ids = np.array([enc.ids for enc in encodings], dtype=np.int64)
+        attention_mask = np.array([enc.attention_mask for enc in encodings], dtype=np.int64)
+        feeds = {"input_ids": input_ids, "attention_mask": attention_mask}
+        if "token_type_ids" in self.input_names:
+            feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+
+        def encode_once() -> Any:
+            outputs = self.session.run(None, feeds)
+            return _pool_and_normalize_numpy(outputs[0], attention_mask, np)
+
+        return encode_once
+
+    def embed(self, batch: Sequence[tuple[str, str]]) -> list[list[float]]:
+        return self.prepare_batch(batch)().tolist()
+
+
+def load_e5_encoder(artifact_dir: Path, bounds: SmokeBounds = SmokeBounds()) -> E5Encoder:
     manifest = load_and_validate_manifest(DEFAULT_MANIFEST)
     artifacts = manifest["artifacts"]
     tokenizer_bytes = read_verified_artifact(artifact_dir, "tokenizer", artifacts["tokenizer"])
@@ -382,15 +411,10 @@ def run_real_onnx_smoke(
     if "CPUExecutionProvider" not in ort.get_available_providers():
         raise SmokeError("CPU_PROVIDER_UNAVAILABLE", "CPUExecutionProvider is required")
 
-    formatted = [format_e5_input(role, text) for _, role, text in SYNTHETIC_SAMPLES]
     tokenizer = Tokenizer.from_str(tokenizer_bytes.decode("utf-8"))
     del tokenizer_bytes
     tokenizer.enable_truncation(max_length=bounds.max_seq_len)
     tokenizer.enable_padding(length=None, pad_id=1, pad_token="<pad>")
-
-    encodings = tokenizer.encode_batch(formatted)
-    input_ids = np.array([enc.ids for enc in encodings], dtype=np.int64)
-    attention_mask = np.array([enc.attention_mask for enc in encodings], dtype=np.int64)
 
     options = ort.SessionOptions()
     options.intra_op_num_threads = bounds.threads
@@ -406,14 +430,18 @@ def run_real_onnx_smoke(
     del model_bytes
     if session.get_providers() != ["CPUExecutionProvider"]:
         raise SmokeError("CPU_PROVIDER_UNAVAILABLE", "the session must use only CPUExecutionProvider")
-    input_names = {item.name for item in session.get_inputs()}
-    feeds: dict[str, Any] = {"input_ids": input_ids, "attention_mask": attention_mask}
-    if "token_type_ids" in input_names:
-        feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+    return E5Encoder(tokenizer, session, np, manifest)
 
-    def encode_once() -> Any:
-        outputs = session.run(None, feeds)
-        return _pool_and_normalize_numpy(outputs[0], attention_mask, np)
+
+def run_real_onnx_smoke(
+    *,
+    artifact_dir: Path,
+    bounds: SmokeBounds = SmokeBounds(),
+) -> dict[str, Any]:
+    """Execute real offline CPU ONNX inference; never fabricate or mock inference."""
+    encoder = load_e5_encoder(artifact_dir, bounds)
+    np = encoder.np
+    encode_once = encoder.prepare_batch([(role, text) for _, role, text in SYNTHETIC_SAMPLES])
 
     for _ in range(bounds.warmup_runs):
         encode_once()
@@ -454,7 +482,7 @@ def run_real_onnx_smoke(
         raise SmokeError("SIMILARITY_REGRESSION", "folded query did not rank positive above negative")
 
     return build_sanitized_receipt(
-        manifest=manifest,
+        manifest=encoder.manifest,
         bounds=bounds,
         latencies_ms=latencies_ms,
         determinism_max_abs_diff=max_abs_diff,
