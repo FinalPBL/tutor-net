@@ -27,21 +27,23 @@ class JdbcPushTokenStoreTest {
         doAnswer(invocation -> {
             Object[] arguments = invocation.getArguments();
             statement.set((String) arguments[0]);
-            values.set(Arrays.copyOfRange(arguments, 1, arguments.length));
-            return 1;
-        }).when(jdbc).update(anyString(), any(Object[].class));
-        when(jdbc.queryForObject("SELECT id FROM notification_push_devices WHERE token=?", UUID.class, token))
-                .thenAnswer(invocation -> values.get()[0]);
+            values.set(Arrays.copyOfRange(arguments, 2, arguments.length));
+            return values.get()[0];
+        }).when(jdbc).queryForObject(anyString(), eq(UUID.class), any(Object[].class));
 
         UUID registeredId = new JdbcPushTokenStore(jdbc).register(userId, token, "WEB", now);
 
         assertThat(registeredId).isEqualTo(values.get()[0]).isNotEqualTo(previousId);
         assertThat(statement.get()).contains("ON CONFLICT (token) DO UPDATE SET id=EXCLUDED.id");
         assertThat(statement.get()).contains("user_id=EXCLUDED.user_id");
+        assertThat(statement.get()).contains("RETURNING id");
         assertThat(values.get()).hasSize(6);
+        assertThat(values.get()[0]).isInstanceOf(UUID.class);
         assertThat(values.get()[1]).isEqualTo(userId);
         assertThat(values.get()[2]).isEqualTo(token);
         assertThat(values.get()[3]).isEqualTo("WEB");
+        verify(jdbc, times(1)).queryForObject(anyString(), eq(UUID.class), any(Object[].class));
+        verifyNoMoreInteractions(jdbc);
     }
 
     @Test

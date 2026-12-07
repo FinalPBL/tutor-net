@@ -17,12 +17,12 @@ public class JdbcPushTokenStore implements PushTokenStore {
     @Override
     public UUID register(UUID userId, String token, String platform, Instant now) {
         UUID id = UUID.randomUUID();
-        jdbc.update("""
+        return jdbc.queryForObject("""
                 INSERT INTO notification_push_devices(id,user_id,token,platform,created_at,updated_at)
                 VALUES (?,?,?,?,?,?) ON CONFLICT (token) DO UPDATE SET id=EXCLUDED.id,
                 user_id=EXCLUDED.user_id, platform=EXCLUDED.platform, updated_at=EXCLUDED.updated_at
-                """, id, userId, token, platform, Timestamp.from(now), Timestamp.from(now));
-        return jdbc.queryForObject("SELECT id FROM notification_push_devices WHERE token=?", UUID.class, token);
+                RETURNING id
+                """, UUID.class, id, userId, token, platform, Timestamp.from(now), Timestamp.from(now));
     }
 
     @Override
