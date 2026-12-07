@@ -6,7 +6,9 @@ import static org.mockito.Mockito.*;
 
 import com.tutornet.notification.application.port.out.PushTokenStore;
 import com.tutornet.notification.platform.httpclient.RemoteServiceException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -49,22 +51,51 @@ class FirebaseMessagingDeliveryClassificationTest {
     @Test
     void removesConfirmedUnregisteredTokenAndContinuesToOtherDevices() {
         var store = mock(PushTokenStore.class);
-        java.util.ArrayList<String> attempted = new java.util.ArrayList<>();
-        FirebaseMessagingDelivery.deliverTokens(List.of("stale", "healthy"), token -> {
-            attempted.add(token);
-            if (token.equals("stale")) throw new FcmPermanentDeliveryFailure("unregistered", true);
+        var stale = registration(UUID.randomUUID(), UUID.randomUUID(), "stale");
+        var healthy = registration(UUID.randomUUID(), UUID.randomUUID(), "healthy");
+        java.util.ArrayList<PushTokenStore.TokenRegistration> attempted = new java.util.ArrayList<>();
+        FirebaseMessagingDelivery.deliverTokens(List.of(stale, healthy), device -> {
+            attempted.add(device);
+            if (device.equals(stale)) throw new FcmPermanentDeliveryFailure("unregistered", true);
         }, store);
-        assertThat(attempted).containsExactly("stale", "healthy");
-        verify(store).removeToken("stale");
-        verify(store, never()).removeToken("healthy");
+        assertThat(attempted).containsExactly(stale, healthy);
+        verify(store).removeIfCurrent(stale);
+        verify(store, never()).removeIfCurrent(healthy);
+    }
+
+    @Test
+    void staleUnregisteredResponseCannotDeleteTokenReregisteredToAnotherOwner() {
+        UUID deliveryOwner = UUID.randomUUID();
+        UUID currentOwner = UUID.randomUUID();
+        var stale = registration(UUID.randomUUID(), deliveryOwner, "shared-token");
+        var current = registration(UUID.randomUUID(), currentOwner, "shared-token");
+        Map<String, PushTokenStore.TokenRegistration> currentRegistrations = new HashMap<>();
+        currentRegistrations.put("shared-token", current);
+
+        var store = mock(PushTokenStore.class);
+        when(store.removeIfCurrent(stale)).thenAnswer(invocation -> currentRegistrations.remove("shared-token", stale));
+
+        assertThat(deliveryOwner).isNotEqualTo(currentOwner);
+        FirebaseMessagingDelivery.deliverTokens(List.of(stale), device -> {
+            throw new FcmPermanentDeliveryFailure("unregistered", true);
+        }, store);
+
+        assertThat(currentRegistrations).containsEntry("shared-token", current);
+        verify(store).removeIfCurrent(stale);
     }
 
     @Test
     void stopsOnNonTokenSpecificPermanentFailure() {
         var store = mock(PushTokenStore.class);
-        assertThatThrownBy(() -> FirebaseMessagingDelivery.deliverTokens(List.of("first", "second"), token -> {
+        var first = registration(UUID.randomUUID(), UUID.randomUUID(), "first");
+        var second = registration(UUID.randomUUID(), UUID.randomUUID(), "second");
+        assertThatThrownBy(() -> FirebaseMessagingDelivery.deliverTokens(List.of(first, second), device -> {
             throw new FcmPermanentDeliveryFailure("request rejected");
         }, store)).isInstanceOf(FcmPermanentDeliveryFailure.class);
         verifyNoInteractions(store);
+    }
+
+    private static PushTokenStore.TokenRegistration registration(UUID id, UUID userId, String token) {
+        return new PushTokenStore.TokenRegistration(id, userId, token);
     }
 }

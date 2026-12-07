@@ -63,19 +63,23 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
 
     @Override
     public void deliver(Notification notification) {
-        List<String> deviceTokens = tokens.tokensFor(notification.recipientUserId());
-        if (deviceTokens.isEmpty()) return;
+        List<PushTokenStore.TokenRegistration> registrations = tokens.registrationsFor(notification.recipientUserId());
+        if (registrations.isEmpty()) return;
         String accessToken = accessToken();
-        deliverTokens(deviceTokens, token -> send(notification, token, accessToken), tokens);
+        deliverTokens(registrations,
+                registration -> send(notification, registration.token(), accessToken), tokens);
     }
 
-    static void deliverTokens(List<String> deviceTokens, Consumer<String> send, PushTokenStore tokens) {
-        for (String token : deviceTokens) {
+    static void deliverTokens(
+            List<PushTokenStore.TokenRegistration> registrations,
+            Consumer<PushTokenStore.TokenRegistration> send,
+            PushTokenStore tokens) {
+        for (PushTokenStore.TokenRegistration registration : registrations) {
             try {
-                send.accept(token);
+                send.accept(registration);
             } catch (FcmPermanentDeliveryFailure failure) {
                 if (!failure.tokenSpecific()) throw failure;
-                tokens.removeToken(token);
+                tokens.removeIfCurrent(registration);
             }
         }
     }
