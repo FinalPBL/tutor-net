@@ -27,6 +27,9 @@ Application Default Credentials), `MARKETPLACE_BASE_URL`. With Firebase off, the
 Rules: `cd firebase && npm ci && npm test` (emulator, needs Java 21). Deploy them with
 `npx firebase deploy --only firestore:rules --project <id>`.
 
+The guarded, opt-in local Messaging/Auth/Firestore flow is documented in
+[`docs/testing/local-upstream-e2e.md`](docs/testing/local-upstream-e2e.md).
+
 ---
 
 # Spring Backend Microservice Template

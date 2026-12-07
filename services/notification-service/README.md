@@ -57,6 +57,9 @@ docker compose up -d
 
 Do not commit secrets. Copy [`.env.example`](.env.example) only for local use.
 
+The guarded, opt-in Kafka/Notification upstream driver is documented in
+[`docs/testing/local-upstream-e2e.md`](docs/testing/local-upstream-e2e.md).
+
 ## Contributions
 
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md). In particular: search/reuse before creating a
