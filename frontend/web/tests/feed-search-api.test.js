@@ -27,4 +27,14 @@ describe('Feed and Search controller contracts', () => {
     const request = async path => { expect(path).toContain('/api/v1/search/opportunities?'); return { data: { items: [] } } }
     await expect(searchOpportunities({ page: 0 }, request)).resolves.toEqual({ items: [] })
   })
+
+  it('requests the next Search page through the existing paged API contract', async () => {
+    const request = async path => {
+      expect(path).toContain('/api/v1/search/opportunities?')
+      expect(path).toContain('page=1')
+      expect(path).toContain('size=20')
+      return { data: { items: [{ id: 'opportunity-2' }], page: 1, size: 20, hasNext: false } }
+    }
+    await expect(searchOpportunities({ page: 1, size: 20 }, request)).resolves.toMatchObject({ page: 1, hasNext: false })
+  })
 })

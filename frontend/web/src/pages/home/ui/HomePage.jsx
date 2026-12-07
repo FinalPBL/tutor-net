@@ -13,15 +13,19 @@ import { HomeLayout } from '@/widgets/home-layout'
 import { HomeSidebar } from '@/widgets/home-sidebar'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
 
-function RemoteFeedState({ feed }) {
+function RemoteFeedState({ feed, onLoadMore }) {
   if (feed.status === 'loading') return <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">Loading feed…</p>
   if (feed.status === 'error') return <p role="alert" className="rounded-xl border border-dashed border-red-200 bg-white px-4 py-8 text-center text-sm text-red-700">Feed is unavailable right now. Please try again later.</p>
-  if (!feed.items.length) return <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">No feed items yet.</p>
-  return <div className="space-y-3">{feed.items.map(item => <article key={item.itemId} className="rounded-xl border border-stone-200 bg-white p-4">
+  return <div className="space-y-3">{!feed.items.length
+    ? <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">No feed items yet.</p>
+    : feed.items.map(item => <article key={item.itemId} className="rounded-xl border border-stone-200 bg-white p-4">
     <p className="text-xs font-semibold uppercase tracking-wide text-stone-500">{item.itemType}</p>
     <p className="mt-1 text-sm text-stone-700">Source {item.sourceId}</p>
     <time className="mt-2 block text-xs text-stone-500" dateTime={item.publishedAt}>{item.publishedAt}</time>
-  </article>)}</div>
+  </article>)}
+    {feed.loadMoreError && <p role="alert" className="text-sm text-red-700">More feed items could not be loaded.</p>}
+    {feed.hasMore && feed.nextCursor && <button type="button" className="w-full rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary disabled:opacity-60" disabled={feed.isLoadingMore} onClick={onLoadMore}>{feed.isLoadingMore ? 'Loading…' : 'Load more'}</button>}
+  </div>
 }
 
 export function HomePage() {
@@ -65,7 +69,7 @@ export function HomePage() {
       left={<ProfileSidebar user={user} applications={applications} />}
       center={import.meta.env?.MODE === 'test'
         ? <HomeFeed user={user} userInitials={user.initials} posts={learnerPreview ? posts.filter(post => post.type === FEED_ITEM_TYPES.SOCIAL_POST) : posts} applications={applications} onApply={setSelectedOpportunity} composerUser={user} />
-        : <RemoteFeedState feed={remoteFeed} />}
+        : <RemoteFeedState feed={remoteFeed} onLoadMore={remoteFeed.loadMore} />}
       right={right}
     />
     {selectedOpportunity && <ApplyOpportunityModal key={selectedOpportunity.id} opportunity={selectedOpportunity} onClose={() => setSelectedOpportunity(null)} onSubmit={submitOffer} />}
