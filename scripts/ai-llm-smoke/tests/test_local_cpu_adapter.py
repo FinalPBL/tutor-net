@@ -35,8 +35,13 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertNotIn("prompt", prompt.lower())
 
     def test_command_pins_cpu_json_schema_and_bounded_generation_flags(self):
-        command = adapter.build_command(Path("llama-cli.exe"), Path("model.gguf"), adapter.build_prompt(EVIDENCE))
-        self.assertEqual(command[:4], ["llama-cli.exe", "-m", "model.gguf", "-p"])
+        prompt = adapter.build_prompt(EVIDENCE)
+        command = adapter.build_command(Path("llama-cli.exe"), Path("model.gguf"), prompt)
+        self.assertEqual(command, [
+            "llama-cli.exe", "-m", "model.gguf", "-p", prompt,
+            "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
+            "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--single-turn",
+        ])
         self.assertIn("--predict", command)
         self.assertEqual(command[command.index("--predict") + 1], "128")
         self.assertEqual(command[command.index("--ctx-size") + 1], "512")
@@ -44,7 +49,6 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertEqual(command[command.index("--seed") + 1], "0")
         self.assertEqual(command[command.index("--gpu-layers") + 1], "0")
         self.assertIn("--no-display-prompt", command)
-        self.assertIn("--no-conversation", command)
         self.assertIn("--single-turn", command)
         self.assertNotIn("--json-schema-file", command)
 

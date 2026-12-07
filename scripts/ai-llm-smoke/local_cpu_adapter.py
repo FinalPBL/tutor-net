@@ -50,7 +50,7 @@ def build_command(executable: Path, model: Path, prompt: str) -> list[str]:
     return [
         str(executable), "-m", str(model), "-p", prompt,
         "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
-        "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
+        "--gpu-layers", "0", "--threads", "2", "--no-display-prompt",
         "--single-turn",
     ]
 
