@@ -12,6 +12,7 @@ import {
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore';
+import { assertSafeLocalUpstreamFixture } from './scripts/local-upstream-emulator-guard.js';
 
 const enabled = process.env.TUTORNET_LOCAL_E2E === 'true';
 const required = (name) => {
@@ -51,6 +52,8 @@ test('Messaging upstream requires a loopback origin', () => {
 });
 
 test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
+  assertSafeLocalUpstreamFixture();
+
   const messagingUrl = loopbackOrigin(required('MESSAGING_BASE_URL'));
   const learnerJwt = required('LOCAL_E2E_LEARNER_JWT');
   const learnerId = required('LOCAL_E2E_LEARNER_USER_ID');

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-tutornet \"node --test\"",
-    "test:local-upstream": "node --test local-upstream.e2e.test.js"
+    "test:local-upstream": "node scripts/run-local-upstream-emulators.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",
