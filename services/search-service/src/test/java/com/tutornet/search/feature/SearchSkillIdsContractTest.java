@@ -24,7 +24,12 @@ class SearchSkillIdsContractTest {
 
         assertThat(legacy.skillIds()).isEmpty();
         assertThat(serialized.path("skillIds").get(0).asText()).isEqualTo(OWNER_SKILL.toString());
-        assertThat(serialized.path("capabilities").get(0).path("skillIds").get(0).asText())
+        assertThat(serialized
+                        .path("capabilities")
+                        .get(0)
+                        .path("skillIds")
+                        .get(0)
+                        .asText())
                 .isEqualTo(CAPABILITY_SKILL.toString());
     }
 
@@ -38,7 +43,11 @@ class SearchSkillIdsContractTest {
         assertThat(mapping.path("dynamic").asText()).isEqualTo("strict");
         var skills = mapping.path("properties").path("skills").path("properties");
         assertThat(skills.path("skillIds").path("type").asText()).isEqualTo("keyword");
-        assertThat(skills.path("capabilities").path("properties").path("skillIds").path("type").asText())
+        assertThat(skills.path("capabilities")
+                        .path("properties")
+                        .path("skillIds")
+                        .path("type")
+                        .asText())
                 .isEqualTo("keyword");
     }
 }

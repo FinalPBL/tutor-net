@@ -246,7 +246,8 @@ public class ElasticsearchIndex implements SearchIndex {
         if (!isSupportedTutorV1Mapping(mapping)) {
             throw SearchFailure.unavailable("SEARCH_MAPPING_INCOMPATIBLE");
         }
-        JsonNode skillIds = mapping.path("properties").path("skills").path("properties").path("skillIds");
+        JsonNode skillIds =
+                mapping.path("properties").path("skills").path("properties").path("skillIds");
         if (!skillIds.isMissingNode()) {
             if (isCompatibleKeywordField(skillIds)) return;
             throw SearchFailure.unavailable("SEARCH_MAPPING_CONFLICT");
@@ -256,9 +257,7 @@ public class ElasticsearchIndex implements SearchIndex {
                 "/" + existing + "/_mapping",
                 Map.of(
                         "properties",
-                        Map.of(
-                                "skills",
-                                Map.of("properties", Map.of("skillIds", Map.of("type", "keyword"))))));
+                        Map.of("skills", Map.of("properties", Map.of("skillIds", Map.of("type", "keyword"))))));
         JsonNode acknowledged = updated.path("acknowledged");
         if (!acknowledged.isBoolean() || !acknowledged.booleanValue()) {
             throw SearchFailure.unavailable("SEARCH_MAPPING_UPDATE_FAILED");
@@ -278,15 +277,28 @@ public class ElasticsearchIndex implements SearchIndex {
                 && mapping.path("_meta").path("searchSchemaVersion").asInt() == 1
                 && "keyword".equals(properties.path("id").path("type").asText())
                 && "object".equals(profile.path("type").asText())
-                && "boolean".equals(profileProperties.path("visible").path("type").asText())
+                && "boolean"
+                        .equals(profileProperties.path("visible").path("type").asText())
                 && "text".equals(profileProperties.path("fullName").path("type").asText())
                 && "text".equals(profileProperties.path("bio").path("type").asText())
                 && "object".equals(skills.path("type").asText())
                 && "long".equals(skillProperties.path("revision").path("type").asText())
                 && "nested".equals(capabilities.path("type").asText())
-                && "keyword".equals(capabilityProperties.path("subjectId").path("type").asText())
-                && "keyword".equals(capabilityProperties.path("gradeIds").path("type").asText())
-                && "keyword".equals(capabilityProperties.path("skillIds").path("type").asText());
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("subjectId")
+                                .path("type")
+                                .asText())
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("gradeIds")
+                                .path("type")
+                                .asText())
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("skillIds")
+                                .path("type")
+                                .asText());
     }
 
     private boolean isCompatibleKeywordField(JsonNode field) {

@@ -5,21 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.search.application.SearchFailure;
 import com.tutornet.search.domain.IndexType;
+import com.tutornet.search.platform.httpclient.RemoteServiceException;
 import java.time.Clock;
 import java.util.UUID;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.HttpStatusCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
-import com.tutornet.search.platform.httpclient.RemoteServiceException;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -74,8 +74,7 @@ class ElasticsearchIndexTest {
         server.expect(requestTo("http://localhost/_alias/tutors-read"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}",
-                        MediaType.APPLICATION_JSON));
+                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo("http://localhost/tutors-v1-existing/_mapping"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(V1_MAPPING, MediaType.APPLICATION_JSON));
@@ -104,8 +103,8 @@ class ElasticsearchIndexTest {
 
         assertThatThrownBy(() -> index.initialize(IndexType.TUTORS))
                 .isInstanceOf(SearchFailure.class)
-                .satisfies(error -> assertThat(((SearchFailure) error).code())
-                        .isEqualTo("SEARCH_MAPPING_UNSUPPORTED_GENERATION"));
+                .satisfies(error ->
+                        assertThat(((SearchFailure) error).code()).isEqualTo("SEARCH_MAPPING_UNSUPPORTED_GENERATION"));
 
         server.verify();
     }
@@ -114,7 +113,8 @@ class ElasticsearchIndexTest {
     void treatsMissingConcreteMappingAsIncompatibleWithoutBootstrappingAlias() {
         var json = new ObjectMapper();
         var builder = RestClient.builder().defaultStatusHandler(HttpStatusCode::isError, (request, response) -> {
-            throw new RemoteServiceException(response.getStatusCode(), ProblemDetail.forStatus(response.getStatusCode()));
+            throw new RemoteServiceException(
+                    response.getStatusCode(), ProblemDetail.forStatus(response.getStatusCode()));
         });
         var server = MockRestServiceServer.bindTo(builder).build();
         var index = new ElasticsearchIndex(
@@ -123,15 +123,15 @@ class ElasticsearchIndexTest {
         server.expect(requestTo("http://localhost/_alias/tutors-read"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}",
-                        MediaType.APPLICATION_JSON));
+                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo("http://localhost/tutors-v1-existing/_mapping"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withStatus(HttpStatus.NOT_FOUND));
 
         assertThatThrownBy(() -> index.initialize(IndexType.TUTORS))
                 .isInstanceOf(SearchFailure.class)
-                .satisfies(error -> assertThat(((SearchFailure) error).code()).isEqualTo("SEARCH_MAPPING_INCOMPATIBLE"));
+                .satisfies(
+                        error -> assertThat(((SearchFailure) error).code()).isEqualTo("SEARCH_MAPPING_INCOMPATIBLE"));
 
         server.verify();
     }
@@ -150,8 +150,7 @@ class ElasticsearchIndexTest {
         server.expect(requestTo("http://localhost/_alias/tutors-read"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}",
-                        MediaType.APPLICATION_JSON));
+                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo("http://localhost/tutors-v1-existing/_mapping"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(existingMapping, MediaType.APPLICATION_JSON));
@@ -175,8 +174,7 @@ class ElasticsearchIndexTest {
         server.expect(requestTo("http://localhost/_alias/tutors-read"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}",
-                        MediaType.APPLICATION_JSON));
+                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}", MediaType.APPLICATION_JSON));
         server.expect(requestTo("http://localhost/tutors-v1-existing/_mapping"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(incompatibleMapping, MediaType.APPLICATION_JSON));

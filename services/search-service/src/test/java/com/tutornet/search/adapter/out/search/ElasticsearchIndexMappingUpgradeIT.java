@@ -119,7 +119,8 @@ class ElasticsearchIndexMappingUpgradeIT {
                 .isEqualTo("Existing tutor");
         assertThat(after.path("_source").path("skills").path("skillIds").get(0).asText())
                 .isEqualTo(SearchFixtures.MATH.toString());
-        assertThat(after.path("_source").path("skills").path("revision").asLong()).isEqualTo(4);
+        assertThat(after.path("_source").path("skills").path("revision").asLong())
+                .isEqualTo(4);
     }
 
     private static void put(RestClient client, String url, Object body) {
