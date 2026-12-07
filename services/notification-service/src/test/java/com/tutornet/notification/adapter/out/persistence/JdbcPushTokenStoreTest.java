@@ -8,6 +8,7 @@ import static org.mockito.Mockito.*;
 
 import com.tutornet.notification.application.port.out.PushTokenStore;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -18,24 +19,29 @@ class JdbcPushTokenStoreTest {
     void reRegistrationRotatesDeviceIdForTheSameToken() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         UUID userId = UUID.randomUUID();
-        UUID replacementId = UUID.randomUUID();
+        UUID previousId = UUID.randomUUID();
         String token = "device-token";
         Instant now = Instant.parse("2026-12-07T10:00:00Z");
         AtomicReference<String> statement = new AtomicReference<>();
         AtomicReference<Object[]> values = new AtomicReference<>();
         doAnswer(invocation -> {
-            statement.set(invocation.getArgument(0));
-            values.set(invocation.getArgument(1));
+            Object[] arguments = invocation.getArguments();
+            statement.set((String) arguments[0]);
+            values.set(Arrays.copyOfRange(arguments, 1, arguments.length));
             return 1;
         }).when(jdbc).update(anyString(), any(Object[].class));
         when(jdbc.queryForObject("SELECT id FROM notification_push_devices WHERE token=?", UUID.class, token))
-                .thenReturn(replacementId);
+                .thenAnswer(invocation -> values.get()[0]);
 
         UUID registeredId = new JdbcPushTokenStore(jdbc).register(userId, token, "WEB", now);
 
-        assertThat(registeredId).isEqualTo(replacementId);
+        assertThat(registeredId).isEqualTo(values.get()[0]).isNotEqualTo(previousId);
         assertThat(statement.get()).contains("ON CONFLICT (token) DO UPDATE SET id=EXCLUDED.id");
-        assertThat(values.get()[0]).isInstanceOf(UUID.class).isNotEqualTo(replacementId);
+        assertThat(statement.get()).contains("user_id=EXCLUDED.user_id");
+        assertThat(values.get()).hasSize(6);
+        assertThat(values.get()[1]).isEqualTo(userId);
+        assertThat(values.get()[2]).isEqualTo(token);
+        assertThat(values.get()[3]).isEqualTo("WEB");
     }
 
     @Test
