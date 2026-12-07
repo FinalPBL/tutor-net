@@ -46,8 +46,10 @@ public class GradeController {
 
     @GetMapping
     public ResponseEntity<List<GradeDto.GradeResponse>> getGrades(
-            @RequestParam(required = false, defaultValue = "false") boolean activeOnly) {
-        List<Grade> grades = gradeService.getGrades(activeOnly);
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        List<Grade> grades = gradeService.getGrades(activeOnly, page, size);
         List<GradeDto.GradeResponse> responses =
                 grades.stream().map(GradeDto.GradeResponse::from).toList();
         return ResponseEntity.ok(responses);

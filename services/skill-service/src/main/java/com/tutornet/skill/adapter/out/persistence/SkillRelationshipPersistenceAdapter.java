@@ -3,11 +3,14 @@ package com.tutornet.skill.adapter.out.persistence;
 import com.tutornet.skill.adapter.out.persistence.entity.SkillRelationshipJpaEntity;
 import com.tutornet.skill.adapter.out.persistence.repository.SkillRelationshipSpringDataRepository;
 import com.tutornet.skill.application.port.out.SkillRelationshipRepositoryPort;
+import com.tutornet.skill.application.usecase.PageBounds;
 import com.tutornet.skill.domain.SkillRelationship;
 import com.tutornet.skill.domain.SkillRelationshipType;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 @Component
 public class SkillRelationshipPersistenceAdapter implements SkillRelationshipRepositoryPort {
@@ -24,8 +27,10 @@ public class SkillRelationshipPersistenceAdapter implements SkillRelationshipRep
     }
 
     @Override
-    public List<SkillRelationship> findBySkillId(UUID skillId) {
-        return repository.findBySourceSkillIdOrTargetSkillId(skillId, skillId).stream()
+    public List<SkillRelationship> findBySkillId(UUID skillId, int page, int size) {
+        PageBounds.validate(page, size);
+        var pageable = PageRequest.of(page, size, Sort.by("id"));
+        return repository.findBySourceSkillIdOrTargetSkillId(skillId, skillId, pageable).stream()
                 .map(this::toDomain)
                 .toList();
     }

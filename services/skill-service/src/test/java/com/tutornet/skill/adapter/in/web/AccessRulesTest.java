@@ -229,7 +229,7 @@ class AccessRulesTest {
 
     @Test
     void anySignedInUserCanReadSubjects() throws Exception {
-        when(subjectService.getSubjects(false)).thenReturn(List.of());
+        when(subjectService.getSubjects(false, 0, 20)).thenReturn(List.of());
 
         mockMvc.perform(get("/api/v1/subjects").header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER")))
                 .andExpect(status().isOk());

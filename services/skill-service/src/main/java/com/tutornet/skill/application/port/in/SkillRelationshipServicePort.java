@@ -8,5 +8,9 @@ import java.util.UUID;
 public interface SkillRelationshipServicePort {
     SkillRelationship create(UUID sourceSkillId, UUID targetSkillId, SkillRelationshipType type);
 
-    List<SkillRelationship> findForSkill(UUID skillId);
+    default List<SkillRelationship> findForSkill(UUID skillId) {
+        return findForSkill(skillId, 0, 20);
+    }
+
+    List<SkillRelationship> findForSkill(UUID skillId, int page, int size);
 }

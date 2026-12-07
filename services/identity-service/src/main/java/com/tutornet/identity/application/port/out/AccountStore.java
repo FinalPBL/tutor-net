@@ -11,7 +11,7 @@ public interface AccountStore {
 
     UserPage users(String email, int page, int size);
 
-    List<SessionView> sessions(UUID user, UUID current, Instant now);
+    List<SessionView> sessions(UUID user, UUID current, Instant now, int page, int size);
 
     boolean ownsSession(UUID user, UUID session);
 

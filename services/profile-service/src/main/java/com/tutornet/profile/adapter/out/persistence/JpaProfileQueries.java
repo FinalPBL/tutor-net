@@ -160,6 +160,18 @@ public class JpaProfileQueries implements ProfileQueries {
                 : childDto(db.one(sql + " AND id=?", parent, child), education);
     }
 
+    public Object list(UUID user, boolean education, UUID child, int page, int size) {
+        UUID parent = parent(user, education, false);
+        String sql = "SELECT * FROM " + table(education) + " WHERE " + fk(education) + "=?";
+        if (child == null) {
+            long offset = offset(page, size);
+            return db.rows(sql + " ORDER BY created_at,id LIMIT ? OFFSET ?", parent, size, offset).stream()
+                        .map(x -> childDto(x, education))
+                        .toList();
+        }
+        return childDto(db.one(sql + " AND id=?", parent, child), education);
+    }
+
     private Object ratesRaw(UUID user) {
         return db.rows(
                 "SELECT id,billing_unit,amount,created_at,updated_at FROM tutor_rates WHERE"
@@ -172,6 +184,21 @@ public class JpaProfileQueries implements ProfileQueries {
                 "SELECT l.id,l.province,l.district FROM tutor_teaching_areas a JOIN locations l ON"
                         + " l.id=a.location_id WHERE tutor_profile_id=? ORDER BY l.id",
                 parent(user, false, false));
+    }
+
+    private Object areasRaw(UUID user, int page, int size) {
+        return db.rows(
+                "SELECT l.id,l.province,l.district FROM tutor_teaching_areas a JOIN locations l ON"
+                        + " l.id=a.location_id WHERE tutor_profile_id=? ORDER BY l.id LIMIT ? OFFSET ?",
+                parent(user, false, false),
+                size,
+                offset(page, size));
+    }
+
+    private long offset(int page, int size) {
+        if (page < 0 || page > 1_000_000 || size < 1 || size > 100)
+            throw new ApiException(400, "MALFORMED_REQUEST", "Invalid page or size");
+        return (long) page * size;
     }
 
     private Object adminListRaw(boolean certificates, int page, int size, String status) {
@@ -229,11 +256,17 @@ public class JpaProfileQueries implements ProfileQueries {
     }
 
     private Object certificatesRaw(UUID user, UUID cid) {
+        return certificatesRaw(user, cid, 0, 20);
+    }
+
+    private Object certificatesRaw(UUID user, UUID cid, int page, int size) {
         if (cid != null) return safe(certificate(user, cid, false), user);
         return db
                 .rows(
-                        "SELECT * FROM tutor_certificates WHERE tutor_profile_id=? ORDER BY created_at,id",
-                        tutor(user, false))
+                        "SELECT * FROM tutor_certificates WHERE tutor_profile_id=? ORDER BY created_at,id LIMIT ? OFFSET ?",
+                        tutor(user, false),
+                        size,
+                        offset(page, size))
                 .stream()
                 .map(r -> safe(r, user))
                 .toList();
@@ -279,8 +312,16 @@ public class JpaProfileQueries implements ProfileQueries {
         return typed(areasRaw(user), Location.class);
     }
 
+    public Object areas(UUID user, int page, int size) {
+        return typed(areasRaw(user, page, size), Location.class);
+    }
+
     public Object certificates(UUID user, UUID cid) {
         return typed(certificatesRaw(user, cid), Certificate.class);
+    }
+
+    public Object certificates(UUID user, UUID cid, int page, int size) {
+        return typed(certificatesRaw(user, cid, page, size), Certificate.class);
     }
 
     public Object rate(UUID user, String unit) {
