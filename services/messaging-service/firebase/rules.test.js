@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { strict as assert } from 'node:assert';
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 
 const learner = '11111111-1111-1111-1111-111111111111';
 const tutor = '22222222-2222-2222-2222-222222222222';
@@ -12,12 +12,13 @@ const room = 'conversations/c1';
 
 test('dispatch recovery has a collection-group status index', () => {
   const indexes = JSON.parse(readFileSync(new URL('./firestore.indexes.json', import.meta.url), 'utf8'));
-  assert.equal(
-    indexes.indexes.some((index) =>
-      index.collectionGroup === 'dispatches'
-      && index.queryScope === 'COLLECTION_GROUP'
-      && index.fields.some((field) => field.fieldPath === 'status')),
-    true,
+  assert.deepEqual(
+    indexes.indexes.filter((index) => index.collectionGroup === 'dispatches'),
+    [{
+      collectionGroup: 'dispatches',
+      queryScope: 'COLLECTION_GROUP',
+      fields: [{ fieldPath: 'status', order: 'ASCENDING' }],
+    }],
   );
 });
 
@@ -55,6 +56,7 @@ test('members read the room and list it; others cannot', async () => {
 test('nobody but the service creates or changes rooms', async () => {
   await assertFails(setDoc(doc(db(learner), room), { members: [learner, stranger] }));
   await assertFails(setDoc(doc(db(stranger), 'conversations/c2'), { members: [stranger, tutor] }));
+  await assertFails(deleteDoc(doc(db(learner), room)));
 });
 
 test('clients cannot write messages, even when they are members', async () => {
@@ -75,6 +77,7 @@ test('clients cannot recreate or change an existing message', async () => {
   await seedMessage('m1');
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner)));
   await assertFails(setDoc(doc(db(learner), `${room}/messages/m1`), message(learner, 'edited')));
+  await assertFails(deleteDoc(doc(db(learner), `${room}/messages/m1`)));
 });
 
 test('message shape is enforced', async () => {
@@ -88,7 +91,14 @@ test('message shape is enforced', async () => {
 test('members keep their own read marker only', async () => {
   await assertSucceeds(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
   await assertSucceeds(getDoc(doc(db(tutor), `${room}/reads/${learner}`)));
+  await assertFails(getDoc(doc(db(stranger), `${room}/reads/${learner}`)));
+  await assertFails(getDoc(doc(db(null), `${room}/reads/${learner}`)));
   await assertFails(setDoc(doc(db(tutor), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
   await assertFails(setDoc(doc(db(learner), `${room}/reads/${learner}`), { lastReadAt: new Date(0) }));
+  await assertFails(setDoc(doc(db(learner), `${room}/reads/${learner}`), {
+    lastReadAt: serverTimestamp(), unexpected: true,
+  }));
   await assertFails(setDoc(doc(db(stranger), `${room}/reads/${stranger}`), { lastReadAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db(null), `${room}/reads/${learner}`), { lastReadAt: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(db(learner), `${room}/reads/${learner}`)));
 });
