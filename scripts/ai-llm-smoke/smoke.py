@@ -43,6 +43,14 @@ class ContractError(ValueError):
     """Raised when a document violates the versioned contract."""
 
 
+class JsonInputError(ContractError):
+    """Bounded JSON failure with an allowlisted diagnostic category."""
+
+    def __init__(self, diagnostic_code: str, message: str):
+        self.diagnostic_code = diagnostic_code
+        super().__init__(message)
+
+
 def _object(value: Any, required: set[str], where: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ContractError(f"{where} must be an object")
@@ -77,11 +85,11 @@ def _read_json(path: Path) -> Any:
 def parse_json_bytes(raw: bytes) -> Any:
     """Parse bounded UTF-8 JSON from a subprocess without writing raw output to disk."""
     if len(raw) > MAX_DOCUMENT_BYTES:
-        raise ContractError("input document exceeds 64 KiB limit")
+        raise JsonInputError("OUTPUT_LIMIT_EXCEEDED", "input document exceeds 64 KiB limit")
     try:
         decoded = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
-        raise ContractError("input is not valid UTF-8 JSON") from exc
+        raise JsonInputError("NON_JSON_OUTPUT", "input is not valid UTF-8 JSON") from exc
     depth = 0
     in_string = False
     escaped = False
@@ -98,7 +106,7 @@ def parse_json_bytes(raw: bytes) -> Any:
         elif char in "[{":
             depth += 1
             if depth > MAX_JSON_DEPTH:
-                raise ContractError("input exceeds maximum JSON nesting depth")
+                raise JsonInputError("JSON_DEPTH_LIMIT", "input exceeds maximum JSON nesting depth")
         elif char in "]}":
             depth -= 1
 
@@ -106,16 +114,18 @@ def parse_json_bytes(raw: bytes) -> Any:
         result: dict[str, Any] = {}
         for key, value in pairs:
             if key in result:
-                raise ContractError("input document contains duplicate object keys")
+                raise JsonInputError("DUPLICATE_JSON_KEYS", "input document contains duplicate object keys")
             result[key] = value
         return result
 
     try:
         return json.loads(decoded, object_pairs_hook=unique_object, parse_constant=lambda _: (_ for _ in ()).throw(ContractError("invalid JSON number")))
     except RecursionError as exc:
-        raise ContractError("input exceeds maximum JSON nesting depth") from exc
+        raise JsonInputError("JSON_DEPTH_LIMIT", "input exceeds maximum JSON nesting depth") from exc
     except json.JSONDecodeError as exc:
-        raise ContractError("input is not valid UTF-8 JSON") from exc
+        incomplete = exc.pos >= len(decoded.rstrip()) or "Unterminated string" in exc.msg
+        code = "INCOMPLETE_JSON" if incomplete else "NON_JSON_OUTPUT"
+        raise JsonInputError(code, "input is not valid UTF-8 JSON") from exc
 
 
 def validate_evidence(document: Any) -> dict[str, dict[str, str]]:

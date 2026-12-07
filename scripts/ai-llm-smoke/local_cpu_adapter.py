@@ -194,18 +194,38 @@ def run_bounded_process(command: list[str], process_env: dict[str, str], working
     }
 
 
-def candidate_or_fallback(stdout: bytes, returncode: int, evidence: Any, *, timed_out: bool = False, output_limit_exceeded: bool = False) -> dict[str, Any]:
+def _diagnostic_code(exc: smoke.ContractError) -> str:
+    if isinstance(exc, smoke.JsonInputError):
+        return exc.diagnostic_code
+    message = str(exc)
+    if "grounded" in message or "cited evidence" in message or "known evidence" in message or "absent from typed extraction" in message:
+        return "GROUNDING_MISMATCH"
+    if "schemaVersion" in message or "unsupported explanation" in message or "unsupported extraction" in message:
+        return "SCHEMA_MISMATCH"
+    return "OUTPUT_SHAPE_MISMATCH"
+
+
+def candidate_or_fallback_with_diagnostic(stdout: bytes, returncode: int, evidence: Any, *, timed_out: bool = False, output_limit_exceeded: bool = False) -> tuple[dict[str, Any], str | None]:
     if timed_out:
-        return smoke.build_fallback(evidence, language="vi", reason="DEADLINE_EXCEEDED")
+        return smoke.build_fallback(evidence, language="vi", reason="DEADLINE_EXCEEDED"), "NOT_VALIDATED"
     if returncode != 0:
-        return smoke.build_fallback(evidence, language="vi", reason="PROVIDER_UNAVAILABLE")
+        return smoke.build_fallback(evidence, language="vi", reason="PROVIDER_UNAVAILABLE"), "NOT_VALIDATED"
     if output_limit_exceeded or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
-        return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT")
+        return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), "OUTPUT_LIMIT_EXCEEDED"
     try:
         candidate = smoke.parse_json_bytes(stdout)
-        return smoke.validate_result(candidate, evidence)
-    except smoke.ContractError:
-        return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT")
+    except smoke.ContractError as exc:
+        return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), _diagnostic_code(exc)
+    try:
+        return smoke.validate_result(candidate, evidence), None
+    except smoke.ContractError as exc:
+        return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), _diagnostic_code(exc)
+
+
+def candidate_or_fallback(stdout: bytes, returncode: int, evidence: Any, *, timed_out: bool = False, output_limit_exceeded: bool = False) -> dict[str, Any]:
+    return candidate_or_fallback_with_diagnostic(
+        stdout, returncode, evidence, timed_out=timed_out, output_limit_exceeded=output_limit_exceeded
+    )[0]
 
 
 def _safe_environment(executable: Path) -> dict[str, str]:
@@ -238,7 +258,7 @@ def run_local_cpu(runtime_archive: Path, executable: Path, model: Path, *, evide
     exit_code = report["exitCode"]
     if report["failureCode"] == "PROCESS_START_FAILED":
         exit_code = 1
-    result = candidate_or_fallback(
+    result, validation_code = candidate_or_fallback_with_diagnostic(
         report["stdout"],
         exit_code or 0,
         evidence,
@@ -261,6 +281,7 @@ def run_local_cpu(runtime_archive: Path, executable: Path, model: Path, *, evide
         "peakWorkingSetBytes": report["peakWorkingSetBytes"],
         "outcome": "FALLBACK" if fallback_used else "VALIDATED",
         "failureCode": report["failureCode"] or ("INVALID_OUTPUT" if fallback_used else None),
+        "validationCode": validation_code,
         "fallbackReason": result["fallback"]["reason"],
         "modelResultSchemaVersion": None if fallback_used else result["schemaVersion"],
         "fallbackSchemaVersion": result["schemaVersion"] if fallback_used else None,

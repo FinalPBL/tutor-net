@@ -62,6 +62,30 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertEqual(first["fallback"], {"used": True, "reason": "INVALID_OUTPUT", "generator": "deterministic-v1"})
         self.assertEqual(smoke.validate_result(first, EVIDENCE), first)
 
+    def test_bounded_validation_diagnostics_distinguish_finish_schema_and_grounding(self):
+        encoded = json.dumps(VALID_RESULT, separators=(",", ":")).encode()
+        accepted, code = adapter.candidate_or_fallback_with_diagnostic(encoded, 0, EVIDENCE)
+        self.assertEqual(accepted, VALID_RESULT)
+        self.assertIsNone(code)
+
+        truncated, code = adapter.candidate_or_fallback_with_diagnostic(encoded[:-1], 0, EVIDENCE)
+        self.assertEqual(code, "INCOMPLETE_JSON")
+        self.assertEqual(truncated["fallback"]["reason"], "INVALID_OUTPUT")
+
+        non_json, code = adapter.candidate_or_fallback_with_diagnostic(b"private-marker is not json", 0, EVIDENCE)
+        self.assertEqual(code, "NON_JSON_OUTPUT")
+        self.assertNotIn("private-marker", repr(non_json))
+
+        wrong_schema = json.loads(encoded)
+        wrong_schema["schemaVersion"] = "unrecognized.synthetic.marker"
+        _, code = adapter.candidate_or_fallback_with_diagnostic(json.dumps(wrong_schema).encode(), 0, EVIDENCE)
+        self.assertEqual(code, "SCHEMA_MISMATCH")
+
+        ungrounded = json.loads(encoded)
+        ungrounded["claims"][0]["value"] = "science"
+        _, code = adapter.candidate_or_fallback_with_diagnostic(json.dumps(ungrounded).encode(), 0, EVIDENCE)
+        self.assertEqual(code, "GROUNDING_MISMATCH")
+
     def test_deadline_and_output_cap_use_safe_fallbacks(self):
         timed_out = adapter.candidate_or_fallback(b"", 1, EVIDENCE, timed_out=True)
         oversized = adapter.candidate_or_fallback(b"x" * (smoke.MAX_DOCUMENT_BYTES + 1), 0, EVIDENCE)
@@ -129,6 +153,17 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertIsNone(result["validatedModelOutput"])
         self.assertEqual(result["deterministicFallback"]["fallback"]["reason"], "DEADLINE_EXCEEDED")
         self.assertEqual(result["receipt"]["failureCode"], "DEADLINE_EXCEEDED")
+        self.assertEqual(result["receipt"]["validationCode"], "NOT_VALIDATED")
+
+    def test_sanitized_receipt_carries_only_bounded_validation_code(self):
+        report = {"stdout": b'{"private-marker":', "exitCode": 0, "timedOut": False, "elapsedMs": 12, "peakWorkingSetBytes": 456, "failureCode": None, "stdoutBytes": 19, "outputLimitExceeded": False}
+        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1}
+        with patch.object(adapter, "verify_artifacts", return_value=fake_hashes), patch.object(adapter, "run_bounded_process", return_value=report):
+            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-cli.exe"), Path("model.gguf"), evidence=EVIDENCE)
+        rendered = json.dumps(result, ensure_ascii=False)
+        self.assertEqual(result["receipt"]["validationCode"], "INCOMPLETE_JSON")
+        self.assertNotIn("private-marker", rendered)
+        self.assertNotIn("stdout", result["receipt"])
 
     def test_nonzero_runtime_exit_keeps_model_output_null_and_labels_fallback(self):
         report = {"stdout": b'{"secret":"must not leak"}', "exitCode": 17, "timedOut": False, "elapsedMs": 17, "peakWorkingSetBytes": 123, "failureCode": "PROCESS_EXIT_NONZERO", "stdoutBytes": 28, "outputLimitExceeded": False}
