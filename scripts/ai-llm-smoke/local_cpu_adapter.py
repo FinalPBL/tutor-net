@@ -27,7 +27,11 @@ MAX_RUNTIME_SECONDS = 90
 MAX_OUTPUT_BYTES = smoke.MAX_DOCUMENT_BYTES
 MODEL_SHA256 = smoke.MODEL_ARTIFACT_SHA256
 RUNTIME_SHA256 = smoke.RUNTIME_ARTIFACT_SHA256
+COMPLETION_SHA256 = "6bdda6e59cad9e9ee09756829d7efbd4a72c00713f777180f9bca27464359b68"
 EVIDENCE_PATH = SCRIPT_DIR / "examples" / "evidence.v1.json"
+MODEL_OUTPUT_SCHEMA_PATH = SCRIPT_DIR / "schemas" / "completion-output.v1.schema.json"
+MODEL_OUTPUT_SCHEMA_SHA256 = "26928860fbc03882d604a9d91aba0fda0c509c7a57ccee0636fea2a24ae4a996"
+COMPLETION_TRAILER = b" [end of text]\n\n\n"
 
 
 def build_prompt(evidence: Any) -> str:
@@ -50,8 +54,9 @@ def build_command(executable: Path, model: Path, prompt: str) -> list[str]:
     return [
         str(executable), "-m", str(model), "-p", prompt,
         "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
-        "--gpu-layers", "0", "--threads", "2", "--no-display-prompt",
-        "--single-turn",
+        "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
+        "--single-turn", "--simple-io", "--color", "off", "--reasoning", "off",
+        "--json-schema-file", str(MODEL_OUTPUT_SCHEMA_PATH),
     ]
 
 
@@ -69,14 +74,14 @@ def verify_artifacts(runtime_archive: Path, executable: Path, model: Path) -> di
         raise smoke.ContractError("runtime archive pin mismatch")
     if model_hash != MODEL_SHA256:
         raise smoke.ContractError("model artifact pin mismatch")
-    if not executable.is_file() or executable.name.lower() != "llama-cli.exe":
+    if not executable.is_file() or executable.name.lower() != "llama-completion.exe":
         raise smoke.ContractError("runtime executable is missing or unexpected")
 
     try:
         with zipfile.ZipFile(runtime_archive) as bundle:
-            matches = [item for item in bundle.infolist() if PurePosixPath(item.filename).name.lower() == "llama-cli.exe"]
+            matches = [item for item in bundle.infolist() if PurePosixPath(item.filename).name.lower() == "llama-completion.exe"]
             if len(matches) != 1:
-                raise smoke.ContractError("pinned runtime bundle must contain one llama-cli.exe")
+                raise smoke.ContractError("pinned runtime bundle must contain one llama-completion.exe")
             with bundle.open(matches[0]) as member:
                 member_hash = _sha256_stream(member)
     except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
@@ -84,6 +89,8 @@ def verify_artifacts(runtime_archive: Path, executable: Path, model: Path) -> di
     executable_hash = smoke._sha256_file(executable)
     if executable_hash != member_hash:
         raise smoke.ContractError("runtime executable does not match pinned bundle")
+    if executable_hash != COMPLETION_SHA256:
+        raise smoke.ContractError("runtime completion executable pin mismatch")
     return {
         "runtimeArchiveSha256": runtime_hash,
         "runtimeArchiveBytes": runtime_archive.stat().st_size,
@@ -91,6 +98,8 @@ def verify_artifacts(runtime_archive: Path, executable: Path, model: Path) -> di
         "modelArtifactBytes": model.stat().st_size,
         "runtimeExecutableSha256": executable_hash,
         "runtimeExecutableBytes": executable.stat().st_size,
+        "modelOutputSchemaSha256": smoke._sha256_file(MODEL_OUTPUT_SCHEMA_PATH),
+        "modelOutputSchemaBytes": MODEL_OUTPUT_SCHEMA_PATH.stat().st_size,
     }
 
 
@@ -213,7 +222,7 @@ def candidate_or_fallback_with_diagnostic(stdout: bytes, returncode: int, eviden
     if output_limit_exceeded or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), "OUTPUT_LIMIT_EXCEEDED"
     try:
-        candidate = smoke.parse_json_bytes(stdout)
+        candidate = smoke.parse_json_bytes(_completion_payload(stdout))
     except smoke.ContractError as exc:
         return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), _diagnostic_code(exc)
     try:
@@ -245,13 +254,21 @@ def _sanitized_invocation(command: list[str]) -> list[str]:
     safe[0] = Path(safe[0]).name
     safe[safe.index("-m") + 1] = "<pinned-model>"
     safe[safe.index("-p") + 1] = "<fixed-synthetic-vi-prompt>"
+    safe[safe.index("--json-schema-file") + 1] = "<pinned-synthetic-schema>"
     return safe
+
+
+def _completion_payload(stdout: bytes) -> bytes:
+    """Remove only llama-completion's source-confirmed non-JSON end marker."""
+    return stdout[:-len(COMPLETION_TRAILER)] if stdout.endswith(COMPLETION_TRAILER) else stdout
 
 
 def run_local_cpu(runtime_archive: Path, executable: Path, model: Path, *, evidence: Any | None = None, runner: Callable[..., Any] | None = None) -> dict[str, Any]:
     evidence = smoke._read_json(EVIDENCE_PATH) if evidence is None else evidence
     prompt = build_prompt(evidence)
     artifact_hashes = verify_artifacts(runtime_archive, executable, model)
+    if artifact_hashes["modelOutputSchemaSha256"] != MODEL_OUTPUT_SCHEMA_SHA256:
+        raise smoke.ContractError("model output schema pin mismatch")
     command = build_command(executable, model, prompt)
     invoke = run_bounded_process if runner is None else runner
     report = invoke(command, _safe_environment(executable), executable.parent, timeout_seconds=MAX_RUNTIME_SECONDS)

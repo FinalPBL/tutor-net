@@ -36,11 +36,14 @@ class LocalCpuAdapterTests(unittest.TestCase):
 
     def test_command_pins_cpu_json_schema_and_bounded_generation_flags(self):
         prompt = adapter.build_prompt(EVIDENCE)
-        command = adapter.build_command(Path("llama-cli.exe"), Path("model.gguf"), prompt)
+        schema = SCRIPT_DIR / "schemas" / "completion-output.v1.schema.json"
+        command = adapter.build_command(Path("llama-completion.exe"), Path("model.gguf"), prompt)
         self.assertEqual(command, [
-            "llama-cli.exe", "-m", "model.gguf", "-p", prompt,
+            "llama-completion.exe", "-m", "model.gguf", "-p", prompt,
             "--predict", "128", "--ctx-size", "512", "--temp", "0", "--seed", "0",
-            "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--single-turn",
+            "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
+            "--single-turn", "--simple-io", "--color", "off", "--reasoning", "off",
+            "--json-schema-file", str(schema),
         ])
         self.assertIn("--predict", command)
         self.assertEqual(command[command.index("--predict") + 1], "128")
@@ -49,8 +52,47 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertEqual(command[command.index("--seed") + 1], "0")
         self.assertEqual(command[command.index("--gpu-layers") + 1], "0")
         self.assertIn("--no-display-prompt", command)
+        self.assertIn("--no-conversation", command)
         self.assertIn("--single-turn", command)
-        self.assertNotIn("--json-schema-file", command)
+        self.assertIn("--json-schema-file", command)
+        self.assertNotIn("--no-show-timings", command)
+
+    def test_completion_trailer_is_removed_only_when_exactly_present(self):
+        candidate = json.dumps(VALID_RESULT, separators=(",", ":")).encode()
+        accepted = adapter.candidate_or_fallback(candidate + b" [end of text]\n\n\n", 0, EVIDENCE)
+        self.assertEqual(accepted, VALID_RESULT)
+        malformed = adapter.candidate_or_fallback(candidate + b" [end of text]\n", 0, EVIDENCE)
+        self.assertEqual(malformed["fallback"]["reason"], "INVALID_OUTPUT")
+
+    def test_generation_schema_only_allows_fixed_synthetic_fixture_values(self):
+        schema = json.loads((SCRIPT_DIR / "schemas" / "completion-output.v1.schema.json").read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["schemaVersion"]["const"], smoke.EXPLANATION_VERSION)
+        extraction = schema["properties"]["extraction"]["properties"]
+        self.assertEqual(extraction["subjects"]["prefixItems"][0]["const"], "mathematics")
+        self.assertEqual(extraction["grades"]["prefixItems"][0]["const"], "8")
+        self.assertEqual(extraction["deliveryModes"]["prefixItems"][0]["const"], "online")
+        self.assertEqual([item["const"] for item in extraction["evidenceRefs"]["prefixItems"]], ["e1", "e2", "e3"])
+
+    def test_artifact_verification_binds_completion_member_and_schema_pins(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            archive = root / "runtime.zip"
+            executable = root / "llama-completion.exe"
+            model = root / "model.gguf"
+            executable.write_bytes(b"pinned completion fixture")
+            model.write_bytes(b"pinned synthetic model fixture")
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("bin/llama-completion.exe", executable.read_bytes())
+            archive_pin = hashlib.sha256(archive.read_bytes()).hexdigest()
+            model_pin = hashlib.sha256(model.read_bytes()).hexdigest()
+            executable_pin = hashlib.sha256(executable.read_bytes()).hexdigest()
+            with patch.object(adapter, "RUNTIME_SHA256", archive_pin), patch.object(adapter, "MODEL_SHA256", model_pin), patch.object(adapter, "COMPLETION_SHA256", executable_pin):
+                hashes = adapter.verify_artifacts(archive, executable, model)
+            self.assertEqual(hashes["runtimeExecutableSha256"], executable_pin)
+            self.assertEqual(hashes["modelOutputSchemaSha256"], adapter.MODEL_OUTPUT_SCHEMA_SHA256)
+            with patch.object(adapter, "RUNTIME_SHA256", archive_pin), patch.object(adapter, "MODEL_SHA256", model_pin), patch.object(adapter, "COMPLETION_SHA256", "0" * 64):
+                with self.assertRaises(smoke.ContractError):
+                    adapter.verify_artifacts(archive, executable, model)
 
     def test_stdout_is_schema_and_grounding_validated_or_falls_back_deterministically(self):
         accepted = adapter.candidate_or_fallback(json.dumps(VALID_RESULT).encode(), 0, EVIDENCE)
@@ -103,11 +145,11 @@ class LocalCpuAdapterTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 archive = root / "runtime.zip"
-                executable = root / "llama-cli.exe"
+                executable = root / "llama-completion.exe"
                 model = root / "model.gguf"
                 executable.write_bytes(b"mock executable")
                 with zipfile.ZipFile(archive, "w") as bundle:
-                    bundle.writestr("bin/llama-cli.exe", executable.read_bytes())
+                    bundle.writestr("bin/llama-completion.exe", executable.read_bytes())
                 model.write_bytes(b"mock model")
                 archive_pin = hashlib.sha256(archive.read_bytes()).hexdigest()
                 model_pin = hashlib.sha256(model.read_bytes()).hexdigest()
@@ -121,7 +163,7 @@ class LocalCpuAdapterTests(unittest.TestCase):
                     "stdoutBytes": len(json.dumps(VALID_RESULT).encode("utf-8")),
                     "outputLimitExceeded": False,
                 }
-                fake_hashes = {"runtimeArchiveSha256": archive_pin, "runtimeArchiveBytes": archive.stat().st_size, "modelArtifactSha256": model_pin, "modelArtifactBytes": model.stat().st_size, "runtimeExecutableSha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "runtimeExecutableBytes": executable.stat().st_size}
+                fake_hashes = {"runtimeArchiveSha256": archive_pin, "runtimeArchiveBytes": archive.stat().st_size, "modelArtifactSha256": model_pin, "modelArtifactBytes": model.stat().st_size, "runtimeExecutableSha256": hashlib.sha256(executable.read_bytes()).hexdigest(), "runtimeExecutableBytes": executable.stat().st_size, "modelOutputSchemaSha256": adapter.MODEL_OUTPUT_SCHEMA_SHA256, "modelOutputSchemaBytes": adapter.MODEL_OUTPUT_SCHEMA_PATH.stat().st_size}
                 with patch.object(adapter, "RUNTIME_SHA256", archive_pin), patch.object(adapter, "MODEL_SHA256", model_pin), patch.object(adapter, "verify_artifacts", return_value=fake_hashes):
                     with patch.object(adapter, "run_bounded_process", return_value=report) as run:
                         result = adapter.run_local_cpu(archive, executable, model, evidence=EVIDENCE)
@@ -147,9 +189,9 @@ class LocalCpuAdapterTests(unittest.TestCase):
 
     def test_runtime_timeout_is_passed_and_becomes_deadline_fallback(self):
         report = {"stdout": b"", "exitCode": None, "timedOut": True, "elapsedMs": 90000, "peakWorkingSetBytes": 4321, "failureCode": "DEADLINE_EXCEEDED", "stdoutBytes": 0, "outputLimitExceeded": False}
-        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1}
+        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1, "modelOutputSchemaSha256": adapter.MODEL_OUTPUT_SCHEMA_SHA256, "modelOutputSchemaBytes": adapter.MODEL_OUTPUT_SCHEMA_PATH.stat().st_size}
         with patch.object(adapter, "verify_artifacts", return_value=fake_hashes), patch.object(adapter, "run_bounded_process", return_value=report):
-            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-cli.exe"), Path("model.gguf"), evidence=EVIDENCE)
+            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-completion.exe"), Path("model.gguf"), evidence=EVIDENCE)
         self.assertIsNone(result["validatedModelOutput"])
         self.assertEqual(result["deterministicFallback"]["fallback"]["reason"], "DEADLINE_EXCEEDED")
         self.assertEqual(result["receipt"]["failureCode"], "DEADLINE_EXCEEDED")
@@ -157,9 +199,9 @@ class LocalCpuAdapterTests(unittest.TestCase):
 
     def test_sanitized_receipt_carries_only_bounded_validation_code(self):
         report = {"stdout": b'{"private-marker":', "exitCode": 0, "timedOut": False, "elapsedMs": 12, "peakWorkingSetBytes": 456, "failureCode": None, "stdoutBytes": 19, "outputLimitExceeded": False}
-        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1}
+        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1, "modelOutputSchemaSha256": adapter.MODEL_OUTPUT_SCHEMA_SHA256, "modelOutputSchemaBytes": adapter.MODEL_OUTPUT_SCHEMA_PATH.stat().st_size}
         with patch.object(adapter, "verify_artifacts", return_value=fake_hashes), patch.object(adapter, "run_bounded_process", return_value=report):
-            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-cli.exe"), Path("model.gguf"), evidence=EVIDENCE)
+            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-completion.exe"), Path("model.gguf"), evidence=EVIDENCE)
         rendered = json.dumps(result, ensure_ascii=False)
         self.assertEqual(result["receipt"]["validationCode"], "INCOMPLETE_JSON")
         self.assertNotIn("private-marker", rendered)
@@ -167,9 +209,9 @@ class LocalCpuAdapterTests(unittest.TestCase):
 
     def test_nonzero_runtime_exit_keeps_model_output_null_and_labels_fallback(self):
         report = {"stdout": b'{"secret":"must not leak"}', "exitCode": 17, "timedOut": False, "elapsedMs": 17, "peakWorkingSetBytes": 123, "failureCode": "PROCESS_EXIT_NONZERO", "stdoutBytes": 28, "outputLimitExceeded": False}
-        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1}
+        fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1, "modelOutputSchemaSha256": adapter.MODEL_OUTPUT_SCHEMA_SHA256, "modelOutputSchemaBytes": adapter.MODEL_OUTPUT_SCHEMA_PATH.stat().st_size}
         with patch.object(adapter, "verify_artifacts", return_value=fake_hashes), patch.object(adapter, "run_bounded_process", return_value=report):
-            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-cli.exe"), Path("model.gguf"), evidence=EVIDENCE)
+            result = adapter.run_local_cpu(Path("bundle.zip"), Path("llama-completion.exe"), Path("model.gguf"), evidence=EVIDENCE)
         rendered = json.dumps(result, ensure_ascii=False)
         self.assertIsNone(result["validatedModelOutput"])
         self.assertEqual(result["deterministicFallback"]["fallback"]["reason"], "PROVIDER_UNAVAILABLE")
