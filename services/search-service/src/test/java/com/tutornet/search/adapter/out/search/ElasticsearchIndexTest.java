@@ -185,4 +185,30 @@ class ElasticsearchIndexTest {
 
         server.verify();
     }
+
+    @Test
+    void rejectsAnUnindexedOwnerSkillIdsKeywordMappingWithoutUpdatingIt() {
+        var json = new ObjectMapper();
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var index = new ElasticsearchIndex(
+                builder.build(), json, "http://localhost", null, Clock.systemUTC(), UUID::randomUUID);
+        String unindexedMapping = V1_MAPPING.replace(
+                "\"revision\": {\"type\": \"long\"}",
+                "\"skillIds\": {\"type\": \"keyword\", \"index\": false}, " + "\"revision\": {\"type\": \"long\"}");
+
+        server.expect(requestTo("http://localhost/_alias/tutors-read"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"tutors-v1-existing\":{\"aliases\":{\"tutors-read\":{}}}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/tutors-v1-existing/_mapping"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(unindexedMapping, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> index.initialize(IndexType.TUTORS))
+                .isInstanceOf(SearchFailure.class)
+                .satisfies(error -> assertThat(((SearchFailure) error).code()).isEqualTo("SEARCH_MAPPING_CONFLICT"));
+
+        server.verify();
+    }
 }

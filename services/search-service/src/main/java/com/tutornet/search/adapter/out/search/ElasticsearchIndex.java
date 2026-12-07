@@ -302,7 +302,9 @@ public class ElasticsearchIndex implements SearchIndex {
     }
 
     private boolean isCompatibleKeywordField(JsonNode field) {
-        return field.isObject() && "keyword".equals(field.path("type").asText()) && !field.has("properties");
+        boolean indexed = !field.has("index")
+                || field.path("index").isBoolean() && field.path("index").booleanValue();
+        return field.isObject() && "keyword".equals(field.path("type").asText()) && indexed && !field.has("properties");
     }
 
     public boolean healthy() {
