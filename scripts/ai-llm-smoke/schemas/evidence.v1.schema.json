@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tutornet.invalid/evidence.v1.schema.json",
+  "title": "TutorNET synthetic LLM smoke evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "dataset", "evidence"],
+  "properties": {
+    "schemaVersion": {"const": "tutornet.ai-llm-evidence.v1"},
+    "dataset": {"const": "tutornet.synthetic.v1"},
+    "evidence": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "field", "value", "source", "revision"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9._:-]+$"},
+          "field": {"enum": ["subject", "grade", "deliveryMode"]},
+          "value": {"type": "string", "minLength": 1, "maxLength": 120},
+          "source": {"enum": ["opportunity", "profile", "search"]},
+          "revision": {"type": "string", "minLength": 1, "maxLength": 80}
+        },
+        "allOf": [
+          {"if": {"properties": {"field": {"const": "subject"}}}, "then": {"properties": {"value": {"enum": ["mathematics", "english", "science", "literature"]}}}},
+          {"if": {"properties": {"field": {"const": "grade"}}}, "then": {"properties": {"value": {"pattern": "^(?:[1-9]|1[0-2])$"}}}},
+          {"if": {"properties": {"field": {"const": "deliveryMode"}}}, "then": {"properties": {"value": {"enum": ["online", "in_person", "hybrid"]}}}}
+        ]
+      }
+    }
+  }
+}

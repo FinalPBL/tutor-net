@@ -1,0 +1,280 @@
+"""Offline, provider-neutral T14 contract validator. No model or network client."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+
+EVIDENCE_VERSION = "tutornet.ai-llm-evidence.v1"
+EXTRACTION_VERSION = "tutornet.ai-llm-extraction.v1"
+EXPLANATION_VERSION = "tutornet.ai-llm-explanation.v1"
+TELEMETRY_VERSION = "tutornet.ai-llm-telemetry.v1"
+ALLOWED_FIELDS = {"subject", "grade", "deliveryMode"}
+ALLOWED_SOURCES = {"opportunity", "profile", "search"}
+ALLOWED_VALUES = {
+    "subject": {"mathematics", "english", "science", "literature"},
+    "grade": {str(grade) for grade in range(1, 13)},
+    "deliveryMode": {"online", "in_person", "hybrid"},
+}
+FIELD_FOR_CODE = {"SUBJECT": "subject", "GRADE": "grade", "DELIVERY_MODE": "deliveryMode"}
+ARRAY_FOR_FIELD = {"subject": "subjects", "grade": "grades", "deliveryMode": "deliveryModes"}
+FALLBACK_REASONS = {"INVALID_OUTPUT", "PROVIDER_UNAVAILABLE", "DEADLINE_EXCEEDED"}
+MAX_DOCUMENT_BYTES = 64 * 1024
+MAX_EVIDENCE = 40
+MAX_CLAIMS = 40
+MAX_TEXT = 120
+_SAFE_ID = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+
+
+class ContractError(ValueError):
+    """Raised when a document violates the versioned contract."""
+
+
+def _object(value: Any, required: set[str], where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ContractError(f"{where} must be an object")
+    missing = required - value.keys()
+    extra = value.keys() - required
+    if missing:
+        raise ContractError(f"{where} missing required fields")
+    if extra:
+        raise ContractError(f"{where} has unexpected fields")
+    return value
+
+
+def _text(value: Any, where: str, limit: int = MAX_TEXT) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ContractError(f"{where} must be non-empty text within the size limit")
+    return value
+
+
+def _unique_text_list(value: Any, where: str, *, max_items: int = MAX_EVIDENCE) -> list[str]:
+    if not isinstance(value, list) or len(value) > max_items:
+        raise ContractError(f"{where} must be a bounded list")
+    values = [_text(item, where) for item in value]
+    if len(values) != len(set(values)):
+        raise ContractError(f"{where} contains duplicate values")
+    return values
+
+
+def _read_json(path: Path) -> Any:
+    raw = path.read_bytes()
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise ContractError("input document exceeds 64 KiB limit")
+    try:
+        decoded = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ContractError("input is not valid UTF-8 JSON") from exc
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ContractError("input document contains duplicate object keys")
+            result[key] = value
+        return result
+
+    try:
+        return json.loads(decoded, object_pairs_hook=unique_object, parse_constant=lambda _: (_ for _ in ()).throw(ContractError("invalid JSON number")))
+    except json.JSONDecodeError as exc:
+        raise ContractError("input is not valid UTF-8 JSON") from exc
+
+
+def validate_evidence(document: Any) -> dict[str, dict[str, str]]:
+    _object(document, {"schemaVersion", "dataset", "evidence"}, "evidence document")
+    if document["schemaVersion"] != EVIDENCE_VERSION:
+        raise ContractError("unsupported evidence schemaVersion")
+    if document["dataset"] != "tutornet.synthetic.v1":
+        raise ContractError("evidence dataset must be explicitly synthetic")
+    items = document["evidence"]
+    if not isinstance(items, list) or len(items) > MAX_EVIDENCE:
+        raise ContractError("evidence must be a bounded list of at most 40 records")
+
+    by_id: dict[str, dict[str, str]] = {}
+    for item in items:
+        _object(item, {"id", "field", "value", "source", "revision"}, "evidence record")
+        evidence_id = _text(item["id"], "evidence id", 80)
+        if not _SAFE_ID.fullmatch(evidence_id):
+            raise ContractError("evidence id has invalid characters")
+        if evidence_id in by_id:
+            raise ContractError("duplicate evidence id")
+        field = _text(item["field"], "evidence field", 40)
+        if field not in ALLOWED_FIELDS:
+            raise ContractError("evidence field is not permitted")
+        source = _text(item["source"], "evidence source", 40)
+        if source not in ALLOWED_SOURCES:
+            raise ContractError("evidence source is not permitted")
+        value = _text(item["value"], "evidence value")
+        if value not in ALLOWED_VALUES[field]:
+            raise ContractError("evidence value is not permitted for this synthetic field")
+        by_id[evidence_id] = {
+            "field": field,
+            "value": value,
+            "source": source,
+            "revision": _text(item["revision"], "evidence revision", 80),
+        }
+    return by_id
+
+
+def validate_result(result: Any, evidence_document: Any) -> dict[str, Any]:
+    evidence = validate_evidence(evidence_document)
+    _object(result, {"schemaVersion", "language", "extraction", "claims", "fallback"}, "explanation")
+    if result["schemaVersion"] != EXPLANATION_VERSION:
+        raise ContractError("unsupported explanation schemaVersion")
+    if not isinstance(result["language"], str) or result["language"] not in {"vi", "en"}:
+        raise ContractError("language must be vi or en")
+
+    extraction = _object(result["extraction"], {"schemaVersion", "subjects", "grades", "deliveryModes", "evidenceRefs"}, "extraction")
+    if extraction["schemaVersion"] != EXTRACTION_VERSION:
+        raise ContractError("unsupported extraction schemaVersion")
+    refs = _unique_text_list(extraction["evidenceRefs"], "extraction evidenceRefs")
+    if any(ref not in evidence for ref in refs):
+        raise ContractError("extraction references unknown evidence")
+    extraction_fields = {
+        "subject": _unique_text_list(extraction["subjects"], "extraction subjects"),
+        "grade": _unique_text_list(extraction["grades"], "extraction grades"),
+        "deliveryMode": _unique_text_list(extraction["deliveryModes"], "extraction deliveryModes"),
+    }
+    for field, values in extraction_fields.items():
+        supported = {evidence[ref]["value"] for ref in refs if evidence[ref]["field"] == field}
+        if not set(values) <= supported:
+            raise ContractError("extraction value is not grounded in cited evidence")
+
+    claims = result["claims"]
+    if not isinstance(claims, list) or len(claims) > MAX_CLAIMS:
+        raise ContractError("claims must be a bounded list of at most 40 records")
+    seen_claims: set[tuple[str, str]] = set()
+    for claim in claims:
+        _object(claim, {"code", "value", "evidenceRefs"}, "claim")
+        code = _text(claim["code"], "claim code", 40)
+        if code not in FIELD_FOR_CODE:
+            raise ContractError("claim code is not permitted")
+        value = _text(claim["value"], "claim value")
+        claim_refs = _unique_text_list(claim["evidenceRefs"], "claim evidenceRefs", max_items=MAX_EVIDENCE)
+        if not claim_refs or any(ref not in evidence for ref in claim_refs):
+            raise ContractError("claim must cite known evidence")
+        field = FIELD_FOR_CODE[code]
+        if not any(evidence[ref]["field"] == field and evidence[ref]["value"] == value for ref in claim_refs):
+            raise ContractError("claim value is not supported by cited evidence")
+        if value not in extraction_fields[field]:
+            raise ContractError("claim value is absent from typed extraction")
+        key = (code, value)
+        if key in seen_claims:
+            raise ContractError("duplicate claim")
+        seen_claims.add(key)
+
+    fallback = _object(result["fallback"], {"used", "reason", "generator"}, "fallback provenance")
+    if not isinstance(fallback["used"], bool):
+        raise ContractError("fallback provenance used must be boolean")
+    if fallback["used"]:
+        if (
+            not isinstance(fallback["reason"], str)
+            or fallback["reason"] not in FALLBACK_REASONS
+            or fallback["generator"] != "deterministic-v1"
+        ):
+            raise ContractError("fallback provenance is invalid")
+        expected = _fallback_from_index(evidence_document, result["language"], fallback["reason"])
+        if result != expected:
+            raise ContractError("fallback provenance does not match deterministic output")
+    elif fallback != {"used": False, "reason": None, "generator": None}:
+        raise ContractError("non-fallback result has fallback provenance")
+    return result
+
+
+def _fallback_from_index(document: dict[str, Any], language: str, reason: str) -> dict[str, Any]:
+    # Keep one deterministic claim per field/value and cite every source record for it.
+    groups: dict[tuple[str, str], list[str]] = {}
+    for item in document["evidence"]:
+        groups.setdefault((item["field"], item["value"]), []).append(item["id"])
+    ordered = sorted(groups)
+    extraction = {"schemaVersion": EXTRACTION_VERSION}
+    extraction.update({name: [] for name in ("subjects", "grades", "deliveryModes")})
+    for field, value in ordered:
+        extraction[ARRAY_FOR_FIELD[field]].append(value)
+    extraction["evidenceRefs"] = sorted(item["id"] for item in document["evidence"])
+    claims = [
+        {
+            "code": {"subject": "SUBJECT", "grade": "GRADE", "deliveryMode": "DELIVERY_MODE"}[field],
+            "value": value,
+            "evidenceRefs": sorted(groups[(field, value)]),
+        }
+        for field, value in ordered
+    ]
+    return {
+        "schemaVersion": EXPLANATION_VERSION,
+        "language": language,
+        "extraction": extraction,
+        "claims": claims,
+        "fallback": {"used": True, "reason": reason, "generator": "deterministic-v1"},
+    }
+
+
+def build_fallback(evidence_document: Any, *, language: str, reason: str) -> dict[str, Any]:
+    validate_evidence(evidence_document)
+    if not isinstance(language, str) or language not in {"vi", "en"}:
+        raise ContractError("language must be vi or en")
+    if not isinstance(reason, str) or reason not in FALLBACK_REASONS:
+        raise ContractError("fallback reason is not permitted")
+    result = _fallback_from_index(evidence_document, language, reason)
+    return validate_result(result, evidence_document)
+
+
+def safe_telemetry_summary(input_bytes: int, output_bytes: int, result: dict[str, Any]) -> dict[str, Any]:
+    """Return counts only; cost and tokens stay unknown until an approved adapter reports them."""
+    for size in (input_bytes, output_bytes):
+        if not isinstance(size, int) or isinstance(size, bool) or size < 0 or size > MAX_DOCUMENT_BYTES:
+            raise ContractError("telemetry byte counts must be bounded non-negative integers")
+    fallback = result.get("fallback") if isinstance(result, dict) else None
+    if not isinstance(fallback, dict) or not isinstance(fallback.get("used"), bool):
+        raise ContractError("telemetry requires a validated result")
+    return {
+        "schemaVersion": TELEMETRY_VERSION,
+        "outcome": "FALLBACK" if fallback["used"] else "VALIDATED",
+        "fallbackUsed": fallback["used"],
+        "inputBytes": input_bytes,
+        "outputBytes": output_bytes,
+        "inputTokens": None,
+        "outputTokens": None,
+        "providerCostMicros": None,
+    }
+
+
+def _main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Offline provider-neutral T14 contract smoke; never calls an LLM.")
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--validate", action="store_true", help="validate a model-shaped JSON result")
+    modes.add_argument("--fallback", action="store_true", help="emit deterministic evidence-only fallback")
+    parser.add_argument("--evidence", required=True, type=Path)
+    parser.add_argument("--result", type=Path, help="result JSON file (required with --validate)")
+    parser.add_argument("--language", choices=("vi", "en"), default="vi")
+    parser.add_argument("--reason", choices=sorted(FALLBACK_REASONS), default="PROVIDER_UNAVAILABLE")
+    parser.add_argument("--telemetry", action="store_true", help="print privacy-minimized telemetry only")
+    args = parser.parse_args(argv)
+    if args.validate and args.result is None:
+        parser.error("--result is required with --validate")
+    try:
+        evidence = _read_json(args.evidence)
+        if args.validate:
+            result = validate_result(_read_json(args.result), evidence)
+        else:
+            result = build_fallback(evidence, language=args.language, reason=args.reason)
+    except (OSError, ContractError) as exc:
+        print(f"contract error: {exc}", file=sys.stderr)
+        return 2
+    if args.telemetry:
+        evidence_bytes = args.evidence.stat().st_size
+        result_bytes = args.result.stat().st_size if args.validate else len(json.dumps(result, ensure_ascii=False).encode("utf-8"))
+        output = safe_telemetry_summary(evidence_bytes, result_bytes, result)
+    else:
+        output = result
+    print(json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main(sys.argv[1:]))
