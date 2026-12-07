@@ -12,6 +12,19 @@ describe('Feed and Search controller contracts', () => {
     await expect(getFeed({ itemType: 'SOCIAL_POST', limit: 20, cursor: 'next' }, request)).resolves.toEqual({ items: [], nextCursor: null, hasMore: false })
   })
 
+  it('forwards an abort signal to the Feed request adapter', async () => {
+    const controller = new AbortController()
+    let requestConfig
+    const request = async (_path, config) => {
+      requestConfig = config
+      return { data: { items: [], nextCursor: null, hasMore: false } }
+    }
+
+    await getFeed({ signal: controller.signal }, request)
+
+    expect(requestConfig.signal).toBe(controller.signal)
+  })
+
   it('serializes Search repeated UUID filters without inventing projection fields', async () => {
     const request = async path => {
       expect(path).toContain('/api/v1/search/tutors?')
