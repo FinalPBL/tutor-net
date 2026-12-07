@@ -7,5 +7,6 @@ import java.util.UUID;
 public interface PushTokenStore {
     UUID register(UUID userId, String token, String platform, Instant now);
     boolean remove(UUID userId, UUID deviceId);
+    boolean removeToken(String token);
     List<String> tokensFor(UUID userId);
 }

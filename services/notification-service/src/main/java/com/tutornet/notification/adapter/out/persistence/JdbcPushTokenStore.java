@@ -31,6 +31,11 @@ public class JdbcPushTokenStore implements PushTokenStore {
     }
 
     @Override
+    public boolean removeToken(String token) {
+        return jdbc.update("DELETE FROM notification_push_devices WHERE token=?", token) == 1;
+    }
+
+    @Override
     public List<String> tokensFor(UUID userId) {
         return jdbc.query("SELECT token FROM notification_push_devices WHERE user_id=?", (r, n) -> r.getString(1), userId);
     }
