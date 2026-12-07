@@ -14,13 +14,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "field", "value", "source", "revision"],
+        "required": ["id", "field", "value", "source", "revision", "provenanceTrust"],
         "properties": {
           "id": {"type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[A-Za-z0-9._:-]+$"},
           "field": {"enum": ["subject", "grade", "deliveryMode"]},
           "value": {"type": "string", "minLength": 1, "maxLength": 120},
           "source": {"enum": ["opportunity", "profile", "search"]},
-          "revision": {"type": "string", "minLength": 1, "maxLength": 80}
+          "revision": {"type": "string", "pattern": "^(?:[a-fA-F0-9]{7,64}|synthetic-[a-fA-F0-9]{7,64})$"},
+          "provenanceTrust": {"const": "UNVERIFIED_SYNTHETIC"}
         },
         "allOf": [
           {"if": {"properties": {"field": {"const": "subject"}}}, "then": {"properties": {"value": {"enum": ["mathematics", "english", "science", "literature"]}}}},

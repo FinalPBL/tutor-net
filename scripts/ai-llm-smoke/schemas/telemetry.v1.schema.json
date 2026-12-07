@@ -14,5 +14,9 @@
     "inputTokens": {"type": ["integer", "null"], "minimum": 0},
     "outputTokens": {"type": ["integer", "null"], "minimum": 0},
     "providerCostMicros": {"type": ["integer", "null"], "minimum": 0}
-  }
+  },
+  "allOf": [
+    {"if": {"properties": {"outcome": {"const": "VALIDATED"}}, "required": ["outcome"]}, "then": {"properties": {"fallbackUsed": {"const": false}}}},
+    {"if": {"properties": {"outcome": {"const": "FALLBACK"}}, "required": ["outcome"]}, "then": {"properties": {"fallbackUsed": {"const": true}}}}
+  ]
 }

@@ -14,6 +14,7 @@ EVIDENCE_VERSION = "tutornet.ai-llm-evidence.v1"
 EXTRACTION_VERSION = "tutornet.ai-llm-extraction.v1"
 EXPLANATION_VERSION = "tutornet.ai-llm-explanation.v1"
 TELEMETRY_VERSION = "tutornet.ai-llm-telemetry.v1"
+SYNTHETIC_PROVENANCE = "UNVERIFIED_SYNTHETIC"
 ALLOWED_FIELDS = {"subject", "grade", "deliveryMode"}
 ALLOWED_SOURCES = {"opportunity", "profile", "search"}
 ALLOWED_VALUES = {
@@ -29,6 +30,8 @@ MAX_EVIDENCE = 40
 MAX_CLAIMS = 40
 MAX_TEXT = 120
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._:-]{1,80}$")
+_OPAQUE_REVISION = re.compile(r"^(?:[a-fA-F0-9]{7,64}|synthetic-[a-fA-F0-9]{7,64})$")
+MAX_JSON_DEPTH = 32
 
 
 class ContractError(ValueError):
@@ -70,6 +73,25 @@ def _read_json(path: Path) -> Any:
         decoded = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ContractError("input is not valid UTF-8 JSON") from exc
+    depth = 0
+    in_string = False
+    escaped = False
+    for char in decoded:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char in "[{":
+            depth += 1
+            if depth > MAX_JSON_DEPTH:
+                raise ContractError("input exceeds maximum JSON nesting depth")
+        elif char in "]}":
+            depth -= 1
 
     def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result: dict[str, Any] = {}
@@ -81,6 +103,8 @@ def _read_json(path: Path) -> Any:
 
     try:
         return json.loads(decoded, object_pairs_hook=unique_object, parse_constant=lambda _: (_ for _ in ()).throw(ContractError("invalid JSON number")))
+    except RecursionError as exc:
+        raise ContractError("input exceeds maximum JSON nesting depth") from exc
     except json.JSONDecodeError as exc:
         raise ContractError("input is not valid UTF-8 JSON") from exc
 
@@ -97,7 +121,9 @@ def validate_evidence(document: Any) -> dict[str, dict[str, str]]:
 
     by_id: dict[str, dict[str, str]] = {}
     for item in items:
-        _object(item, {"id", "field", "value", "source", "revision"}, "evidence record")
+        _object(item, {"id", "field", "value", "source", "revision", "provenanceTrust"}, "evidence record")
+        if item["provenanceTrust"] != SYNTHETIC_PROVENANCE:
+            raise ContractError("evidence provenance must be unverified synthetic")
         evidence_id = _text(item["id"], "evidence id", 80)
         if not _SAFE_ID.fullmatch(evidence_id):
             raise ContractError("evidence id has invalid characters")
@@ -112,11 +138,15 @@ def validate_evidence(document: Any) -> dict[str, dict[str, str]]:
         value = _text(item["value"], "evidence value")
         if value not in ALLOWED_VALUES[field]:
             raise ContractError("evidence value is not permitted for this synthetic field")
+        revision = _text(item["revision"], "evidence revision", 80)
+        if not _OPAQUE_REVISION.fullmatch(revision):
+            raise ContractError("evidence revision must be an opaque revision token")
         by_id[evidence_id] = {
             "field": field,
             "value": value,
             "source": source,
-            "revision": _text(item["revision"], "evidence revision", 80),
+            "revision": revision,
+            "provenanceTrust": SYNTHETIC_PROVENANCE,
         }
     return by_id
 
@@ -224,7 +254,7 @@ def build_fallback(evidence_document: Any, *, language: str, reason: str) -> dic
     return validate_result(result, evidence_document)
 
 
-def safe_telemetry_summary(input_bytes: int, output_bytes: int, result: dict[str, Any]) -> dict[str, Any]:
+def safe_telemetry_summary(input_bytes: int, output_bytes: int, result: dict[str, Any], evidence_document: Any) -> dict[str, Any]:
     """Return counts only; cost and tokens stay unknown until an approved adapter reports them."""
     for size in (input_bytes, output_bytes):
         if not isinstance(size, int) or isinstance(size, bool) or size < 0 or size > MAX_DOCUMENT_BYTES:
@@ -232,7 +262,8 @@ def safe_telemetry_summary(input_bytes: int, output_bytes: int, result: dict[str
     fallback = result.get("fallback") if isinstance(result, dict) else None
     if not isinstance(fallback, dict) or not isinstance(fallback.get("used"), bool):
         raise ContractError("telemetry requires a validated result")
-    return {
+    validate_result(result, evidence_document)
+    return validate_telemetry({
         "schemaVersion": TELEMETRY_VERSION,
         "outcome": "FALLBACK" if fallback["used"] else "VALIDATED",
         "fallbackUsed": fallback["used"],
@@ -241,7 +272,28 @@ def safe_telemetry_summary(input_bytes: int, output_bytes: int, result: dict[str
         "inputTokens": None,
         "outputTokens": None,
         "providerCostMicros": None,
-    }
+    })
+
+
+def validate_telemetry(telemetry: Any) -> dict[str, Any]:
+    fields = {"schemaVersion", "outcome", "fallbackUsed", "inputBytes", "outputBytes", "inputTokens", "outputTokens", "providerCostMicros"}
+    _object(telemetry, fields, "telemetry")
+    if telemetry["schemaVersion"] != TELEMETRY_VERSION:
+        raise ContractError("unsupported telemetry schemaVersion")
+    if not isinstance(telemetry["fallbackUsed"], bool):
+        raise ContractError("telemetry fallbackUsed must be boolean")
+    expected = "FALLBACK" if telemetry["fallbackUsed"] else "VALIDATED"
+    if telemetry["outcome"] != expected:
+        raise ContractError("telemetry outcome and fallbackUsed are inconsistent")
+    for name in ("inputBytes", "outputBytes"):
+        value = telemetry[name]
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0 or value > MAX_DOCUMENT_BYTES:
+            raise ContractError(f"telemetry {name} is outside the permitted range")
+    for name in ("inputTokens", "outputTokens", "providerCostMicros"):
+        value = telemetry[name]
+        if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
+            raise ContractError(f"telemetry {name} must be a non-negative integer or null")
+    return telemetry
 
 
 def _main(argv: list[str]) -> int:
@@ -269,7 +321,7 @@ def _main(argv: list[str]) -> int:
     if args.telemetry:
         evidence_bytes = args.evidence.stat().st_size
         result_bytes = args.result.stat().st_size if args.validate else len(json.dumps(result, ensure_ascii=False).encode("utf-8"))
-        output = safe_telemetry_summary(evidence_bytes, result_bytes, result)
+        output = safe_telemetry_summary(evidence_bytes, result_bytes, result, evidence)
     else:
         output = result
     print(json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
