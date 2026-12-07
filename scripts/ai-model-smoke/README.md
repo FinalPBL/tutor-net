@@ -96,3 +96,32 @@ if ($LASTEXITCODE) { throw 'Runtime import or provenance check failed' }
 ~~~
 
 The wheel lock is based on publisher metadata. The wheel bytes, installed native runtime, and CPU smoke still require verification in the approved slot.
+
+
+## Local owner ranking pilot
+
+Use the helper only with trusted, already eligibility-filtered synthetic facts. The owner of the integration must establish authorization and eligibility outside this helper. A caller-supplied flag or request payload is insufficient evidence on its own. Production authentication and candidate selection are outside this pilot.
+
+From this directory on the Python module search path, load one admitted local encoder with `smoke.load_e5_encoder(artifact_dir)`. Pass its `embed` method to:
+
+~~~python
+from ranking import OwnerCandidate, rank_owner_candidates
+
+result = rank_owner_candidates(
+    owner_id=verified_owner_id,
+    authorized=verified_owner_authorization,
+    query=synthetic_query,
+    candidates=trusted_candidates,  # list[OwnerCandidate(candidate_id, owner_id, passage, eligible)]
+    embed=encoder.embed,
+)
+~~~
+
+The helper accepts one to sixteen candidates. Every row must have the exact owner ID, true eligibility, a unique opaque candidate ID, and bounded text. Invalid facts or an unavailable encoder raise `SmokeError`; there is no fallback score or partial ranking. The successful result contains the pinned model ID and revision, availability, the original candidate IDs in baseline order, and the same IDs sorted by descending cosine then ascending exact ID. Unit tests inject fixture vectors to exercise ranking behavior; their values are not model evidence.
+
+After admission of a separate real-runtime slot, run from the repository root using the existing hash-locked environment:
+
+~~~powershell
+& $slotPython -I -B scripts/ai-model-smoke/tests/ranking_runtime.py --artifact-dir $artifacts
+~~~
+
+This explicit selector reuses the admitted E5 encoder and checks both approved synthetic query variants against a fixed negative-first baseline. It emits aggregate similarities and synthetic IDs only. It stays out of default unittest discovery, and its result does not establish production owner authorization.
