@@ -197,6 +197,25 @@ class LocalCpuAdapterTests(unittest.TestCase):
         self.assertEqual(result["receipt"]["failureCode"], "DEADLINE_EXCEEDED")
         self.assertEqual(result["receipt"]["validationCode"], "NOT_VALIDATED")
 
+    def test_stdout_diagnostics_do_not_repair_or_disclose_output(self):
+        candidate = json.dumps(VALID_RESULT, separators=(",", ":")).encode()
+        cases = (
+            (candidate + adapter.COMPLETION_TRAILER, False, "OBJECT", "EXACT_LF", False),
+            (b"\xef\xbb\xbf" + candidate, True, "OBJECT", "NONE", True),
+            (b"private-marker " + candidate, False, "OTHER", "NONE", True),
+            (candidate + adapter.COMPLETION_TRAILER.replace(b"\n", b"\r\n"), False, "OBJECT", "CRLF", True),
+        )
+        for raw, bom, prefix, trailer, fallback in cases:
+            with self.subTest(prefix=prefix, trailer=trailer, bom=bom):
+                structure = adapter._stdout_structure(raw, False)
+                self.assertEqual(structure, {
+                    "utf8BomAtStart": bom, "prefixClass": prefix, "trailerClass": trailer,
+                    "payloadBytes": len(raw) - (len(adapter.COMPLETION_TRAILER) if trailer == "EXACT_LF" else 0),
+                })
+                result = adapter.candidate_or_fallback(raw, 0, EVIDENCE)
+                self.assertEqual(result["fallback"]["used"], fallback)
+        self.assertIsNone(adapter._stdout_structure(candidate, True))
+
     def test_sanitized_receipt_carries_only_bounded_validation_code(self):
         report = {"stdout": b'{"private-marker":', "exitCode": 0, "timedOut": False, "elapsedMs": 12, "peakWorkingSetBytes": 456, "failureCode": None, "stdoutBytes": 19, "outputLimitExceeded": False}
         fake_hashes = {"runtimeArchiveSha256": "a" * 64, "runtimeArchiveBytes": 1, "modelArtifactSha256": "b" * 64, "modelArtifactBytes": 1, "runtimeExecutableSha256": "c" * 64, "runtimeExecutableBytes": 1, "modelOutputSchemaSha256": adapter.MODEL_OUTPUT_SCHEMA_SHA256, "modelOutputSchemaBytes": adapter.MODEL_OUTPUT_SCHEMA_PATH.stat().st_size}

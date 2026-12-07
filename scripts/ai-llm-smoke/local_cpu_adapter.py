@@ -264,6 +264,27 @@ def _completion_payload(stdout: bytes) -> bytes:
     return stdout[:-len(COMPLETION_TRAILER)] if stdout.endswith(COMPLETION_TRAILER) else stdout
 
 
+def _stdout_structure(stdout: bytes, over_limit: bool) -> dict[str, Any] | None:
+    if over_limit or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
+        return None
+    payload = _completion_payload(stdout)
+    prefix = payload.lstrip(b" \t\r\n")
+    bom = prefix.startswith(b"\xef\xbb\xbf")
+    if bom:
+        prefix = prefix[3:].lstrip(b" \t\r\n")
+    trailer = "NONE"
+    if len(payload) != len(stdout):
+        trailer = "EXACT_LF"
+    elif stdout.endswith(COMPLETION_TRAILER.replace(b"\n", b"\r\n")):
+        trailer = "CRLF"
+    return {
+        "utf8BomAtStart": bom,
+        "prefixClass": "EMPTY" if not prefix else "OBJECT" if prefix.startswith(b"{") else "ARRAY" if prefix.startswith(b"[") else "OTHER",
+        "trailerClass": trailer,
+        "payloadBytes": len(payload),
+    }
+
+
 def run_local_cpu(runtime_archive: Path, executable: Path, model: Path, *, evidence: Any | None = None, runner: Callable[..., Any] | None = None) -> dict[str, Any]:
     evidence = smoke._read_json(EVIDENCE_PATH) if evidence is None else evidence
     prompt = build_prompt(evidence)
@@ -296,6 +317,7 @@ def run_local_cpu(runtime_archive: Path, executable: Path, model: Path, *, evide
         "elapsedMs": report["elapsedMs"],
         "stdoutBytes": report["stdoutBytes"],
         "stdoutLimitExceeded": report["outputLimitExceeded"],
+        "stdoutStructure": _stdout_structure(report["stdout"], report["outputLimitExceeded"]),
         "peakWorkingSetBytes": report["peakWorkingSetBytes"],
         "outcome": "FALLBACK" if fallback_used else "VALIDATED",
         "failureCode": report["failureCode"] or ("INVALID_OUTPUT" if fallback_used else None),
