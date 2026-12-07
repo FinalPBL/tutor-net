@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -14,6 +15,10 @@ EVIDENCE_VERSION = "tutornet.ai-llm-evidence.v1"
 EXTRACTION_VERSION = "tutornet.ai-llm-extraction.v1"
 EXPLANATION_VERSION = "tutornet.ai-llm-explanation.v1"
 TELEMETRY_VERSION = "tutornet.ai-llm-telemetry.v1"
+RUNTIME_RECEIPT_VERSION = "tutornet.ai-llm-runtime-receipt.v1"
+RUNTIME_VERSION = "b13040"
+RUNTIME_ARTIFACT_SHA256 = "f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe"
+MODEL_ARTIFACT_SHA256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
 SYNTHETIC_PROVENANCE = "UNVERIFIED_SYNTHETIC"
 ALLOWED_FIELDS = {"subject", "grade", "deliveryMode"}
 ALLOWED_SOURCES = {"opportunity", "profile", "search"}
@@ -296,34 +301,113 @@ def validate_telemetry(telemetry: Any) -> dict[str, Any]:
     return telemetry
 
 
+def build_runtime_receipt(result: Any, evidence_document: Any, *, runtime_sha256: Any, model_sha256: Any, elapsed_ms: int, input_bytes: int, output_bytes: int, invalid_json: bool = False) -> dict[str, Any]:
+    """Emit measured artifact digests and validation status without candidate content."""
+    if not isinstance(elapsed_ms, int) or isinstance(elapsed_ms, bool) or not 0 <= elapsed_ms <= 600_000:
+        raise ContractError("runtime receipt elapsedMs is outside the permitted range")
+    for name, size in (("inputBytes", input_bytes), ("outputBytes", output_bytes)):
+        if not isinstance(size, int) or isinstance(size, bool) or not 0 <= size <= MAX_DOCUMENT_BYTES:
+            raise ContractError(f"runtime receipt {name} is outside the permitted range")
+    if not isinstance(invalid_json, bool):
+        raise ContractError("runtime receipt invalid_json must be boolean")
+
+    runtime_hash_ok = isinstance(runtime_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", runtime_sha256) and runtime_sha256 == RUNTIME_ARTIFACT_SHA256
+    model_hash_ok = isinstance(model_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", model_sha256) and model_sha256 == MODEL_ARTIFACT_SHA256
+    artifacts_ok = bool(runtime_hash_ok and model_hash_ok)
+    validated = None
+    if artifacts_ok and not invalid_json:
+        try:
+            validated = validate_result(result, evidence_document)
+        except ContractError:
+            pass
+    accepted = validated is not None
+    fallback_used = bool(accepted and validated["fallback"]["used"])
+    return {
+        "schemaVersion": RUNTIME_RECEIPT_VERSION,
+        "expectedRuntime": "llama.cpp",
+        "expectedRuntimeVersion": RUNTIME_VERSION,
+        "runtimeArtifactSha256": runtime_sha256 if isinstance(runtime_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", runtime_sha256) else None,
+        "modelArtifactSha256": model_sha256 if isinstance(model_sha256, str) and re.fullmatch(r"[a-f0-9]{64}", model_sha256) else None,
+        "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 128, "temperature": 0, "seed": 0, "network": False, "tools": False},
+        "elapsedMs": elapsed_ms,
+        "inputBytes": input_bytes,
+        "outputBytes": output_bytes,
+        "outcome": "REJECTED" if not accepted else ("FALLBACK" if fallback_used else "VALIDATED"),
+        "fallbackUsed": fallback_used,
+        "resultSchemaVersion": EXPLANATION_VERSION if accepted else None,
+        "rejectionCode": None if accepted else ("ARTIFACT_PIN_MISMATCH" if not artifacts_ok else ("INVALID_JSON" if invalid_json else "RESULT_CONTRACT")),
+    }
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as artifact:
+        for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Offline provider-neutral T14 contract smoke; never calls an LLM.")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--validate", action="store_true", help="validate a model-shaped JSON result")
     modes.add_argument("--fallback", action="store_true", help="emit deterministic evidence-only fallback")
+    modes.add_argument("--runtime-receipt", action="store_true", help="emit sanitized receipt for a completed offline runtime candidate; never launches a runtime")
     parser.add_argument("--evidence", required=True, type=Path)
     parser.add_argument("--result", type=Path, help="result JSON file (required with --validate)")
+    parser.add_argument("--elapsed-ms", type=int, help="bounded measured runtime latency (required with --runtime-receipt)")
+    parser.add_argument("--runtime-artifact", type=Path, help="already-present runtime archive to hash for --runtime-receipt")
+    parser.add_argument("--model-artifact", type=Path, help="already-present model file to hash for --runtime-receipt")
     parser.add_argument("--language", choices=("vi", "en"), default="vi")
     parser.add_argument("--reason", choices=sorted(FALLBACK_REASONS), default="PROVIDER_UNAVAILABLE")
     parser.add_argument("--telemetry", action="store_true", help="print privacy-minimized telemetry only")
     args = parser.parse_args(argv)
     if args.validate and args.result is None:
         parser.error("--result is required with --validate")
+    if args.runtime_receipt and any(value is None for value in (args.result, args.elapsed_ms, args.runtime_artifact, args.model_artifact)):
+        parser.error("--result, --elapsed-ms, --runtime-artifact, and --model-artifact are required with --runtime-receipt")
+    if args.runtime_receipt and args.telemetry:
+        parser.error("--telemetry cannot be combined with --runtime-receipt")
     try:
         evidence = _read_json(args.evidence)
-        if args.validate:
+        if args.runtime_receipt:
+            try:
+                runtime_sha256 = _sha256_file(args.runtime_artifact)
+            except OSError:
+                runtime_sha256 = None
+            try:
+                model_sha256 = _sha256_file(args.model_artifact)
+            except OSError:
+                model_sha256 = None
+            try:
+                result = _read_json(args.result)
+                invalid_json = False
+            except (OSError, ContractError):
+                result = None
+                invalid_json = True
+            output = build_runtime_receipt(
+                result,
+                evidence,
+                runtime_sha256=runtime_sha256,
+                model_sha256=model_sha256,
+                elapsed_ms=args.elapsed_ms,
+                input_bytes=args.evidence.stat().st_size,
+                output_bytes=args.result.stat().st_size if args.result.exists() else 0,
+                invalid_json=invalid_json,
+            )
+        elif args.validate:
             result = validate_result(_read_json(args.result), evidence)
+            output = result
         else:
             result = build_fallback(evidence, language=args.language, reason=args.reason)
+            output = result
     except (OSError, ContractError) as exc:
         print(f"contract error: {exc}", file=sys.stderr)
         return 2
-    if args.telemetry:
+    if args.telemetry and not args.runtime_receipt:
         evidence_bytes = args.evidence.stat().st_size
         result_bytes = args.result.stat().st_size if args.validate else len(json.dumps(result, ensure_ascii=False).encode("utf-8"))
         output = safe_telemetry_summary(evidence_bytes, result_bytes, result, evidence)
-    else:
-        output = result
     print(json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return 0
 

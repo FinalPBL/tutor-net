@@ -23,6 +23,16 @@ python -I -B scripts/ai-llm-smoke/smoke.py --validate --evidence path\to\synthet
 
 Validation errors return exit code 2 and print a bounded diagnostic without echoing input content. The CLI performs no network or filesystem writes.
 
+## Deferred local runtime receipt
+
+After a separately authorized, synthetic-only local run has produced a candidate JSON file, `--runtime-receipt` can hash the already-present runtime archive and model file, check both against the pinned llama.cpp b13040 CPU ZIP and Qwen3-0.6B Q8_0 SHA-256 values, then validate the candidate against the synthetic evidence. It emits only the receipt schema version, measured artifact digests, fixed expected limits (context 512, output 128 tokens, temperature 0, seed 0, network/tools disabled), elapsed milliseconds, byte counts, validated explanation schema version or a bounded rejection code. Invalid candidates and malformed JSON are not echoed. Files over the existing 64 KiB bound or invalid elapsed values fail closed.
+
+```powershell
+python -I -B scripts/ai-llm-smoke/smoke.py --runtime-receipt --evidence scripts/ai-llm-smoke/examples/evidence.v1.json --result C:\Temp\t14-candidate.json --runtime-artifact C:\Temp\llama-b13040-bin-win-cpu-x64.zip --model-artifact C:\Temp\Qwen3-0.6B-Q8_0.gguf --elapsed-ms 1234
+```
+
+This mode only reads and hashes the supplied files; it never launches llama.cpp, downloads files, or writes a receipt file. The fixed flags describe the intended smoke configuration and are not observed from a runtime process. `elapsed-ms` is supplied by the caller. Therefore this receipt validates the submitted artifact files and candidate but does not prove that the runtime process used those flags or produced that candidate. Tests use tiny mocked files and patched pins only; they do not execute a model.
+
 Add `--telemetry` to emit only `schemas/telemetry.v1.schema.json` metadata: outcome, fallback flag, and input/output byte counts. It validates the full structured result against the evidence first, then derives outcome/fallback status from validated fallback provenance. Token counts and provider cost are `null` because this pilot has no provider adapter. No prompt, evidence value, completion text, provider ID, or credential is emitted as telemetry.
 
 ## Privacy, cost, and acceptance boundary

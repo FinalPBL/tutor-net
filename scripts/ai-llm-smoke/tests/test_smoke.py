@@ -1,3 +1,6 @@
+import io
+import hashlib
+import json
 import sys
 import tempfile
 import unittest
@@ -15,6 +18,7 @@ build_fallback = _smoke.build_fallback
 safe_telemetry_summary = _smoke.safe_telemetry_summary
 validate_result = _smoke.validate_result
 validate_telemetry = getattr(_smoke, "validate_telemetry", None)
+build_runtime_receipt = getattr(_smoke, "build_runtime_receipt", None)
 read_json = _smoke._read_json
 
 
@@ -143,6 +147,115 @@ class ExplanationContractTests(unittest.TestCase):
         self.assertEqual(set(telemetry), {"schemaVersion", "outcome", "fallbackUsed", "inputBytes", "outputBytes", "inputTokens", "outputTokens", "providerCostMicros"})
         self.assertEqual(telemetry["outcome"], "VALIDATED")
         self.assertFalse(telemetry["fallbackUsed"])
+
+    def test_runtime_receipt_records_only_pinned_artifacts_flags_latency_and_validation(self):
+        if build_runtime_receipt is None:
+            self.fail("runtime receipt builder has not been implemented")
+        receipt = build_runtime_receipt(
+            VALID_RESULT,
+            EVIDENCE,
+            runtime_sha256="f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe",
+            model_sha256="9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+            elapsed_ms=731,
+            input_bytes=294,
+            output_bytes=412,
+        )
+        self.assertEqual(receipt, {
+            "schemaVersion": "tutornet.ai-llm-runtime-receipt.v1",
+            "expectedRuntime": "llama.cpp",
+            "expectedRuntimeVersion": "b13040",
+            "runtimeArtifactSha256": "f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe",
+            "modelArtifactSha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+            "expectedFlags": {"ctxSize": 512, "maxOutputTokens": 128, "temperature": 0, "seed": 0, "network": False, "tools": False},
+            "elapsedMs": 731,
+            "inputBytes": 294,
+            "outputBytes": 412,
+            "outcome": "VALIDATED",
+            "fallbackUsed": False,
+            "resultSchemaVersion": "tutornet.ai-llm-explanation.v1",
+            "rejectionCode": None,
+        })
+
+    def test_runtime_receipt_rejects_ungrounded_output_without_echoing_private_content(self):
+        if build_runtime_receipt is None:
+            self.fail("runtime receipt builder has not been implemented")
+        private_marker = "do not persist this candidate"
+        candidate = {**VALID_RESULT, "private": private_marker}
+        receipt = build_runtime_receipt(candidate, EVIDENCE, runtime_sha256="f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe", model_sha256="9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031", elapsed_ms=5, input_bytes=294, output_bytes=42)
+        self.assertEqual(receipt["outcome"], "REJECTED")
+        self.assertEqual(receipt["rejectionCode"], "RESULT_CONTRACT")
+        self.assertNotIn(private_marker, repr(receipt))
+        self.assertNotIn("evidence", receipt)
+
+    def test_runtime_receipt_rejects_unbounded_or_invalid_measurements(self):
+        if build_runtime_receipt is None:
+            self.fail("runtime receipt builder has not been implemented")
+        with self.assertRaisesRegex(ContractError, "elapsedMs"):
+            build_runtime_receipt(VALID_RESULT, EVIDENCE, runtime_sha256="f0c2e6efc8b4c31448561d84df1c33285704720fcc26a220d8d4e02cec5a32fe", model_sha256="9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031", elapsed_ms=True, input_bytes=294, output_bytes=412)
+
+    def test_runtime_receipt_rejects_artifact_digest_mismatch(self):
+        receipt = build_runtime_receipt(
+            VALID_RESULT,
+            EVIDENCE,
+            runtime_sha256="0" * 64,
+            model_sha256="9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+            elapsed_ms=10,
+            input_bytes=294,
+            output_bytes=412,
+        )
+        self.assertEqual(receipt["outcome"], "REJECTED")
+        self.assertEqual(receipt["rejectionCode"], "ARTIFACT_PIN_MISMATCH")
+        self.assertIsNone(receipt["resultSchemaVersion"])
+
+    def test_runtime_receipt_cli_rejects_candidate_without_echoing_content(self):
+        marker = "synthetic-only-private-marker"
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence.json"
+            result_path = Path(directory) / "candidate.json"
+            runtime_path = Path(directory) / "runtime.zip"
+            model_path = Path(directory) / "model.gguf"
+            evidence_path.write_text(json.dumps(EVIDENCE), encoding="utf-8")
+            result_path.write_text(json.dumps({**VALID_RESULT, "private": marker}), encoding="utf-8")
+            runtime_path.write_bytes(b"synthetic runtime bytes")
+            model_path.write_bytes(b"synthetic model bytes")
+            runtime_pin = hashlib.sha256(runtime_path.read_bytes()).hexdigest()
+            model_pin = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            output = io.StringIO()
+            with patch.object(_smoke.sys, "stdout", output), patch.object(_smoke, "RUNTIME_ARTIFACT_SHA256", runtime_pin), patch.object(_smoke, "MODEL_ARTIFACT_SHA256", model_pin):
+                exit_code = _smoke._main([
+                    "--runtime-receipt", "--evidence", str(evidence_path), "--result", str(result_path), "--elapsed-ms", "19",
+                    "--runtime-artifact", str(runtime_path), "--model-artifact", str(model_path),
+                ])
+        receipt = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(receipt["outcome"], "REJECTED")
+        self.assertEqual(receipt["rejectionCode"], "RESULT_CONTRACT")
+        self.assertNotIn(marker, output.getvalue())
+
+    def test_runtime_receipt_cli_labels_malformed_json_without_diagnostics(self):
+        marker = "raw candidate must not be echoed"
+        with tempfile.TemporaryDirectory() as directory:
+            evidence_path = Path(directory) / "evidence.json"
+            result_path = Path(directory) / "candidate.json"
+            runtime_path = Path(directory) / "runtime.zip"
+            model_path = Path(directory) / "model.gguf"
+            evidence_path.write_text(json.dumps(EVIDENCE), encoding="utf-8")
+            result_path.write_text("{" + marker, encoding="utf-8")
+            runtime_path.write_bytes(b"synthetic runtime bytes")
+            model_path.write_bytes(b"synthetic model bytes")
+            runtime_pin = hashlib.sha256(runtime_path.read_bytes()).hexdigest()
+            model_pin = hashlib.sha256(model_path.read_bytes()).hexdigest()
+            output = io.StringIO()
+            with patch.object(_smoke.sys, "stdout", output), patch.object(_smoke, "RUNTIME_ARTIFACT_SHA256", runtime_pin), patch.object(_smoke, "MODEL_ARTIFACT_SHA256", model_pin):
+                exit_code = _smoke._main([
+                    "--runtime-receipt", "--evidence", str(evidence_path), "--result", str(result_path), "--elapsed-ms", "20",
+                    "--runtime-artifact", str(runtime_path), "--model-artifact", str(model_path),
+                ])
+        receipt = json.loads(output.getvalue())
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(receipt["outcome"], "REJECTED")
+        self.assertEqual(receipt["rejectionCode"], "INVALID_JSON")
+        self.assertNotIn(marker, output.getvalue())
 
     def test_telemetry_revalidates_the_full_result_against_evidence(self):
         result = {**VALID_RESULT, "claims": [{**VALID_RESULT["claims"][0], "evidenceRefs": ["e2"]}]}
