@@ -3,7 +3,7 @@ import { beforeEach, afterEach, expect, test, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { NotificationsPage } from '@/pages/notifications'
-import { getNotifications, selectNotifications, getUnreadNotificationCount, setNotificationRead, markAllNotificationsRead, resetNotifications } from '@/entities/notification'
+import { getNotifications, selectNotifications, getFixtureUnreadNotificationCount, setNotificationRead, markAllNotificationsRead, resetNotifications } from '@/entities/notification'
 import { getConversations, getUnreadMessageCount } from '@/entities/conversation'
 import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
 import { getApplications } from '@/entities/opportunity'
@@ -31,7 +31,7 @@ test('selectors scope by recipient, filter unread, sort without mutation, and de
   const items = getNotifications()
   const snapshot = [...items]
   expect(selectNotifications(items, 'another-user')).toEqual([])
-  expect(getUnreadNotificationCount(items, user.id)).toBe(selectNotifications(items, user.id, true).length)
+  expect(getFixtureUnreadNotificationCount(items, user.id)).toBe(selectNotifications(items, user.id, true).length)
   expect(selectNotifications(items, user.id)).toHaveLength(4)
   expect(selectNotifications(items, user.id, true)).toHaveLength(3)
   expect(items).toEqual(snapshot)
@@ -47,7 +47,7 @@ test('individual read and unread updates are immutable, guarded and idempotent',
   expect(getNotifications()[1]).toBe(before[1])
   expect(setNotificationRead(target.id, user.id)).toBe(false)
   expect(setNotificationRead(target.id, user.id, false)).toBe(true)
-  expect(getUnreadNotificationCount(getNotifications(), user.id)).toBe(3)
+  expect(getFixtureUnreadNotificationCount(getNotifications(), user.id)).toBe(3)
 })
 test('mark all only affects current recipient and never changes Messaging unread state', () => {
   const conversations = getConversations()

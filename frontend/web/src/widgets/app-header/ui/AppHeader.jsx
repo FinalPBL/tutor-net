@@ -3,7 +3,7 @@ import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useConversations, getUnreadMessageCount } from '@/entities/conversation'
-import { useNotifications, getUnreadNotificationCount } from '@/entities/notification'
+import { useNotificationUnreadCount } from '@/entities/notification'
 import { logout } from '@/entities/session'
 import { resetMockOnboarding } from '@/entities/onboarding'
 import { getCurrentUser } from '@/entities/user'
@@ -63,10 +63,10 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
   }[pathname] ?? activeId
   const currentUser = getCurrentUser()
   const conversations = useConversations()
-  const notifications = useNotifications()
+  const notificationUnread = useNotificationUnreadCount(currentUser.id)
   const resolvedBadgeCounts = {
     ...badgeCounts,
-    [NAV_IDS.NOTIFICATIONS]: getUnreadNotificationCount(notifications, currentUser.id),
+    [NAV_IDS.NOTIFICATIONS]: notificationUnread.status === 'ready' ? notificationUnread.count : undefined,
     [NAV_IDS.MESSAGING]: getUnreadMessageCount(conversations),
   }
 

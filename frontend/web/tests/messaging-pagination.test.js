@@ -26,4 +26,13 @@ describe('Messaging conversation pagination', () => {
     await expect(listConversations({ pageSize: 2 })).resolves.toEqual([{ id: 'c-1' }, { id: 'c-2' }])
     expect(api.get).toHaveBeenCalledTimes(2)
   })
+
+  test('stops after a legacy server repeats a full array larger than the requested page', async () => {
+    const rows = [{ id: 'c-1' }, { id: 'c-2' }, { id: 'c-3' }]
+    vi.spyOn(api, 'get').mockResolvedValue({ data: rows })
+
+    await expect(listConversations({ pageSize: 2 })).resolves.toEqual(rows)
+    expect(api.get).toHaveBeenCalledTimes(2)
+    expect(api.get.mock.calls.map(([, config]) => config.params.page)).toEqual([0, 1])
+  })
 })

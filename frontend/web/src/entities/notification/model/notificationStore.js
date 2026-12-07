@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { tokenStore } from '@/shared/api'
-import { listNotifications, markAllNotificationsRead as persistAllRead, markNotificationRead as persistRead } from '@/entities/notification/api/notificationApi'
+import { getUnreadNotificationCount as fetchUnreadCount, listNotifications, markAllNotificationsRead as persistAllRead, markNotificationRead as persistRead } from '@/entities/notification/api/notificationApi'
 
 // Local demo inbox only. References existing accepted application and message fixtures.
 // No remote delivery, persistence, or private message previews.
@@ -15,23 +15,41 @@ let state = initialState()
 const listeners = new Set()
 const PAGE_SIZE = 20
 let pageState = { nextPage: 1, hasMore: true, hasLoadedPage: false, isLoading: false, isLoadingMore: false, revision: 0 }
+let unreadCountState = { actorId: null, count: null, status: 'idle', error: null, generation: 0 }
 let activeActor = null
 let generation = 0
 let controller = null
+let unreadController = null
 let firstPagePromise = null
 let nextPagePromise = null
+let unreadCountPromise = null
+let unreadRequestSequence = 0
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 export const getNotifications = () => state
 export const useNotifications = () => useSyncExternalStore(subscribe, getNotifications, getNotifications)
 const subscribePageState = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 export const getNotificationPageState = () => pageState
 export const useNotificationPageState = () => useSyncExternalStore(subscribePageState, getNotificationPageState, getNotificationPageState)
+const subscribeUnreadCount = listener => { listeners.add(listener); return () => listeners.delete(listener) }
+export const getNotificationUnreadCountState = () => unreadCountState
+export const useNotificationUnreadCountState = () => useSyncExternalStore(subscribeUnreadCount, getNotificationUnreadCountState, getNotificationUnreadCountState)
 export const selectNotifications = (items, userId, unreadOnly = false) => items
   .filter(item => (!item.recipientUserId || item.recipientUserId === userId) && (!unreadOnly || !item.isRead))
   .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id))
-export const getUnreadNotificationCount = (items, userId) => selectNotifications(items, userId, true).length
-function update(next) { state = next; listeners.forEach(listener => listener()) }
+export const getFixtureUnreadNotificationCount = (items, userId) => selectNotifications(items, userId, true).length
+function update(next) {
+  state = next
+  if (import.meta.env?.MODE === 'test') {
+    unreadCountState = {
+      ...unreadCountState,
+      count: getFixtureUnreadNotificationCount(state, unreadCountState.actorId),
+      status: 'ready',
+    }
+  }
+  listeners.forEach(listener => listener())
+}
 function updatePageState(next) { pageState = next; listeners.forEach(listener => listener()) }
+function updateUnreadCountState(next) { unreadCountState = next; listeners.forEach(listener => listener()) }
 function mergeItems(existing, incoming) {
   const byId = new Map(existing.map(item => [item.id, item]))
   for (const item of incoming) {
@@ -44,8 +62,12 @@ function mergeItems(existing, incoming) {
 export function setNotificationRead(id, userId, isRead = true) {
   if (import.meta.env?.MODE !== 'test') {
     if (typeof isRead !== 'boolean' || !isRead) return false
-    return persistRead(id).then(() => {
+    if (activeActor !== userId) return false
+    const requestGeneration = generation
+    return persistRead(id).then(async () => {
+      if (requestGeneration !== generation || activeActor !== userId) return false
       update(state.map(item => item.id === id ? { ...item, isRead: true, readAt: new Date().toISOString() } : item))
+      await loadRemoteUnreadCount({ actorId: userId, force: true }).catch(() => {})
       return true
     })
   }
@@ -55,24 +77,41 @@ export function setNotificationRead(id, userId, isRead = true) {
 }
 export function markAllNotificationsRead(userId) {
   if (import.meta.env?.MODE !== 'test') {
-    return persistAllRead().then(() => {
+    const actorId = activeActor
+    if (actorId !== userId) return false
+    const requestGeneration = generation
+    return persistAllRead().then(async () => {
+      if (requestGeneration !== generation || activeActor !== actorId || actorId !== userId) return false
       update(state.map(item => (!item.recipientUserId || item.recipientUserId === userId) ? { ...item, isRead: true, readAt: item.readAt ?? new Date().toISOString() } : item))
+      await loadRemoteUnreadCount({ actorId, force: true }).catch(() => {})
       return true
     })
   }
-  if (!getUnreadNotificationCount(state, userId)) return false
+  if (!getFixtureUnreadNotificationCount(state, userId)) return false
   update(state.map(item => item.recipientUserId === userId && !item.isRead ? { ...item, isRead: true } : item))
   return true
 }
 export function resetNotifications(actorId = null) {
   generation += 1
   controller?.abort()
+  unreadController?.abort()
+  unreadRequestSequence += 1
   controller = null
+  unreadController = null
   firstPagePromise = null
   nextPagePromise = null
+  unreadCountPromise = null
   activeActor = actorId
   update(initialState())
   updatePageState({ nextPage: 1, hasMore: true, hasLoadedPage: false, isLoading: false, isLoadingMore: false, revision: pageState.revision + 1 })
+  const fixtureMode = import.meta.env?.MODE === 'test'
+  updateUnreadCountState({
+    actorId,
+    count: fixtureMode && actorId != null ? getFixtureUnreadNotificationCount(state, actorId) : null,
+    status: fixtureMode ? 'ready' : 'idle',
+    error: null,
+    generation,
+  })
 }
 
 export async function loadRemoteNotifications({ actorId = null, size = PAGE_SIZE } = {}) {
@@ -102,6 +141,62 @@ export async function loadRemoteNotifications({ actorId = null, size = PAGE_SIZE
       }
     })
   return firstPagePromise
+}
+
+export async function loadRemoteUnreadCount({ actorId = null, force = false } = {}) {
+  if (import.meta.env?.MODE === 'test') {
+    if (activeActor !== actorId) resetNotifications(actorId)
+    const count = getFixtureUnreadNotificationCount(state, actorId)
+    updateUnreadCountState({ actorId, count, status: 'ready', error: null, generation })
+    return count
+  }
+  if (activeActor !== actorId) resetNotifications(actorId)
+  if (unreadCountPromise && !force) return unreadCountPromise
+  if (force) {
+    unreadRequestSequence += 1
+    unreadController?.abort()
+    unreadCountPromise = null
+  }
+
+  const requestGeneration = generation
+  const requestSequence = ++unreadRequestSequence
+  const requestController = new AbortController()
+  unreadController = requestController
+  updateUnreadCountState({ actorId, count: null, status: 'loading', error: null, generation: requestGeneration })
+  unreadCountPromise = fetchUnreadCount({ signal: requestController.signal })
+    .then(count => {
+      if (requestGeneration !== generation || requestSequence !== unreadRequestSequence || activeActor !== actorId || requestController.signal.aborted) return null
+      updateUnreadCountState({ actorId, count, status: 'ready', error: null, generation: requestGeneration })
+      return count
+    })
+    .catch(error => {
+      if (requestGeneration !== generation || requestSequence !== unreadRequestSequence || activeActor !== actorId || requestController.signal.aborted) return null
+      updateUnreadCountState({ actorId, count: null, status: 'error', error, generation: requestGeneration })
+      throw error
+    })
+    .finally(() => {
+      if (requestSequence === unreadRequestSequence) {
+        unreadCountPromise = null
+        unreadController = null
+      }
+    })
+  return unreadCountPromise
+}
+
+export function useNotificationUnreadCount(actorId) {
+  const snapshot = useNotificationUnreadCountState()
+  useEffect(() => {
+    if (actorId == null || import.meta.env?.MODE === 'test') return
+    loadRemoteUnreadCount({ actorId }).catch(() => {})
+  }, [actorId, snapshot.generation])
+
+  if (import.meta.env?.MODE === 'test') {
+    return { actorId, count: getFixtureUnreadNotificationCount(state, actorId), status: 'ready', error: null, generation: snapshot.generation }
+  }
+  if (snapshot.actorId !== actorId || snapshot.status === 'idle') {
+    return { actorId, count: null, status: 'loading', error: null, generation: snapshot.generation }
+  }
+  return snapshot
 }
 
 export async function loadMoreNotifications({ actorId = activeActor, size = PAGE_SIZE } = {}) {
