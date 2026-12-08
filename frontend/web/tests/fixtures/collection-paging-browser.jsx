@@ -1,8 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { routeConfig } from '@/app/router'
 import { api, tokenStore } from '@/shared/api'
-import { NotificationsPage } from '@/pages/notifications'
-import { MessagingPage } from '@/pages/messaging'
 import { getNotifications, getNotificationUnreadCountState, resetNotifications } from '@/entities/notification'
 import { getConversations, resetConversations } from '@/entities/conversation/model/conversationStore'
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
@@ -28,10 +27,13 @@ const pageZeroConversations = Array.from({ length: 20 }, (_, index) => conversat
 ))
 
 function installApiMocks() {
-  const get = api.get.bind(api)
-  const post = api.post.bind(api)
+  const originals = {
+    get: api.get, post: api.post, put: api.put, patch: api.patch, delete: api.delete,
+    head: api.head, options: api.options, request: api.request, adapter: api.defaults.adapter,
+  }
   const rows = []
   const calls = []
+  const failClosed = (method, path) => { throw new Error(`Unexpected API request: ${method.toUpperCase()} ${path ?? ''}`) }
   api.get = async (path, config = {}) => {
     const page = config.params?.page
     if (path === '/api/v1/notifications') {
@@ -53,21 +55,46 @@ function installApiMocks() {
       if (actor === 'actor-b' && page === 1) return { data: [] }
     }
     if (path === '/api/v1/chat-token') return { data: { token: tokenStore.access === 'actor-a' ? 'firebase-actor-a' : 'firebase-actor-b' } }
-    return get(path, config)
+    return failClosed('get', path)
   }
-  api.post = async (path, ...args) => path === '/api/v1/chat-token' ? { data: { token: `firebase-${tokenStore.access}` } } : post(path, ...args)
-  return { rows, calls, restore: () => { api.get = get; api.post = post } }
+  api.post = async (path) => path === '/api/v1/chat-token'
+    ? { data: { token: `firebase-${tokenStore.access}` } }
+    : failClosed('post', path)
+  for (const method of ['put', 'patch', 'delete', 'head', 'options']) {
+    api[method] = async path => failClosed(method, path)
+  }
+  api.request = async config => failClosed(config?.method ?? 'get', config?.url)
+  api.defaults.adapter = async config => failClosed(config?.method ?? 'get', config?.url)
+  return {
+    rows,
+    calls,
+    restore: () => {
+      Object.assign(api, Object.fromEntries(Object.entries(originals).filter(([key]) => key !== 'adapter')))
+      api.defaults.adapter = originals.adapter
+    },
+  }
 }
 
 async function mount(path) {
   const rootNode = document.getElementById('app')
   const root = createRoot(rootNode)
-  const router = createMemoryRouter([
-    { path: '/notifications', element: <NotificationsPage /> },
-    { path: '/messaging', element: <MessagingPage /> },
-  ], { initialEntries: [path] })
+  const router = createMemoryRouter(routeConfig, { initialEntries: [path] })
   root.render(<RouterProvider router={router} />)
   return { root, router }
+}
+
+async function assertApiMocksFailClosed() {
+  const probes = [
+    () => api.get('/unexpected'), () => api.post('/unexpected'), () => api.put('/unexpected'),
+    () => api.patch('/unexpected'), () => api.delete('/unexpected'), () => api.head('/unexpected'),
+    () => api.options('/unexpected'), () => api.request({ method: 'get', url: '/unexpected' }),
+    () => api({ method: 'get', url: '/unexpected' }),
+  ]
+  const results = await Promise.all(probes.map(probe => Promise.resolve().then(probe).then(
+    () => null,
+    error => error?.message,
+  )))
+  assert(results.every(message => message?.startsWith('Unexpected API request:')), 'All unexpected API entry points fail closed')
 }
 
 async function notificationsScenario() {
@@ -77,6 +104,7 @@ async function notificationsScenario() {
   resetConversations()
   const { root, router } = await mount('/notifications')
   await pause(350)
+  assert(router.state.location.pathname === '/notifications', 'Production protected Notifications route accepts the authenticated fixture session')
   assert(getNotifications().length === 20, 'Notifications page renders page zero')
   assert(getNotificationUnreadCountState().count === 7, 'Unread count comes from its separate endpoint')
   const more = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Load more')
@@ -85,6 +113,7 @@ async function notificationsScenario() {
   await pause(250)
   assert(getNotifications().length === 21, 'Notification page one deduplicates overlapping page-zero item')
   assert(document.querySelectorAll('[data-notification-id]').length === 21, 'Notifications page renders accumulated rows')
+  await assertApiMocksFailClosed()
   root.unmount(); router.dispose(); tokenStore.clear(); mocks.restore()
 }
 
@@ -94,6 +123,7 @@ async function messagingScenario() {
   resetConversations(); resetMessagingView()
   const { root, router } = await mount('/messaging')
   await pause(350)
+  assert(router.state.location.pathname === '/messaging', 'Production protected Messaging route accepts the authenticated fixture session')
   assert(mocks.calls.some(item => item.actor === 'actor-a' && item.page === 0), 'Messaging requests page-zero conversations')
   assert(mocks.calls.some(item => item.actor === 'actor-a' && item.page === 1), 'Messaging drains page-one conversations')
   const firstPending = mocks.rows.find(item => item.actor === 'actor-a' && item.page === 1)
