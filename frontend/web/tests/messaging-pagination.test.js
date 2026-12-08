@@ -20,15 +20,25 @@ describe('Messaging conversation pagination', () => {
     ])
   })
 
-  test('forwards an abort signal and propagates an aborted page request', async () => {
+  test('aborts a pending page-one request without returning a partial collection', async () => {
     const controller = new AbortController()
-    const aborted = Object.assign(new Error('request aborted'), { name: 'AbortError' })
-    const get = vi.spyOn(api, 'get').mockRejectedValue(aborted)
+    let resolvePageOneStarted
+    const pageOneStarted = new Promise(resolve => { resolvePageOneStarted = resolve })
+    const get = vi.spyOn(api, 'get')
+      .mockResolvedValueOnce({ data: Array.from({ length: 20 }, (_, index) => ({ id: `conversation-${index}` })) })
+      .mockImplementationOnce((_path, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Object.assign(new Error('request aborted'), { name: 'AbortError' })), { once: true })
+        resolvePageOneStarted()
+      }))
+    const pending = listConversations({ signal: controller.signal })
+    await pageOneStarted
+    controller.abort()
 
-    await expect(listConversations({ signal: controller.signal })).rejects.toBe(aborted)
-    expect(get).toHaveBeenCalledWith('/api/v1/conversations', {
-      params: { page: 0, size: 20 }, signal: controller.signal,
-    })
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(get.mock.calls.map(([, config]) => config)).toEqual([
+      { params: { page: 0, size: 20 }, signal: controller.signal },
+      { params: { page: 1, size: 20 }, signal: controller.signal },
+    ])
   })
 
   test('does not return a partial collection when a later page fails', async () => {
