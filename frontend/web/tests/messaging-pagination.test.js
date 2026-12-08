@@ -5,6 +5,45 @@ import { listConversations } from '@/entities/conversation/api/messagingApi'
 afterEach(() => vi.restoreAllMocks())
 
 describe('Messaging conversation pagination', () => {
+  test('drains 21 raw-array conversations with the default page size and preserves order while deduplicating', async () => {
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({ id: `conversation-${String(index).padStart(2, '0')}` }))
+    const twentyFirst = { id: 'conversation-20' }
+    const signal = new AbortController().signal
+    const get = vi.spyOn(api, 'get')
+      .mockResolvedValueOnce({ data: firstPage })
+      .mockResolvedValueOnce({ data: [firstPage[19], twentyFirst] })
+
+    await expect(listConversations({ signal })).resolves.toEqual([...firstPage, twentyFirst])
+    expect(get.mock.calls.map(([, config]) => config)).toEqual([
+      { params: { page: 0, size: 20 }, signal },
+      { params: { page: 1, size: 20 }, signal },
+    ])
+  })
+
+  test('forwards an abort signal and propagates an aborted page request', async () => {
+    const controller = new AbortController()
+    const aborted = Object.assign(new Error('request aborted'), { name: 'AbortError' })
+    const get = vi.spyOn(api, 'get').mockRejectedValue(aborted)
+
+    await expect(listConversations({ signal: controller.signal })).rejects.toBe(aborted)
+    expect(get).toHaveBeenCalledWith('/api/v1/conversations', {
+      params: { page: 0, size: 20 }, signal: controller.signal,
+    })
+  })
+
+  test('does not return a partial collection when a later page fails', async () => {
+    const firstPage = Array.from({ length: 20 }, (_, index) => ({ id: `conversation-${index}` }))
+    const failure = new Error('page one unavailable')
+    const get = vi.spyOn(api, 'get')
+      .mockResolvedValueOnce({ data: firstPage })
+      .mockRejectedValueOnce(failure)
+
+    await expect(listConversations()).rejects.toBe(failure)
+    expect(get.mock.calls.map(([, config]) => config.params)).toEqual([
+      { page: 0, size: 20 }, { page: 1, size: 20 },
+    ])
+  })
+
   test('traverses the bounded raw-array contract, keeps unique IDs, and forwards abort signals', async () => {
     const signal = new AbortController().signal
     const rows = [{ id: 'c-1' }, { id: 'c-2' }]
