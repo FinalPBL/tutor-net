@@ -20,11 +20,44 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
+  @Test
+  void corsExposesPaginationHeadersToConfiguredOriginsWithoutApplicationContext() {
+    var settings =
+        new GatewaySettings(
+            "https://issuer.invalid",
+            "https://issuer.invalid/jwks",
+            null,
+            "api",
+            "x".repeat(32),
+            List.of("https://frontend.test"),
+            List.of(
+                new GatewaySettings.Route(
+                    "profile",
+                    "/api/test",
+                    List.of("GET"),
+                    URI.create("http://profile-service.tutornet-staging.svc.cluster.local:8080"),
+                    false,
+                    false,
+                    null,
+                    30,
+                    60000)));
+
+    UrlBasedCorsConfigurationSource source = new GatewayConfiguration().corsSource(settings);
+    CorsConfiguration cors = source.getCorsConfiguration(MockServerWebExchange.from(
+        MockServerHttpRequest.get("/api/test").header("Origin", "https://frontend.test").build()));
+
+    assertNotNull(cors);
+    assertEquals(List.of("https://frontend.test"), cors.getAllowedOrigins());
+    assertTrue(cors.getExposedHeaders().containsAll(List.of("X-Page", "X-Size", "X-Has-Next")));
+  }
+
   @Test
   void overlappingPublicAndProtectedRoutesAreRejected() {
     var base =

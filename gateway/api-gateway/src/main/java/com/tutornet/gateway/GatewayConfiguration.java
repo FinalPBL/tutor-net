@@ -231,35 +231,7 @@ class GatewayConfiguration {
   @Bean
   SecurityWebFilterChain security(
       ServerHttpSecurity http, GatewaySettings settings, ReactiveJwtDecoder decoder) {
-    var source = new UrlBasedCorsConfigurationSource();
-    for (var route : settings.routes()) {
-      var cors = new CorsConfiguration();
-      cors.setAllowedOrigins(settings.origins());
-      cors.setAllowedMethods(route.methods());
-      cors.setAllowedHeaders(
-          List.of(
-              "Authorization",
-              "Content-Type",
-              "X-Request-Id",
-              "X-Correlation-Id",
-              "traceparent",
-              "tracestate"));
-      cors.setExposedHeaders(
-          List.of(
-              "X-Request-Id",
-              "X-Correlation-Id",
-              "Retry-After",
-              "X-Trace-Id",
-              "X-RateLimit-Limit",
-              "X-RateLimit-Remaining",
-              "X-RateLimit-Reset",
-              "X-Page",
-              "X-Size",
-              "X-Has-Next"));
-      cors.setAllowCredentials(false);
-      cors.setMaxAge(600L);
-      source.registerCorsConfiguration(route.path(), cors);
-    }
+    var source = corsSource(settings);
     return http.csrf(c -> c.disable())
         .httpBasic(c -> c.disable())
         .formLogin(c -> c.disable())
@@ -321,5 +293,38 @@ class GatewayConfiguration {
                                 .jwtAuthenticationConverter(jwtAuthenticationConverter()))
                     .authenticationEntryPoint((x, err) -> Problems.send(x, 401, "UNAUTHORIZED")))
         .build();
+  }
+
+  UrlBasedCorsConfigurationSource corsSource(GatewaySettings settings) {
+    var source = new UrlBasedCorsConfigurationSource();
+    for (var route : settings.routes()) {
+      var cors = new CorsConfiguration();
+      cors.setAllowedOrigins(settings.origins());
+      cors.setAllowedMethods(route.methods());
+      cors.setAllowedHeaders(
+          List.of(
+              "Authorization",
+              "Content-Type",
+              "X-Request-Id",
+              "X-Correlation-Id",
+              "traceparent",
+              "tracestate"));
+      cors.setExposedHeaders(
+          List.of(
+              "X-Request-Id",
+              "X-Correlation-Id",
+              "Retry-After",
+              "X-Trace-Id",
+              "X-RateLimit-Limit",
+              "X-RateLimit-Remaining",
+              "X-RateLimit-Reset",
+              "X-Page",
+              "X-Size",
+              "X-Has-Next"));
+      cors.setAllowCredentials(false);
+      cors.setMaxAge(600L);
+      source.registerCorsConfiguration(route.path(), cors);
+    }
+    return source;
   }
 }
