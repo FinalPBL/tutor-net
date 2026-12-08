@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { api } from '@/shared/api'
 import { getMyProfile, updateMyProfile } from '@/entities/profile/api/profileApi'
-import { loadMarketplaceCatalog } from '@/features/create-tutor-request/api/skillCatalogApi'
+import { listSubjects, loadMarketplaceCatalog, SKILL_CATALOG_MAX_PAGES, SKILL_CATALOG_PAGE_LIMIT } from '@/features/create-tutor-request/api/skillCatalogApi'
 
 const profile = { userId: 'learner-1', fullName: 'Learner', bio: 'Math' }
 
@@ -29,8 +29,47 @@ describe('Profile and Skill service contract paths', () => {
 
     await expect(loadMarketplaceCatalog()).resolves.toEqual({ subjects, grades })
 
-    expect(api.get).toHaveBeenNthCalledWith(1, '/api/v1/subjects', { params: { activeOnly: true } })
-    expect(api.get).toHaveBeenNthCalledWith(2, '/api/v1/grades', { params: { activeOnly: true } })
+    expect(api.get).toHaveBeenNthCalledWith(1, '/api/v1/subjects', { params: { activeOnly: true, page: 0, size: 20 }, signal: undefined })
+    expect(api.get).toHaveBeenNthCalledWith(2, '/api/v1/grades', { params: { activeOnly: true, page: 0, size: 20 }, signal: undefined })
+  })
+
+  test('drains more than 20 subjects and grades in order without duplicate IDs', async () => {
+    const subjectRows = Array.from({ length: 21 }, (_, index) => ({ id: `subject-${index}`, name: `Subject ${index}` }))
+    const gradeRows = Array.from({ length: 23 }, (_, index) => ({ id: `grade-${index}`, name: `Grade ${index}` }))
+    const get = vi.spyOn(api, 'get').mockImplementation(async (path, { params }) => {
+      const source = path.endsWith('/subjects') ? subjectRows : gradeRows
+      const start = params.page * params.size
+      const pageItems = source.slice(start, start + params.size)
+      if (params.page === 1 && pageItems.length) pageItems.unshift(source[start - 1])
+      return { data: pageItems }
+    })
+
+    await expect(loadMarketplaceCatalog()).resolves.toEqual({ subjects: subjectRows, grades: gradeRows })
+    for (const path of ['/api/v1/subjects', '/api/v1/grades']) {
+      expect(get.mock.calls.filter(([calledPath]) => calledPath === path).map(([, { params }]) => params)).toEqual([
+        { activeOnly: true, page: 0, size: 20 },
+        { activeOnly: true, page: 1, size: 20 },
+      ])
+    }
+  })
+
+  test('stops when a legacy backend repeats the same full page without new IDs', async () => {
+    const fullPage = Array.from({ length: 20 }, (_, index) => ({ id: `subject-${index}` }))
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ data: fullPage })
+
+    await expect(listSubjects()).resolves.toEqual(fullPage)
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(get.mock.calls.map(([, { params }]) => params.page)).toEqual([0, 1])
+  })
+
+  test('rejects at the page bound instead of returning a partial catalog', async () => {
+    const get = vi.spyOn(api, 'get').mockImplementation(async (_path, { params }) => ({
+      data: Array.from({ length: 20 }, (_, index) => ({ id: `subject-${params.page}-${index}` })),
+    }))
+
+    await expect(listSubjects()).rejects.toMatchObject({ code: SKILL_CATALOG_PAGE_LIMIT })
+    expect(get).toHaveBeenCalledTimes(SKILL_CATALOG_MAX_PAGES)
+    expect(get.mock.calls.at(-1)[1].params).toEqual({ activeOnly: true, page: SKILL_CATALOG_MAX_PAGES - 1, size: 20 })
   })
 
   test('rejects malformed catalog responses instead of fabricating options', async () => {
