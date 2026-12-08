@@ -124,14 +124,19 @@ trap cleanup EXIT HUP INT TERM
 container_image_id=$(docker inspect --format '{{.Image}}' "$cid")
 test "$container_image_id" = "$FIREBASE_EMULATORS_IMAGE"
 docker cp "$cid:/opt/firebase-cache/provenance.json" "$E2E_ATTEMPT_DIR/firebase-cache-provenance.json"
-docker cp "$cid:/opt/firebase-cache/firebase/emulators/cloud-firestore-emulator-<locked-version>.jar" \
-  "$E2E_ATTEMPT_DIR/firebase-emulators/cloud-firestore-emulator-<locked-version>.jar"
+docker cp "$cid:/opt/firebase-cache/firebase/emulators/." \
+  "$E2E_ATTEMPT_DIR/firebase-emulators/"
+set -- "$E2E_ATTEMPT_DIR"/firebase-emulators/cloud-firestore-emulator-*.jar
+test "$#" -eq 1
+test -f "$1"
+E2E_FIREBASE_EMULATOR_JAR=$1
+export E2E_FIREBASE_EMULATOR_JAR
 python3 - "$E2E_ATTEMPT_DIR" "$container_image_id" <<'PY'
 import hashlib, json, os, pathlib, sys, tempfile
 root = pathlib.Path(sys.argv[1])
 files = {
     "provenanceSha256": root / "firebase-cache-provenance.json",
-    "emulatorJarSha256": root / "firebase-emulators/cloud-firestore-emulator-<locked-version>.jar",
+    "emulatorJarSha256": pathlib.Path(os.environ["E2E_FIREBASE_EMULATOR_JAR"]),
 }
 manifest = {
     "sourceImageId": sys.argv[2],
@@ -184,7 +189,7 @@ test -f "$E2E_ATTEMPT_DIR/demo-firebase-sa.json"
 export FIREBASE_EMULATORS_IMAGE=sha256:<reviewed-local-image-id>
 export E2E_FIREBASE_CACHE_PROVENANCE_FILE="$E2E_ATTEMPT_DIR/firebase-cache-provenance.json"
 export E2E_FIREBASE_CACHE_EXTRACTION_RECEIPT_FILE="$E2E_ATTEMPT_DIR/firebase-cache-extraction.json"
-export E2E_FIREBASE_EMULATOR_JAR="$E2E_ATTEMPT_DIR/firebase-emulators/cloud-firestore-emulator-<locked-version>.jar"
+test -f "${E2E_FIREBASE_EMULATOR_JAR:?resolve the Firestore JAR during Stage 1}"
 # Set the following only to the reviewed SHA-256 of the single extracted cache JAR.
 export E2E_FIREBASE_EMULATOR_JAR_SHA256=<reviewed-64-hex-sha256>
 # Deterministic preflight gate (will remain BLOCKED until real TUTOR eligibility fixture is admitted)
