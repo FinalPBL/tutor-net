@@ -10,9 +10,9 @@ import com.tutornet.skill.domain.Grade;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.stereotype.Component;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Component;
 
 @Component
 public class GradePersistenceAdapter implements GradeRepositoryPort {
@@ -38,6 +38,14 @@ public class GradePersistenceAdapter implements GradeRepositoryPort {
     @Override
     public Optional<Grade> findByCode(String code) {
         return repository.findByCode(code.trim().toUpperCase()).map(GradePersistenceMapper::toDomain);
+    }
+
+    @Override
+    public List<Grade> findAll(boolean activeOnly) {
+        List<GradeJpaEntity> entities = activeOnly
+                ? repository.findByStatusOrderBySortOrderAscCodeAscIdAsc(EntityStatus.ACTIVE)
+                : repository.findAllByOrderBySortOrderAscCodeAscIdAsc();
+        return entities.stream().map(GradePersistenceMapper::toDomain).toList();
     }
 
     @Override

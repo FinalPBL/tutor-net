@@ -42,7 +42,9 @@ public final class SkillValidationGrpcService extends SkillValidationServiceGrpc
         } catch (RuntimeException ex) {
             Status cancellation = Contexts.statusFromCancelled(Context.current());
             if (cancellation != null) {
-                fail(responseObserver, cancellation.withDescription("Request cancelled.").withCause(null));
+                fail(
+                        responseObserver,
+                        cancellation.withDescription("Request cancelled.").withCause(null));
             } else {
                 fail(responseObserver, Status.INTERNAL.withDescription("Skill validation failed."));
             }

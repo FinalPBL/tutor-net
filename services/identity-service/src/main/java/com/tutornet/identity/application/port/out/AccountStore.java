@@ -13,6 +13,8 @@ public interface AccountStore {
 
     List<SessionView> sessions(UUID user, UUID current, Instant now, int page, int size);
 
+    Optional<SessionView> session(UUID user, UUID session, UUID current, Instant now);
+
     boolean ownsSession(UUID user, UUID session);
 
     void revokeAll(UUID user);

@@ -86,6 +86,27 @@ public final class JdbcAccountStore implements AccountStore {
                 (long) page * size);
     }
 
+    public Optional<SessionView> session(UUID user, UUID session, UUID current, Instant now) {
+        return jdbc
+                .query(
+                        """
+            SELECT family_id,MIN(created_at) created_at,MAX(created_at) last_used_at,MAX(expires_at) expires_at
+            FROM identity_refresh_tokens WHERE user_id=? AND family_id=? GROUP BY family_id
+            HAVING BOOL_OR(NOT consumed AND NOT revoked AND expires_at>?)
+            """,
+                        (rs, n) -> new SessionView(
+                                rs.getObject("family_id", UUID.class),
+                                rs.getTimestamp("created_at").toInstant(),
+                                rs.getTimestamp("last_used_at").toInstant(),
+                                rs.getTimestamp("expires_at").toInstant(),
+                                current.equals(rs.getObject("family_id", UUID.class))),
+                        user,
+                        session,
+                        Timestamp.from(now))
+                .stream()
+                .findFirst();
+    }
+
     public boolean ownsSession(UUID user, UUID session) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS(SELECT 1 FROM identity_refresh_tokens WHERE user_id=? AND family_id=?)",

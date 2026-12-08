@@ -84,8 +84,9 @@ class DomainModelTest {
 
         p.decide(VerificationStatus.VERIFIED, decidedAt);
 
-        assertThat(p.events()).containsExactly(new ProfileChanged(
-                p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, decidedAt));
+        assertThat(p.events())
+                .containsExactly(new ProfileChanged(
+                        p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, decidedAt));
         assertThat(p.snapshot().updatedAt()).isEqualTo(decidedAt);
     }
 
@@ -98,8 +99,9 @@ class DomainModelTest {
 
         p.resubmit(submittedAt);
 
-        assertThat(p.events()).containsExactly(new ProfileChanged(
-                p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, submittedAt));
+        assertThat(p.events())
+                .containsExactly(new ProfileChanged(
+                        p.snapshot().userId(), ProfileChanged.Kind.PROFILE, "Name", null, submittedAt));
         assertThat(p.snapshot().updatedAt()).isEqualTo(submittedAt);
     }
 

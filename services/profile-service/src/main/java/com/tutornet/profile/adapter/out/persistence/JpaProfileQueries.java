@@ -166,8 +166,8 @@ public class JpaProfileQueries implements ProfileQueries {
         if (child == null) {
             long offset = offset(page, size);
             return db.rows(sql + " ORDER BY created_at,id LIMIT ? OFFSET ?", parent, size, offset).stream()
-                        .map(x -> childDto(x, education))
-                        .toList();
+                    .map(x -> childDto(x, education))
+                    .toList();
         }
         return childDto(db.one(sql + " AND id=?", parent, child), education);
     }

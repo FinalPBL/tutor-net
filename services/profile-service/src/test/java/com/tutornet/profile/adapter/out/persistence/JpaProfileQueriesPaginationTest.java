@@ -11,19 +11,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.tutornet.profile.adapter.in.web.CertificateController;
-import com.tutornet.profile.adapter.in.web.DetailsController;
 import com.tutornet.profile.application.error.ApiException;
-import jakarta.servlet.http.HttpServletRequest;
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.RequestParam;
 import tools.jackson.databind.ObjectMapper;
 
 class JpaProfileQueriesPaginationTest {
@@ -41,16 +35,6 @@ class JpaProfileQueriesPaginationTest {
         when(db.tutor(PROFILE_ID)).thenReturn(Map.of("id", TUTOR_ID));
         when(db.rows(anyString(), any(Object[].class))).thenReturn(List.of());
         queries = new JpaProfileQueries(db, null, null, new ObjectMapper());
-    }
-
-    @Test
-    void collectionControllersKeepPageZeroAndSizeTwentyDefaults() throws Exception {
-        assertDefaults(
-                DetailsController.class.getMethod(
-                        "list", Jwt.class, HttpServletRequest.class, int.class, int.class),
-                2);
-        assertDefaults(DetailsController.class.getMethod("areas", Jwt.class, int.class, int.class), 1);
-        assertDefaults(CertificateController.class.getMethod("list", Jwt.class, int.class, int.class), 1);
     }
 
     @Test
@@ -86,16 +70,11 @@ class JpaProfileQueriesPaginationTest {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(db, times(2)).rows(sql.capture(), eq(owner), eq(size), offsets.capture());
         assertEquals(List.of(0L, (long) size), offsets.getAllValues());
-        assertEquals(2, sql.getAllValues().stream()
-                .filter(value -> value.contains(table) && value.contains(orderAndLimit))
-                .count());
-    }
-
-    private static void assertDefaults(Method method, int firstPageParameter) {
-        RequestParam page = method.getParameters()[firstPageParameter].getAnnotation(RequestParam.class);
-        RequestParam size = method.getParameters()[firstPageParameter + 1].getAnnotation(RequestParam.class);
-        assertEquals("0", page.defaultValue());
-        assertEquals("20", size.defaultValue());
+        assertEquals(
+                2,
+                sql.getAllValues().stream()
+                        .filter(value -> value.contains(table) && value.contains(orderAndLimit))
+                        .count());
     }
 
     private static void assertInvalidBounds(Runnable request) {

@@ -10,9 +10,9 @@ import com.tutornet.skill.domain.Skill;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.stereotype.Component;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Component;
 
 @Component
 public class SkillPersistenceAdapter implements SkillRepositoryPort {
@@ -49,8 +49,9 @@ public class SkillPersistenceAdapter implements SkillRepositoryPort {
     public List<Skill> findAll(boolean activeOnly, int page, int size) {
         PageBounds.validate(page, size);
         var pageable = PageRequest.of(page, size, Sort.by("id"));
-        List<SkillJpaEntity> entities =
-                activeOnly ? repository.findByStatus(EntityStatus.ACTIVE, pageable) : repository.findAll(pageable).getContent();
+        List<SkillJpaEntity> entities = activeOnly
+                ? repository.findByStatus(EntityStatus.ACTIVE, pageable)
+                : repository.findAll(pageable).getContent();
         return entities.stream().map(SkillPersistenceMapper::toDomain).toList();
     }
 

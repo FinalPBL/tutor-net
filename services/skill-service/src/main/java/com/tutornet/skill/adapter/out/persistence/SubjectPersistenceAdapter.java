@@ -10,9 +10,9 @@ import com.tutornet.skill.domain.Subject;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.stereotype.Component;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Component;
 
 @Component
 public class SubjectPersistenceAdapter implements SubjectRepositoryPort {
@@ -41,11 +41,19 @@ public class SubjectPersistenceAdapter implements SubjectRepositoryPort {
     }
 
     @Override
+    public List<Subject> findAll(boolean activeOnly) {
+        List<SubjectJpaEntity> entities =
+                activeOnly ? repository.findByStatus(EntityStatus.ACTIVE) : repository.findAll();
+        return entities.stream().map(SubjectPersistenceMapper::toDomain).toList();
+    }
+
+    @Override
     public List<Subject> findAll(boolean activeOnly, int page, int size) {
         PageBounds.validate(page, size);
         var pageable = PageRequest.of(page, size, Sort.by("id"));
-        List<SubjectJpaEntity> entities =
-                activeOnly ? repository.findByStatus(EntityStatus.ACTIVE, pageable) : repository.findAll(pageable).getContent();
+        List<SubjectJpaEntity> entities = activeOnly
+                ? repository.findByStatus(EntityStatus.ACTIVE, pageable)
+                : repository.findAll(pageable).getContent();
         return entities.stream().map(SubjectPersistenceMapper::toDomain).toList();
     }
 

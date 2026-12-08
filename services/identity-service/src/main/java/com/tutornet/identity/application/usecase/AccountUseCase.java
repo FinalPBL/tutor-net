@@ -82,9 +82,8 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public SessionView session(Caller c, UUID id) {
-        return sessions(c).stream()
-                .filter(s -> s.sessionId().equals(id))
-                .findFirst()
+        caller(c, false);
+        return store.session(c.userId(), id, c.sessionId(), clock.instant())
                 .orElseThrow(() -> new AccountFailure(NOT_FOUND));
     }
 
