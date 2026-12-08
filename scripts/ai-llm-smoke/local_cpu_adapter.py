@@ -268,9 +268,9 @@ def _stdout_structure(stdout: bytes, over_limit: bool) -> dict[str, Any] | None:
     if over_limit or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         return None
     payload = _completion_payload(stdout)
+    bom = payload.startswith(b"\xef\xbb\xbf")
     prefix = payload.lstrip(b" \t\r\n")
-    bom = prefix.startswith(b"\xef\xbb\xbf")
-    if bom:
+    if prefix.startswith(b"\xef\xbb\xbf"):
         prefix = prefix[3:].lstrip(b" \t\r\n")
     trailer = "NONE"
     if len(payload) != len(stdout):

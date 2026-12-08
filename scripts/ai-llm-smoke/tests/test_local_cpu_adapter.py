@@ -202,6 +202,8 @@ class LocalCpuAdapterTests(unittest.TestCase):
         cases = (
             (candidate + adapter.COMPLETION_TRAILER, False, "OBJECT", "EXACT_LF", False),
             (b"\xef\xbb\xbf" + candidate, True, "OBJECT", "NONE", True),
+            (b" \t\xef\xbb\xbf" + candidate, False, "OBJECT", "NONE", True),
+            (b" \t\r\n" + candidate, False, "OBJECT", "NONE", False),
             (b"private-marker " + candidate, False, "OTHER", "NONE", True),
             (candidate + adapter.COMPLETION_TRAILER.replace(b"\n", b"\r\n"), False, "OBJECT", "CRLF", True),
         )
