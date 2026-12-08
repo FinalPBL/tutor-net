@@ -17,8 +17,18 @@ This directory holds OpenAPI (Swagger) specifications for TutorNET services wher
 
 ## Current State
 
-No OpenAPI contracts have been published yet.
-Populate this directory when the first stable service API is ready for publication.
+This directory contains versioned OpenAPI contracts for service APIs. Each
+specification describes the service-owned HTTP interface and should be checked
+against the current controllers and response DTOs before publication.
+
+## Collection API specifications
+
+- [Feed Service v1](feed-service/feed-service-v1.yaml) — cursor-paginated feed
+  items.
+- [Skill Service v1](skill-service/skill-service-v1.yaml) — unpaged skills and
+  subjects collections.
+- [Social Content Service v1](social-content-service/social-content-service-v1.yaml)
+  — offset-paginated public posts.
 
 ## Profile Service conversion
 

@@ -1,0 +1,132 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Feed Service API
+  version: 1.0.0
+  description: >-
+    Contract for the Feed Service collection endpoint. Feed is a projection and
+    returns visible items ordered with followed authors first, then by
+    publishedAt descending and itemId descending. A cursor is opaque and is
+    bound by the service to the authenticated viewer and itemType filter.
+servers:
+  - url: http://localhost:8080
+    description: Local Feed Service instance
+paths:
+  /api/v1/feed:
+    get:
+      operationId: getFeed
+      summary: Read the authenticated user's feed
+      description: >-
+        Requires an authenticated Learner or Tutor. The limit defaults to 20
+        and must be between 1 and 50. itemType is case-insensitive and accepts
+        SOCIAL_POST or TUTORING_OPPORTUNITY. Blank itemType is treated as no
+        filter. The cursor is opaque, optional, and limited to 2048 characters.
+        The response contains up to limit items; hasMore indicates whether a
+        later page exists and nextCursor is used to request it. Items are
+        ordered with followed authors first, then publishedAt DESC and itemId
+        DESC. The cursor is specific to viewer and filter.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: itemType
+          in: query
+          required: false
+          description: Optional item type filter; matching is case-insensitive.
+          schema:
+            type: string
+            enum: [SOCIAL_POST, TUTORING_OPPORTUNITY]
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of feed items to return.
+          schema:
+            type: integer
+            format: int32
+            default: 20
+            minimum: 1
+            maximum: 50
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque continuation cursor returned by a previous response.
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        '200':
+          description: Feed page, including an empty page when no items match.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedPage'
+        '400':
+          description: Invalid itemType, limit, or cursor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication is required or the authenticated subject is not a user UUID.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: The authenticated user is not a Learner or Tutor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    FeedPage:
+      type: object
+      required: [items, nextCursor, hasMore]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedItem'
+        nextCursor:
+          type: [string, 'null']
+          description: Opaque cursor for the next page, or null when there is no next page.
+        hasMore:
+          type: boolean
+    FeedItem:
+      type: object
+      required: [itemId, itemType, sourceId, authorUserId, followedAuthor, publishedAt, payload]
+      properties:
+        itemId:
+          type: string
+          format: uuid
+        itemType:
+          type: string
+          enum: [SOCIAL_POST, TUTORING_OPPORTUNITY]
+        sourceId:
+          type: string
+          format: uuid
+        authorUserId:
+          type: string
+          format: uuid
+        followedAuthor:
+          type: boolean
+        publishedAt:
+          type: string
+          format: date-time
+        payload:
+          type: object
+          additionalProperties: true
+    Problem:
+      type: object
+      description: RFC 7807-style security or request error.
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code: { type: string }

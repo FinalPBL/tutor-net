@@ -1,0 +1,164 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Skill Service API
+  version: 1.0.0
+  description: >-
+    Contract for the Skill Service skills and subjects collection endpoints.
+    Both endpoints return unpaged JSON arrays. No ordering is guaranteed by
+    the current service implementation.
+servers:
+  - url: http://localhost:8080
+    description: Local Skill Service instance
+paths:
+  /api/v1/skills:
+    get:
+      operationId: listSkills
+      summary: List skills
+      description: >-
+        In JWT security mode, authentication is required; no particular role is
+        required for this collection operation. subjectId filters by subject
+        when supplied. activeOnly defaults to false, so inactive skills are
+        included unless the caller requests activeOnly=true. Returns a raw,
+        unpaged JSON array.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: subjectId
+          in: query
+          required: false
+          description: Optional subject UUID filter.
+          schema:
+            type: string
+            format: uuid
+        - name: activeOnly
+          in: query
+          required: false
+          description: When true, include only active skills.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Unpaged list of skills; an empty array means no matches.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Skill'
+        '400':
+          description: Invalid UUID or boolean query parameter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication is required in JWT security mode.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/subjects:
+    get:
+      operationId: listSubjects
+      summary: List subjects
+      description: >-
+        In JWT security mode, authentication is required; no particular role is
+        required for this collection operation. activeOnly defaults to false,
+        so inactive subjects are included unless activeOnly=true. Returns a
+        raw, unpaged JSON array.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: activeOnly
+          in: query
+          required: false
+          description: When true, include only active subjects.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Unpaged list of subjects; an empty array means no matches.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Subject'
+        '400':
+          description: Invalid boolean query parameter.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: Authentication is required in JWT security mode.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Skill:
+      type: object
+      required: [id, name, status, subjectIds, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          type: string
+          description: Domain entity status name.
+        subjectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Subject:
+      type: object
+      required: [id, code, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          type: string
+          description: Domain entity status name.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: RFC 7807-style security or request error.
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string, format: uri-reference }
+        code: { type: string }
