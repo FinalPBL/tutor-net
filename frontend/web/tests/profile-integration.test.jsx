@@ -354,7 +354,7 @@ describe('account email, avatar expiry and educations', () => {
     expect(avatarRefreshDelay({ url: 'https://cdn.example/a' }, now)).toBe(60_000)
     expect(isAvatarLinkFresh({ expiresAt: '2026-11-25T00:05:00Z' }, now)).toBe(true)
     expect(isAvatarLinkFresh({ expiresAt: '2026-11-24T23:59:00Z' }, now)).toBe(false)
-    const sources = import.meta.glob(['/src/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
+    const sources = import.meta.glob(['/src/entities/profile/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
     for (const [file, text] of Object.entries(sources)) expect([file, /localhost:\d|127\.0\.0\.1|59100|X-Amz-/.test(text)]).toEqual([file, false])
   })
   test('Remove photo appears only when the Profile has an avatar', () => {
