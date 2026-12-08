@@ -48,3 +48,50 @@ management:
 logging:
   structured:
     format.console: logstash
+# Provisional authenticated-read precedent: 60 requests/minute per route, matching
+# existing authenticated GET routes. This is source-only policy; ops2 quota approval
+# and workload parity remain separate review gates.
+gateway:
+  routes:
+    - id: scheduling-tutor-availability
+      path: /api/v1/tutors/{tutorUserId}/availability
+      methods: [GET]
+      target: http://scheduling-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
+    - id: scheduling-sessions
+      path: /api/v1/sessions
+      methods: [GET]
+      target: http://scheduling-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
+    - id: scheduling-session-detail
+      path: /api/v1/sessions/{sessionId}
+      methods: [GET]
+      target: http://scheduling-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
+    - id: social-graph-followers
+      path: /api/v1/me/followers
+      methods: [GET]
+      target: http://social-graph-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
+    - id: social-graph-following
+      path: /api/v1/me/following
+      methods: [GET]
+      target: http://social-graph-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
+    - id: social-graph-connections
+      path: /api/v1/me/connections
+      methods: [GET]
+      target: http://social-graph-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 60
+      window-ms: 60000
