@@ -5,11 +5,11 @@ info:
   description: >-
     Contract for the public posts collection. The service returns active posts
     only, ordered by createdAt descending and UUID id descending as a stable
-    tie-breaker. Pagination uses zero-based page and bounded page size. Access
-    depends on platform.security.mode: the GET route is permitted anonymously
-    in JWT mode; PERMIT_ALL allows anonymous access to all routes; DENY_ALL
-    (the default when mode is not configured) denies access. This describes
-    only the service route and makes no claim about API Gateway exposure.
+    tie-breaker. Pagination uses zero-based page and bounded page size. The
+    service security chain explicitly permits anonymous GET requests to this
+    route in every platform.security.mode; the mode fallback does not deny this
+    operation. This describes only the service route and makes no claim about
+    API Gateway exposure.
 servers:
   - url: http://localhost:8080
     description: Local Social Content Service instance
@@ -19,14 +19,16 @@ paths:
       operationId: listPosts
       summary: List active social posts
       description: >-
-        This GET operation is permitted anonymously in JWT security mode. In
-        PERMIT_ALL mode it is also anonymous; DENY_ALL mode denies access. It
-        returns active posts only, ordered by createdAt DESC then id DESC. page
-        is zero-based and defaults to 0. size defaults to 20 and must be from 1
-        through 100. The response is an offset-paginated object; items is a raw
-        array of Post objects and totalElements counts all matching active
-        posts. This service route description does not imply API Gateway
-        exposure.
+        The security chain explicitly permits anonymous GET requests to this
+        route in every platform.security.mode, including DENY_ALL; the mode
+        fallback does not deny this operation. A supplied invalid bearer token
+        can still produce 401 in JWT mode. This route has no mode-based 403
+        denial. It returns active posts only, ordered by createdAt DESC then
+        id DESC. page is zero-based and defaults to 0. size defaults to 20 and
+        must be from 1 through 100. The response is an offset-paginated object;
+        items is a raw array of Post objects and totalElements counts all
+        matching active posts. This service route description does not imply
+        API Gateway exposure.
       parameters:
         - name: page
           in: query
@@ -60,8 +62,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-        '403':
-          description: Access is denied when security mode is DENY_ALL (the default).
+        '401':
+          description: A supplied bearer token is invalid while JWT security mode is active.
           content:
             application/problem+json:
               schema:

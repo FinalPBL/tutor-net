@@ -25,8 +25,10 @@ against the current controllers and response DTOs before publication.
 
 - [Feed Service v1](feed-service/feed-service-v1.yaml) — cursor-paginated feed
   items.
-- [Skill Service v1](skill-service/skill-service-v1.yaml) — unpaged skills and
-  subjects collections.
+- [Skill Service v1](skill-service/skill-service-v1.yaml) — skills and subjects
+  use bounded paging (`page` defaults to 0, range 0–1,000,000; `size` defaults
+  to 20, range 1–100) and return bare arrays ordered by ID without pagination
+  metadata.
 - [Social Content Service v1](social-content-service/social-content-service-v1.yaml)
   — offset-paginated public posts.
 
