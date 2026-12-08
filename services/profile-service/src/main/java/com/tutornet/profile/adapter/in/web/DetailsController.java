@@ -32,9 +32,13 @@ public class DetailsController {
     }
 
     @GetMapping({"/educations", "/tutor/experiences"})
-    public Object list(@AuthenticationPrincipal Jwt jwt, HttpServletRequest r) {
+    public Object list(
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest r,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         boolean e = education(r);
-        return service.list(user(jwt, e), e, null);
+        return service.list(user(jwt, e), e, null, page, size);
     }
 
     @GetMapping({"/educations/{id}", "/tutor/experiences/{id}"})
@@ -85,8 +89,11 @@ public class DetailsController {
     }
 
     @GetMapping("/tutor/teaching-areas")
-    public Object areas(@AuthenticationPrincipal Jwt jwt) {
-        return service.areas(user(jwt, false));
+    public Object areas(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return service.areas(user(jwt, false), page, size);
     }
 
     @PutMapping(value = "/tutor/teaching-areas", consumes = "application/json")

@@ -293,19 +293,14 @@ public class IdentityAuthenticationConfiguration {
                         env.getProperty("identity.auth.rate-limit.max-clients", Integer.class, 10000),
                         env.getProperty("identity.auth.rate-limit.total-per-minute", Integer.class, 1000)),
                 org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter.class);
-        return http.securityMatcher(
-                        "/api/v1/auth/**",
-                        "/api/v1/usernames/**",
-                        "/.well-known/jwks.json",
-                        "/api/v1/users/me",
-                        "/api/v1/users/me/**",
-                        "/api/v1/admin/**")
-                .csrf(AbstractHttpConfigurer::disable)
+        return http.csrf(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/.well-known/jwks.json")
+                .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health")
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/usernames/*/availability")
                         .permitAll()

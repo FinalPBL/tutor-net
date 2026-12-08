@@ -7,7 +7,11 @@ import java.util.UUID;
 public interface SkillRelationshipRepositoryPort {
     SkillRelationship save(SkillRelationship relationship);
 
-    List<SkillRelationship> findBySkillId(UUID skillId);
+    default List<SkillRelationship> findBySkillId(UUID skillId) {
+        return findBySkillId(skillId, 0, 20);
+    }
+
+    List<SkillRelationship> findBySkillId(UUID skillId, int page, int size);
 
     List<SkillRelationship> findHierarchical();
 

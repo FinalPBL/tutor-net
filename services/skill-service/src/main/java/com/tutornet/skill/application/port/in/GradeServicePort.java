@@ -17,4 +17,6 @@ public interface GradeServicePort {
     Grade getGradeById(UUID id);
 
     List<Grade> getGrades(boolean activeOnly);
+
+    List<Grade> getGrades(boolean activeOnly, int page, int size);
 }
