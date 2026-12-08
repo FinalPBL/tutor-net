@@ -5,7 +5,11 @@ info:
   description: >-
     Contract for the public posts collection. The service returns active posts
     only, ordered by createdAt descending and UUID id descending as a stable
-    tie-breaker. Pagination uses zero-based page and bounded page size.
+    tie-breaker. Pagination uses zero-based page and bounded page size. Access
+    depends on platform.security.mode: the GET route is permitted anonymously
+    in JWT mode; PERMIT_ALL allows anonymous access to all routes; DENY_ALL
+    (the default when mode is not configured) denies access. This describes
+    only the service route and makes no claim about API Gateway exposure.
 servers:
   - url: http://localhost:8080
     description: Local Social Content Service instance
@@ -15,11 +19,14 @@ paths:
       operationId: listPosts
       summary: List active social posts
       description: >-
-        This GET operation is public in JWT security mode. It returns active
-        posts only, ordered by createdAt DESC then id DESC. page is zero-based
-        and defaults to 0. size defaults to 20 and must be from 1 through 100.
-        The response is an offset-paginated object; items is a raw array of Post
-        objects and totalElements counts all matching active posts.
+        This GET operation is permitted anonymously in JWT security mode. In
+        PERMIT_ALL mode it is also anonymous; DENY_ALL mode denies access. It
+        returns active posts only, ordered by createdAt DESC then id DESC. page
+        is zero-based and defaults to 0. size defaults to 20 and must be from 1
+        through 100. The response is an offset-paginated object; items is a raw
+        array of Post objects and totalElements counts all matching active
+        posts. This service route description does not imply API Gateway
+        exposure.
       parameters:
         - name: page
           in: query
@@ -49,6 +56,12 @@ paths:
                 $ref: '#/components/schemas/PostPage'
         '400':
           description: page is negative or size is outside the range 1 through 100.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: Access is denied when security mode is DENY_ALL (the default).
           content:
             application/problem+json:
               schema:
@@ -121,10 +134,21 @@ components:
     Problem:
       type: object
       description: RFC 7807-style request error.
+      required: [type, title, status, detail, instance, code, timestamp, requestId]
       properties:
-        type: { type: string, format: uri-reference }
+        type: { type: string, format: uri }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        instance: { type: string, format: uri-reference }
+        instance: { type: string }
         code: { type: string }
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true

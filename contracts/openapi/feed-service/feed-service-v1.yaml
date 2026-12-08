@@ -18,8 +18,10 @@ paths:
       description: >-
         Requires an authenticated Learner or Tutor. The limit defaults to 20
         and must be between 1 and 50. itemType is case-insensitive and accepts
-        SOCIAL_POST or TUTORING_OPPORTUNITY. Blank itemType is treated as no
-        filter. The cursor is opaque, optional, and limited to 2048 characters.
+        SOCIAL_POST or TUTORING_OPPORTUNITY after trimming surrounding
+        whitespace and converting to uppercase. A blank itemType is treated as
+        no filter. A blank cursor is treated as the first page. A nonblank
+        cursor is opaque and limited to 2048 characters.
         The response contains up to limit items; hasMore indicates whether a
         later page exists and nextCursor is used to request it. Items are
         ordered with followed authors first, then publishedAt DESC and itemId
@@ -30,7 +32,10 @@ paths:
         - name: itemType
           in: query
           required: false
-          description: Optional item type filter; matching is case-insensitive.
+          description: >-
+            Optional item type filter. Surrounding whitespace is trimmed and
+            the value is converted to uppercase before matching. Blank values
+            are treated as no filter.
           schema:
             type: string
             enum: [SOCIAL_POST, TUTORING_OPPORTUNITY]
@@ -47,7 +52,10 @@ paths:
         - name: cursor
           in: query
           required: false
-          description: Opaque continuation cursor returned by a previous response.
+          description: >-
+            Opaque continuation cursor returned by a previous response. Blank
+            values are treated as the first page. Nonblank cursors are tied to
+            the authenticated viewer and itemType filter.
           schema:
             type: string
             maxLength: 2048
@@ -123,10 +131,21 @@ components:
     Problem:
       type: object
       description: RFC 7807-style security or request error.
+      required: [type, title, status, detail, instance, code, timestamp, requestId]
       properties:
-        type: { type: string, format: uri-reference }
+        type: { type: string, format: uri }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        instance: { type: string, format: uri-reference }
+        instance: { type: string }
         code: { type: string }
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true

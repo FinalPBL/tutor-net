@@ -5,7 +5,11 @@ info:
   description: >-
     Contract for the Skill Service skills and subjects collection endpoints.
     Both endpoints return unpaged JSON arrays. No ordering is guaranteed by
-    the current service implementation.
+    the current service implementation. Access depends on
+    platform.security.mode: JWT mode requires an authenticated bearer token;
+    PERMIT_ALL allows anonymous access; DENY_ALL (the default when mode is not
+    configured) denies access. These endpoints impose no role restriction in
+    JWT mode.
 servers:
   - url: http://localhost:8080
     description: Local Skill Service instance
@@ -15,13 +19,12 @@ paths:
       operationId: listSkills
       summary: List skills
       description: >-
-        In JWT security mode, authentication is required; no particular role is
-        required for this collection operation. subjectId filters by subject
-        when supplied. activeOnly defaults to false, so inactive skills are
+        In JWT security mode, a valid bearer token is required; no particular
+        role is required. PERMIT_ALL mode also allows anonymous access.
+        DENY_ALL mode denies access. subjectId filters by subject when
+        supplied. activeOnly defaults to false, so inactive skills are
         included unless the caller requests activeOnly=true. Returns a raw,
         unpaged JSON array.
-      security:
-        - bearerAuth: []
       parameters:
         - name: subjectId
           in: query
@@ -58,17 +61,22 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '403':
+          description: Access is denied when security mode is DENY_ALL (the default).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /api/v1/subjects:
     get:
       operationId: listSubjects
       summary: List subjects
       description: >-
-        In JWT security mode, authentication is required; no particular role is
-        required for this collection operation. activeOnly defaults to false,
-        so inactive subjects are included unless activeOnly=true. Returns a
-        raw, unpaged JSON array.
-      security:
-        - bearerAuth: []
+        In JWT security mode, a valid bearer token is required; no particular
+        role is required. PERMIT_ALL mode also allows anonymous access.
+        DENY_ALL mode denies access. activeOnly defaults to false, so inactive
+        subjects are included unless activeOnly=true. Returns a raw, unpaged
+        JSON array.
       parameters:
         - name: activeOnly
           in: query
@@ -98,12 +106,13 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '403':
+          description: Access is denied when security mode is DENY_ALL (the default).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   schemas:
     Skill:
       type: object
@@ -155,10 +164,21 @@ components:
     Problem:
       type: object
       description: RFC 7807-style security or request error.
+      required: [type, title, status, detail, instance, code, timestamp, requestId]
       properties:
-        type: { type: string, format: uri-reference }
+        type: { type: string, format: uri }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        instance: { type: string, format: uri-reference }
+        instance: { type: string }
         code: { type: string }
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
