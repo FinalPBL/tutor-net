@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest(
@@ -66,6 +68,9 @@ class SecurityHeaderAndAuthTest {
     @Autowired
     private WebApplicationContext context;
 
+    @Autowired
+    private CorsConfigurationSource corsConfigurationSource;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -87,5 +92,13 @@ class SecurityHeaderAndAuthTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.requestId").exists());
+    }
+
+    @Test
+    void corsExposesReviewPaginationHeadersToBrowserClients() {
+        var cors = corsConfigurationSource.getCorsConfiguration(new MockHttpServletRequest());
+
+        org.assertj.core.api.Assertions.assertThat(cors.getExposedHeaders())
+                .contains("X-Page", "X-Size", "X-Has-Next");
     }
 }
