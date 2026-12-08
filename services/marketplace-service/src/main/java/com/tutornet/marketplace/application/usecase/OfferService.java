@@ -85,18 +85,20 @@ public class OfferService implements OfferServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId) {
+    public List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId, int page, int size) {
         opportunities
                 .findById(opportunityId)
                 .orElseThrow(() -> DomainException.missing("Tutoring request not found"))
                 .requireOwner(learnerUserId);
-        return offers.findByOpportunity(opportunityId);
+        MarketplacePagination.validate(page, size);
+        return offers.findByOpportunity(opportunityId, page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutorOffer> listMine(UUID tutorUserId) {
-        return offers.findByTutor(tutorUserId);
+    public List<TutorOffer> listMine(UUID tutorUserId, int page, int size) {
+        MarketplacePagination.validate(page, size);
+        return offers.findByTutor(tutorUserId, page, size);
     }
 
     @Override

@@ -15,6 +15,7 @@ import com.tutornet.marketplace.application.port.in.OfferServicePort;
 import com.tutornet.marketplace.domain.DomainException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -81,6 +82,7 @@ class MarketplaceFlowIT {
     private final UUID tutorA = UUID.randomUUID();
     private final UUID tutorB = UUID.randomUUID();
     private final UUID stranger = UUID.randomUUID();
+    private final List<UUID> learners = new ArrayList<>(List.of(learner));
 
     @BeforeEach
     void setUp() {
@@ -90,7 +92,9 @@ class MarketplaceFlowIT {
         when(jwtDecoder.decode(anyString())).thenAnswer(call -> Jwt.withTokenValue(call.getArgument(0))
                 .header("alg", "none")
                 .subject(call.getArgument(0))
-                .claim("roles", List.of(call.getArgument(0).equals(learner.toString()) ? "LEARNER" : "TUTOR"))
+                .claim("roles", List.of(learners.contains(UUID.fromString(call.getArgument(0)))
+                        ? "LEARNER"
+                        : "TUTOR"))
                 .issuedAt(Instant.now())
                 .expiresAt(Instant.now().plusSeconds(600))
                 .build());
@@ -134,6 +138,137 @@ class MarketplaceFlowIT {
         return id(postJson("/api/v1/opportunities/" + opportunityId + "/offers", tutor, "{\"message\":\"Hello\"}")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("PENDING")));
+    }
+
+    private List<String> ids(ResultActions result) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), "$[*].id");
+    }
+
+    private void forceOpportunityTime(String opportunityId, Instant createdAt) {
+        jdbc.update(
+                "UPDATE tutoring_opportunities SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(createdAt),
+                UUID.fromString(opportunityId));
+    }
+
+    private void forceOfferTime(String offerId, Instant createdAt) {
+        jdbc.update(
+                "UPDATE tutor_offers SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(createdAt),
+                UUID.fromString(offerId));
+    }
+
+    private void forceRelationshipTime(String relationshipId, Instant createdAt) {
+        jdbc.update(
+                "UPDATE learning_relationships SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(createdAt),
+                UUID.fromString(relationshipId));
+    }
+
+    @Test
+    void allFourPagedCollectionsAreBoundedScopedStableAndDrainWithoutGaps() throws Exception {
+        Instant tiedAt = Instant.parse("2026-01-01T00:00:00Z");
+
+        // Mine opportunities: same timestamp exercises the UUID tie-break; another learner is excluded.
+        String mineA = createOpportunity();
+        String mineB = createOpportunity();
+        String mineC = createOpportunity();
+        forceOpportunityTime(mineA, tiedAt);
+        forceOpportunityTime(mineB, tiedAt);
+        forceOpportunityTime(mineC, tiedAt);
+        UUID otherLearner = UUID.randomUUID();
+        learners.add(otherLearner);
+        String otherLearnerOpportunity = id(postJson("/api/v1/opportunities", otherLearner, """
+                        {"subjectId":"%s","gradeId":"%s","title":"Other learner","description":"Scoped",
+                         "teachingMode":"ONLINE","onlinePlatform":"Meet","feeAmount":10,
+                         "feeUnit":"SESSION","timePreferences":[]}
+                        """.formatted(UUID.randomUUID(), UUID.randomUUID()))
+                .andExpect(status().isCreated()));
+        forceOpportunityTime(otherLearnerOpportunity, tiedAt);
+
+        String expectedMine = List.of(mineA, mineB, mineC).stream().sorted().toList();
+        assertThat(ids(call(get("/api/v1/opportunities/mine?page=0&size=2"), learner)
+                        .andExpect(status().isOk())))
+                .containsExactlyElementsOf(expectedMine.subList(0, 2));
+        assertThat(ids(call(get("/api/v1/opportunities/mine?page=1&size=2"), learner)
+                        .andExpect(status().isOk())))
+                .containsExactly(expectedMine.get(2));
+        assertThat(ids(call(get("/api/v1/opportunities/mine?page=2&size=2"), learner)
+                        .andExpect(status().isOk())))
+                .isEmpty();
+        call(get("/api/v1/opportunities/mine?size=51"), learner).andExpect(status().is(422));
+
+        // Offers by opportunity: stable (createdAt,id) ordering and no leakage across parent requests.
+        String scopedOpportunity = createOpportunity();
+        String anotherOpportunity = createOpportunity();
+        String byOpportunity1 = offer(scopedOpportunity, tutorA);
+        String byOpportunity2 = offer(scopedOpportunity, tutorB);
+        String byOpportunity3 = offer(scopedOpportunity, stranger);
+        String unrelatedOffer = offer(anotherOpportunity, tutorA);
+        for (String id : List.of(byOpportunity1, byOpportunity2, byOpportunity3, unrelatedOffer)) {
+            forceOfferTime(id, tiedAt);
+        }
+        List<String> expectedOpportunityOffers = List.of(byOpportunity1, byOpportunity2, byOpportunity3)
+                .stream().sorted().toList();
+        assertThat(ids(call(get("/api/v1/opportunities/%s/offers?page=0&size=2".formatted(scopedOpportunity), learner)
+                        .andExpect(status().isOk())))
+                .containsExactlyElementsOf(expectedOpportunityOffers.subList(0, 2));
+        assertThat(ids(call(get("/api/v1/opportunities/%s/offers?page=1&size=2".formatted(scopedOpportunity), learner)
+                        .andExpect(status().isOk())))
+                .containsExactly(expectedOpportunityOffers.get(2));
+        assertThat(ids(call(get("/api/v1/opportunities/%s/offers?page=2&size=2".formatted(scopedOpportunity), learner)
+                        .andExpect(status().isOk())))
+                .isEmpty();
+
+        // Tutor offers: multiple pages, stable descending tie-break, and a different tutor's offer excluded.
+        String tutorOpportunity1 = createOpportunity();
+        String tutorOpportunity2 = createOpportunity();
+        String tutorOpportunity3 = createOpportunity();
+        String tutorOffer1 = offer(tutorOpportunity1, tutorA);
+        String tutorOffer2 = offer(tutorOpportunity2, tutorA);
+        String tutorOffer3 = offer(tutorOpportunity3, tutorA);
+        String otherTutorOffer = offer(tutorOpportunity3, tutorB);
+        for (String id : List.of(tutorOffer1, tutorOffer2, tutorOffer3, otherTutorOffer)) forceOfferTime(id, tiedAt);
+        List<String> expectedTutorOffers = List.of(tutorOffer1, tutorOffer2, tutorOffer3)
+                .stream().sorted(Comparator.reverseOrder()).toList();
+        assertThat(ids(call(get("/api/v1/offers/mine?page=0&size=2"), tutorA).andExpect(status().isOk())))
+                .containsExactlyElementsOf(expectedTutorOffers.subList(0, 2));
+        assertThat(ids(call(get("/api/v1/offers/mine?page=1&size=2"), tutorA).andExpect(status().isOk())))
+                .containsExactly(expectedTutorOffers.get(2));
+        assertThat(ids(call(get("/api/v1/offers/mine?page=2&size=2"), tutorA).andExpect(status().isOk())))
+                .isEmpty();
+
+        // Relationships are visible to either participant only; each participant drains the same stable set.
+        List<String> relationships = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            String opportunity = createOpportunity();
+            String chosenOffer = offer(opportunity, tutorA);
+            relationships.add(id(call(post("/api/v1/offers/%s/accept".formatted(chosenOffer)), learner)
+                    .andExpect(status().isCreated())));
+        }
+        String unrelatedOpportunity = createOpportunity();
+        String unrelatedChosenOffer = offer(unrelatedOpportunity, tutorB);
+        learners.add(stranger);
+        String unrelatedRelationship = id(call(
+                        post("/api/v1/offers/%s/accept".formatted(unrelatedChosenOffer)), stranger)
+                .andExpect(status().isCreated()));
+        for (String id : relationships) forceRelationshipTime(id, tiedAt);
+        forceRelationshipTime(unrelatedRelationship, tiedAt);
+        List<String> expectedRelationships = relationships.stream().sorted(Comparator.reverseOrder()).toList();
+        for (UUID participant : List.of(learner, tutorA)) {
+            assertThat(ids(call(get("/api/v1/learning-relationships/mine?page=0&size=2"), participant)
+                            .andExpect(status().isOk())))
+                    .containsExactlyElementsOf(expectedRelationships.subList(0, 2));
+            assertThat(ids(call(get("/api/v1/learning-relationships/mine?page=1&size=2"), participant)
+                            .andExpect(status().isOk())))
+                    .containsExactly(expectedRelationships.get(2));
+            assertThat(ids(call(get("/api/v1/learning-relationships/mine?page=2&size=2"), participant)
+                            .andExpect(status().isOk())))
+                    .isEmpty();
+        }
+        assertThat(ids(call(get("/api/v1/learning-relationships/mine"), stranger)
+                        .andExpect(status().isOk())))
+                .containsExactly(unrelatedRelationship);
     }
 
     @Test
@@ -202,6 +337,23 @@ class MarketplaceFlowIT {
         call(get("/api/v1/opportunities/" + opportunity + "/offers"), learner)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2));
+        String firstOffer = JsonPath.read(
+                call(get("/api/v1/opportunities/" + opportunity + "/offers?page=0&size=1"), learner)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(1))
+                        .andReturn().getResponse().getContentAsString(), "$[0].id");
+        String secondOffer = JsonPath.read(
+                call(get("/api/v1/opportunities/" + opportunity + "/offers?page=1&size=1"), learner)
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.length()").value(1))
+                        .andReturn().getResponse().getContentAsString(), "$[0].id");
+        assertThat(List.of(firstOffer, secondOffer)).containsExactlyInAnyOrder(offerA, offerB);
+        call(get("/api/v1/opportunities/" + opportunity + "/offers?page=2&size=1"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        call(get("/api/v1/opportunities/mine?page=1&size=1"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
         call(post("/api/v1/offers/" + offerA + "/accept"), tutorA).andExpect(status().isForbidden());
 
         call(post("/api/v1/offers/" + offerA + "/accept"), learner)
@@ -214,6 +366,13 @@ class MarketplaceFlowIT {
                 .andExpect(jsonPath("$.status").value("CLOSED"));
         call(get("/api/v1/offers/mine"), tutorB)
                 .andExpect(jsonPath("$[0].status").value("REJECTED"));
+        call(get("/api/v1/offers/mine?page=1&size=1"), tutorB)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        call(get("/api/v1/learning-relationships/mine?page=1&size=1"), tutorA)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+        call(get("/api/v1/offers/mine?size=51"), tutorB).andExpect(status().is(422));
         call(post("/api/v1/offers/" + offerB + "/accept"), learner).andExpect(status().isConflict());
         postJson("/api/v1/opportunities/" + opportunity + "/offers", stranger, "{}")
                 .andExpect(status().isConflict());

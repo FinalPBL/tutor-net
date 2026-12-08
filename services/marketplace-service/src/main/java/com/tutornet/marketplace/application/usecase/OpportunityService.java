@@ -99,8 +99,9 @@ public class OpportunityService implements OpportunityServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutoringOpportunity> listMine(UUID learnerUserId) {
-        return opportunities.findByLearner(learnerUserId);
+    public List<TutoringOpportunity> listMine(UUID learnerUserId, int page, int size) {
+        MarketplacePagination.validate(page, size);
+        return opportunities.findByLearner(learnerUserId, page, size);
     }
 
     @Override

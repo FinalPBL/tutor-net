@@ -21,8 +21,9 @@ public class RelationshipController {
     }
 
     @GetMapping("/api/v1/learning-relationships/mine")
-    public List<RelationshipResponse> listMine() {
-        return service.listMine(currentUser.id()).stream()
+    public List<RelationshipResponse> listMine(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return service.listMine(currentUser.id(), page, size).stream()
                 .map(RelationshipResponse::from)
                 .toList();
     }

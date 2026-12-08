@@ -6,6 +6,7 @@ import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
 import com.tutornet.marketplace.domain.LearningRelationship;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,8 +26,9 @@ public class RelationshipPersistenceAdapter implements RelationshipRepositoryPor
     }
 
     @Override
-    public List<LearningRelationship> findByUser(UUID userId) {
-        return repository.findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDesc(userId, userId).stream()
+    public List<LearningRelationship> findByUser(UUID userId, int page, int size) {
+        return repository.findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDescIdDesc(
+                        userId, userId, PageRequest.of(page, size)).stream()
                 .map(e -> new LearningRelationship(
                         e.id, e.opportunityId, e.learnerUserId, e.tutorUserId, e.acceptedOfferId, e.createdAt))
                 .toList();

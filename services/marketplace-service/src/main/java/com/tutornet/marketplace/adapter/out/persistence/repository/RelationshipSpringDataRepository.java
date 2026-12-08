@@ -3,13 +3,15 @@ package com.tutornet.marketplace.adapter.out.persistence.repository;
 import com.tutornet.marketplace.adapter.out.persistence.entity.RelationshipJpaEntity;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface RelationshipSpringDataRepository extends JpaRepository<RelationshipJpaEntity, UUID> {
 
-    List<RelationshipJpaEntity> findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDesc(UUID learner, UUID tutor);
+    List<RelationshipJpaEntity> findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDescIdDesc(
+            UUID learner, UUID tutor, Pageable page);
 
     @Query("""
             select count(r) > 0 from RelationshipJpaEntity r

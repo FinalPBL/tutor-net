@@ -89,8 +89,8 @@ public class OpportunityPersistenceAdapter implements OpportunityRepositoryPort 
     }
 
     @Override
-    public List<TutoringOpportunity> findByLearner(UUID learnerUserId) {
-        return repository.findByLearnerUserIdOrderByCreatedAtDesc(learnerUserId).stream()
+    public List<TutoringOpportunity> findByLearner(UUID learnerUserId, int page, int size) {
+        return repository.findByLearnerUserIdOrderByCreatedAtDescIdDesc(learnerUserId, PageRequest.of(page, size)).stream()
                 .map(OpportunityPersistenceAdapter::toDomain)
                 .toList();
     }

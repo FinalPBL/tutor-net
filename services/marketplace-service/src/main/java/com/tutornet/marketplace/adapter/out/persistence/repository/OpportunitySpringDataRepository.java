@@ -20,5 +20,5 @@ public interface OpportunitySpringDataRepository extends JpaRepository<Opportuni
 
     List<OpportunityJpaEntity> findByStatusOrderByCreatedAtDescIdDesc(Status status, Pageable page);
 
-    List<OpportunityJpaEntity> findByLearnerUserIdOrderByCreatedAtDesc(UUID learnerUserId);
+    List<OpportunityJpaEntity> findByLearnerUserIdOrderByCreatedAtDescIdDesc(UUID learnerUserId, Pageable page);
 }

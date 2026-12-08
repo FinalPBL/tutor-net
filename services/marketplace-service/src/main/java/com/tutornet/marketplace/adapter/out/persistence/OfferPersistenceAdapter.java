@@ -7,6 +7,7 @@ import com.tutornet.marketplace.domain.TutorOffer;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -51,8 +52,16 @@ public class OfferPersistenceAdapter implements OfferRepositoryPort {
     }
 
     @Override
-    public List<TutorOffer> findByTutor(UUID tutorUserId) {
-        return repository.findByTutorUserIdOrderByCreatedAtDesc(tutorUserId).stream()
+    public List<TutorOffer> findByOpportunity(UUID opportunityId, int page, int size) {
+        return repository.findByOpportunityIdOrderByCreatedAtAscIdAsc(opportunityId, PageRequest.of(page, size))
+                .stream()
+                .map(OfferPersistenceAdapter::toDomain)
+                .toList();
+    }
+
+    @Override
+    public List<TutorOffer> findByTutor(UUID tutorUserId, int page, int size) {
+        return repository.findByTutorUserIdOrderByCreatedAtDescIdDesc(tutorUserId, PageRequest.of(page, size)).stream()
                 .map(OfferPersistenceAdapter::toDomain)
                 .toList();
     }

@@ -34,15 +34,18 @@ public class OfferController {
 
     /** The learner who posted the request sees its offers. */
     @GetMapping("/opportunities/{opportunityId}/offers")
-    public List<OfferResponse> listForOpportunity(@PathVariable UUID opportunityId) {
-        return service.listForOpportunity(currentUser.requireRole("LEARNER"), opportunityId).stream()
+    public List<OfferResponse> listForOpportunity(
+            @PathVariable UUID opportunityId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return service.listForOpportunity(currentUser.requireRole("LEARNER"), opportunityId, page, size).stream()
                 .map(OfferResponse::from)
                 .toList();
     }
 
     @GetMapping("/offers/mine")
-    public List<OfferResponse> listMine() {
-        return service.listMine(currentUser.requireRole("TUTOR")).stream()
+    public List<OfferResponse> listMine(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return service.listMine(currentUser.requireRole("TUTOR"), page, size).stream()
                 .map(OfferResponse::from)
                 .toList();
     }

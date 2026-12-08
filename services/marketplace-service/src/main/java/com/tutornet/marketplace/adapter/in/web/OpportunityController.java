@@ -43,8 +43,9 @@ public class OpportunityController {
     }
 
     @GetMapping("/mine")
-    public List<OpportunityResponse> listMine() {
-        return service.listMine(currentUser.requireRole("LEARNER")).stream()
+    public List<OpportunityResponse> listMine(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return service.listMine(currentUser.requireRole("LEARNER"), page, size).stream()
                 .map(OpportunityResponse::from)
                 .toList();
     }

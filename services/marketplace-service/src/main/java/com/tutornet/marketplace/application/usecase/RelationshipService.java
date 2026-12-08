@@ -23,8 +23,9 @@ public class RelationshipService implements RelationshipServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LearningRelationship> listMine(UUID userId) {
-        return relationships.findByUser(userId);
+    public List<LearningRelationship> listMine(UUID userId, int page, int size) {
+        MarketplacePagination.validate(page, size);
+        return relationships.findByUser(userId, page, size);
     }
 
     @Override
