@@ -26,8 +26,9 @@ export function NotificationsPage() {
   const unreadState = useNotificationUnreadCount(user.id)
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
-    setLoadError('')
-    loadRemoteNotifications({ actorId: user.id }).catch(() => setLoadError('Notifications are temporarily unavailable.'))
+    loadRemoteNotifications({ actorId: user.id })
+      .then(() => setLoadError(''))
+      .catch(() => setLoadError('Notifications are temporarily unavailable.'))
   }, [user.id, pageState.revision])
   const applications = useOffers(getApplications())
   const posts = useFeedPosts()
@@ -108,8 +109,8 @@ export function NotificationsPage() {
                 </li>
               })}</ul>
             </section>)}
-          {pageState.hasMore && pageState.hasLoadedPage && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" disabled={pageState.isLoading || pageState.isLoadingMore} onClick={() => loadMoreNotifications({ actorId: user.id }).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>{pageState.isLoadingMore ? 'Loading…' : 'Load more'}</button></div>}
-          {!pageState.hasLoadedPage && !pageState.isLoading && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" onClick={() => loadRemoteNotifications({ actorId: user.id }).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>Retry</button></div>}
+          {pageState.hasMore && pageState.hasLoadedPage && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" disabled={pageState.isLoading || pageState.isLoadingMore} onClick={() => loadMoreNotifications({ actorId: user.id }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>{pageState.isLoadingMore ? 'Loading…' : 'Load more'}</button></div>}
+          {!pageState.hasLoadedPage && !pageState.isLoading && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" onClick={() => loadRemoteNotifications({ actorId: user.id }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>Retry</button></div>}
         </div>
       </Card>}
     />

@@ -33,11 +33,18 @@ function installApiMocks() {
   }
   const rows = []
   const calls = []
+  let failNextNotificationPage = false
   const failClosed = (method, path) => { throw new Error(`Unexpected API request: ${method.toUpperCase()} ${path ?? ''}`) }
   api.get = async (path, config = {}) => {
     const page = config.params?.page
     if (path === '/api/v1/notifications') {
-      if (page === 0) return { data: Array.from({ length: 20 }, (_, index) => notification(`notice-${index}`, index < 5 ? null : '2026-11-30T00:00:00Z')) }
+      if (page === 0) {
+        if (failNextNotificationPage) {
+          failNextNotificationPage = false
+          throw new Error('Temporary notification page failure')
+        }
+        return { data: Array.from({ length: 20 }, (_, index) => notification(`notice-${index}`, index < 5 ? null : '2026-11-30T00:00:00Z')) }
+      }
       if (page === 1) return { data: [notification('notice-19'), notification('notice-20')] }
     }
     if (path === '/api/v1/notifications/unread-count') return { data: { count: 7 } }
@@ -68,6 +75,7 @@ function installApiMocks() {
   return {
     rows,
     calls,
+    failNextNotificationPage: () => { failNextNotificationPage = true },
     restore: () => {
       Object.assign(api, Object.fromEntries(Object.entries(originals).filter(([key]) => key !== 'adapter')))
       api.defaults.adapter = originals.adapter
@@ -99,12 +107,19 @@ async function assertApiMocksFailClosed() {
 
 async function notificationsScenario() {
   const mocks = installApiMocks()
+  mocks.failNextNotificationPage()
   tokenStore.set('notifications-actor')
   resetNotifications()
   resetConversations()
   const { root, router } = await mount('/notifications')
   await pause(350)
   assert(router.state.location.pathname === '/notifications', 'Production protected Notifications route accepts the authenticated fixture session')
+  assert(document.querySelector('[role="alert"]')?.textContent.includes('Notifications are temporarily unavailable.'), 'Notification load failure is visible')
+  const retry = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Retry')
+  assert(retry, 'Failed first page exposes retry')
+  retry.click()
+  await pause(250)
+  assert(!document.querySelector('[role="alert"]')?.textContent.includes('Notifications are temporarily unavailable.'), 'Successful retry clears the notification load error')
   assert(getNotifications().length === 20, 'Notifications page renders page zero')
   assert(getNotificationUnreadCountState().count === 7, 'Unread count comes from its separate endpoint')
   const more = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Load more')
