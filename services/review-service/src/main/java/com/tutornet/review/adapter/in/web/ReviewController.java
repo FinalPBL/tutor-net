@@ -1,6 +1,7 @@
 package com.tutornet.review.adapter.in.web;
 
 import com.tutornet.review.application.port.in.ReviewOperations;
+import com.tutornet.review.application.port.in.ReviewPage;
 import com.tutornet.review.domain.Reputation;
 import com.tutornet.review.domain.Review;
 import jakarta.validation.Valid;
@@ -39,11 +40,16 @@ public class ReviewController {
     }
 
     @GetMapping("/tutors/{tutorId}/reviews")
-    public List<Review> list(
+    public ResponseEntity<List<Review>> list(
             @PathVariable UUID tutorId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return operations.list(tutorId, page, size);
+        ReviewPage result = operations.listPage(tutorId, page, size);
+        return ResponseEntity.ok()
+                .header("X-Page", Integer.toString(result.page()))
+                .header("X-Size", Integer.toString(result.size()))
+                .header("X-Has-Next", Boolean.toString(result.hasNext()))
+                .body(result.items());
     }
 
     @GetMapping("/tutors/{tutorId}/reputation")
