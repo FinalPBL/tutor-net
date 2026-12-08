@@ -30,10 +30,25 @@ export function messagingErrorMessage(error) {
   }
 }
 
-export async function listConversations() {
-  const { data } = await api.get('/api/v1/conversations')
-  if (!Array.isArray(data)) throw new Error('Messaging returned an invalid conversation list.')
-  return data
+export const CONVERSATION_PAGE_SIZE = 20
+export const CONVERSATION_MAX_PAGE = 1000
+export async function listConversations({ signal, pageSize = CONVERSATION_PAGE_SIZE, maxPage = CONVERSATION_MAX_PAGE } = {}) {
+  const conversations = []
+  const seen = new Set()
+  for (let page = 0; page <= maxPage; page += 1) {
+    const { data } = await api.get('/api/v1/conversations', { params: { page, size: pageSize }, signal })
+    if (!Array.isArray(data)) throw new Error('Messaging returned an invalid conversation list.')
+    let added = 0
+    for (const conversation of data) {
+      if (conversation?.id == null) throw new Error('Messaging returned an invalid conversation.')
+      if (seen.has(conversation.id)) continue
+      seen.add(conversation.id)
+      conversations.push(conversation)
+      added += 1
+    }
+    if (data.length < pageSize || (page > 0 && added === 0)) return conversations
+  }
+  throw new Error(`Conversation list exceeds the supported page limit (${maxPage}).`)
 }
 
 export async function getChatToken() {

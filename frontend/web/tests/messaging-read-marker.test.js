@@ -58,6 +58,7 @@ vi.mock('@/entities/conversation/api/messagingApi', () => ({
   }]),
 }))
 
+import { listConversations } from '@/entities/conversation/api/messagingApi'
 import { connectMessaging } from '@/entities/conversation/model/firebaseMessaging'
 
 const config = {
@@ -71,6 +72,10 @@ const callbacks = () => ({ onConversations: vi.fn(), onMessages: vi.fn(), onRead
 
 afterEach(() => {
   vi.clearAllMocks()
+  listConversations.mockReset().mockResolvedValue([{
+    id: '22222222-2222-4222-8222-222222222222',
+    peerUserId: '33333333-3333-4333-8333-333333333333',
+  }])
   firebase.epoch = 1
   firebase.listeners.clear()
   firebase.snapshots.length = 0
@@ -172,5 +177,23 @@ describe('Firebase read markers', () => {
     expect(firebase.signOut).toHaveBeenCalledWith(firebase.auth)
     connection.dispose()
     expect(firebase.signOut).toHaveBeenCalledOnce()
+  })
+
+  test('session change aborts conversation pagination before Firebase listeners start', async () => {
+    let requestSignal
+    listConversations.mockImplementation(({ signal }) => {
+      requestSignal = signal
+      return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    })
+    const pending = connectMessaging(callbacks(), config).catch(error => error)
+    await Promise.resolve()
+    firebase.epoch += 1
+    firebase.listeners.forEach(listener => listener())
+
+    await pending
+
+    expect(requestSignal.aborted).toBe(true)
+    expect(firebase.snapshots).toHaveLength(0)
+    expect(firebase.signOut).toHaveBeenCalledWith(firebase.auth)
   })
 })

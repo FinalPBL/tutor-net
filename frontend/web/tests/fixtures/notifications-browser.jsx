@@ -4,7 +4,7 @@ import { NotificationsPage } from '@/pages/notifications'
 import { OpportunityDetailPage } from '@/pages/opportunity-detail'
 import { getPostsForFeed } from '@/features/feed'
 import { MessagingPage } from '@/pages/messaging'
-import { getNotifications, resetNotifications, getUnreadNotificationCount } from '@/entities/notification'
+import { getNotifications, resetNotifications, getFixtureUnreadNotificationCount } from '@/entities/notification'
 import { getConversations, resetConversations, getUnreadMessageCount } from '@/entities/conversation/model/conversationStore'
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
 import '@/app/index.css'
@@ -61,13 +61,13 @@ async function run() {
     const messages = getUnreadMessageCount(getConversations())
     action(rows()[0], 'Mark as read').click()
     await pause()
-    assert(rows().length === 2 && getUnreadNotificationCount(getNotifications(), 'u-1') === 2, 'Individual read in Unread')
+    assert(rows().length === 2 && getFixtureUnreadNotificationCount(getNotifications(), 'u-1') === 2, 'Individual read in Unread')
     assert(doc.querySelector('[aria-label="Notifications"]').textContent.includes('2 unread notifications'), 'Badge updates')
     tabs[0].click()
     await pause()
     action(rows()[0], 'Mark as unread').click()
     await pause()
-    assert(getUnreadNotificationCount(getNotifications(), 'u-1') === 3, 'Mark unread')
+    assert(getFixtureUnreadNotificationCount(getNotifications(), 'u-1') === 3, 'Mark unread')
     const count = getConversations().length
     action(rows()[0], 'Message parent').click()
     await pause()
@@ -103,7 +103,7 @@ async function run() {
     await pause()
     button('Mark all as read').click()
     await pause()
-    assert(getUnreadNotificationCount(getNotifications(), 'u-1') === 0 && !doc.querySelector('[aria-label="Notifications"]').textContent.includes('unread notifications'), 'Mark all updates navbar')
+    assert(getFixtureUnreadNotificationCount(getNotifications(), 'u-1') === 0 && !doc.querySelector('[aria-label="Notifications"]').textContent.includes('unread notifications'), 'Mark all updates navbar')
     assert(button('Mark all as read').disabled, 'No duplicate mark all action')
     assert(getUnreadMessageCount(getConversations()) <= messages, 'Opening Messaging manages its own state')
     const conversationSnapshot = getConversations()
