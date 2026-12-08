@@ -2,10 +2,9 @@
 # Build context MUST be the repository root so this image reuses the exact committed
 # services/messaging-service/firebase/package-lock.json and firestore rules/indexes.
 #
-# Build online during the pre-stage phase, record the local image ID and
-# /opt/firebase-cache/emulator-jar.sha256 into operator provenance, then run exclusively
-# with --pull never inside integration-tests/messaging-e2e/compose.internal.yaml's
-# internal: true network.
+# Build online during the pre-stage phase. Firestore is a separately downloaded JAR;
+# Auth is bundled in the package-lock-pinned Firebase CLI and is started during staging.
+# Run exclusively with --pull never inside compose.internal.yaml's internal network.
 FROM eclipse-temurin:21-jre-alpine@sha256:51ab5e3302e7141ce665ca3ea85e8b5cd648eafbc3c0c90dd79d6537684e4555
 
 RUN apk add --no-cache nodejs npm curl iproute2 \
@@ -33,15 +32,18 @@ COPY integration-tests/messaging-e2e/firebase.internal.json ./firebase.internal.
 
 RUN npm ci --ignore-scripts --no-audit --no-fund \
     && node /app/node_modules/firebase-tools/lib/bin/firebase.js setup:emulators:firestore \
+    && node /app/node_modules/firebase-tools/lib/bin/firebase.js emulators:exec --only auth,firestore --project demo-tutornet --config /app/firebase.internal.json "true" \
     && set -- /opt/firebase-cache/firebase/emulators/cloud-firestore-emulator-*.jar \
     && test "$#" -eq 1 \
     && sha256sum "$1" > /opt/firebase-cache/emulator-jar.sha256 \
     && test -s /opt/firebase-cache/emulator-jar.sha256 \
     && emulator_jar_sha256="$(cut -d ' ' -f 1 /opt/firebase-cache/emulator-jar.sha256)" \
     && package_lock_sha256="$(sha256sum /app/package-lock.json | cut -d ' ' -f 1)" \
+    && firebase_tools_package_integrity="$(node -p "require('/app/package-lock.json').packages['node_modules/firebase-tools'].integrity")" \
     && firebase_tools_version="$(node -p "require('/app/node_modules/firebase-tools/package.json').version")" \
-    && printf '{"projectId":"demo-tutornet","firebaseToolsVersion":"%s","packageLockSha256":"%s","emulatorJarSha256":"%s"}\n' \
-        "$firebase_tools_version" "$package_lock_sha256" "$emulator_jar_sha256" \
+    && test -n "$firebase_tools_package_integrity" \
+    && printf '{"projectId":"demo-tutornet","firebaseToolsVersion":"%s","firebaseToolsPackageIntegrity":"%s","packageLockSha256":"%s","emulatorJarSha256":"%s"}\n' \
+        "$firebase_tools_version" "$firebase_tools_package_integrity" "$package_lock_sha256" "$emulator_jar_sha256" \
         > /opt/firebase-cache/provenance.json \
     && chown -R 65532:65532 /app /opt/firebase-cache /var/run/firebase-work /var/run/firebase-config
 

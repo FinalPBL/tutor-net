@@ -16,6 +16,9 @@ import preflight
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+FIREBASE_TOOLS_PACKAGE_INTEGRITY = (
+    "sha512-Xo010+PZAj5sL6hn33p19egXDmVlowPZknbs2Rf4nxd6Ulx6gLCd76qHd9XT2lV3B0u7yi0iO0BU5qrLeY8Y+g=="
+)
 COMPOSE_PATH = REPO_ROOT / "integration-tests" / "messaging-e2e" / "compose.internal.yaml"
 
 VALID_PROC_NET_ROUTE = (
@@ -580,6 +583,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
         base = {
             "projectId": "demo-tutornet",
             "firebaseToolsVersion": preflight.EXPECTED_FIREBASE_TOOLS_VERSION,
+            "firebaseToolsPackageIntegrity": FIREBASE_TOOLS_PACKAGE_INTEGRITY,
             "packageLockSha256": lock_digest,
             "emulatorJarSha256": jar_digest,
         }
@@ -593,6 +597,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
             preflight.validate_firebase_cache_provenance(
                 base,
                 lockfile_sha256=lock_digest,
+                expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
                 expected_emulator_jar_sha256="",
                 actual_emulator_jar_sha256=jar_digest,
                 actual_provenance_file_sha256="c" * 64,
@@ -606,6 +611,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
             preflight.validate_firebase_cache_provenance(
                 base,
                 lockfile_sha256="c" * 64,
+                expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
                 expected_emulator_jar_sha256=jar_digest,
                 actual_emulator_jar_sha256=jar_digest,
                 actual_provenance_file_sha256="c" * 64,
@@ -618,12 +624,72 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
         preflight.validate_firebase_cache_provenance(
             base,
             lockfile_sha256=lock_digest,
+            expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
             expected_emulator_jar_sha256=jar_digest,
             actual_emulator_jar_sha256=jar_digest,
             actual_provenance_file_sha256="c" * 64,
             expected_image_id="sha256:" + "d" * 64,
             extracted_from_image_id="sha256:" + "d" * 64,
             extraction_manifest=manifest,
+        )
+
+    def test_firebase_cache_rejects_unknown_auth_cli_package_integrity(self) -> None:
+        provenance = {
+            "projectId": preflight.EXPECTED_FIREBASE_PROJECT_ID,
+            "firebaseToolsVersion": preflight.EXPECTED_FIREBASE_TOOLS_VERSION,
+            "packageLockSha256": "b" * 64,
+            "emulatorJarSha256": "a" * 64,
+            "firebaseToolsPackageIntegrity": "unknown",
+        }
+        with self.assertRaises(preflight.StageFailure) as ctx:
+            preflight.validate_firebase_cache_provenance(
+                provenance,
+                lockfile_sha256="b" * 64,
+                expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
+                expected_emulator_jar_sha256="a" * 64,
+                actual_emulator_jar_sha256="a" * 64,
+                actual_provenance_file_sha256="c" * 64,
+                expected_image_id="sha256:" + "d" * 64,
+                extracted_from_image_id="sha256:" + "d" * 64,
+                extraction_manifest={
+                    "files": {"provenanceSha256": "c" * 64, "emulatorJarSha256": "a" * 64}
+                },
+            )
+        self.assertEqual(ctx.exception.code, "cached-firebase-tools-package-integrity-unknown")
+
+        provenance["firebaseToolsPackageIntegrity"] = "sha512-" + "A" * 86 + "=="
+        with self.assertRaises(preflight.StageFailure) as mismatch:
+            preflight.validate_firebase_cache_provenance(
+                provenance,
+                lockfile_sha256="b" * 64,
+                expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
+                expected_emulator_jar_sha256="a" * 64,
+                actual_emulator_jar_sha256="a" * 64,
+                actual_provenance_file_sha256="c" * 64,
+                expected_image_id="sha256:" + "d" * 64,
+                extracted_from_image_id="sha256:" + "d" * 64,
+                extraction_manifest={
+                    "files": {"provenanceSha256": "c" * 64, "emulatorJarSha256": "a" * 64}
+                },
+            )
+        self.assertEqual(mismatch.exception.code, "firebase-tools-package-integrity-mismatch")
+
+    def test_emulator_image_guard_requires_auth_and_firestore_staging(self) -> None:
+        dockerfile = (
+            REPO_ROOT / "integration-tests" / "messaging-e2e" / "firebase-emulators.Dockerfile"
+        ).read_text(encoding="utf-8")
+        auth_stage = (
+            'node /app/node_modules/firebase-tools/lib/bin/firebase.js '
+            'emulators:exec --only auth,firestore --project demo-tutornet '
+            '--config /app/firebase.internal.json "true"'
+        )
+        preflight.validate_emulator_dockerfile(dockerfile)
+        without_auth_stage = dockerfile.replace(auth_stage, "", 1)
+        with self.assertRaises(preflight.StageFailure) as ctx:
+            preflight.validate_emulator_dockerfile(without_auth_stage)
+        self.assertEqual(
+            ctx.exception.code,
+            "dockerfile-missing-token(emulators:exec --only auth,firestore --project demo-tutornet)",
         )
 
     def test_firebase_cache_extraction_must_match_exact_runtime_image(self) -> None:
@@ -633,6 +699,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
         provenance = {
             "projectId": "demo-tutornet",
             "firebaseToolsVersion": preflight.EXPECTED_FIREBASE_TOOLS_VERSION,
+            "firebaseToolsPackageIntegrity": FIREBASE_TOOLS_PACKAGE_INTEGRITY,
             "packageLockSha256": lock_digest,
             "emulatorJarSha256": jar_digest,
         }
@@ -647,6 +714,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
             preflight.validate_firebase_cache_provenance(
                 provenance,
                 lockfile_sha256=lock_digest,
+                expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
                 expected_emulator_jar_sha256=jar_digest,
                 actual_emulator_jar_sha256=jar_digest,
                 actual_provenance_file_sha256="c" * 64,
@@ -662,6 +730,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
         provenance = {
             "projectId": preflight.EXPECTED_FIREBASE_PROJECT_ID,
             "firebaseToolsVersion": preflight.EXPECTED_FIREBASE_TOOLS_VERSION,
+            "firebaseToolsPackageIntegrity": FIREBASE_TOOLS_PACKAGE_INTEGRITY,
             "packageLockSha256": "b" * 64,
             "emulatorJarSha256": jar_digest,
         }
@@ -676,6 +745,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
                     preflight.validate_firebase_cache_provenance(
                         provenance,
                         lockfile_sha256="b" * 64,
+                        expected_firebase_tools_package_integrity=FIREBASE_TOOLS_PACKAGE_INTEGRITY,
                         expected_emulator_jar_sha256=jar_digest,
                         actual_emulator_jar_sha256=actual_jar_digest,
                         actual_provenance_file_sha256=actual_provenance_digest,
@@ -709,10 +779,13 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
             emulator_jar.write_bytes(b"emulator-cache")
             lockfile = root / "services" / "messaging-service" / "firebase" / "package-lock.json"
             jar_digest = preflight.sha256_file(emulator_jar)
+            lock_data = json.loads(lockfile.read_text(encoding="utf-8"))
+            firebase_tools_package_integrity = lock_data["packages"]["node_modules/firebase-tools"]["integrity"]
             (cache_dir / "provenance.json").write_text(
                 json.dumps({
                     "projectId": preflight.EXPECTED_FIREBASE_PROJECT_ID,
                     "firebaseToolsVersion": preflight.EXPECTED_FIREBASE_TOOLS_VERSION,
+                    "firebaseToolsPackageIntegrity": firebase_tools_package_integrity,
                     "packageLockSha256": preflight.sha256_file(lockfile),
                     "emulatorJarSha256": jar_digest,
                 }),

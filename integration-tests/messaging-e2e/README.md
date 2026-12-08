@@ -85,12 +85,16 @@ python3 -m unittest discover -s integration-tests/messaging-e2e -p "test_*.py" -
 ### Stage 1 — Online Pre-Stage Build & Image Pull (Before Entering Isolated Run)
 
 ```bash
-# Verify committed base and build offline Auth+Firestore emulator image from repo root
+# Build the Auth+Firestore emulator image online during pre-stage from the repo root.
+# The image build starts both emulators with the locked CLI; Auth is bundled in that
+# package, while Firestore's downloaded JAR is cached and hashed separately.
 docker build -f integration-tests/messaging-e2e/firebase-emulators.Dockerfile \
   -t tutornet/firebase-emulators:offline-dd668c97 .
 # Pin the locally built emulator by immutable image ID, not by the build tag.
 export FIREBASE_EMULATORS_IMAGE=$(docker image inspect --format '{{.Id}}' tutornet/firebase-emulators:offline-dd668c97)
-# Extract both image-baked files as one fail-fast operation without starting the image.
+# Extract provenance and the Firestore JAR as one fail-fast operation without starting
+# the image. Provenance also records the Firebase CLI package integrity that supplies
+# the Auth emulator; no separate Auth JAR is expected.
 # Keep Stage 1 and Stage 2 in this shell: this fresh private directory is the sole output
 # root for this attempt. mktemp creates it exclusively; errors/collisions abort, never reuse.
 set -eu

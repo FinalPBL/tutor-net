@@ -593,6 +593,7 @@ def validate_emulator_dockerfile(dockerfile_text: str) -> None:
         "COPY services/messaging-service/firebase/package-lock.json",
         "npm ci --ignore-scripts",
         "node /app/node_modules/firebase-tools/lib/bin/firebase.js setup:emulators:firestore",
+        "emulators:exec --only auth,firestore --project demo-tutornet",
         "cloud-firestore-emulator-*.jar",
         "--only\", \"auth,firestore\"",
         "\"demo-tutornet\"",
@@ -605,6 +606,7 @@ def validate_emulator_dockerfile(dockerfile_text: str) -> None:
         "provenance.json",
         "packageLockSha256",
         "emulatorJarSha256",
+        "firebaseToolsPackageIntegrity",
         "WORKDIR /var/run/firebase-work",
         "ENTRYPOINT [\"node\", \"/app/node_modules/firebase-tools/lib/bin/firebase.js\"",
     )
@@ -769,6 +771,7 @@ def validate_firebase_cache_provenance(
     provenance: Mapping[str, Any],
     *,
     lockfile_sha256: str,
+    expected_firebase_tools_package_integrity: str,
     expected_emulator_jar_sha256: str,
     actual_emulator_jar_sha256: str,
     actual_provenance_file_sha256: str,
@@ -776,13 +779,21 @@ def validate_firebase_cache_provenance(
     extracted_from_image_id: str,
     extraction_manifest: Mapping[str, Any],
 ) -> None:
-    """Require both extracted cache files to match one immutable-image extraction."""
+    """Bind the extracted Firestore JAR and bundled Auth CLI package to one immutable image."""
     if provenance.get("projectId") != EXPECTED_FIREBASE_PROJECT_ID:
         raise StageFailure("firebase-cache-provenance", "project-id-mismatch")
     if provenance.get("firebaseToolsVersion") != EXPECTED_FIREBASE_TOOLS_VERSION:
         raise StageFailure("firebase-cache-provenance", "firebase-tools-version-mismatch")
     if provenance.get("packageLockSha256") != lockfile_sha256:
         raise StageFailure("firebase-cache-provenance", "lockfile-digest-mismatch")
+    integrity_pattern = r"sha512-[A-Za-z0-9+/]{86}=="
+    if not re.fullmatch(integrity_pattern, expected_firebase_tools_package_integrity):
+        raise StageFailure("firebase-cache-provenance", "firebase-tools-package-integrity-unknown")
+    cached_integrity = str(provenance.get("firebaseToolsPackageIntegrity", ""))
+    if not re.fullmatch(integrity_pattern, cached_integrity):
+        raise StageFailure("firebase-cache-provenance", "cached-firebase-tools-package-integrity-unknown")
+    if cached_integrity != expected_firebase_tools_package_integrity:
+        raise StageFailure("firebase-cache-provenance", "firebase-tools-package-integrity-mismatch")
     digest_pattern = r"[0-9a-f]{64}"
     if not re.fullmatch(digest_pattern, expected_emulator_jar_sha256):
         raise StageFailure("firebase-cache-provenance", "expected-emulator-jar-digest-unknown")
@@ -838,9 +849,18 @@ def check_firebase_cache_provenance(
     lockfile = repo_root / "services" / "messaging-service" / "firebase" / "package-lock.json"
     if not lockfile.is_file():
         raise StageFailure("firebase-cache-provenance", "source-lockfile-missing")
+    try:
+        lock_data = json.loads(lockfile.read_text(encoding="utf-8"))
+        firebase_tools_lock_entry = lock_data["packages"]["node_modules/firebase-tools"]
+        expected_package_integrity = str(firebase_tools_lock_entry.get("integrity", ""))
+    except (OSError, json.JSONDecodeError, KeyError, TypeError):
+        raise StageFailure("firebase-cache-provenance", "firebase-tools-package-integrity-unknown") from None
+    if firebase_tools_lock_entry.get("version") != EXPECTED_FIREBASE_TOOLS_VERSION:
+        raise StageFailure("firebase-cache-provenance", "firebase-tools-version-mismatch")
     validate_firebase_cache_provenance(
         provenance,
         lockfile_sha256=sha256_file(lockfile),
+        expected_firebase_tools_package_integrity=expected_package_integrity,
         expected_emulator_jar_sha256=expected_jar_digest,
         actual_emulator_jar_sha256=actual_jar_digest,
         actual_provenance_file_sha256=actual_provenance_digest,
@@ -850,6 +870,7 @@ def check_firebase_cache_provenance(
     )
     return {
         "packageLockSha256": provenance["packageLockSha256"],
+        "firebaseToolsPackageIntegrity": provenance["firebaseToolsPackageIntegrity"],
         "emulatorJarSha256": actual_jar_digest,
         "imageId": expected_image_id,
     }
