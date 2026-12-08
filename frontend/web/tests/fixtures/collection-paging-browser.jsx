@@ -148,9 +148,7 @@ async function run() {
   } finally { tokenStore.clear() }
 }
 
-if (window.location.search === '?preview') {
-  createRoot(document.getElementById('app')).render(<RouterProvider router={createMemoryRouter([{ path: '/notifications', element: <NotificationsPage /> }], { initialEntries: ['/notifications'] })} />)
-} else run().then(checks => {
+run().then(checks => {
   const output = document.createElement('pre'); output.id = 'browser-results'; output.textContent = JSON.stringify({ success: true, checks }); document.body.append(output)
 }).catch(error => {
   const output = document.createElement('pre'); output.id = 'browser-results'; output.textContent = JSON.stringify({ success: false, error: error.message }); document.body.append(output)
