@@ -92,8 +92,7 @@ public class OpportunityService implements OpportunityServicePort {
     @Override
     @Transactional(readOnly = true)
     public List<TutoringOpportunity> listOpen(int page, int size) {
-        if (page < 0) throw DomainException.invalid("page", "page must not be negative");
-        if (size < 1 || size > 50) throw DomainException.invalid("size", "size must be between 1 and 50");
+        MarketplacePagination.validate(page, size);
         return opportunities.findOpen(page, size);
     }
 

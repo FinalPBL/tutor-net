@@ -23,6 +23,21 @@ import org.junit.jupiter.api.Test;
 
 class OpportunityServiceValidationTest {
     @Test
+    void capsOpenOpportunityPageAtMarketplaceMaximum() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        OpportunityService service = service(opportunities, mock(ActiveSubjectGradeValidationPort.class));
+
+        assertThat(service.listOpen(10_000, 10)).isEmpty();
+        assertThatThrownBy(() -> service.listOpen(10_001, 10))
+                .isInstanceOf(DomainException.class)
+                .extracting("field")
+                .isEqualTo("page");
+
+        verify(opportunities).findOpen(10_000, 10);
+        verifyNoMoreInteractions(opportunities);
+    }
+
+    @Test
     void validatesSubjectAndGradeBeforeSavingAnOpportunity() {
         OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
         ActiveSubjectGradeValidationPort skill = mock(ActiveSubjectGradeValidationPort.class);
