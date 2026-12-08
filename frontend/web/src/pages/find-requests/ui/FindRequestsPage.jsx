@@ -56,11 +56,12 @@ export function FindRequestsPage() {
   const listRef = useRef(null)
   useLayoutEffect(() => {
     const list = listRef.current
-    list.scrollTop = listPositions.get(listKey) ?? 0
-    return () => { listPositions.set(listKey, list.scrollTop) }
+    if (list) list.scrollTop = listPositions.get(listKey) ?? 0
+    return () => { if (list) listPositions.set(listKey, list.scrollTop) }
   }, [listKey])
   const openDetail = id => {
-    listPositions.set(listKey, listRef.current.scrollTop)
+    const list = listRef.current
+    if (list) listPositions.set(listKey, list.scrollTop)
     navigate(getRequestDetailLocation(id, location.search), { state: { requestsReturnTo: listKey } })
   }
   const [searchParams, setSearchParams] = useSearchParams()
