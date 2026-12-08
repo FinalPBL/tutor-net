@@ -252,7 +252,10 @@ class GatewayConfiguration {
               "X-Trace-Id",
               "X-RateLimit-Limit",
               "X-RateLimit-Remaining",
-              "X-RateLimit-Reset"));
+              "X-RateLimit-Reset",
+              "X-Page",
+              "X-Size",
+              "X-Has-Next"));
       cors.setAllowCredentials(false);
       cors.setMaxAge(600L);
       source.registerCorsConfiguration(route.path(), cors);

@@ -615,6 +615,9 @@ class GatewayTest {
         "https://frontend.test",
         allowed.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
     assertEquals(
+        "X-Page, X-Size, X-Has-Next",
+        allowed.headers().firstValue("Access-Control-Expose-Headers").orElseThrow());
+    assertEquals(
         403,
         get("/api/test", token("cors", "gateway-test"), "Origin", "https://evil.test")
             .statusCode());
