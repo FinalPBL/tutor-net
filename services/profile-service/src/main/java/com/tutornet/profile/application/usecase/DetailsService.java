@@ -51,6 +51,11 @@ public class DetailsService implements com.tutornet.profile.application.port.in.
     }
 
     @Transactional(readOnly = true)
+    public Object list(UUID u, boolean e, UUID id, int page, int size) {
+        return queries.list(u, e, id, page, size);
+    }
+
+    @Transactional(readOnly = true)
     public Object rates(UUID u) {
         return queries.rates(u);
     }
@@ -58,6 +63,11 @@ public class DetailsService implements com.tutornet.profile.application.port.in.
     @Transactional(readOnly = true)
     public Object areas(UUID u) {
         return queries.areas(u);
+    }
+
+    @Transactional(readOnly = true)
+    public Object areas(UUID u, int page, int size) {
+        return queries.areas(u, page, size);
     }
 
     @Transactional

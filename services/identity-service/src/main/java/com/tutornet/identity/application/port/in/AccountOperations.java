@@ -21,7 +21,7 @@ public interface AccountOperations {
 
     void revokeOthers(Caller caller);
 
-    List<SessionView> userSessions(Caller caller, UUID userId);
+    List<SessionView> userSessions(Caller caller, UUID userId, int page, int size);
 
     void revokeUserSession(Caller caller, UUID userId, UUID sessionId, String reason);
 
@@ -41,7 +41,7 @@ public interface AccountOperations {
 
     void changePassword(Caller caller, String currentPassword, String newPassword);
 
-    List<SessionView> sessions(Caller caller);
+    List<SessionView> sessions(Caller caller, int page, int size);
 
     void revokeSession(Caller caller, UUID sessionId);
 
