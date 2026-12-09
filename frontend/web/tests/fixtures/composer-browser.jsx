@@ -3,9 +3,34 @@ import { MemoryRouter } from 'react-router-dom'
 import { Composer } from '@/widgets/home-feed/ui/Composer'
 import { getPostsForFeed } from '@/features/feed'
 import { getVisibleRequests, INITIAL_OPPORTUNITY_FILTERS } from '@/features/opportunity-filter'
+import { api, tokenStore } from '@/shared/api'
 import '@/app/index.css'
 
-const account = { id: 'browser-learner', name: 'Browser Learner', initials: 'BL', roles: ['learner', 'tutor'], location: 'Da Nang' }
+const account = { id: '123e4567-e89b-42d3-a456-426614174000', name: 'Browser Learner', initials: 'BL', roles: ['learner', 'tutor'], location: 'Da Nang' }
+const subject = { id: '123e4567-e89b-42d3-a456-426614174001', name: 'Math' }
+const grade = { id: '123e4567-e89b-42d3-a456-426614174002', name: 'Grade 8' }
+const opportunityId = '123e4567-e89b-42d3-a456-426614174003'
+const token = `fixture.${btoa(JSON.stringify({ sub: account.id }))}.fixture`
+const writes = []
+const unexpectedRequests = []
+localStorage.clear()
+tokenStore.set(token)
+api.defaults.adapter = async config => {
+  const request = `${config.method} ${config.url}`
+  const response = (data, status = 200) => ({ data, status, headers: {}, config })
+  if (request === 'get /api/v1/subjects') return response([subject])
+  if (request === 'get /api/v1/grades') return response([grade])
+  if (request === 'get /api/v1/users/me') return response({ userId: account.id, email: 'learner@example.test', roles: ['LEARNER'] })
+  if (request === 'get /api/v1/profiles/me') return response({ userId: account.id, fullName: account.name })
+  if (request === 'post /api/v1/opportunities' && config.headers.get('Authorization') === `Bearer ${token}`) {
+    const data = JSON.parse(config.data)
+    writes.push(data)
+    const createdAt = '2026-12-09T00:00:00Z'
+    return response({ ...data, id: opportunityId, learnerUserId: account.id, status: 'OPEN', createdAt, updatedAt: createdAt }, 201)
+  }
+  unexpectedRequests.push(request)
+  throw new Error(`Unexpected composer request: ${request}`)
+}
 createRoot(document.getElementById('root')).render(<MemoryRouter><Composer user={account} /></MemoryRouter>)
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 25))
@@ -18,8 +43,10 @@ async function waitFor(read) {
   throw new Error('Timed out waiting for browser state: ' + read.toString())
 }
 const button = label => [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label && !item.closest('dialog:not([open])'))
+const modalButton = label => [...document.querySelectorAll('dialog[open] button')].find(item => item.textContent.trim() === label)
 const assert = (value, message) => { if (!value) throw new Error(message) }
 function setValue(element, value) {
+  assert(element, `Missing form control for value ${value}`)
   const prototype = element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : element instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(prototype, 'value').set.call(element, value)
   element.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }))
@@ -82,21 +109,22 @@ async function run() {
   await waitFor(() => !document.querySelector('dialog[open]'))
   assert(document.activeElement === requestTrigger, 'Closing modal must restore trigger focus')
   requestTrigger.click()
-  await waitFor(() => document.querySelector('#request-subject'))
-  const submit = button('Create request')
+  await waitFor(() => document.querySelector(`#request-subject option[value="${subject.id}"]`))
+  const submit = modalButton('Create request')
   assert(submit.disabled, 'Incomplete request must disable submit')
-  setValue(document.querySelector('#request-subject'), 'math')
-  setValue(document.querySelector('#request-grade'), '8')
-  setValue(document.querySelector('#budget-min'), '150000')
-  setValue(document.querySelector('#budget-max'), '200000')
+  setValue(document.querySelector('#request-subject'), subject.id)
+  setValue(document.querySelector('#request-grade'), grade.id)
+  setValue(document.querySelector('#request-fee'), '150000')
   button('Mon').click()
   button('Evening').click()
-  await waitFor(() => !button('Create request').disabled)
-  button('Create request').click()
-  await waitFor(() => document.querySelector('[role="status"]').textContent.includes('Tutoring request created.'))
-  const requestPost = getPostsForFeed().find(post => post.request?.createdBy === account.id)
-  assert(requestPost && requestPost.request.status === 'OPEN', 'Request must appear in Home')
-  assert(requestPost.request.location === '', 'Location may be empty')
+  await waitFor(() => !submit.disabled)
+  submit.click()
+  await waitFor(() => document.querySelector('[role="status"]')?.textContent.includes('Tutoring request created.'))
+  assert(writes.length === 1 && writes[0].subjectId === subject.id && writes[0].gradeId === grade.id, 'One create uses the selected Skill UUIDs')
+  assert(writes[0].feeAmount === 150000 && writes[0].feeUnit === 'SESSION', 'Create sends one fee per session')
+  assert(!('province' in writes[0]) && !('district' in writes[0]), 'Location may be omitted')
+  const requestPost = getPostsForFeed().find(post => post.request?.id === opportunityId)
+  assert(requestPost?.request.status === 'OPEN' && requestPost.request.learnerUserId === account.id, 'The fixture feed retains the Marketplace ID and owner')
   assert(account.roles.join(',') === 'learner,tutor', 'Creating a request preserves assigned roles')
   const requests = getVisibleRequests(getPostsForFeed().filter(post => post.request), [], INITIAL_OPPORTUNITY_FILTERS)
   assert(requests.some(post => post.request.id === requestPost.request.id), 'Request must appear in Find Requests')
@@ -108,6 +136,7 @@ async function run() {
   await waitFor(() => getPostsForFeed()[0].content === 'Browser study note')
   await waitFor(() => !document.querySelector('textarea'))
   checks.push('social post at feed top and composer reset')
+  assert(unexpectedRequests.length === 0, `Unexpected API calls: ${unexpectedRequests.join(', ')}`)
   return checks
 }
 
@@ -119,6 +148,6 @@ run().then(checks => {
 }).catch(error => {
   const output = document.createElement('pre')
   output.id = 'browser-results'
-  output.textContent = JSON.stringify({ success: false, error: error.message })
+  output.textContent = JSON.stringify({ success: false, error: error.stack })
   document.body.append(output)
 })

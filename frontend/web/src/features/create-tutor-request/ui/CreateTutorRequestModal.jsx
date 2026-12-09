@@ -53,8 +53,8 @@ export function CreateTutorRequestModal({ user, request = null, onClose, onSucce
     setSubmitting(true)
     setError(null)
     try {
-      if (request) await updateTutorRequest(user, request, values)
-      else await createTutorRequest(user, values)
+      if (request) await updateTutorRequest(user, request, values, { catalog })
+      else await createTutorRequest(user, values, { catalog })
       onSuccess(request ? 'Tutoring request updated.' : 'Tutoring request created.')
       onClose()
     } catch (failure) {

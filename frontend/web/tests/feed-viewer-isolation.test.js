@@ -28,6 +28,15 @@ vi.mock('react', async importOriginal => {
       const slot = hookRuntime.slots[index] ?? (hookRuntime.slots[index] = { value: { current: initialValue } })
       return slot.value
     },
+    useMemo(compute, dependencies) {
+      const index = hookRuntime.cursor++
+      const slot = hookRuntime.slots[index] ?? (hookRuntime.slots[index] = {})
+      if (!sameDependencies(slot.dependencies, dependencies)) {
+        slot.value = compute()
+        slot.dependencies = dependencies
+      }
+      return slot.value
+    },
     useCallback(callback, dependencies) {
       const index = hookRuntime.cursor++
       const slot = hookRuntime.slots[index] ?? (hookRuntime.slots[index] = {})
@@ -78,7 +87,7 @@ function renderHook(initialProps) {
     })
   }
 
-  const render = (commit = true) => {
+  const FeedHarness = (commit = true) => {
     hookRuntime.cursor = 0
     hookRuntime.pendingEffects = []
     current = useRemoteFeed(props)
@@ -90,16 +99,16 @@ function renderHook(initialProps) {
     renderQueued = true
     queueMicrotask(() => {
       renderQueued = false
-      if (mounted) render()
+      if (mounted) FeedHarness()
     })
   }
-  render()
+  FeedHarness()
 
   return {
     get current() { return current },
     rerender(nextProps, { commit = true } = {}) {
       props = nextProps
-      render(commit)
+      FeedHarness(commit)
     },
     commitEffects,
     unmount() {
@@ -192,5 +201,25 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     await flushHookUpdates()
     expect(hook.current.status).toBe('ready')
     expect(hook.current.items).toEqual([{ itemId: 'a-1' }])
+  })
+
+  test('hides the prior page immediately when the same viewer changes feed filters', async () => {
+    const first = deferred()
+    const second = deferred()
+    getFeed.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
+    first.resolve({ items: [{ itemId: 'post' }], nextCursor: 'next', hasMore: true })
+    await flushHookUpdates()
+
+    hook.rerender({ itemType: 'TUTORING_OPPORTUNITY', viewerId: 'actor-a' }, { commit: false })
+    expect(hook.current.status).toBe('loading')
+    expect(hook.current.items).toEqual([])
+    hook.current.loadMore()
+    expect(getFeed).toHaveBeenCalledTimes(1)
+
+    hook.commitEffects()
+    second.resolve({ items: [{ itemId: 'opportunity' }], nextCursor: null, hasMore: false })
+    await flushHookUpdates()
+    expect(hook.current.items).toEqual([{ itemId: 'opportunity' }])
   })
 })

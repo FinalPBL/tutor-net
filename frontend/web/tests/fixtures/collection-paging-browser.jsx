@@ -19,6 +19,9 @@ const ids = {
   b: '00000000-0000-4000-8000-000000000002',
   c: '00000000-0000-4000-8000-000000000003',
 }
+// The browser only decodes the subject for session scoping. These tokens are fixture data.
+const accessToken = sub => `eyJhbGciOiJSUzI1NiJ9.${btoa(JSON.stringify({ sub })).replace(/=+$/, '')}.fixture`
+const actorTokens = new Map(Object.values(ids).map(id => [accessToken(id), id]))
 const notification = (id, readAt = null) => ({ id, type: 'NEW_MESSAGE', readAt, createdAt: '2026-12-01T00:00:00Z', data: { conversationId: id } })
 const conversation = (id, peerUserId) => ({ id, peerUserId, createdAt: '2026-12-01T00:00:00Z' })
 const pageZeroConversations = Array.from({ length: 20 }, (_, index) => conversation(
@@ -50,23 +53,24 @@ function installApiMocks() {
     if (path === '/api/v1/notifications/unread-count') return { data: { count: 7 } }
     if (path === '/api/v1/conversations') {
       if (config.signal?.aborted) throw new DOMException('Aborted', 'AbortError')
-      const actor = tokenStore.access
+      const actor = actorTokens.get(tokenStore.access)
       calls.push({ actor, page })
-      if (actor === 'actor-a' && page === 0) return { data: pageZeroConversations }
-      if (actor === 'actor-a' && page === 1) {
+      if (actor === ids.a && page === 0) return { data: pageZeroConversations }
+      if (actor === ids.a && page === 1) {
         const pending = deferred()
         rows.push({ actor, page, pending, signal: config.signal })
         return pending.promise
       }
-      if (actor === 'actor-b' && page === 0) return { data: [conversation(ids.c, ids.a)] }
-      if (actor === 'actor-b' && page === 1) return { data: [] }
+      if (actor === ids.b && page === 0) return { data: [conversation(ids.c, ids.a)] }
+      if (actor === ids.b && page === 1) return { data: [] }
     }
-    if (path === '/api/v1/chat-token') return { data: { token: tokenStore.access === 'actor-a' ? 'firebase-actor-a' : 'firebase-actor-b' } }
     return failClosed('get', path)
   }
-  api.post = async (path) => path === '/api/v1/chat-token'
-    ? { data: { token: `firebase-${tokenStore.access}` } }
-    : failClosed('post', path)
+  api.post = async path => {
+    const actor = actorTokens.get(tokenStore.access)
+    if (path === '/api/v1/chat-token' && actor) return { data: { token: `firebase-${actor}` } }
+    return failClosed('post', path)
+  }
   for (const method of ['put', 'patch', 'delete', 'head', 'options']) {
     api[method] = async path => failClosed(method, path)
   }
@@ -108,7 +112,7 @@ async function assertApiMocksFailClosed() {
 async function notificationsScenario() {
   const mocks = installApiMocks()
   mocks.failNextNotificationPage()
-  tokenStore.set('notifications-actor')
+  tokenStore.set(accessToken(ids.c))
   resetNotifications()
   resetConversations()
   const { root, router } = await mount('/notifications')
@@ -122,6 +126,7 @@ async function notificationsScenario() {
   assert(!document.querySelector('[role="alert"]')?.textContent.includes('Notifications are temporarily unavailable.'), 'Successful retry clears the notification load error')
   assert(getNotifications().length === 20, 'Notifications page renders page zero')
   assert(getNotificationUnreadCountState().count === 7, 'Unread count comes from its separate endpoint')
+  assert(getNotificationUnreadCountState().actorId === ids.c, 'Unread count is scoped to the session subject')
   const more = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Load more')
   assert(more, 'Notifications exposes load more')
   more.click()
@@ -134,23 +139,25 @@ async function notificationsScenario() {
 
 async function messagingScenario() {
   const mocks = installApiMocks()
-  tokenStore.set('actor-a')
+  tokenStore.set(accessToken(ids.a))
   resetConversations(); resetMessagingView()
   const { root, router } = await mount('/messaging')
   await pause(350)
   assert(router.state.location.pathname === '/messaging', 'Production protected Messaging route accepts the authenticated fixture session')
-  assert(mocks.calls.some(item => item.actor === 'actor-a' && item.page === 0), 'Messaging requests page-zero conversations')
-  assert(mocks.calls.some(item => item.actor === 'actor-a' && item.page === 1), 'Messaging drains page-one conversations')
-  const firstPending = mocks.rows.find(item => item.actor === 'actor-a' && item.page === 1)
+  assert(mocks.calls.some(item => item.actor === ids.a && item.page === 0), 'Messaging requests page-zero conversations')
+  assert(mocks.calls.some(item => item.actor === ids.a && item.page === 1), 'Messaging drains page-one conversations')
+  const firstPending = mocks.rows.find(item => item.actor === ids.a && item.page === 1)
   assert(firstPending, 'Messaging requests page one')
 
-  tokenStore.set('actor-b')
+  tokenStore.set(accessToken(ids.b))
   await pause(350)
   assert(getConversations().length === 1 && getConversations()[0].id === ids.c, 'Actor switch replaces conversation store with the new session')
   firstPending.pending.resolve({ data: [pageZeroConversations[19], conversation(ids.b, ids.c)] })
   await pause(250)
   assert(!getConversations().some(item => item.id === ids.b), 'Late page from prior actor cannot overwrite current conversations')
-  assert(document.body.textContent.includes('TutorNET member'), 'Messaging page remains mounted after actor switch')
+  assert(firstPending.signal.aborted, 'Actor switch aborts the previous conversation request')
+  const rendered = document.querySelectorAll('.messaging-conversation')
+  assert(rendered.length === 1 && rendered[0].textContent.includes('TutorNET member'), 'Mounted Messaging renders the current actor conversation after the late response')
   root.unmount(); router.dispose(); tokenStore.clear(); mocks.restore()
 }
 
