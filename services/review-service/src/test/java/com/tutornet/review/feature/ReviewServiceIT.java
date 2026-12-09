@@ -29,7 +29,8 @@ import org.testcontainers.junit.jupiter.*;
 @Testcontainers(disabledWithoutDocker = true)
 class ReviewServiceIT {
     @Container
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine")
+            .withLabel("ao.session", System.getenv().getOrDefault("AO_SESSION_ID", "local-review-tests"));
 
     static final UUID LEARNER = UUID.randomUUID(), TUTOR = UUID.randomUUID();
 
@@ -198,6 +199,44 @@ class ReviewServiceIT {
         } finally {
             jdbc.execute("ALTER TABLE platform_outbox_event DROP CONSTRAINT reject_test_event");
         }
+    }
+
+    @Test
+    void listPageUsesStableIdOrderAndCompleteTutorScopedPages() {
+        var at = java.sql.Timestamp.from(java.time.Instant.parse("2026-01-01T00:00:00Z"));
+        var otherTutor = new UUID(TUTOR.getMostSignificantBits(), TUTOR.getLeastSignificantBits() ^ 1);
+        if (otherTutor.equals(LEARNER)) otherTutor = new UUID(TUTOR.getMostSignificantBits(), TUTOR.getLeastSignificantBits() ^ 2);
+        var ids = List.of(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3), new UUID(0, 4), new UUID(0, 5));
+        String insert = "INSERT INTO reviews "
+                + "(id, learning_relationship_id, learner_user_id, tutor_user_id, rating, comment, status, created_at, updated_at) "
+                + "VALUES (?, ?, ?, ?, 5, NULL, 'VISIBLE', ?, ?)";
+
+        for (int index : List.of(1, 4, 0, 3, 2)) {
+            jdbc.update(insert, ids.get(index), new UUID(0, 101 + index), LEARNER, TUTOR, at, at);
+        }
+        jdbc.update(insert, new UUID(0, 9), new UUID(0, 109), LEARNER, otherTutor, at, at);
+
+        var first = service.listPage(TUTOR, 0, 2);
+        var second = service.listPage(TUTOR, 1, 2);
+        var last = service.listPage(TUTOR, 2, 2);
+        var empty = service.listPage(TUTOR, 3, 2);
+
+        assertThat(first.items()).extracting(Review::id).containsExactly(ids.get(4), ids.get(3));
+        assertThat(second.items()).extracting(Review::id).containsExactly(ids.get(2), ids.get(1));
+        assertThat(last.items()).extracting(Review::id).containsExactly(ids.get(0));
+        assertThat(empty.items()).isEmpty();
+        assertThat(first.hasNext()).isTrue();
+        assertThat(second.hasNext()).isTrue();
+        assertThat(last.hasNext()).isFalse();
+        assertThat(empty.hasNext()).isFalse();
+
+        var allIds = java.util.stream.Stream.of(first, second, last)
+                .flatMap(page -> page.items().stream())
+                .map(Review::id)
+                .toList();
+        assertThat(allIds).containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1), ids.get(0))
+                .doesNotHaveDuplicates();
+        assertThat(allIds).doesNotContain(new UUID(0, 9));
     }
 
     @org.springframework.beans.factory.annotation.Value("${local.server.port}")
