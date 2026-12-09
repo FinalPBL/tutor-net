@@ -17,6 +17,7 @@ import com.tutornet.profile.domain.shared.Values.*;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 class ProfileUseCaseTest {
     ProfileRepository repo = mock(ProfileRepository.class);
@@ -40,6 +41,7 @@ class ProfileUseCaseTest {
     @Test
     void pendingProfileCanBeCompletedByOwnerFullNamePatch() {
         var p = Profile.provision(UUID.randomUUID(), user, null, Instant.now(), UUID::randomUUID);
+        p = Profile.restore(p.snapshot(), UUID::randomUUID);
         when(repo.lock(user)).thenReturn(p);
         when(queries.mine(user, access("TUTOR"))).thenReturn(null);
 
@@ -55,7 +57,7 @@ class ProfileUseCaseTest {
 
         assertThat(p.snapshot().fullName()).isEqualTo("Completed Name");
         verify(repo).save(p);
-        verify(journal).append(new ProfileChanged(user, ProfileChanged.Kind.PROFILE));
+        assertProfileChanged(user, p, "Completed Name");
     }
 
     @Test
@@ -72,7 +74,7 @@ class ProfileUseCaseTest {
                         PatchField.absent()),
                 access("TUTOR"));
         assertThat(p.snapshot().bio()).isEqualTo("bio");
-        verify(journal).append(new ProfileChanged(user, ProfileChanged.Kind.PROFILE));
+        assertProfileChanged(user, p, "A");
         reset(journal);
         p = Profile.restore(p.snapshot(), UUID::randomUUID);
         when(repo.lock(user)).thenReturn(p);
@@ -86,7 +88,7 @@ class ProfileUseCaseTest {
                         PatchField.absent()),
                 access("TUTOR"));
         assertThat(p.snapshot().bio()).isNull();
-        verify(journal).append(new ProfileChanged(user, ProfileChanged.Kind.PROFILE));
+        assertProfileChanged(user, p, "A");
     }
 
     @Test
@@ -114,5 +116,17 @@ class ProfileUseCaseTest {
         assertThatThrownBy(() -> service.patch(user, c, access("TUTOR"))).isInstanceOf(DomainException.class);
         verify(repo, never()).save(any());
         verifyNoInteractions(journal);
+    }
+
+    private void assertProfileChanged(UUID userId, Profile profile, String displayName) {
+        var event = ArgumentCaptor.forClass(ProfileChanged.class);
+        verify(journal).append(event.capture());
+        assertThat(event.getValue())
+                .isEqualTo(new ProfileChanged(
+                        userId,
+                        ProfileChanged.Kind.PROFILE,
+                        displayName,
+                        null,
+                        profile.snapshot().updatedAt()));
     }
 }

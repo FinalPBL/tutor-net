@@ -1,5 +1,6 @@
 package com.tutornet.review.platform.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -25,6 +27,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.context.WebApplicationContext;
 
 @SpringBootTest(
@@ -66,6 +69,9 @@ class SecurityHeaderAndAuthTest {
     @Autowired
     private WebApplicationContext context;
 
+    @Autowired
+    private CorsConfigurationSource corsConfigurationSource;
+
     private MockMvc mockMvc;
 
     @BeforeEach
@@ -87,5 +93,12 @@ class SecurityHeaderAndAuthTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
                 .andExpect(jsonPath("$.timestamp").exists())
                 .andExpect(jsonPath("$.requestId").exists());
+    }
+
+    @Test
+    void corsExposesReviewPaginationHeadersToBrowserClients() {
+        var cors = corsConfigurationSource.getCorsConfiguration(new MockHttpServletRequest());
+
+        assertThat(cors.getExposedHeaders()).contains("X-Page", "X-Size", "X-Has-Next");
     }
 }

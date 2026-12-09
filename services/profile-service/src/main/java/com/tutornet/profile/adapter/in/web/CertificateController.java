@@ -32,8 +32,11 @@ public class CertificateController {
     }
 
     @GetMapping("/api/v1/profiles/me/tutor/certificates")
-    public Object list(@AuthenticationPrincipal Jwt jwt) {
-        return files.certificates(owner(jwt), null);
+    public Object list(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return files.certificates(owner(jwt), null, page, size);
     }
 
     @GetMapping("/api/v1/profiles/me/tutor/certificates/{id}")

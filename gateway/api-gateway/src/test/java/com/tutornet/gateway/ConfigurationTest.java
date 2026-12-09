@@ -10,21 +10,113 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.ConfigurationPropertiesBindException;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.core.env.PropertiesPropertySource;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
+  @Test
+  void corsExposesPaginationHeadersToConfiguredOriginsWithoutApplicationContext() {
+    var settings =
+        new GatewaySettings(
+            "https://issuer.invalid",
+            "https://issuer.invalid/jwks",
+            null,
+            "api",
+            "x".repeat(32),
+            List.of("https://frontend.test"),
+            List.of(
+                new GatewaySettings.Route(
+                    "profile",
+                    "/api/test",
+                    List.of("GET"),
+                    URI.create("http://profile-service.tutornet-staging.svc.cluster.local:8080"),
+                    false,
+                    false,
+                    null,
+                    30,
+                    60000)));
+
+    UrlBasedCorsConfigurationSource source = new GatewayConfiguration().corsSource(settings);
+    CorsConfiguration cors = source.getCorsConfiguration(MockServerWebExchange.from(
+        MockServerHttpRequest.get("/api/test").header("Origin", "https://frontend.test").build()));
+
+    assertNotNull(cors);
+    assertEquals(List.of("https://frontend.test"), cors.getAllowedOrigins());
+    assertTrue(cors.getExposedHeaders().containsAll(List.of("X-Page", "X-Size", "X-Has-Next")));
+  }
+
+  @Test
+  void sixSchedulingAndSocialGraphReadRoutesUseApprovedProtectedPolicy() throws Exception {
+    var environment = new StandardEnvironment();
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-routes", yaml.getObject()));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var expected =
+        Map.of(
+            "scheduling-tutor-availability",
+            List.of(
+                "/api/v1/tutors/{tutorUserId}/availability",
+                "scheduling-service"),
+            "scheduling-sessions",
+            List.of("/api/v1/sessions", "scheduling-service"),
+            "scheduling-session-detail",
+            List.of("/api/v1/sessions/{sessionId}", "scheduling-service"),
+            "social-graph-followers",
+            List.of("/api/v1/me/followers", "social-graph-service"),
+            "social-graph-following",
+            List.of("/api/v1/me/following", "social-graph-service"),
+            "social-graph-connections",
+            List.of("/api/v1/me/connections", "social-graph-service"));
+
+    assertEquals(
+        expected.keySet(),
+        settings.routes().stream()
+            .map(GatewaySettings.Route::id)
+            .collect(java.util.stream.Collectors.toSet()));
+    for (var route : settings.routes()) {
+      assertEquals(expected.get(route.id()).get(0), route.path());
+      assertEquals(List.of("GET"), route.methods());
+      assertEquals(
+          "http://"
+              + expected.get(route.id()).get(1)
+              + ".tutornet-staging.svc.cluster.local:8080",
+          route.target().toString());
+      assertFalse(route.publicRoute(), route.id());
+      assertTrue(route.relayToken(), route.id());
+      assertNull(route.role(), route.id());
+      assertEquals(60, route.limit(), route.id());
+      assertEquals(60000, route.windowMs(), route.id());
+    }
+  }
+
   @Test
   void overlappingPublicAndProtectedRoutesAreRejected() {
     var base =

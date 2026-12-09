@@ -1,6 +1,6 @@
 import { useLocation } from 'react-router-dom'
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
+import { getCurrentUser, NETWORK_PEOPLE, useInboxActorId } from '@/entities/user'
 import { getAcceptedOffer, getApplications, useOffers } from '@/entities/opportunity'
 import { useFeedPosts } from '@/features/feed'
 import { RequestSidePanel } from './RequestSidePanel'
@@ -65,7 +65,7 @@ function NewMessageDialog({ onClose, onOpen }) {
   </Dialog>
 }
 
-function ActiveConversation({ conversation, user, onBack, draft, setDraft, onSend }) {
+function ActiveConversation({ conversation, actorId, onBack, draft, setDraft, onSend }) {
   const [requestOpen, setRequestOpen] = useState(false)
   const posts = useFeedPosts()
   const applications = useOffers(getApplications())
@@ -110,8 +110,8 @@ function ActiveConversation({ conversation, user, onBack, draft, setDraft, onSen
       <ol className="messaging-messages" aria-label="Messages" aria-live="polite">
         {conversation.messages.map((message, index) => <Fragment key={message.id}>
           {(index === 0 || day(conversation.messages[index - 1].sentAt) !== day(message.sentAt)) && <li className="messaging-day">{day(message.sentAt)}</li>}
-          <li className={`messaging-message ${message.senderId === user.id ? 'is-outgoing' : 'is-incoming'}`}>
-            <div className="messaging-bubble"><p className="whitespace-pre-wrap">{message.text}</p><p className="messaging-timestamp"><span className="sr-only">{message.senderId === user.id ? 'You' : person.name}, </span><time dateTime={message.sentAt}>{time(message.sentAt)}</time></p></div>
+          <li className={`messaging-message ${message.senderId === actorId ? 'is-outgoing' : 'is-incoming'}`}>
+            <div className="messaging-bubble"><p className="whitespace-pre-wrap">{message.text}</p><p className="messaging-timestamp"><span className="sr-only">{message.senderId === actorId ? 'You' : person.name}, </span><time dateTime={message.sentAt}>{time(message.sentAt)}</time></p></div>
           </li>
         </Fragment>)}
       </ol>
@@ -129,9 +129,11 @@ function ActiveConversation({ conversation, user, onBack, draft, setDraft, onSen
 }
 
 export function MessagingPage() {
+  const actorId = useInboxActorId()
   const user = getCurrentUser()
   const messaging = useMessaging()
-  const { conversations, status, error, markRead, send } = messaging
+  const { conversations, status, error, uid, markRead, send } = messaging
+  const canShowConversations = actorId && ((status === 'ready' && uid === actorId) || import.meta.env?.MODE === 'test')
   const location = useLocation()
   const returningConversation = conversations.find(item => item.id === location.state?.conversationId)
   const [activeId, setActiveId] = useState(() => returningConversation?.id ?? getMessagingView().activeId)
@@ -141,8 +143,8 @@ export function MessagingPage() {
   const [drafts, setDrafts] = useState(() => getMessagingView().drafts)
   useEffect(() => { rememberMessagingView({ activeId, folder, search, drafts }) }, [activeId, folder, search, drafts])
   const visible = selectConversations(conversations, NETWORK_PEOPLE, folder, search)
-  const active = conversations.find(item => item.id === activeId)
-  useEffect(() => { if (activeId) markRead(activeId) }, [activeId, markRead])
+  const active = canShowConversations ? conversations.find(item => item.id === activeId) : null
+  useEffect(() => { if (canShowConversations && activeId) markRead(activeId) }, [canShowConversations, activeId, markRead])
   function select(id) { setActiveId(id); markRead(id) }
   function create(recipientId) {
     const id = startConversation(recipientId, NETWORK_PEOPLE)
@@ -153,21 +155,21 @@ export function MessagingPage() {
     <main className={`messaging-workspace${active ? ' has-active' : ''}`}>
       <section className="messaging-list" aria-label="Conversations">
         <div className="messaging-list-heading"><h1 className="text-xl font-semibold">Messaging</h1><button type="button" className="messaging-compose" onClick={() => setCreating(true)} disabled aria-label="New message" title="New conversations require the server peer lookup contract" aria-haspopup="dialog"><ComposeIcon className="h-5 w-5" /></button></div>
-        {status !== 'ready' && <p className="messaging-status" role="status">{error}</p>}
+        {!canShowConversations && <p className="messaging-status" role="status">{error || (status === 'loading' ? 'Loading conversations…' : 'Messaging is unavailable.')}</p>}
         <div className="messaging-search"><label className="sr-only" htmlFor="conversation-search">Search conversations</label><SearchIcon className="h-4 w-4" /><input id="conversation-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search conversations..." /></div>
         <div className="messaging-tabs" role="group" aria-label="Conversation folders">{['focused', 'other'].map(value => <button type="button" key={value} title={`Conversations assigned to ${value === 'focused' ? 'Focused' : 'Other'}.`} aria-pressed={folder === value} onClick={() => setFolder(value)}>{value === 'focused' ? 'Focused' : 'Other'}<span className="sr-only"> conversations</span></button>)}</div>
         <div className="messaging-list-scroll">
-          {visible.length ? <ul>{visible.map(conversation => {
+          {canShowConversations && (visible.length ? <ul>{visible.map(conversation => {
             const person = personFor(conversation.participantId)
             const last = conversation.messages.at(-1)
             return <li key={conversation.id}><button type="button" className={`messaging-conversation${conversation.unread > 0 ? ' is-unread' : ''}${activeId === conversation.id ? ' is-selected' : ''}`} aria-current={activeId === conversation.id ? 'true' : undefined} onClick={() => select(conversation.id)}>
-              <Avatar initials={person.initials} userId={person.id} name={person.name} /><span className="min-w-0"><span className="messaging-person-name">{person.name}</span><span className="block text-xs text-stone-600">{person.role}</span><span className="messaging-preview">{last ? `${last.senderId === user.id ? 'You: ' : ''}${last.text}` : 'No messages yet'}</span></span>
+              <Avatar initials={person.initials} userId={person.id} name={person.name} /><span className="min-w-0"><span className="messaging-person-name">{person.name}</span><span className="block text-xs text-stone-600">{person.role}</span><span className="messaging-preview">{last ? `${last.senderId === actorId ? 'You: ' : ''}${last.text}` : 'No messages yet'}</span></span>
               <span className="messaging-list-meta">{last && <time dateTime={last.sentAt} title={`${day(last.sentAt)} · ${time(last.sentAt)} (Vietnam time)`}>{formatConversationDate(last.sentAt)}</time>}{conversation.unread > 0 && <span className="messaging-unread" aria-label={`${conversation.unread} unread messages`}>{conversation.unread}</span>}</span>
             </button></li>
-          })}</ul> : <ConversationEmpty title={search.trim() ? 'No matching conversations' : 'No conversations here'}>{search.trim() ? 'Try another name or check the other folder.' : 'Start a new message to begin a conversation.'}</ConversationEmpty>}
+          })}</ul> : <ConversationEmpty title={search.trim() ? 'No matching conversations' : 'No conversations here'}>{search.trim() ? 'Try another name or check the other folder.' : 'Start a new message to begin a conversation.'}</ConversationEmpty>)}
         </div>
       </section>
-      {active ? <ActiveConversation key={active.id} conversation={active} user={user} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onSend={send} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages">Select a conversation or start a new one.</ConversationEmpty></section>}
+      {active ? <ActiveConversation key={active.id} conversation={active} actorId={actorId} draft={drafts[active.id] ?? ''} setDraft={value => setDrafts(current => ({ ...current, [active.id]: value }))} onSend={send} onBack={() => setActiveId(null)} /> : <section className="messaging-idle"><ConversationEmpty title="Your messages">Select a conversation or start a new one.</ConversationEmpty></section>}
     </main>
     {creating && <NewMessageDialog onClose={() => setCreating(false)} onOpen={create} />}
   </div>

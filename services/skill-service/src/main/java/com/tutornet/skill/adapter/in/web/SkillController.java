@@ -48,12 +48,14 @@ public class SkillController {
     @GetMapping
     public ResponseEntity<List<SkillDto.SkillResponse>> getSkills(
             @RequestParam(required = false) UUID subjectId,
-            @RequestParam(required = false, defaultValue = "false") boolean activeOnly) {
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         List<Skill> skills;
         if (subjectId != null) {
-            skills = skillService.getSkillsBySubject(subjectId, activeOnly);
+            skills = skillService.getSkillsBySubject(subjectId, activeOnly, page, size);
         } else {
-            skills = skillService.getSkills(activeOnly);
+            skills = skillService.getSkills(activeOnly, page, size);
         }
         List<SkillDto.SkillResponse> responses =
                 skills.stream().map(SkillDto.SkillResponse::from).toList();

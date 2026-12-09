@@ -41,6 +41,31 @@ class AccountUseCaseTest {
     }
 
     @Test
+    void ownSessionListValidatesAndForwardsTheBoundedPage() {
+        actor("LEARNER");
+        when(store.sessions(caller.userId(), caller.sessionId(), clock.instant(), 2, 50))
+                .thenReturn(List.of());
+
+        assertThat(use.sessions(caller, 2, 50)).isEmpty();
+        verify(store).sessions(caller.userId(), caller.sessionId(), clock.instant(), 2, 50);
+        assertThatThrownBy(() -> use.sessions(caller, -1, 20)).isInstanceOf(AccountFailure.class);
+        assertThatThrownBy(() -> use.sessions(caller, 0, 101)).isInstanceOf(AccountFailure.class);
+    }
+
+    @Test
+    void ownSessionDetailUsesDirectOwnedActiveSessionLookup() {
+        actor("LEARNER");
+        UUID sessionId = UUID.randomUUID();
+        SessionView expected = new SessionView(sessionId, clock.instant(), clock.instant(), clock.instant(), false);
+        when(store.session(caller.userId(), sessionId, caller.sessionId(), clock.instant()))
+                .thenReturn(Optional.of(expected));
+
+        assertThat(use.session(caller, sessionId)).isEqualTo(expected);
+        verify(store).session(caller.userId(), sessionId, caller.sessionId(), clock.instant());
+        verify(store, never()).sessions(any(), any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
     void permissionChangesKeepSessionsAndSerializeAdministrators() {
         actor("ADMIN");
         when(store.roles()).thenReturn(List.of(new RoleView("TUTOR", "Tutor")));

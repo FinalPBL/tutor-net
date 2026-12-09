@@ -98,12 +98,14 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
   let disposed = false
   let signedIn = false
   let uid = null
+  const conversationsController = new AbortController()
   const latestIncomingMessageIds = new Map()
   const markedReadGenerations = new Map()
   const unsubscribeListeners = []
   const dispose = () => {
     if (disposed) return
     disposed = true
+    conversationsController.abort()
     unsubscribeListeners.splice(0).forEach(unsubscribe => unsubscribe())
     if (signedIn || auth.currentUser) void signOut(auth).catch(() => {})
   }
@@ -111,7 +113,7 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
   const isCurrentSession = () => !disposed && tokenStore.epoch === sessionEpoch && Boolean(tokenStore.access)
 
   try {
-    const [conversations, customToken] = await Promise.all([listConversations(), getChatToken()])
+    const [conversations, customToken] = await Promise.all([listConversations({ signal: conversationsController.signal }), getChatToken()])
     if (!isCurrentSession()) {
       cleanupSession()
       return { conversations: [], uid: null, markRead: async () => {}, dispose: cleanupSession }

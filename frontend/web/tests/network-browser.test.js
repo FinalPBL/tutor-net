@@ -11,6 +11,7 @@ test.skipIf(!env.CHROME_BIN)('Chrome exercises My Network at four responsive wid
   const directory = mkdtempSync(join(tmpdir(), 'tutornet-network-'))
   try {
     await build({
+      mode: 'test',
       configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
       logLevel: 'error',
       define: { 'process.env.NODE_ENV': JSON.stringify('development') },

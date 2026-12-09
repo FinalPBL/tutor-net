@@ -33,14 +33,18 @@ const SORT_OPTIONS = [
 function RemoteSearchResults({ result }) {
   if (result.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading opportunities…</p></Card>
   if (result.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Opportunity search is unavailable right now. Please try again later.</p></Card>
-  if (!result.items.length) return <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
-  return <div className="space-y-3">{result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
+  return <div className="space-y-3">{!result.items.length
+    ? <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
+    : result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
     <h2 className="font-semibold text-stone-900">{item.title || 'Untitled opportunity'}</h2>
     <p className="mt-1 text-xs text-stone-500">Status: {item.status ?? 'unavailable'}</p>
     <p className="mt-1 text-sm text-stone-700">Subject {item.subjectId ?? 'unavailable'} · Grade {item.gradeId ?? 'unavailable'}</p>
     {Array.isArray(item.areaIds) && <p className="mt-1 text-xs text-stone-500">Areas: {item.areaIds.join(', ') || 'none published'}</p>}
     {Array.isArray(item.modes) && <p className="mt-1 text-xs text-stone-500">Modes: {item.modes.join(', ') || 'none published'}</p>}
-  </Card>)}</div>
+  </Card>)}
+    {result.loadMoreError && <Card><p role="alert" className="text-sm text-red-700">More opportunities could not be loaded.</p></Card>}
+    {result.hasNext && <PillButton className="w-full" disabled={result.isLoadingMore} onClick={result.loadMore}>{result.isLoadingMore ? 'Loading…' : 'Load more'}</PillButton>}
+  </div>
 }
 
 export function FindRequestsPage() {
@@ -52,11 +56,12 @@ export function FindRequestsPage() {
   const listRef = useRef(null)
   useLayoutEffect(() => {
     const list = listRef.current
-    list.scrollTop = listPositions.get(listKey) ?? 0
-    return () => { listPositions.set(listKey, list.scrollTop) }
+    if (list) list.scrollTop = listPositions.get(listKey) ?? 0
+    return () => { if (list) listPositions.set(listKey, list.scrollTop) }
   }, [listKey])
   const openDetail = id => {
-    listPositions.set(listKey, listRef.current.scrollTop)
+    const list = listRef.current
+    if (list) listPositions.set(listKey, list.scrollTop)
     navigate(getRequestDetailLocation(id, location.search), { state: { requestsReturnTo: listKey } })
   }
   const [searchParams, setSearchParams] = useSearchParams()

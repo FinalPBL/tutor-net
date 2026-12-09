@@ -11,6 +11,7 @@ test.skipIf(!env.CHROME_BIN)('sidebar active styling follows browser back and fo
   const directory = mkdtempSync(join(tmpdir(), 'tutornet-email-verification-'))
   try {
     await build({
+      mode: 'test',
       configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
       logLevel: 'error',
       define: { 'process.env.NODE_ENV': JSON.stringify('development'), 'import.meta.env.DEV': 'true' },
@@ -33,7 +34,7 @@ test.skipIf(!env.CHROME_BIN)('sidebar active styling follows browser back and fo
     expect(match, output.slice(0, 3000)).not.toBeNull()
     const result = JSON.parse(match[1].replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&'))
     expect(result, result.error).toMatchObject({ success: true })
-    expect(result.checks).toEqual([390, 768, 1440])
+    expect(result.checks).toEqual([390, 640, 768, 1440])
   } finally {
     rmSync(directory, { force: true, recursive: true })
   }

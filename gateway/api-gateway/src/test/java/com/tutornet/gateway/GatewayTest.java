@@ -18,6 +18,7 @@ import org.junit.jupiter.api.*;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
@@ -173,8 +174,15 @@ class GatewayTest {
     app =
         new SpringApplicationBuilder(GatewayApplication.class)
             .profiles("local-test")
-            .properties(
-                Map.ofEntries(
+            .initializers(
+                context ->
+                    context
+                        .getEnvironment()
+                        .getPropertySources()
+                        .addFirst(
+                            new MapPropertySource(
+                                "gateway-test",
+                                Map.ofEntries(
                     Map.entry("server.port", "0"),
                     Map.entry("spring.data.redis.host", redis.getHost()),
                     Map.entry("spring.data.redis.port", redis.getMappedPort(6379).toString()),
@@ -225,15 +233,15 @@ class GatewayTest {
                     Map.entry("gateway.routes[11].target", "http://127.0.0.1:1"),
                     Map.entry("gateway.routes[11].limit", "10"),
                     Map.entry("gateway.routes[11].window-ms", "1000"),
-                    Map.entry("gateway.routes[12].id", "messaging-send-message"),
+                    Map.entry("gateway.routes[14].id", "messaging-send-message"),
                     Map.entry(
-                        "gateway.routes[12].path",
+                        "gateway.routes[14].path",
                         "/api/v1/conversations/{conversationId}/messages"),
-                    Map.entry("gateway.routes[12].methods[0]", "POST"),
-                    Map.entry("gateway.routes[12].target", "http://127.0.0.1:" + backend.port()),
-                    Map.entry("gateway.routes[12].relay-token", "true"),
-                    Map.entry("gateway.routes[12].limit", "10"),
-                    Map.entry("gateway.routes[12].window-ms", "1000"),
+                    Map.entry("gateway.routes[14].methods[0]", "POST"),
+                    Map.entry("gateway.routes[14].target", "http://127.0.0.1:" + backend.port()),
+                    Map.entry("gateway.routes[14].relay-token", "true"),
+                    Map.entry("gateway.routes[14].limit", "10"),
+                    Map.entry("gateway.routes[14].window-ms", "1000"),
                     Map.entry("gateway.routes[2].id", "relay"),
                     Map.entry("gateway.routes[2].path", "/api/relay"),
                     Map.entry("gateway.routes[2].methods[0]", "GET"),
@@ -288,7 +296,7 @@ class GatewayTest {
                     Map.entry("gateway.routes[13].limit", "30"),
                     Map.entry("gateway.routes[13].window-ms", "60000"),
                     Map.entry("management.tracing.export.enabled", "false"),
-                    Map.entry("logging.level.root", "INFO")))
+                    Map.entry("logging.level.root", "INFO")))))
             .run();
     port = ((WebServerApplicationContext) app).getWebServer().getPort();
   }
@@ -614,6 +622,9 @@ class GatewayTest {
     assertEquals(
         "https://frontend.test",
         allowed.headers().firstValue("Access-Control-Allow-Origin").orElseThrow());
+    assertEquals(
+        "X-Request-Id, X-Correlation-Id, Retry-After, X-Trace-Id, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset, X-Page, X-Size, X-Has-Next",
+        allowed.headers().firstValue("Access-Control-Expose-Headers").orElseThrow());
     assertEquals(
         403,
         get("/api/test", token("cors", "gateway-test"), "Origin", "https://evil.test")

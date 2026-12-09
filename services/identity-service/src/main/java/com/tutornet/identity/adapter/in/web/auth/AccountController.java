@@ -41,8 +41,11 @@ public class AccountController {
     }
 
     @GetMapping("/api/v1/users/me/sessions")
-    public List<SessionView> sessions(@AuthenticationPrincipal Jwt jwt) {
-        return accounts.sessions(caller(jwt));
+    public List<SessionView> sessions(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return accounts.sessions(caller(jwt), page, size);
     }
 
     @DeleteMapping("/api/v1/users/me/sessions/{sessionId}")
@@ -142,8 +145,12 @@ public class AccountController {
     }
 
     @GetMapping("/api/v1/admin/users/{userId}/sessions")
-    public List<SessionView> userSessions(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
-        return accounts.userSessions(caller(jwt), userId);
+    public List<SessionView> userSessions(
+            @AuthenticationPrincipal Jwt jwt,
+            @PathVariable UUID userId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return accounts.userSessions(caller(jwt), userId, page, size);
     }
 
     @DeleteMapping("/api/v1/admin/users/{userId}/sessions/{sessionId}")

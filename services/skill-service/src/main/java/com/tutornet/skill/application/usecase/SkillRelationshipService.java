@@ -70,9 +70,10 @@ public class SkillRelationshipService implements SkillRelationshipServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<SkillRelationship> findForSkill(UUID skillId) {
+    public List<SkillRelationship> findForSkill(UUID skillId, int page, int size) {
+        PageBounds.validate(page, size);
         requireSkill(skillId);
-        return repository.findBySkillId(skillId);
+        return repository.findBySkillId(skillId, page, size);
     }
 
     private boolean reaches(UUID current, UUID sought, Set<UUID> visited) {

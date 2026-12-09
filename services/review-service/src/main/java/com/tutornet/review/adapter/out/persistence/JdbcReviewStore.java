@@ -88,6 +88,15 @@ public class JdbcReviewStore implements ReviewStore {
                 (long) page * size);
     }
 
+    public List<Review> listPage(UUID tutorId, int page, int size) {
+        return jdbc.query(
+                "SELECT * FROM reviews WHERE tutor_user_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
+                MAPPER,
+                tutorId,
+                size + 1,
+                (long) page * size);
+    }
+
     public Optional<Reputation> reputation(UUID id) {
         return jdbc
                 .query(

@@ -12,8 +12,7 @@ class SecurityConfigurationConditionTest {
             .withUserConfiguration(SecurityConfiguration.class)
             .withBean(
                     SecurityProperties.class,
-                    () -> new SecurityProperties(
-                            SecurityProperties.Mode.DENY_ALL, false, List.of(), "", false))
+                    () -> new SecurityProperties(SecurityProperties.Mode.DENY_ALL, false, List.of(), "", false))
             .withPropertyValues("identity.auth.enabled=true");
 
     @Test

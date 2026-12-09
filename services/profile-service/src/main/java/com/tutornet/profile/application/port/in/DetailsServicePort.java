@@ -10,9 +10,13 @@ import java.util.*;
 public interface DetailsServicePort {
     Object list(UUID u, boolean e, UUID id);
 
+    Object list(UUID u, boolean e, UUID id, int page, int size);
+
     Object rates(UUID u);
 
     Object areas(UUID u);
+
+    Object areas(UUID u, int page, int size);
 
     Object save(UUID user, boolean education, UUID id, DetailPatch c);
 

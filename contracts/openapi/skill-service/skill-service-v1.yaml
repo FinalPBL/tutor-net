@@ -1,0 +1,235 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Skill Service API
+  version: 1.0.0
+  description: >-
+    Contract for the Skill Service skills and subjects collection endpoints.
+    Both endpoints return one bounded page as a raw JSON array, without
+    pagination metadata, and are ordered by id ascending. Access depends on
+    platform.security.mode: JWT mode requires an authenticated bearer token;
+    PERMIT_ALL allows anonymous access; DENY_ALL (the default when mode is not
+    configured) denies requests, returning 401 to unauthenticated callers and
+    403 to authenticated callers. These endpoints impose no role restriction
+    in JWT mode.
+servers:
+  - url: http://localhost:8080
+    description: Local Skill Service instance
+paths:
+  /api/v1/skills:
+    get:
+      operationId: listSkills
+      summary: List skills
+      description: >-
+        In JWT security mode, a valid bearer token is required; no particular
+        role is required. PERMIT_ALL mode also allows anonymous access.
+        DENY_ALL mode denies access: unauthenticated callers receive 401 and
+        authenticated callers receive 403. subjectId filters by subject when
+        supplied. activeOnly defaults to false, so inactive skills are
+        included unless the caller requests activeOnly=true. page defaults to
+        0 and must be from 0 through 1000000; size defaults to 20 and must be
+        from 1 through 100. Returns one page as a raw JSON array ordered by id
+        ascending, without pagination metadata. Continue while the returned
+        array contains the requested size.
+      parameters:
+        - name: subjectId
+          in: query
+          required: false
+          description: Optional subject UUID filter.
+          schema:
+            type: string
+            format: uuid
+        - name: activeOnly
+          in: query
+          required: false
+          description: When true, include only active skills.
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page number, from 0 through 1000000.
+          schema:
+            type: integer
+            format: int32
+            default: 0
+            minimum: 0
+            maximum: 1000000
+        - name: size
+          in: query
+          required: false
+          description: Number of skills per page, from 1 through 100.
+          schema:
+            type: integer
+            format: int32
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of skills as a raw array ordered by id ascending; no pagination metadata is returned.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Skill'
+        '400':
+          description: subjectId or activeOnly cannot be converted, or page/size cannot be converted or is outside its allowed range.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The caller is unauthenticated in JWT or DENY_ALL security mode.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: The authenticated caller is denied when security mode is DENY_ALL (the default).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /api/v1/subjects:
+    get:
+      operationId: listSubjects
+      summary: List subjects
+      description: >-
+        In JWT security mode, a valid bearer token is required; no particular
+        role is required. PERMIT_ALL mode also allows anonymous access.
+        DENY_ALL mode denies access: unauthenticated callers receive 401 and
+        authenticated callers receive 403. activeOnly defaults to false, so inactive
+        subjects are included unless activeOnly=true. page defaults to 0 and
+        must be from 0 through 1000000; size defaults to 20 and must be from 1
+        through 100. Returns one page as a raw JSON array ordered by id
+        ascending, without pagination metadata. Continue while the returned
+        array contains the requested size.
+      parameters:
+        - name: activeOnly
+          in: query
+          required: false
+          description: When true, include only active subjects.
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          required: false
+          description: Zero-based page number, from 0 through 1000000.
+          schema:
+            type: integer
+            format: int32
+            default: 0
+            minimum: 0
+            maximum: 1000000
+        - name: size
+          in: query
+          required: false
+          description: Number of subjects per page, from 1 through 100.
+          schema:
+            type: integer
+            format: int32
+            default: 20
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: One page of subjects as a raw array ordered by id ascending; no pagination metadata is returned.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Subject'
+        '400':
+          description: activeOnly cannot be converted, or page/size cannot be converted or is outside its allowed range.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: The caller is unauthenticated in JWT or DENY_ALL security mode.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: The authenticated caller is denied when security mode is DENY_ALL (the default).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  schemas:
+    Skill:
+      type: object
+      required: [id, name, status, subjectIds, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          description: Domain entity status name.
+        subjectIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Subject:
+      type: object
+      required: [id, code, name, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          description: Domain entity status name.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Problem:
+      type: object
+      description: RFC 7807-style security or request error.
+      required: [type, title, status, detail, instance, code, timestamp, requestId]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+      additionalProperties: true
