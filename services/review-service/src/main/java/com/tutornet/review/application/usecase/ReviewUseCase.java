@@ -3,6 +3,7 @@ package com.tutornet.review.application.usecase;
 import static com.tutornet.review.domain.ReviewFailure.Kind.*;
 
 import com.tutornet.review.application.port.in.ReviewOperations;
+import com.tutornet.review.application.port.in.ReviewPage;
 import com.tutornet.review.application.port.out.*;
 import com.tutornet.review.domain.*;
 import java.time.Clock;
@@ -104,6 +105,18 @@ public class ReviewUseCase implements ReviewOperations {
         if (tutorId == null || page < 0 || page > 1000000 || size < 1 || size > 100)
             throw new ReviewFailure(INVALID, "Invalid pagination");
         return store.list(tutorId, page, size).stream().map(Review::redacted).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReviewPage listPage(UUID tutorId, int page, int size) {
+        actor();
+        if (tutorId == null || page < 0 || page > 1000000 || size < 1 || size > 100)
+            throw new ReviewFailure(INVALID, "Invalid pagination");
+        var rows = store.listPage(tutorId, page, size);
+        boolean hasNext = rows.size() > size;
+        var items = rows.stream().limit(size).map(Review::redacted).toList();
+        return new ReviewPage(items, page, size, hasNext);
     }
 
     @Override

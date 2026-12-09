@@ -17,6 +17,8 @@ public interface ReviewStore {
 
     List<Review> list(UUID tutorId, int page, int size);
 
+    List<Review> listPage(UUID tutorId, int page, int size);
+
     Optional<Reputation> reputation(UUID tutorId);
 
     default long advanceReputationRevision(UUID tutorId) {

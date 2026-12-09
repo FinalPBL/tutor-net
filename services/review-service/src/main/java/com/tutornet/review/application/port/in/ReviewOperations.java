@@ -14,5 +14,7 @@ public interface ReviewOperations {
 
     List<Review> list(UUID tutorId, int page, int size);
 
+    ReviewPage listPage(UUID tutorId, int page, int size);
+
     Reputation reputation(UUID tutorId);
 }
