@@ -1,97 +1,167 @@
 import { createRoot } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { QueryProvider } from '@/app/providers/QueryProvider'
 import { routeConfig } from '@/app/router'
-import { resetMockOnboarding, startMockTutorApplication, submitMockTutorApplication, reviewMockTutorApplication, getMockOnboarding, saveMockTutorDraft } from '@/entities/onboarding'
+import { api, tokenStore } from '@/shared/api'
 import '@/app/index.css'
-const pause = () => new Promise(resolve => setTimeout(resolve, 120))
+
+const pause = () => new Promise(resolve => setTimeout(resolve, 40))
 const assert = (value, message) => { if (!value) throw new Error(message) }
-let requests = 0
-// Every request is recorded and blocked. Real reads of integrated services (GET /profiles/me,
-// /profiles/me/educations, /locations, Identity /users/me) are expected for a signed-in session;
-// anything else — in particular any write from the local tutor workspace — is counted.
-const PROFILE_READS = /^GET (\/api\/v1\/profiles\/me(\/educations)?|\/api\/v1\/locations|\/api\/v1\/users\/me)(\?|$)/
-const record = (method, url) => { if (!PROFILE_READS.test(`${String(method).toUpperCase()} ${new URL(url, location.href).pathname}`)) requests++ }
-window.fetch = (url, init) => { record(init?.method ?? 'GET', String(url)); throw new Error('Network forbidden') }
-const open = XMLHttpRequest.prototype.open
-XMLHttpRequest.prototype.open = function (method, url, ...rest) { this.__request = [method, url]; return open.call(this, method, url, ...rest) }
-XMLHttpRequest.prototype.send = function () { record(...(this.__request ?? ['GET', ''])); throw new Error('Network forbidden') }
+async function waitFor(read, message) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const value = read()
+    if (value) return value
+    await pause()
+  }
+  throw new Error(message)
+}
+
+const learner = '123e4567-e89b-42d3-a456-426614174000'
+const otherLearner = '123e4567-e89b-42d3-a456-426614174001'
+const token = userId => `fixture.${btoa(JSON.stringify({ sub: userId }))}.fixture`
+const refreshToken = 'r'.repeat(43)
+const profilePath = '/api/v1/profiles/me'
+const freshProfile = userId => ({ userId, fullName: 'Learner', bio: null, learner: null, tutor: null })
+const writes = []
+const unexpectedRequests = []
+let profiles
+
+api.defaults.adapter = async config => {
+  const request = `${config.method} ${config.url}`
+  const bearer = config.headers.get('Authorization')
+  const userId = [learner, otherLearner].find(id => bearer === `Bearer ${token(id)}`)
+  const response = (data, status = 200) => ({ data, status, headers: {}, config })
+  if (request === 'post /api/v1/auth/logout' && !bearer && JSON.parse(config.data).refreshToken === refreshToken) {
+    writes.push({ kind: 'logout' })
+    return response(null, 204)
+  }
+  if (userId) {
+    if (request === 'get /api/v1/users/me') return response({ userId, email: 'learner@example.test', roles: ['LEARNER'] })
+    if (request === `get ${profilePath}`) return response(profiles.get(userId))
+    if (request === 'get /api/v1/feed') return response({ items: [], nextCursor: null, hasMore: false })
+    if (request === 'get /api/v1/notifications/unread-count') return response({ count: 0 })
+    if (request === `get ${profilePath}/educations`) return response([])
+    if (request === 'get /api/v1/locations') return response({ items: [], page: 0, size: 100, hasNext: false })
+    if (request === `patch ${profilePath}` && config.headers.get('Content-Type') === 'application/merge-patch+json') {
+      const patch = JSON.parse(config.data)
+      const profile = profiles.get(userId)
+      const tutor = { ...profile.tutor, ...patch.tutor, verificationStatus: profile.tutor?.verificationStatus ?? 'DRAFT' }
+      const saved = { ...profile, ...patch, tutor }
+      profiles.set(userId, saved)
+      writes.push({ kind: 'save', userId, patch })
+      return response(saved)
+    }
+    if (request === `post ${profilePath}/tutor/verification-requests` && profiles.get(userId)?.tutor?.verificationStatus === 'DRAFT') {
+      const profile = profiles.get(userId)
+      profiles.set(userId, { ...profile, tutor: { ...profile.tutor, verificationStatus: 'PENDING' } })
+      writes.push({ kind: 'submit', userId })
+      return response({ verificationStatus: 'PENDING' })
+    }
+  }
+  unexpectedRequests.push(request)
+  throw new Error(`Unexpected account request: ${request}`)
+}
+
 async function run() {
   const checks = []
-  let workspaceRequests = 0
-  // Real-session shape only (no demo login exists). The app never trusts this fixture locally.
-  const base64Url = value => btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-  const SESSION_TOKEN = `${base64Url(JSON.stringify({ alg: 'none', typ: 'JWT' }))}.${base64Url(JSON.stringify({ sub: '123e4567-e89b-42d3-a456-426614174000' }))}.synthetic`
   for (const width of [390, 768, 1440]) {
-    localStorage.clear(); sessionStorage.clear(); resetMockOnboarding(); requests = 0
-    localStorage.setItem('access_token', SESSION_TOKEN); localStorage.setItem('refresh_token', 'r'.repeat(43))
-    const frame = document.createElement('iframe'); frame.style.cssText = `width:${width}px;height:1000px`; document.body.append(frame)
+    profiles = new Map([learner, otherLearner].map(id => [id, freshProfile(id)]))
+    const firstWrite = writes.length
+    localStorage.clear()
+    sessionStorage.clear()
+    tokenStore.set(token(learner), refreshToken)
+    const frame = document.createElement('iframe')
+    frame.style.cssText = `width:${width}px;height:1000px`
+    document.body.append(frame)
     const doc = frame.contentDocument
     doc.body.innerHTML = '<div id="app"></div>'
     doc.head.innerHTML = '<style>' + document.querySelector('style').textContent + '</style>'
     const router = createMemoryRouter(routeConfig, { initialEntries: ['/'] })
     const root = createRoot(doc.getElementById('app'))
-    root.render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
-    await pause()
+    root.render(<QueryProvider><RouterProvider router={router} /></QueryProvider>)
+
     const button = text => [...doc.querySelectorAll('button')].find(el => el.textContent.trim() === text || el.querySelector(':scope > span > span:first-child')?.textContent.trim() === text)
-    const open = async () => { doc.querySelector('[aria-label="Me"]').click(); await pause() }
+    const open = async () => {
+      const activePage = router.state.location.pathname === '/' ? 'Home' : 'Me'
+      await waitFor(() => doc.querySelector(`[aria-label="${activePage}"][aria-current="page"]`), `Header did not render at ${router.state.location.pathname}`)
+      const trigger = await waitFor(() => doc.querySelector('[aria-label="Me"]'), 'Account trigger is missing')
+      if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
+      await waitFor(() => doc.querySelector('[role="menu"]'), `Account menu did not open at ${router.state.location.pathname} (${width}px)`)
+    }
     await open()
     assert(button('My Profile') && button('Become a Tutor') && button('Log out'), 'learner menu items')
     assert(!button('Tutor Mode'), 'learner has no tutor mode')
-    assert(!doc.body.textContent.includes('sample learner profile') && !doc.body.textContent.includes('Demo Mode'), 'F-1: a real session shows no demo label')
-    const applicationIcon = button('Become a Tutor').querySelector('svg').getBoundingClientRect()
-    assert(applicationIcon.width === 16 && applicationIcon.height === 16, 'application icon keeps compact size')
+    assert(!doc.body.textContent.includes('sample learner profile') && !doc.body.textContent.includes('Demo Mode'), 'signed-in account shows no demo label')
+    const icon = button('Become a Tutor').querySelector('svg').getBoundingClientRect()
+    assert(icon.width === 16 && icon.height === 16, 'application icon keeps compact size')
     const menu = doc.querySelector('[role="menu"]').getBoundingClientRect()
     const trigger = doc.querySelector('[aria-label="Me"]').getBoundingClientRect()
-    assert(menu.top >= trigger.bottom && menu.right <= width + 1, `anchored dropdown fits viewport: width=${width}, menu.top=${menu.top}, menu.right=${menu.right}, trigger.bottom=${trigger.bottom}`)
-    button('Become a Tutor').click(); await pause(); await pause()
-    assert(router.state.location.pathname === '/become-a-tutor' && button('Apply to Become a Tutor'), 'signed-in session opens the tutor application without Register/Verify')
-    startMockTutorApplication(); await router.navigate('/'); await pause(); await open()
+    assert(menu.top >= trigger.bottom && menu.right <= width + 1, `anchored dropdown fits viewport: width=${width}, menu.right=${menu.right}`)
+
+    button('Become a Tutor').click()
+    await waitFor(() => button('Save draft'), 'signed-in learner did not reach the Profile-backed editor')
+    assert(router.state.location.pathname === '/become-a-tutor', 'application opens without Register/Verify')
+    doc.querySelector('[name="fullName"]').value = 'Browser Teacher'
+    doc.querySelector('[name="bio"]').value = 'Saved teaching draft'
+    doc.querySelector('[name="years"]').value = '2'
+    doc.querySelector('[name="mode"]').value = 'ONLINE'
+    button('Save draft').click()
+    await waitFor(() => doc.body.textContent.includes('Draft saved.'), 'draft save was not acknowledged')
+    const saved = writes[firstWrite]
+    assert(saved?.kind === 'save' && saved.userId === learner && saved.patch.fullName === 'Browser Teacher' &&
+      saved.patch.bio === 'Saved teaching draft' && saved.patch.tutor.experienceYears === 2 &&
+      saved.patch.tutor.teachingMode === 'ONLINE', 'draft sends the Profile merge patch for this learner')
+
+    await router.navigate('/me')
+    await waitFor(() => doc.body.textContent.includes('Application: Draft'), 'profile did not show the saved draft')
+    await open()
     assert(button('Tutor Registration')?.textContent.includes('Continue registration'), 'draft registration subtitle')
-    assert(doc.body.textContent.includes('Demo Mode — local application only'), 'local application is labelled')
-    saveMockTutorDraft({ headline: 'Saved teaching draft' }); submitMockTutorApplication(); await pause()
-    assert(button('Tutor Registration')?.textContent.includes('Awaiting review') && !button('Tutor Mode'), 'pending registration has clear subtitle and cannot switch')
-    button('Tutor Registration').click(); await pause()
-    assert(doc.body.textContent.includes('Under review') && doc.body.textContent.includes('View Application Details'), 'pending opens details')
-    assert(!button('Simulate Approved') && reviewMockTutorApplication('APPROVED') === false, 'approval cannot be simulated')
-    reviewMockTutorApplication('REJECTED'); await pause()
-    await router.navigate('/me'); await pause()
-    assert(doc.body.textContent.includes('Rejected (demo)') && !doc.body.textContent.includes('TUTOR'), 'profile rejection status, no Tutor badge')
-    await open(); button('Tutor Registration').click(); await pause()
-    assert(button('Edit and Resubmit'), 'rejected next action')
-    button('Edit and Resubmit').click(); await pause()
-    assert(getMockOnboarding().tutorDraft.headline === 'Saved teaching draft', 'reopening preserves saved draft')
-    const fill = (id, value) => {
-      const input = doc.getElementById(id)
-      Object.getOwnPropertyDescriptor(frame.contentWindow.HTMLInputElement.prototype, 'value').set.call(input, value)
-      input.dispatchEvent(new frame.contentWindow.Event('input', { bubbles: true }))
-    }
-    assert(doc.getElementById('application-fullName'), 'draft form opens')
-    fill('application-fullName', 'Local Teacher'); fill('application-location', 'Da Nang'); fill('headline', 'Local demo headline'); fill('experienceYears', '2')
-    doc.querySelector('#tutor-subjects button').click(); doc.querySelector('#tutor-grades button').click(); await pause()
-    button('Save Draft').click(); await pause()
-    assert(getMockOnboarding().tutorDraft.headline === 'Local demo headline', 'signed-in session saves local draft')
-    await router.navigate('/me'); await pause(); await open()
-    assert(button('Tutor Registration') && doc.body.textContent.includes('Draft (demo)'), 'menu and profile draft match')
-    button('Tutor Registration').click(); await pause()
-    assert(doc.getElementById('headline').value === 'Local demo headline', 'draft restored')
-    button('Submit Application').click(); await new Promise(resolve => setTimeout(resolve, 750))
-    assert(doc.body.textContent.includes('Under review'), 'local submission')
-    await router.navigate('/'); await pause(); await open()
-    assert(!button('Tutor Mode') && !button('Learner Mode'), 'a submitted local application never authorizes Tutor mode')
-    assert(localStorage.getItem('access_token') === SESSION_TOKEN, 'auth token untouched by the workspace')
-    assert(requests === 0, 'the local workspace never calls the backend (only real Profile reads)')
-    workspaceRequests += requests
-    // Log out is a real Identity call (network is blocked here, so it fails and clears locally).
-    button('Log out').click(); await pause()
-    assert(router.state.location.pathname === '/login' && !localStorage.getItem('access_token'), 'logout ends the session')
-    assert(getMockOnboarding() === null, 'logout ends the workspace')
-    localStorage.setItem('access_token', SESSION_TOKEN)
-    await router.navigate('/become-a-tutor'); await pause(); await pause()
-    assert(button('Apply to Become a Tutor') && getMockOnboarding().tutorApplication === 'NONE', 'a new session does not inherit the previous workspace')
-    localStorage.clear(); sessionStorage.clear(); resetMockOnboarding()
-    root.unmount(); router.dispose(); frame.remove(); checks.push(width)
+    button('Tutor Registration').click()
+    const bio = await waitFor(() => doc.querySelector('[name="bio"]'), 'draft editor did not reopen')
+    assert(bio.value === 'Saved teaching draft', 'reopening restores the saved draft')
+    button('Submit for review').click()
+    await waitFor(() => doc.body.textContent.includes('Application submitted'), 'submission did not reach pending review')
+    assert(doc.body.textContent.includes('Under review') && !button('Save draft') && !button('Switch to Tutor mode'), 'pending application cannot be edited or grant Tutor access')
+
+    await router.navigate('/')
+    await open()
+    const pendingItem = await waitFor(() => {
+      const item = button('Tutor Registration')
+      return item?.textContent.includes('Awaiting review') && item
+    }, 'pending registration subtitle is missing')
+    assert(!button('Tutor Mode') && !button('Learner Mode'), 'pending application never authorizes Tutor mode')
+    pendingItem.click()
+    await waitFor(() => doc.body.textContent.includes('Application submitted'), 'pending registration opens its status')
+    const pendingProfile = profiles.get(learner)
+    profiles.set(learner, { ...pendingProfile, tutor: { ...pendingProfile.tutor, verificationStatus: 'REJECTED' } })
+    button('Check application status').click()
+    await waitFor(() => button('Resubmit for review'), 'server rejection must reopen the editor for resubmission')
+    assert(doc.querySelector('[name="bio"]').value === 'Saved teaching draft', 'a rejected application retains the saved details')
+    await router.navigate('/me')
+    await waitFor(() => doc.body.textContent.includes('Application: Rejected'), 'profile did not show the rejected application')
+    await router.navigate('/')
+    await open()
+    assert(button('Tutor Registration')?.textContent.includes('Review feedback') && !button('Tutor Mode'), 'rejection keeps Tutor mode unavailable')
+    assert(tokenStore.access === token(learner), 'application leaves the Identity session intact')
+    button('Log out').click()
+    await waitFor(() => router.state.location.pathname === '/login' && !tokenStore.access, 'logout must clear the session and route to login')
+    await waitFor(() => writes.slice(firstWrite).some(write => write.kind === 'logout'), 'Identity logout did not reach the fixture server')
+    assert(writes.slice(firstWrite).map(write => write.kind).join(',') === 'save,save,submit,logout',
+      'one draft save, one submission save, one explicit verification request and one logout')
+    assert(writes[firstWrite + 1].userId === learner && writes[firstWrite + 2].userId === learner, 'submission is scoped to the signed-in learner')
+
+    tokenStore.set(token(otherLearner), refreshToken)
+    await router.navigate('/become-a-tutor')
+    const newBio = await waitFor(() => doc.querySelector('[name="bio"]'), 'the next account did not reach its editor')
+    assert(newBio.value === '' && doc.querySelector('[name="fullName"]').value === 'Learner', 'a different account never inherits the previous draft')
+    root.unmount()
+    router.dispose()
+    frame.remove()
+    tokenStore.clear()
+    checks.push(width)
   }
-  return { success: true, checks, requests: workspaceRequests }
+  assert(unexpectedRequests.length === 0, `Unexpected API calls: ${unexpectedRequests.join(', ')}`)
+  return { success: true, checks, writes: writes.filter(write => write.kind !== 'logout').length }
 }
+
 run().then(result => { const pre = document.createElement('pre'); pre.id = 'browser-results'; pre.textContent = JSON.stringify(result); document.body.append(pre) }).catch(error => { const pre = document.createElement('pre'); pre.id = 'browser-results'; pre.textContent = JSON.stringify({ success: false, error: error.stack }); document.body.append(pre) })

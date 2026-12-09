@@ -14,7 +14,7 @@ import { HOME_LAYOUT_TOKENS } from '@/widgets/home-layout/layoutTokens'
 
 const NAV_BUTTON_BASE =
   'relative flex h-11 min-w-11 flex-col items-center justify-center gap-0 rounded-lg px-2 py-1.5 text-xs motion-safe:transition-colors motion-safe:duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
-const PRIMARY_NAV_BUTTON = 'w-11 sm:w-32'
+const PRIMARY_NAV_BUTTON = 'w-11 sm:w-20 md:w-24 lg:w-32'
 const HEADER_REGION = 'shrink-0'
 
 function CountBadge({ count }) {

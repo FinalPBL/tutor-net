@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getFeed } from '@/features/feed/api/feedApi'
 
 export function appendFeedPage(current, page) {
@@ -38,77 +38,69 @@ function emptyFeedState(viewerId) {
 
 export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
   const activeViewerId = viewerId ?? null
-  const [state, setState] = useState(() => emptyFeedState(activeViewerId))
   const [retryVersion, setRetryVersion] = useState(0)
+  const request = useMemo(() => ({ viewerId: activeViewerId, itemType, limit, retryVersion }), [activeViewerId, itemType, limit, retryVersion])
+  const [state, setState] = useState(null)
+  const visibleState = state?.request === request ? state.feed : emptyFeedState(activeViewerId)
   const generationRef = useRef(0)
   const loadingGenerationRef = useRef(null)
   const requestsRef = useRef(new Set())
 
   useEffect(() => {
+    if (request.viewerId === null) return undefined
     const generation = ++generationRef.current
     let active = true
     loadingGenerationRef.current = null
-    setState(emptyFeedState(activeViewerId))
 
-    if (activeViewerId === null) {
-      return () => {
-        active = false
-        if (generationRef.current === generation) generationRef.current += 1
-      }
-    }
-
+    const requests = requestsRef.current
     const controller = new AbortController()
-    requestsRef.current.add(controller)
-    getFeed({ itemType, limit, signal: controller.signal })
-      .then(page => active && generation === generationRef.current && setState({
-        viewerId: activeViewerId,
+    requests.add(controller)
+    getFeed({ itemType: request.itemType, limit: request.limit, signal: controller.signal })
+      .then(page => active && generation === generationRef.current && setState({ request, feed: {
+        ...emptyFeedState(request.viewerId),
         status: 'ready',
         items: page.items ?? [],
         nextCursor: page.nextCursor ?? null,
         hasMore: Boolean(page.hasMore && page.nextCursor),
-        isLoadingMore: false,
-        error: null,
-        loadMoreError: null,
-      }))
-      .catch(error => active && generation === generationRef.current && setState({
-        ...emptyFeedState(activeViewerId),
+      } }))
+      .catch(error => active && generation === generationRef.current && setState({ request, feed: {
+        ...emptyFeedState(request.viewerId),
         status: 'error',
         error,
-      }))
-      .finally(() => requestsRef.current.delete(controller))
+      } }))
+      .finally(() => requests.delete(controller))
 
     return () => {
       active = false
       if (generationRef.current === generation) generationRef.current += 1
-      requestsRef.current.forEach(request => request.abort())
-      requestsRef.current.clear()
+      requests.forEach(controller => controller.abort())
+      requests.clear()
     }
-  }, [activeViewerId, itemType, limit, retryVersion])
+  }, [request])
 
   const loadMore = useCallback(() => {
-    if (activeViewerId === null || state.viewerId !== activeViewerId || state.status !== 'ready' || !state.hasMore || !state.nextCursor || loadingGenerationRef.current === generationRef.current) return
+    if (state?.request !== request || state.feed.status !== 'ready' || !state.feed.hasMore || !state.feed.nextCursor || loadingGenerationRef.current === generationRef.current) return
     const generation = generationRef.current
-    const cursor = state.nextCursor
+    const cursor = state.feed.nextCursor
     const controller = new AbortController()
     requestsRef.current.add(controller)
     loadingGenerationRef.current = generation
-    setState(current => ({ ...current, isLoadingMore: true, loadMoreError: null }))
-    getFeed({ itemType, limit, cursor, signal: controller.signal })
+    const updateFeed = update => setState(current => current?.request === request ? { request, feed: update(current.feed) } : current)
+    updateFeed(current => ({ ...current, isLoadingMore: true, loadMoreError: null }))
+    getFeed({ itemType: request.itemType, limit: request.limit, cursor, signal: controller.signal })
       .then(page => {
         if (generation !== generationRef.current) return
-        setState(current => appendFeedPage(current, page))
+        updateFeed(current => appendFeedPage(current, page))
       })
       .catch(error => {
-        if (generation === generationRef.current) setState(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
+        if (generation === generationRef.current) updateFeed(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
       })
       .finally(() => {
         requestsRef.current.delete(controller)
         if (loadingGenerationRef.current === generation) loadingGenerationRef.current = null
       })
-  }, [activeViewerId, itemType, limit, state])
+  }, [request, state])
 
   const retry = useCallback(() => setRetryVersion(version => version + 1), [])
-  const visibleState = state.viewerId === activeViewerId ? state : emptyFeedState(activeViewerId)
-
   return { ...visibleState, loadMore, retry }
 }

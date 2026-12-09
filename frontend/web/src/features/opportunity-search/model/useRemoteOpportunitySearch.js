@@ -41,26 +41,25 @@ export function appendOpportunitySearchPage(current, result) {
 
 export function useRemoteOpportunitySearch(filters, searchText, page = 0, size = 20) {
   const query = useMemo(() => toSearchFilters(filters, searchText, page, size), [filters, page, searchText, size])
-  const [state, setState] = useState({ status: 'loading', items: [], page: 0, size, hasNext: false, isLoadingMore: false, error: null, loadMoreError: null })
+  const [state, setState] = useState(null)
+  const visibleState = state?.query === query ? state : { status: 'loading', items: [], page, size, hasNext: false, isLoadingMore: false, error: null, loadMoreError: null }
   const generationRef = useRef(0)
   const loadingGenerationRef = useRef(null)
-  const serialized = JSON.stringify(query)
 
   useEffect(() => {
     const generation = ++generationRef.current
     let active = true
-    setState({ status: 'loading', items: [], page, size, hasNext: false, isLoadingMore: false, error: null, loadMoreError: null })
     searchRemote(query.filters)
-      .then(result => active && generation === generationRef.current && setState({ status: 'ready', items: Array.isArray(result.items) ? result.items : [], page: result.page ?? page, size: result.size ?? size, hasNext: Boolean(result.hasNext), isLoadingMore: false, error: null, loadMoreError: null }))
-      .catch(error => active && generation === generationRef.current && setState({ status: 'error', items: [], page, size, hasNext: false, isLoadingMore: false, error, loadMoreError: null }))
+      .then(result => active && generation === generationRef.current && setState({ query, status: 'ready', items: Array.isArray(result.items) ? result.items : [], page: result.page ?? page, size: result.size ?? size, hasNext: Boolean(result.hasNext), isLoadingMore: false, error: null, loadMoreError: null }))
+      .catch(error => active && generation === generationRef.current && setState({ query, status: 'error', items: [], page, size, hasNext: false, isLoadingMore: false, error, loadMoreError: null }))
     return () => {
       active = false
       if (generationRef.current === generation) generationRef.current += 1
     }
-  }, [page, query.filters, serialized, size])
+  }, [page, query, size])
 
   const loadMore = useCallback(() => {
-    if (state.status !== 'ready' || !state.hasNext || state.isLoadingMore || loadingGenerationRef.current === generationRef.current) return
+    if (state?.query !== query || state.status !== 'ready' || !state.hasNext || state.isLoadingMore || loadingGenerationRef.current === generationRef.current) return
     const generation = generationRef.current
     const nextPage = state.page + 1
     loadingGenerationRef.current = generation
@@ -76,7 +75,7 @@ export function useRemoteOpportunitySearch(filters, searchText, page = 0, size =
       .finally(() => {
         if (loadingGenerationRef.current === generation) loadingGenerationRef.current = null
       })
-  }, [query.filters, state])
+  }, [query, state])
 
-  return { ...state, loadMore, unsupportedText: query.unsupportedText, unsupportedSchedule: query.unsupportedSchedule }
+  return { ...visibleState, loadMore, unsupportedText: query.unsupportedText, unsupportedSchedule: query.unsupportedSchedule }
 }

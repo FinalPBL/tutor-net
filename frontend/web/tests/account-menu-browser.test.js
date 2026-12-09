@@ -34,7 +34,7 @@ test.skipIf(!env.CHROME_BIN)('Me dropdown for a real session: pending tutor appl
     const result = JSON.parse(match[1].replaceAll('&gt;', '>').replaceAll('&lt;', '<').replaceAll('&amp;', '&'))
     expect(result, result.error).toMatchObject({ success: true })
     expect(result.checks).toEqual([390, 768, 1440])
-    expect(result.writes).toBe(6)
+    expect(result.writes).toBe(9)
   } finally {
     rmSync(directory, { force: true, recursive: true })
   }
