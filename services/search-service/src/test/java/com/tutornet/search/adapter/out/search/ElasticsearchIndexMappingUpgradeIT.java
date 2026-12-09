@@ -57,8 +57,9 @@ class ElasticsearchIndexMappingUpgradeIT {
                         .path("skills")
                         .path("properties"))
                 .remove("skillIds");
-        put(client, baseUrl + "/" + indexName, oldMapping);
+        put(json, client, baseUrl + "/" + indexName, oldMapping);
         put(
+                json,
                 client,
                 baseUrl + "/" + indexName + "/_doc/" + SearchFixtures.TUTOR + "?refresh=true",
                 Map.of(
@@ -72,6 +73,7 @@ class ElasticsearchIndexMappingUpgradeIT {
                                         List.of(Map.of(
                                                 "subjectId", SearchFixtures.MATH.toString(), "gradeIds", List.of())))));
         post(
+                json,
                 client,
                 baseUrl + "/_aliases",
                 Map.of(
@@ -119,7 +121,7 @@ class ElasticsearchIndexMappingUpgradeIT {
                         new ProjectionData.Skills(
                                 List.of(new ProjectionData.Capability(SearchFixtures.MATH, List.of(), List.of())),
                                 List.of())));
-        post(client, baseUrl + "/" + indexName + "/_refresh", Map.of());
+        post(client, baseUrl + "/" + indexName + "/_refresh");
         JsonNode after = get(json, client, baseUrl + "/" + indexName + "/_doc/" + SearchFixtures.TUTOR);
         assertThat(after.path("_source").path("profile").path("fullName").asText())
                 .isEqualTo("Existing tutor");
@@ -174,29 +176,33 @@ class ElasticsearchIndexMappingUpgradeIT {
         assertThat(card.path("skills").has("skillIds")).isFalse();
     }
 
-    private static void put(RestClient client, String url, Object body) {
+    private static void put(ObjectMapper json, RestClient client, String url, Object body) throws Exception {
         client.put()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(json.writeValueAsString(body))
                 .retrieve()
                 .toBodilessEntity();
     }
 
-    private static void post(RestClient client, String url, Object body) {
+    private static void post(ObjectMapper json, RestClient client, String url, Object body) throws Exception {
         client.post()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(json.writeValueAsString(body))
                 .retrieve()
                 .toBodilessEntity();
+    }
+
+    private static void post(RestClient client, String url) {
+        client.post().uri(url).retrieve().toBodilessEntity();
     }
 
     private static JsonNode postJson(ObjectMapper json, RestClient client, String url, Object body) throws Exception {
         return json.readTree(client.post()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(body)
+                .body(json.writeValueAsString(body))
                 .retrieve()
                 .body(String.class));
     }
