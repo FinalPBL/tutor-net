@@ -6,7 +6,7 @@ import { useConversations, getUnreadMessageCount } from '@/entities/conversation
 import { useNotificationUnreadCount } from '@/entities/notification'
 import { logout } from '@/entities/session'
 import { resetMockOnboarding } from '@/entities/onboarding'
-import { getCurrentUser } from '@/entities/user'
+import { useInboxActorId } from '@/entities/user'
 import { Avatar, GraduationCapIcon, CheckIcon, ChevronDownIcon, SearchIcon } from '@/shared/ui'
 import { NAV_IDS, LEARNER_PRIMARY_NAV, TUTOR_PRIMARY_NAV, SECONDARY_NAV } from '@/widgets/app-header/model/navItems'
 import { ROUTES } from '@/shared/config'
@@ -61,9 +61,9 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
     [ROUTES.me]:             NAV_IDS.ME,
   }[pathname] ?? activeId
-  const currentUser = getCurrentUser()
+  const actorId = useInboxActorId()
   const conversations = useConversations()
-  const notificationUnread = useNotificationUnreadCount(currentUser.id)
+  const notificationUnread = useNotificationUnreadCount(actorId)
   const resolvedBadgeCounts = {
     ...badgeCounts,
     [NAV_IDS.NOTIFICATIONS]: notificationUnread.status === 'ready' ? notificationUnread.count : undefined,

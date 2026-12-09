@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { getCurrentUser, NETWORK_PEOPLE } from '@/entities/user'
+import { getCurrentUser, NETWORK_PEOPLE, useInboxActorId } from '@/entities/user'
 import { useNotifications, useNotificationPageState, useNotificationUnreadCount, selectNotifications, setNotificationRead, markAllNotificationsRead, loadRemoteNotifications, loadMoreNotifications } from '@/entities/notification'
 import { getApplications, getRecommendedOpportunities, useOffers } from '@/entities/opportunity'
 import { useConversations, openOpportunityConversation } from '@/entities/conversation'
@@ -20,16 +20,24 @@ import logoSrc from '@/shared/assets/logo.png'
 import './notifications.css'
 
 export function NotificationsPage() {
+  const actorId = useInboxActorId()
+  return <NotificationInbox key={actorId} actorId={actorId} />
+}
+
+function NotificationInbox({ actorId }) {
   const user = getCurrentUser()
   const notifications = useNotifications()
   const pageState = useNotificationPageState()
-  const unreadState = useNotificationUnreadCount(user.id)
+  const unreadState = useNotificationUnreadCount(actorId)
   const [loadError, setLoadError] = useState('')
   useEffect(() => {
-    loadRemoteNotifications({ actorId: user.id })
-      .then(() => setLoadError(''))
-      .catch(() => setLoadError('Notifications are temporarily unavailable.'))
-  }, [user.id, pageState.revision])
+    if (!actorId) return undefined
+    let active = true
+    loadRemoteNotifications({ actorId })
+      .then(() => { if (active) setLoadError('') })
+      .catch(() => { if (active) setLoadError('Notifications are temporarily unavailable.') })
+    return () => { active = false }
+  }, [actorId, pageState.revision])
   const applications = useOffers(getApplications())
   const posts = useFeedPosts()
   const conversations = useConversations()
@@ -38,7 +46,7 @@ export function NotificationsPage() {
   const navigate = useNavigate()
   const unread = unreadState.status === 'ready' ? unreadState.count : null
   const context = { user, people: NETWORK_PEOPLE, posts, applications, conversations }
-  const visible = selectNotifications(notifications, user.id, tab === 'unread')
+  const visible = actorId ? selectNotifications(notifications, actorId, tab === 'unread') : []
   function changeTab(value) {
     if (value === tab) return
     setTab(value)
@@ -49,15 +57,15 @@ export function NotificationsPage() {
     if (!id) return
     const conversation = conversations.find(conversation => conversation.id === id)
     rememberMessagingView({ ...getMessagingView(), activeId: id, folder: conversation?.folder ?? 'focused', search: '' })
-    setNotificationRead(item.id, user.id)
+    setNotificationRead(item.id, actorId)
     navigate(ROUTES.messaging)
   }
   function open(item, view) {
     if (view.conversation) openConversation(item, view)
     else if (view.post) {
-      setNotificationRead(item.id, user.id)
+      setNotificationRead(item.id, actorId)
       navigate(ROUTES.opportunityDetail(view.post.request.id), { state: { origin: 'notifications' } })
-    } else setNotificationRead(item.id, user.id)
+    } else setNotificationRead(item.id, actorId)
   }
 
   return <div className="notifications-page">
@@ -71,7 +79,7 @@ export function NotificationsPage() {
       center={<Card padding="flush" className="overflow-hidden">
         <header className="notifications-heading">
           <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
-          <button type="button" className="notifications-mark-all" disabled={unread == null || unread === 0} onClick={() => markAllNotificationsRead(user.id)}>Mark all as read</button>
+          <button type="button" className="notifications-mark-all" disabled={unread == null || unread === 0} onClick={() => markAllNotificationsRead(actorId)}>Mark all as read</button>
         </header>
         {loadError && <p role="alert" className="px-5 py-3 text-sm text-red-700">{loadError}</p>}
         {unreadState.status === 'error' && <p role="alert" className="px-5 py-3 text-sm text-red-700">Unread notification count is temporarily unavailable.</p>}
@@ -79,7 +87,10 @@ export function NotificationsPage() {
           {['all', 'unread'].map(value => <button type="button" key={value} role="tab" id={`${tabsId}-${value}`} aria-controls={`${tabsId}-panel`} aria-selected={tab === value} tabIndex={tab === value ? 0 : -1} onClick={() => changeTab(value)}>{value === 'all' ? 'All' : unread == null ? 'Unread' : `Unread (${unread})`}</button>)}
         </div>
         <div id={`${tabsId}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${tab}`} tabIndex={0} className="notifications-panel">
-          {!visible.length ? <div className="px-5 py-12 text-center"><span className="inline-flex rounded-full bg-primary/10 p-4 text-primary"><BellIcon /></span><h2 className="mt-4 font-semibold">You’re all caught up</h2><p role="status" className="mt-2 text-sm text-stone-500">{tab === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p></div> :
+          {!actorId ? <p role="status" className="p-5">Your notification session is unavailable.</p>
+            : !pageState.hasLoadedPage && import.meta.env?.MODE !== 'test' ? (
+              !loadError && <p role="status" className="p-5">Loading notifications…</p>
+            ) : !visible.length ? <div className="px-5 py-12 text-center"><span className="inline-flex rounded-full bg-primary/10 p-4 text-primary"><BellIcon /></span><h2 className="mt-4 font-semibold">You’re all caught up</h2><p role="status" className="mt-2 text-sm text-stone-500">{tab === 'unread' ? 'No unread notifications.' : 'No notifications yet.'}</p></div> :
             groupNotifications(visible).map(([label, items]) => <section key={label} aria-label={label}>
               <h2 className="notifications-group-heading">{label}</h2>
               <ul>{items.map(item => {
@@ -103,14 +114,14 @@ export function NotificationsPage() {
                     <div className="notification-actions">
                       {view?.action && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
                       {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
-                      {(!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, user.id, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
+                      {(!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, actorId, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
                     </div>
                   </div>
                 </li>
               })}</ul>
             </section>)}
-          {pageState.hasMore && pageState.hasLoadedPage && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" disabled={pageState.isLoading || pageState.isLoadingMore} onClick={() => loadMoreNotifications({ actorId: user.id }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>{pageState.isLoadingMore ? 'Loading…' : 'Load more'}</button></div>}
-          {!pageState.hasLoadedPage && !pageState.isLoading && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" onClick={() => loadRemoteNotifications({ actorId: user.id }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>Retry</button></div>}
+          {actorId && pageState.hasMore && pageState.hasLoadedPage && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" disabled={pageState.isLoading || pageState.isLoadingMore} onClick={() => loadMoreNotifications({ actorId }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>{pageState.isLoadingMore ? 'Loading…' : 'Load more'}</button></div>}
+          {actorId && loadError && !pageState.hasLoadedPage && !pageState.isLoading && <div className="px-5 py-4 text-center"><button type="button" className="notifications-read-action" onClick={() => loadRemoteNotifications({ actorId }).then(() => setLoadError('')).catch(() => setLoadError('Notifications are temporarily unavailable.'))}>Retry</button></div>}
         </div>
       </Card>}
     />

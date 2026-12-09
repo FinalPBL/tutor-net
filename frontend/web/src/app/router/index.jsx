@@ -2,7 +2,7 @@ import { RequestRoleGuard } from '@/features/account-mode/ui/RequestRoleGuard'
 import { ROLES } from '@/shared/constants'
 // eslint-disable-next-line no-unused-vars
 import React from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, redirect } from 'react-router-dom'
 import { OnboardingGuard, LearnerCompletionPage, BecomeTutorPage } from '@/pages/onboarding/ui/OnboardingPages'
 import { LearnerActionPage } from '@/pages/onboarding/ui/LearnerActionPage'
 import { MyProfilePage } from '@/pages/my-profile/ui/MyProfilePage'
@@ -13,7 +13,6 @@ import { RegisterPage } from '@/pages/register'
 import { VerifyPage } from '@/pages/verify'
 import { ForgotPasswordPage } from '@/pages/forgot-password'
 import { ResetPasswordPage } from '@/pages/reset-password'
-import { TutorProfilePage } from '@/pages/tutor-profile'
 import { LearnerProfilePage } from '@/pages/learner-profile'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { OpportunityDetailPage, OpportunityDetailSkeleton } from '@/pages/opportunity-detail'
@@ -44,7 +43,7 @@ export const routeConfig = [
   { path: ROUTES.findTutors, element: protectedPage(<LearnerActionPage action="find-tutors" />) },
   { path: ROUTES.createLearningRequest, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><LearnerActionPage action="create-request" /></RequestRoleGuard>) },
   { path: ROUTES.becomeTutor, element: <OnboardingGuard><BecomeTutorPage /></OnboardingGuard> },
-  { path: ROUTES.tutorProfile, element: <TutorProfilePage /> },
+  { path: ROUTES.tutorProfile, loader: () => redirect(ROUTES.becomeTutor) },
   { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
   { path: ROUTES.home, element: <HomeEntry />, errorElement: <RouterErrorPage /> },
   { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },

@@ -28,13 +28,13 @@ export function toMarketplacePayload(opportunity) {
   }
 }
 
-export async function createOpportunity(opportunity, { mode = import.meta.env?.MODE, request = api } = {}) {
-  if (mode !== 'test') {
-    const payload = toMarketplacePayload(opportunity)
-    const response = opportunity.id
-      ? await request.put(`/api/v1/opportunities/${encodeURIComponent(opportunity.id)}`, payload)
-      : await request.post('/api/v1/opportunities', payload)
-    return response.data
+export async function createOpportunity(opportunity, { request = api } = {}) {
+  const payload = toMarketplacePayload(opportunity)
+  const response = opportunity.id
+    ? await request.put(`/api/v1/opportunities/${encodeURIComponent(opportunity.id)}`, payload)
+    : await request.post('/api/v1/opportunities', payload)
+  if (!UUID.test(response.data?.id ?? '') || (opportunity.id && response.data.id !== opportunity.id)) {
+    throw new Error('Marketplace returned an invalid opportunity ID.')
   }
-  return opportunity
+  return response.data
 }

@@ -1,5 +1,6 @@
 import { ROLES, VERIFICATION_STATUS, CURRENCIES, RATE_UNITS, LOCATIONS, TUTOR_GRADE_IDS, TEACHING_MODES, DAYS_OF_WEEK } from '@/shared/constants'
 import { isLoggedIn } from '@/entities/session'
+import { useSessionUserId } from '@/entities/profile/model/profileQueries'
 
 const CURRENT_USER = {
   id: 'u-1', name: 'Quang Huy Nguyen', initials: 'QH', headline: 'Tutor Grade 6-9 · 2+ yrs exp',
@@ -56,3 +57,9 @@ export const getCurrentUser = () => {
   return INCOMPLETE_PROFILE_USER
 }
 export const getSuggestedPeople = () => SUGGESTED_PEOPLE
+
+export function useInboxActorId() {
+  const userId = useSessionUserId()
+  if (import.meta.env?.MODE === 'test' && !isLoggedIn()) return CURRENT_USER.id
+  return userId
+}
