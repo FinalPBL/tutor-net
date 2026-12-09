@@ -2,8 +2,12 @@ package com.tutornet.aimatching.application;
 
 import com.tutornet.aimatching.application.port.in.MatchingRecommendations;
 import com.tutornet.aimatching.application.port.out.MatchingInputs;
+import com.tutornet.aimatching.domain.EligibleMatch;
+import com.tutornet.aimatching.domain.MatchingCandidate;
+import com.tutornet.aimatching.domain.MatchingCriteria;
+import com.tutornet.aimatching.domain.MatchingEvaluator;
+import com.tutornet.aimatching.domain.TutorCapability;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +25,7 @@ public class MatchingService implements MatchingRecommendations {
         this.inputs = inputs;
     }
 
+    @Override
     public Map<String, Object> recommend(UUID opportunityId, int limit) {
         JsonNode opportunity = inputs.opportunity(opportunityId);
         String status = text(opportunity, "status");
@@ -37,88 +42,57 @@ public class MatchingService implements MatchingRecommendations {
         }
 
         JsonNode page = inputs.tutors(opportunity);
-        List<Map<String, Object>> matches = new ArrayList<>();
-        for (JsonNode candidate : page.path("items")) {
-            if (eligible(candidate, opportunity)) {
-                String tutorId = text(candidate, "id");
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("tutorId", tutorId);
-                item.put("decision", "ELIGIBLE");
-                item.put("reasons", reasons(candidate, opportunity));
-                item.put("rankKey", List.of("subject-grade", "delivery-mode", tutorId));
-                matches.add(item);
+        Optional<MatchingCriteria> criteria = MatchingCriteria.tryParse(
+                text(opportunity, "subjectId"), text(opportunity, "gradeId"), text(opportunity, "teachingMode"));
+        if (criteria.isEmpty()) {
+            return response(List.of(), unavailable, "marketplace,search");
+        }
+
+        List<MatchingCandidate> eligible =
+                MatchingEvaluator.filterEligible(criteria.get(), toCandidates(page.path("items")));
+        Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
+        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(criteria.get(), eligible, following, limit);
+        List<Map<String, Object>> items =
+                ranked.stream().map(MatchingService::toItem).toList();
+        return response(items, unavailable, "marketplace,search");
+    }
+
+    private static List<MatchingCandidate> toCandidates(JsonNode items) {
+        List<MatchingCandidate> candidates = new ArrayList<>();
+        for (JsonNode candidate : items) {
+            String tutorId = text(candidate, "id");
+            List<TutorCapability> capabilities = new ArrayList<>();
+            for (JsonNode item : candidate.path("skills").path("capabilities")) {
+                List<String> gradeIds = new ArrayList<>();
+                for (JsonNode gradeId : item.path("gradeIds")) {
+                    if (gradeId.isValueNode()) {
+                        gradeIds.add(gradeId.asText());
+                    }
+                }
+                capabilities.add(new TutorCapability(text(item, "subjectId"), gradeIds));
             }
-        }
-        Optional<Set<UUID>> following = matches.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
-        Set<UUID> followingIds = following.orElseGet(Set::of);
-        matches.sort(Comparator.<Map<String, Object>, Integer>comparing(item -> followed(item, followingIds) ? 0 : 1)
-                .thenComparing(item -> (String) item.get("tutorId")));
-        if (following.isPresent()) {
-            for (Map<String, Object> item : matches) {
-                item.put(
-                        "rankKey",
-                        List.of(
-                                "subject-grade",
-                                "delivery-mode",
-                                "secondary-signal",
-                                followed(item, followingIds) ? "priority-0" : "priority-1",
-                                item.get("tutorId")));
+            List<String> modes = new ArrayList<>();
+            for (JsonNode mode : candidate.path("profile").path("modes")) {
+                if (mode.isValueNode()) {
+                    modes.add(mode.asText());
+                }
             }
+            candidates.add(new MatchingCandidate(tutorId, capabilities, modes));
         }
-        return response(matches.stream().limit(limit).toList(), unavailable, "marketplace,search");
+        return candidates;
     }
 
-    private static boolean followed(Map<String, Object> item, Set<UUID> following) {
-        return canonicalUuid((String) item.get("tutorId"))
-                .map(following::contains)
-                .orElse(false);
-    }
-
-    private static Optional<UUID> canonicalUuid(String value) {
-        try {
-            UUID id = UUID.fromString(value);
-            return id.toString().equals(value) ? Optional.of(id) : Optional.empty();
-        } catch (RuntimeException invalidId) {
-            return Optional.empty();
-        }
-    }
-
-    private boolean eligible(JsonNode candidate, JsonNode opportunity) {
-        String subjectId = text(opportunity, "subjectId");
-        String gradeId = text(opportunity, "gradeId");
-        if (subjectId.isBlank() || gradeId.isBlank() || text(candidate, "id").isBlank()) return false;
-        boolean capability = false;
-        for (JsonNode item : candidate.path("skills").path("capabilities")) {
-            if (subjectId.equals(text(item, "subjectId")) && containsText(item.path("gradeIds"), gradeId)) {
-                capability = true;
-                break;
-            }
-        }
-        if (!capability) return false;
-        String mode = text(opportunity, "teachingMode");
-        if (!"BOTH".equals(mode) && !containsText(candidate.path("profile").path("modes"), mode)) return false;
-        return true;
-    }
-
-    private static boolean containsText(JsonNode values, String expected) {
-        for (JsonNode value : values) {
-            if (expected.equals(value.asText())) return true;
-        }
-        return false;
-    }
-
-    private List<Map<String, String>> reasons(JsonNode candidate, JsonNode opportunity) {
-        List<Map<String, String>> reasons = new ArrayList<>();
-        reasons.add(reason("PUBLIC_PROFILE", "Search returned a visible tutor profile"));
-        reasons.add(reason("SUBJECT_GRADE", "Search capability matches subjectId and gradeId"));
-        if (!"BOTH".equals(text(opportunity, "teachingMode"))) {
-            reasons.add(reason("DELIVERY_MODE", "Search profile mode matches the opportunity"));
-        }
-        return reasons;
-    }
-
-    private static Map<String, String> reason(String code, String evidence) {
-        return Map.of("code", code, "evidence", evidence);
+    private static Map<String, Object> toItem(EligibleMatch match) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("tutorId", match.tutorId());
+        item.put("decision", match.decision());
+        item.put(
+                "reasons",
+                match.reasons().stream()
+                        .map(reason -> Map.of("code", reason.code(), "evidence", reason.evidence()))
+                        .toList());
+        item.put("rankKey", match.rankKey());
+        return item;
     }
 
     private static Map<String, Object> response(

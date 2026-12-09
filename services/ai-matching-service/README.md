@@ -49,6 +49,42 @@ The later Assistant internal tool may reuse the outbound port and deterministic
 ranking semantics. Its owned-opportunity authorization, typed outcomes and shared
 validated criteria require their own implementation; this slice adds none of them.
 
+## Internal Assistant read-only slice (local candidate, no public route)
+
+The internal Assistant slice adds a typed, read-only application boundary
+(`AssistantTutorRecommendations` / `AssistantTutorRecommendationUseCase`) inside
+`services/ai-matching-service` with no REST controller, public route, Gateway entry,
+MCP tool, model/provider client, AWS dependency, or database writes.
+
+- **Strict modes:** sealed `AssistantTutorRequest` permits only `QUESTION`
+  (`selectedOpportunityId`, `question`, `externalProviderConsent`, explicit
+  `useSelectedCriteriaOnly` opt-in) and `CRITERIA` (`subjectId`, `gradeId`,
+  `deliveryMode`).
+- **Auth & ownership gate before downstream:** requires an authenticated `LEARNER` JWT
+  with canonical UUID subject and configured `matching.assistant.jwt-audience` (empty by
+  default, failing closed as `503`). Owner mode executes one Marketplace
+  `GET /api/v1/opportunities/{id}` and enforces `learnerUserId == jwt.sub` (`403`) and
+  `status == OPEN` (`409`) before any parser, Search, or Social Graph access.
+  `GET /api/v1/opportunities/mine` is isolated to the read-only chooser method
+  (`listSelectableOpportunities`) and never invokes Search or Social Graph.
+- **Shared eligibility & ranking:** both `MatchingService` and
+  `AssistantTutorRecommendationUseCase` delegate hard eligibility, reason construction,
+  and deterministic optional following tie-break ranking to `domain.MatchingEvaluator`.
+- **Parser default off & narrowing only:** `matching.assistant.question-parser-enabled`
+  and `matching.assistant.external-parser-egress-approved` default to `false`. Free-text
+  questions are never silently ignored; disabled/unsupported/loosening/incompatible
+  constraints return `CLARIFICATION_REQUIRED` with zero Search or Graph calls. Parsed
+  preferences may only narrow authoritative values (for example `BOTH` to `ONLINE`),
+  never loosen a stored opportunity.
+- **Standalone ephemeral criteria:** `CRITERIA` mode validates `{subjectId, gradeId,
+  deliveryMode}`, performs no Marketplace read or persistence write, and queries Search
+  with shared eligibility/ranking.
+- **Typed outcomes & status distinction:** returns `MATCHES`, `NO_MATCHES` (only when
+  `hasNext == false` is observed), `CLARIFICATION_REQUIRED`, or `UNAVAILABLE` (`503`),
+  while keeping `401` (`AssistantAuthenticationRequiredException`), `403`
+  (`AssistantAccessDeniedException`), `409` (`AssistantOpportunityConflictException`),
+  and `503` distinct.
+
 The existing `MatchingController` now depends on the inbound
 `MatchingRecommendations` port. `MatchingService` retains eligibility, response
 construction and deterministic ordering and depends on `MatchingInputs` only.
