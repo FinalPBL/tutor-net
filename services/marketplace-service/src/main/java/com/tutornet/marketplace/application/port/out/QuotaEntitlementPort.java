@@ -9,8 +9,13 @@ public interface QuotaEntitlementPort {
 
     static QuotaEntitlementPort noOp() {
         return new QuotaEntitlementPort() {
-            public boolean consume(UUID userId, UUID requestId, String resourceType, UUID resourceId) { return true; }
-            public boolean compensate(UUID userId, UUID requestId, String resourceType, UUID resourceId) { return true; }
+            public boolean consume(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
+                return true;
+            }
+
+            public boolean compensate(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
+                return true;
+            }
         };
     }
 }

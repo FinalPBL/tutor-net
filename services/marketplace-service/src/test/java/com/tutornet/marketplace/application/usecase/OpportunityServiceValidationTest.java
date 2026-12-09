@@ -8,8 +8,8 @@ import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidatio
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
@@ -98,9 +98,14 @@ class OpportunityServiceValidationTest {
         when(opportunities.save(any())).thenThrow(failure);
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
         verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
@@ -118,9 +123,14 @@ class OpportunityServiceValidationTest {
         UUID requestId = UUID.randomUUID();
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
 
         service.create(learner, details(), requestId);
 

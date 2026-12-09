@@ -36,7 +36,8 @@ public class OfferController {
     @GetMapping("/opportunities/{opportunityId}/offers")
     public List<OfferResponse> listForOpportunity(
             @PathVariable UUID opportunityId,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         return service.listForOpportunity(currentUser.requireRole("LEARNER"), opportunityId, page, size).stream()
                 .map(OfferResponse::from)
                 .toList();

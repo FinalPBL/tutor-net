@@ -27,8 +27,9 @@ public class RelationshipPersistenceAdapter implements RelationshipRepositoryPor
 
     @Override
     public List<LearningRelationship> findByUser(UUID userId, int page, int size) {
-        return repository.findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDescIdDesc(
-                        userId, userId, PageRequest.of(page, size)).stream()
+        return repository
+                .findByLearnerUserIdOrTutorUserIdOrderByCreatedAtDescIdDesc(userId, userId, PageRequest.of(page, size))
+                .stream()
                 .map(e -> new LearningRelationship(
                         e.id, e.opportunityId, e.learnerUserId, e.tutorUserId, e.acceptedOfferId, e.createdAt))
                 .toList();

@@ -14,14 +14,17 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
     private final QuotaEntitlementPort quota;
 
     public JpaQuotaCompensationRecovery(QuotaCompensationRepository repository, QuotaEntitlementPort quota) {
-        this.repository = repository; this.quota = quota;
+        this.repository = repository;
+        this.quota = quota;
     }
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void prepare(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
-        var row = repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
-                .orElseGet(() -> repository.save(new QuotaCompensationJpaEntity(userId, requestId, resourceType, resourceId, at)));
+        var row = repository
+                .findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
+                .orElseGet(() -> repository.save(
+                        new QuotaCompensationJpaEntity(userId, requestId, resourceType, resourceId, at)));
         try {
             // Uses only the current request's validated bearer; no token is stored in the journal.
             quota.compensate(row.getUserId(), row.getRequestId(), row.getResourceType(), row.getResourceId());
@@ -35,7 +38,8 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markRemoteConsumed(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
-        repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
+        repository
+                .findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
                 .orElseThrow(() -> new IllegalStateException("Quota intent missing after remote consume"))
                 .markRemoteConsumed(at);
     }
@@ -43,7 +47,8 @@ public class JpaQuotaCompensationRecovery implements QuotaCompensationRecovery {
     @Override
     @Transactional
     public void markCommitted(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {
-        repository.findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
+        repository
+                .findByUserIdAndRequestIdAndResourceTypeAndResourceId(userId, requestId, resourceType, resourceId)
                 .orElseThrow(() -> new IllegalStateException("Quota intent missing before local commit"))
                 .markCommitted(at);
     }

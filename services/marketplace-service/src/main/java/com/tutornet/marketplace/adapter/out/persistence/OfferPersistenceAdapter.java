@@ -53,7 +53,8 @@ public class OfferPersistenceAdapter implements OfferRepositoryPort {
 
     @Override
     public List<TutorOffer> findByOpportunity(UUID opportunityId, int page, int size) {
-        return repository.findByOpportunityIdOrderByCreatedAtAscIdAsc(opportunityId, PageRequest.of(page, size))
+        return repository
+                .findByOpportunityIdOrderByCreatedAtAscIdAsc(opportunityId, PageRequest.of(page, size))
                 .stream()
                 .map(OfferPersistenceAdapter::toDomain)
                 .toList();
