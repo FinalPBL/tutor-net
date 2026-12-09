@@ -276,12 +276,12 @@ public class ElasticsearchIndex implements SearchIndex {
                 && mapping.path("_meta").path("searchSchemaVersion").isIntegralNumber()
                 && mapping.path("_meta").path("searchSchemaVersion").asInt() == 1
                 && "keyword".equals(properties.path("id").path("type").asText())
-                && "object".equals(profile.path("type").asText())
+                && isSupportedObjectMapping(profile)
                 && "boolean"
                         .equals(profileProperties.path("visible").path("type").asText())
                 && "text".equals(profileProperties.path("fullName").path("type").asText())
                 && "text".equals(profileProperties.path("bio").path("type").asText())
-                && "object".equals(skills.path("type").asText())
+                && isSupportedObjectMapping(skills)
                 && "long".equals(skillProperties.path("revision").path("type").asText())
                 && "nested".equals(capabilities.path("type").asText())
                 && "keyword"
@@ -299,6 +299,18 @@ public class ElasticsearchIndex implements SearchIndex {
                                 .path("skillIds")
                                 .path("type")
                                 .asText());
+    }
+
+    private boolean isSupportedObjectMapping(JsonNode field) {
+        boolean objectType = !field.has("type")
+                || field.path("type").isTextual()
+                        && "object".equals(field.path("type").asText());
+        boolean enabled = !field.has("enabled")
+                || field.path("enabled").isBoolean() && field.path("enabled").booleanValue();
+        return field.isObject()
+                && objectType
+                && enabled
+                && field.path("properties").isObject();
     }
 
     private boolean isCompatibleKeywordField(JsonNode field) {
