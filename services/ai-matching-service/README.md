@@ -11,6 +11,55 @@ reusable technical infrastructure, not TutorNET or other business-domain code.
    [anti-duplication index](docs/00-start-here/do-not-reimplement.md).
 3. Use the code-placement matrix before adding code.
 
+## Direct-following Matching decision (local candidate)
+
+The approved optional Social Graph signal only breaks ties between candidates that
+already pass the existing Matching eligibility checks. With no E5 ranker in this
+service, those baseline eligibility peers have equal rank; tutor ID remains the
+final stable tie-break. No new eligibility reason or relationship data is returned.
+The existing `rankKey` string array records generic secondary priority when a
+complete signal is applied; unavailable signals retain the original keys/order.
+
+`matching.social-graph-tie-break-enabled` defaults to `false` and
+`matching.social-graph-base-url` defaults to empty. This candidate does not enable
+deployment or a Gateway route. Both explicit enablement and a trusted service
+origin are required before a lookup can occur. The outbound adapter reuses the
+platform HTTP client and its timeouts; it only reads the bearer-scoped
+`GET /api/v1/me/following?page=...&size=100` contract.
+
+Before any graph request, the authenticated LEARNER JWT must have a canonical UUID
+subject equal to Marketplace's authoritative `learnerUserId`. At inspected dev
+`b1bf47c47047fbe885be324525062ec563293b9f`, the Marketplace OpenAPI requires that
+field (`contracts/openapi/marketplace-service/openapi.yaml`, Opportunity schema),
+and `MarketplaceDto.OpportunityResponse.from` maps it from `o.learnerUserId()`.
+Marketplace detail GET itself does not enforce opportunity ownership. This local
+signal gate therefore does not change the existing Matching response authorization
+contract: absent, malformed or mismatched owner data gives no graph lookup and
+preserves the baseline result.
+
+The graph signal is all-or-nothing: at most ten pages of 100 unique canonical UUIDs,
+16 KiB per response page, strict page metadata and JSON validation, no partial set
+on failure, duplicate IDs, redirect/non-200 status, invalid or incomplete pages,
+or the page bound. No graph data, bearer token, user interests, or raw dependency
+errors are logged or added to the response. This is a secondary preference only;
+it cannot restore an ineligible candidate. Existing hard eligibility limitations
+and Search freshness/coverage limitations remain unchanged.
+
+The later Assistant internal tool may reuse the outbound port and deterministic
+ranking semantics. Its owned-opportunity authorization, typed outcomes and shared
+validated criteria require their own implementation; this slice adds none of them.
+
+The existing `MatchingController` now depends on the inbound
+`MatchingRecommendations` port. `MatchingService` retains eligibility, response
+construction and deterministic ordering and depends on `MatchingInputs` only.
+`HttpMatchingInputs` implements the Marketplace/Search HTTP reads, existing learner
+authorization and optional owner-gated following lookup; `FollowingLookup` isolates
+the bounded Social Graph reader. HTTP-backed `MatchingServiceTest` moved to the
+outbound HTTP test package with its original baseline assertions preserved. This
+removes both the legacy application-layer HTTP/security/config dependencies and
+the additional dependencies introduced during the follow-signal WIP, without
+changing or excluding the architecture checks.
+
 ## Verify
 
 ```cmd

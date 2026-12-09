@@ -1,35 +1,28 @@
 package com.tutornet.aimatching.application;
 
-import com.tutornet.aimatching.infrastructure.MatchingProperties;
+import com.tutornet.aimatching.application.port.in.MatchingRecommendations;
+import com.tutornet.aimatching.application.port.out.MatchingInputs;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public class MatchingService {
-    private final RestClient client;
-    private final MatchingProperties properties;
+public class MatchingService implements MatchingRecommendations {
+    private final MatchingInputs inputs;
 
-    public MatchingService(RestClient platformRestClient, MatchingProperties properties) {
-        this.client = platformRestClient;
-        this.properties = properties;
+    public MatchingService(MatchingInputs inputs) {
+        this.inputs = inputs;
     }
 
     public Map<String, Object> recommend(UUID opportunityId, int limit) {
-        String bearer = bearerToken();
-        JsonNode opportunity = getMarketplaceOpportunity(opportunityId, bearer);
+        JsonNode opportunity = inputs.opportunity(opportunityId);
         String status = text(opportunity, "status");
         List<String> unavailable = new ArrayList<>();
         if (!"OPEN".equals(status)) {
@@ -43,7 +36,7 @@ public class MatchingService {
             unavailable.add("FEE_CURRENCY_UNAVAILABLE");
         }
 
-        JsonNode page = searchTutors(opportunity, bearer);
+        JsonNode page = inputs.tutors(opportunity);
         List<Map<String, Object>> matches = new ArrayList<>();
         for (JsonNode candidate : page.path("items")) {
             if (eligible(candidate, opportunity)) {
@@ -56,41 +49,37 @@ public class MatchingService {
                 matches.add(item);
             }
         }
-        matches.sort(Comparator.comparing(item -> (String) item.get("tutorId")));
+        Optional<Set<UUID>> following = matches.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
+        Set<UUID> followingIds = following.orElseGet(Set::of);
+        matches.sort(Comparator.<Map<String, Object>, Integer>comparing(item -> followed(item, followingIds) ? 0 : 1)
+                .thenComparing(item -> (String) item.get("tutorId")));
+        if (following.isPresent()) {
+            for (Map<String, Object> item : matches) {
+                item.put(
+                        "rankKey",
+                        List.of(
+                                "subject-grade",
+                                "delivery-mode",
+                                "secondary-signal",
+                                followed(item, followingIds) ? "priority-0" : "priority-1",
+                                item.get("tutorId")));
+            }
+        }
         return response(matches.stream().limit(limit).toList(), unavailable, "marketplace,search");
     }
 
-    private JsonNode getMarketplaceOpportunity(UUID id, String bearer) {
-        requireConfigured(properties.marketplaceBaseUrl(), "marketplace");
-        try {
-            return client.get()
-                    .uri(properties.marketplaceBaseUrl() + "/api/v1/opportunities/{id}", id)
-                    .header(HttpHeaders.AUTHORIZATION, bearer)
-                    .retrieve()
-                    .body(JsonNode.class);
-        } catch (RuntimeException ex) {
-            throw new MatchingDependencyUnavailableException("marketplace", ex);
-        }
+    private static boolean followed(Map<String, Object> item, Set<UUID> following) {
+        return canonicalUuid((String) item.get("tutorId"))
+                .map(following::contains)
+                .orElse(false);
     }
 
-    private JsonNode searchTutors(JsonNode opportunity, String bearer) {
-        requireConfigured(properties.searchBaseUrl(), "search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(
-                        properties.searchBaseUrl() + "/api/v1/search/tutors")
-                .queryParam("subjectId", text(opportunity, "subjectId"))
-                .queryParam("gradeId", text(opportunity, "gradeId"))
-                .queryParam("size", 100)
-                .queryParam("sort", "id");
-        String mode = text(opportunity, "teachingMode");
-        if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
+    private static Optional<UUID> canonicalUuid(String value) {
         try {
-            return client.get()
-                    .uri(uri.build(true).toUri())
-                    .header(HttpHeaders.AUTHORIZATION, bearer)
-                    .retrieve()
-                    .body(JsonNode.class);
-        } catch (RuntimeException ex) {
-            throw new MatchingDependencyUnavailableException("search", ex);
+            UUID id = UUID.fromString(value);
+            return id.toString().equals(value) ? Optional.of(id) : Optional.empty();
+        } catch (RuntimeException invalidId) {
+            return Optional.empty();
         }
     }
 
@@ -141,22 +130,6 @@ public class MatchingService {
         response.put("items", items);
         response.put("unavailableReasons", unavailable);
         return response;
-    }
-
-    private String bearerToken() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof JwtAuthenticationToken jwt) {
-            boolean learner = authentication.getAuthorities().stream()
-                    .anyMatch(authority -> "ROLE_LEARNER".equals(authority.getAuthority())
-                            || "LEARNER".equals(authority.getAuthority()));
-            if (!learner) throw new AccessDeniedException("LEARNER role is required for matching recommendations");
-            return "Bearer " + jwt.getToken().getTokenValue();
-        }
-        throw new MatchingDependencyUnavailableException("authenticated session");
-    }
-
-    private static void requireConfigured(String value, String dependency) {
-        if (value == null || value.isBlank()) throw new MatchingDependencyUnavailableException(dependency);
     }
 
     private static String text(JsonNode node, String field) {

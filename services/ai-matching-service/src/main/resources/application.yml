@@ -48,6 +48,8 @@ spring:
 matching:
   marketplace-base-url: ${MARKETPLACE_BASE_URL:}
   search-base-url: ${SEARCH_BASE_URL:}
+  social-graph-tie-break-enabled: ${SOCIAL_GRAPH_TIE_BREAK_ENABLED:false}
+  social-graph-base-url: ${SOCIAL_GRAPH_BASE_URL:}
 
 server:
   port: ${APP_PORT:8080}
