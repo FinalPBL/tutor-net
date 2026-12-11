@@ -15,9 +15,7 @@ class ObjectStorageConfigurationTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(ObjectStorage.class)
                 .withBean(Clock.class, () -> Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
-                .withPropertyValues(
-                        "profile.storage.bucket=profile",
-                        "profile.storage.region=us-east-1")
+                .withPropertyValues("profile.storage.bucket=profile", "profile.storage.region=us-east-1")
                 .run(context -> assertThat(context).hasNotFailed());
     }
 
@@ -35,9 +33,7 @@ class ObjectStorageConfigurationTest {
         new ApplicationContextRunner()
                 .withUserConfiguration(ObjectStorage.class)
                 .withBean(Clock.class, () -> Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
-                .withPropertyValues(
-                        "profile.storage.bucket=profile",
-                        "profile.storage.region=us-east-1")
+                .withPropertyValues("profile.storage.bucket=profile", "profile.storage.region=us-east-1")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(ObjectStorage.class);

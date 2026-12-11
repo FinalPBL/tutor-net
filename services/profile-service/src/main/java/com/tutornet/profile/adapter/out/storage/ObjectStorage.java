@@ -36,16 +36,10 @@ public class ObjectStorage {
             @Value("${profile.storage.region:us-east-1}") String region,
             @Value("${profile.storage.url-seconds:300}") int expiry,
             Clock clock) {
-        this(
-                buildClient(region),
-                buildPresigner(region),
-                bucket,
-                expiry,
-                clock);
+        this(buildClient(region), buildPresigner(region), bucket, expiry, clock);
     }
 
-    ObjectStorage(
-            S3Client client, S3Presigner presigner, String bucket, int expiry, Clock clock) {
+    ObjectStorage(S3Client client, S3Presigner presigner, String bucket, int expiry, Clock clock) {
         if (bucket == null || bucket.isBlank()) throw new IllegalArgumentException("Storage bucket is required");
         if (expiry < 1 || expiry > 604800) throw new IllegalArgumentException("Invalid URL expiry");
         this.client = client;
@@ -60,16 +54,12 @@ public class ObjectStorage {
     }
 
     private static S3Client buildClient(String region) {
-        var builder = S3Client.builder()
-                .region(Region.of(region))
-                .credentialsProvider(credentialsProvider());
+        var builder = S3Client.builder().region(Region.of(region)).credentialsProvider(credentialsProvider());
         return builder.build();
     }
 
     private static S3Presigner buildPresigner(String region) {
-        var builder = S3Presigner.builder()
-                .region(Region.of(region))
-                .credentialsProvider(credentialsProvider());
+        var builder = S3Presigner.builder().region(Region.of(region)).credentialsProvider(credentialsProvider());
         return builder.build();
     }
 

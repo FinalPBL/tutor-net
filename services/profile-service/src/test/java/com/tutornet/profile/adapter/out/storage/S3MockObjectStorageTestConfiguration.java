@@ -19,7 +19,8 @@ public class S3MockObjectStorageTestConfiguration {
     @Primary
     ObjectStorage s3MockObjectStorage(@Value("${test.s3.endpoint}") String endpoint) {
         var credentials = StaticCredentialsProvider.create(AwsBasicCredentials.create("accessKey", "secretKey"));
-        var s3Configuration = S3Configuration.builder().pathStyleAccessEnabled(true).build();
+        var s3Configuration =
+                S3Configuration.builder().pathStyleAccessEnabled(true).build();
         var client = S3Client.builder()
                 .endpointOverride(URI.create(endpoint))
                 .region(Region.US_EAST_1)

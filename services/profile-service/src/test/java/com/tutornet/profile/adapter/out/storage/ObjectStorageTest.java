@@ -82,7 +82,8 @@ class ObjectStorageTest {
         return S3Presigner.builder()
                 .region(Region.US_EAST_1)
                 .credentialsProvider(StaticCredentialsProvider.create(
-                        software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create("test-access", "test-secret")))
+                        software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create(
+                                "test-access", "test-secret")))
                 .build();
     }
 }
