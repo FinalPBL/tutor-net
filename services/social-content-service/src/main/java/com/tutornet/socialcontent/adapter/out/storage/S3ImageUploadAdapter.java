@@ -9,7 +9,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -44,7 +43,8 @@ public class S3ImageUploadAdapter implements ImageUploadPort {
                     .bucket(properties.bucket())
                     .key(objectKey)
                     .build());
-            if (object.contentLength() <= 0
+            if (object.contentLength() == null
+                    || object.contentLength() <= 0
                     || object.contentLength() > properties.maxUploadBytes()
                     || !properties.allowedContentTypes().contains(object.contentType())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Stored image is outside configured limits");
@@ -86,7 +86,8 @@ public class S3ImageUploadAdapter implements ImageUploadPort {
         }
         requireConfigured();
         try {
-            ensureBucket();
+            client.headBucket(
+                    HeadBucketRequest.builder().bucket(properties.bucket()).build());
             validateExpiry();
             String key = "social-content/" + ownerId + "/" + ids.nextId() + "/image";
             var putRequest = PutObjectRequest.builder()
@@ -108,21 +109,6 @@ public class S3ImageUploadAdapter implements ImageUploadPort {
             throw ex;
         } catch (Exception ex) {
             throw unavailable("Could not create image upload URL", ex);
-        }
-    }
-
-    private void ensureBucket() {
-        try {
-            client.headBucket(
-                    HeadBucketRequest.builder().bucket(properties.bucket()).build());
-        } catch (S3Exception ex) {
-            if (ex.statusCode() == 404 && properties.createIfMissing()) {
-                client.createBucket(CreateBucketRequest.builder()
-                        .bucket(properties.bucket())
-                        .build());
-                return;
-            }
-            throw ex;
         }
     }
 

@@ -7,7 +7,7 @@ platform:
 
 social-content:
   storage:
-    enabled: ${MINIO_ENABLED:false}
+    enabled: ${S3_ENABLED:false}
 
 springdoc:
   api-docs:

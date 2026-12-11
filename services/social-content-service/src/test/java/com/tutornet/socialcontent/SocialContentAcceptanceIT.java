@@ -15,9 +15,6 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import com.tutornet.socialcontent.platform.persistence.outbox.OutboxPublisherJob;
-import io.minio.BucketExistsArgs;
-import io.minio.MakeBucketArgs;
-import io.minio.MinioClient;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -38,7 +35,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -49,10 +50,18 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 /** FR-13, AC-11/13/14/15: real HTTP, signed JWT and service-owned PostgreSQL. */
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(SocialContentAcceptanceIT.S3MockObjectStorageTestConfiguration.class)
 class SocialContentAcceptanceIT {
     @Container
     static final PostgreSQLContainer<?> DB = new PostgreSQLContainer<>("postgres:18-alpine");
@@ -61,12 +70,11 @@ class SocialContentAcceptanceIT {
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
 
     @Container
-    static final GenericContainer<?> MINIO = new GenericContainer<>("minio/minio:RELEASE.2025-09-07T16-13-09Z")
-            .withEnv("MINIO_ROOT_USER", "acceptance")
-            .withEnv("MINIO_ROOT_PASSWORD", "acceptance-secret")
-            .withCommand("server", "/data")
-            .withExposedPorts(9000)
-            .waitingFor(Wait.forHttp("/minio/health/ready").forPort(9000));
+    static final GenericContainer<?> S3MOCK = new GenericContainer<>(
+                    "adobe/s3mock@sha256:ab01a6946750f451ca215a47e91030695b260e4003b8a5a6201d25029b8fca92")
+            .withEnv("COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS", "social-content")
+            .withExposedPorts(9090)
+            .waitingFor(Wait.forListeningPort());
 
     static final ObjectMapper JSON = new ObjectMapper();
     static final RSAKey KEY;
@@ -96,6 +104,7 @@ class SocialContentAcceptanceIT {
         r.add("spring.datasource.url", DB::getJdbcUrl);
         r.add("spring.datasource.username", DB::getUsername);
         r.add("spring.datasource.password", DB::getPassword);
+        r.add("spring.application.name", () -> "social-content-service");
         r.add("platform.security.mode", () -> "JWT");
         r.add("platform.security.jwt-issuer-uri", () -> "https://identity.test");
         r.add(
@@ -106,10 +115,8 @@ class SocialContentAcceptanceIT {
         r.add("spring.kafka.bootstrap-servers", KAFKA::getBootstrapServers);
         r.add("platform.messaging.outbox.poll-interval", () -> "3600000");
         r.add("social-content.storage.enabled", () -> "true");
-        r.add("social-content.storage.endpoint", () -> "http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
         r.add("social-content.storage.bucket", () -> "social-content");
-        r.add("social-content.storage.access-key", () -> "acceptance");
-        r.add("social-content.storage.secret-key", () -> "acceptance-secret");
+        r.add("social-content.storage.region", () -> "us-east-1");
         r.add("platform.messaging.outbox.enabled", () -> "true");
         r.add("logging.file.name", () -> "target/acceptance.log");
     }
@@ -140,13 +147,15 @@ class SocialContentAcceptanceIT {
     @BeforeEach
     void reset() throws Exception {
         jdbc.execute("TRUNCATE posts, platform_outbox_event, moderation_audit CASCADE");
-        var client = MinioClient.builder()
-                .endpoint("http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000))
-                .credentials("acceptance", "acceptance-secret")
+        var client = S3Client.builder()
+                .endpointOverride(URI.create("http://" + S3MOCK.getHost() + ":" + S3MOCK.getMappedPort(9090)))
+                .region(Region.US_EAST_1)
+                .credentialsProvider(
+                        StaticCredentialsProvider.create(AwsBasicCredentials.create("acceptance", "acceptance-secret")))
+                .serviceConfiguration(
+                        S3Configuration.builder().pathStyleAccessEnabled(true).build())
                 .build();
-        if (!client.bucketExists(
-                BucketExistsArgs.builder().bucket("social-content").build()))
-            client.makeBucket(MakeBucketArgs.builder().bucket("social-content").build());
+        client.headBucket(HeadBucketRequest.builder().bucket("social-content").build());
     }
 
     @Test
@@ -262,7 +271,7 @@ class SocialContentAcceptanceIT {
     }
 
     @Test
-    void imageUploadsAttachesAndReadsThroughRealMinio() throws Exception {
+    void imageUploadsAttachesAndReadsThroughRealS3Mock() throws Exception {
         String owner = token(OWNER, "LEARNER");
         var upload = JSON.readTree(expect(
                 "POST", "/images/upload-url", owner, "{\"contentType\":\"image/png\",\"contentLength\":8}", 200));
@@ -302,6 +311,37 @@ class SocialContentAcceptanceIT {
                 HttpRequest.newBuilder(URI.create(url)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
         assertThat(downloaded.statusCode()).isEqualTo(200);
         assertThat(downloaded.body()).isEqualTo(image);
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class S3MockObjectStorageTestConfiguration {
+        @Bean
+        @Primary
+        S3Client s3MockClient() {
+            return S3Client.builder()
+                    .endpointOverride(URI.create("http://" + S3MOCK.getHost() + ":" + S3MOCK.getMappedPort(9090)))
+                    .region(Region.US_EAST_1)
+                    .credentialsProvider(StaticCredentialsProvider.create(
+                            AwsBasicCredentials.create("acceptance", "acceptance-secret")))
+                    .serviceConfiguration(S3Configuration.builder()
+                            .pathStyleAccessEnabled(true)
+                            .build())
+                    .build();
+        }
+
+        @Bean
+        @Primary
+        S3Presigner s3MockPresigner() {
+            return S3Presigner.builder()
+                    .endpointOverride(URI.create("http://" + S3MOCK.getHost() + ":" + S3MOCK.getMappedPort(9090)))
+                    .region(Region.US_EAST_1)
+                    .credentialsProvider(StaticCredentialsProvider.create(
+                            AwsBasicCredentials.create("acceptance", "acceptance-secret")))
+                    .serviceConfiguration(S3Configuration.builder()
+                            .pathStyleAccessEnabled(true)
+                            .build())
+                    .build();
+        }
     }
 
     @Test
@@ -396,7 +436,9 @@ class SocialContentAcceptanceIT {
         assertThat(jdbc.queryForObject("SELECT content FROM comments", String.class))
                 .isEqualTo("owned");
         assertThat(count("moderation_audit")).isZero();
-        assertThat(count("platform_outbox_event")).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT event_type FROM platform_outbox_event", String.class))
+                .containsExactlyInAnyOrder(
+                        "social-content.post.created.v1", "social-content.post.engagement-updated.v1");
         expect("DELETE", "/comments/" + comment, owner, null, 204);
         expect("DELETE", "/comments/" + comment, owner, null, 404);
         assertThat(count("comments")).isZero();

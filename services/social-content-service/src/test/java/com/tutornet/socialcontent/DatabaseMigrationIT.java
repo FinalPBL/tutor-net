@@ -25,13 +25,18 @@ class DatabaseMigrationIT {
     @Test
     void coreMigrationAppliesOnCleanDatabaseAndNoCapabilityTablesExist() throws Exception {
         assertThatCode(() -> {
-                    Flyway flyway = Flyway.configure()
-                            .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
-                            .locations("classpath:db/migration/core")
-                            .cleanDisabled(false)
-                            .load();
-                    flyway.clean();
-                    flyway.migrate();
+                    try {
+                        Flyway flyway = Flyway.configure()
+                                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                                .locations("classpath:db/migration/core")
+                                .cleanDisabled(false)
+                                .load();
+                        flyway.clean();
+                        flyway.migrate();
+                    } catch (Throwable failure) {
+                        printFlywayResourceContext(failure);
+                        throw failure;
+                    }
                 })
                 .doesNotThrowAnyException();
 
@@ -50,6 +55,22 @@ class DatabaseMigrationIT {
         assertThat(referencedTables("post_likes")).containsExactly("posts");
         assertThat(tableNames)
                 .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
+    }
+
+    private static void printFlywayResourceContext(Throwable failure) {
+        ClassLoader threadLoader = Thread.currentThread().getContextClassLoader();
+        ClassLoader testLoader = DatabaseMigrationIT.class.getClassLoader();
+        System.err.println("Flyway migration failure: " + failure);
+        System.err.println("Flyway migration failure cause: " + failure.getCause());
+        System.err.println("Thread context classloader: " + threadLoader);
+        System.err.println("Test classloader: " + testLoader);
+        System.err.println(
+                "Thread resource URL: " + threadLoader.getResource("db/migration/core/V3__moderation_audit.sql"));
+        System.err.println("Test resource URL: "
+                + DatabaseMigrationIT.class.getResource("/db/migration/core/V3__moderation_audit.sql"));
+        System.err.println("Flyway classloader: " + Flyway.class.getClassLoader());
+        System.err.println(
+                "Flyway code source: " + Flyway.class.getProtectionDomain().getCodeSource());
     }
 
     @Test
