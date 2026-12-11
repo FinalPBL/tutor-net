@@ -59,7 +59,7 @@ The following classifications are used:
 | CAP-24 Persistence foundations | Core/property-gated Flyway locations, JPA entity isolation, and auditing foundation | Profile owns business migrations, enables Outbox only, and controls domain timestamps explicitly | **Adopted migration isolation / auditing foundation only** | No migration-composition gap; no demonstrated need for annotation-driven audit fields | Compose service and platform locations; keep current domain-owned timestamps | Location regression and 6 Docker-backed migration tests green |
 | CAP-25 Kafka consumption and DLT | Listener retry/DLT infrastructure discovered beyond the canonical publisher capability | Identity provisioning consumer retries and publishes to DLT; DLT send failure is not swallowed | **Adopted** | Production topic/ACL/retention contract | Preserve current fail-loud behavior | Messaging tests and containerized Kafka integration green; production broker not exercised |
 | CAP-26 OpenAPI | SpringDoc configuration and conditional exposure | Published `docs/openapi.json`; UI disabled by default | **Adopted contract artifact** | Generated-vs-published drift gate is not established | Review contract explicitly when endpoints change | Existing API suite; no contract change this session |
-| CAP-27 Transactional object storage | Not a generic platform capability | Profile `TransactionalFileLifecycle` coordinates upload/rollback/orphan cleanup | **Adopted service capability** | Production MinIO/S3 lifecycle and alert verification | Keep service-owned; do not generalize without a second use case | Storage tests and containerized S3 integration green; production object store not exercised |
+| CAP-27 Transactional object storage | Not a generic platform capability | Profile `TransactionalFileLifecycle` coordinates upload/rollback/orphan cleanup | **Adopted service capability** | Production AWS S3 lifecycle and alert verification | Keep service-owned; do not generalize without a second use case | Storage tests and containerized S3 integration green; production object store not exercised |
 | CAP-28 Quality gates | Enforcer, Spotless, JaCoCo, ArchUnit, SBOM | Inherited and service architecture rules retained | **Adopted** | Docker is required for the full local gate | Run `clean verify` with Docker before merge | Exact full gate green; details in section F |
 | CAP-29 Health and graceful operation | Actuator liveness/readiness and graceful shutdown settings | Configured; Redis health off while cache is off | **Adopted** | Deployment probe verification | Enable dependency health only when the dependency is required | Configuration/source inspection |
 | CAP-30 Request/file limits | HTTP and client-log body guardrails | Avatar/certificate limits and bounded request drain | **Adopted** | Production proxy limits must match | Keep limits contract-aligned across proxy and service | Existing web/storage tests |
@@ -255,7 +255,7 @@ evidence, not generated artifacts to commit.
 
 The effective Maven model did not manage these exact transitive coordinates. Three
 documented `dependencyManagement` entries select the published patches without
-changing Spring Boot 4.1.1, Spring Kafka 4.1.1, Kafka Clients 4.2.1 or MinIO 8.6.0.
+changing Spring Boot 4.1.1, Spring Kafka 4.1.1, Kafka Clients 4.2.1 or the historical MinIO 8.6.0 dependency.
 
 | Resolved coordinate | Before | After | Advisory / affected range |
 |---|---|---|---|
@@ -263,7 +263,7 @@ changing Spring Boot 4.1.1, Spring Kafka 4.1.1, Kafka Clients 4.2.1 or MinIO 8.6
 | `com.google.guava:guava` | 33.4.8-jre | **33.7.2-jre** | CVE-2026-102554 / [GHSA-xxph-c9ww-hj94](https://github.com/advisories/GHSA-xxph-c9ww-hj94), affected 4.0 through 33.7.1 |
 | `org.xerial.snappy:snappy-java` | 1.1.10.7 | **1.1.10.9** | CVE-2026-108106 / [GHSA-q233-g92q-qxp6](https://github.com/advisories/GHSA-q233-g92q-qxp6) and CVE-2026-93451 / [GHSA-gwq9-9ffj-mvrv](https://github.com/advisories/GHSA-gwq9-9ffj-mvrv), affected through 1.1.10.8 |
 
-Fresh dependency-tree output confirms mediation on the Kafka and MinIO paths. The
+Historical dependency-tree output confirms mediation on the Kafka and MinIO paths. The
 executable JAR and generated SBOM both pass the corrected-version/old-version-absence
 check, which failed for these three libraries before remediation. Published patch
 artifacts and all four original advisories were rechecked. The JAR SHA-256 is
@@ -303,7 +303,7 @@ are resolved and verified in a scoped GitOps task.
 |---|---|
 | Argo root does not include the Profile workload | **Open** — the active Argo root composition must include Profile before rollout |
 | Deterministic image SHA substitution is missing | **Open** — deploy by immutable digest/SHA, not an ambiguous mutable tag |
-| Kafka and MinIO egress permissions are missing | **Open** — current NetworkPolicy does not prove required broker/object-store connectivity |
+| Kafka and AWS S3 egress permissions are missing | **Open** — current NetworkPolicy does not prove required broker/object-store connectivity |
 | Read-only root filesystem conflicts with file logging | **Infrastructure verification open** — Profile now defaults to stdout-only and creates no FILE appender, but the deployment must keep `LOG_FILE` unset (or mount an explicitly writable path) |
 | Kubernetes requires structured JSON on stdout/stderr | **Service behavior verified; platform integration open** — Logstash JSON console output is green, but collection/routing in the active cluster is not verified |
 

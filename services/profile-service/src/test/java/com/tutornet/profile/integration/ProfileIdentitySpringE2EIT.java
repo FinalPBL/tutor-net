@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import com.tutornet.contracts.identity.v1.GetAccessContextRequest;
 import com.tutornet.contracts.identity.v1.IdentityAccessServiceGrpc;
+import com.tutornet.profile.adapter.out.storage.S3MockObjectStorageTestConfiguration;
 import io.grpc.CallOptions;
 import io.grpc.Channel;
 import io.grpc.ClientCall;
@@ -57,6 +58,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Profile HTTP -> production IdentityClient -> actual C04 Spring gRPC listener. */
 @Testcontainers(disabledWithoutDocker = true)
+@org.springframework.context.annotation.Import(S3MockObjectStorageTestConfiguration.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -144,9 +146,8 @@ class ProfileIdentitySpringE2EIT {
         registry.add("spring.datasource.username", profileDb::getUsername);
         registry.add("spring.datasource.password", profileDb::getPassword);
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
-        registry.add("profile.storage.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
-        registry.add("profile.storage.access-key", () -> "accessKey");
-        registry.add("profile.storage.secret-key", () -> "secretKey");
+        registry.add("test.s3.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
+        registry.add("profile.storage.bucket", () -> "profile-v2");
         registry.add("identity.grpc.target", () -> "127.0.0.1:" + identityPort);
         registry.add("identity.grpc.trust-certificate-collection", () -> tls.caCertificate.toString());
         registry.add("identity.grpc.client-certificate-chain", () -> tls.profileCertificate.toString());
