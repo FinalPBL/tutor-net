@@ -9,6 +9,7 @@ import com.nimbusds.jose.jwk.*;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import com.nimbusds.jwt.*;
 import com.sun.net.httpserver.HttpServer;
+import com.tutornet.profile.adapter.out.storage.S3MockObjectStorageTestConfiguration;
 import com.tutornet.profile.application.port.in.command.CreatedEvent;
 import com.tutornet.profile.application.port.in.command.ProvisionedEvent;
 import com.tutornet.profile.application.usecase.ProvisioningService;
@@ -24,6 +25,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -40,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Testcontainers
+@Import(S3MockObjectStorageTestConfiguration.class)
 class ProfileApiIT {
     static {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Ho_Chi_Minh"));
@@ -217,9 +220,8 @@ class ProfileApiIT {
         r.add("spring.datasource.url", () -> postgres.getJdbcUrl() + "?options=-c%20TimeZone=Asia/Ho_Chi_Minh");
         r.add("spring.datasource.username", postgres::getUsername);
         r.add("spring.datasource.password", postgres::getPassword);
-        r.add("profile.storage.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
-        r.add("profile.storage.access-key", () -> "accessKey");
-        r.add("profile.storage.secret-key", () -> "secretKey");
+        r.add("test.s3.endpoint", () -> "http://" + s3mock.getHost() + ":" + s3mock.getMappedPort(9090));
+        r.add("profile.storage.bucket", () -> "profile-v2");
         r.add("profile.storage.cleanup-age-seconds", () -> 60);
         r.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         r.add("identity.base-url", () -> issuer);
@@ -839,7 +841,7 @@ class ProfileApiIT {
     }
 
     @Test
-    void minioFilesOwnershipPublicStatusAndVerificationReset() throws Exception {
+    void s3FilesOwnershipPublicStatusAndVerificationReset() throws Exception {
         UUID t = tutor(), other = tutor(), admin = user("ADMIN");
         String jwt = token(t), base = me + "/tutor/certificates";
         String cid = expect(upload("POST", base, jwt, png(), "{\"certificateName\":\"Certificate\"}"), 201)

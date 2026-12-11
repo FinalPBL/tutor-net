@@ -32,7 +32,7 @@ Mặc định template DENY_ALL được giữ. Local chọn JWT rõ ràng; serv
 
 Identity adapter dùng platformRestClient (local/test connect 1s, read 2s), gọi trực tiếp API-45 bằng HTTP Basic credential riêng của `profile-service`, không cache role/retry HTTP. Không triển khai đăng ký/đăng nhập hoặc quyết định đa role trong Profile.
 
-MinIO là adapter riêng; giữ giới hạn file, ký URL và upload/commit/cleanup. Advisory lock được giữ để phối hợp sweeper.
+S3 là adapter riêng; giữ giới hạn file, ký URL và upload/commit/cleanup. Bucket phải được cấp explicit qua `S3_BUCKET`, credentials dùng AWS SDK default chain, và Profile không tự tạo bucket. Advisory lock được giữ để phối hợp sweeper.
 
 ## Khác biệt platform cục bộ
 
@@ -40,7 +40,7 @@ Bản sao SecurityConfiguration cho phép JwtDecoder service cung cấp qua Cond
 
 ## Nghiệm thu
 
-Chỉ ghi PASS theo kết quả chạy thực tế ở verification.md. Cần unit/domain/ArchUnit, Testcontainers schema/JPA/transaction/Kafka/MinIO, Postman và restart. Không giảm ngưỡng JaCoCo 60%, không bỏ integration khi Docker thiếu. Chưa commit/push chuyển đổi.
+Chỉ ghi PASS theo kết quả chạy thực tế ở verification.md. Cần unit/domain/ArchUnit, Testcontainers schema/JPA/transaction/Kafka/object storage, Postman và restart. Không giảm ngưỡng JaCoCo 60%, không bỏ integration khi Docker thiếu. Chưa commit/push chuyển đổi.
 
 
 ## Luồng phụ thuộc sau chuyển đổi
@@ -54,7 +54,7 @@ flowchart LR
   UC --> OUT[Application outbound port]
   OUT --> JPA[JPA persistence adapter]
   OUT --> IDENTITY[Identity HTTP adapter]
-  OUT --> FILE[MinIO adapter]
+  OUT --> FILE[AWS S3 adapter]
   OUT --> EVENTS[Event journal adapter]
   EVENTS --> OUTBOX[Platform transactional outbox]
   OUTBOX --> BROKER[Kafka]

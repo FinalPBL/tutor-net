@@ -4,7 +4,7 @@
 > [platform-conformance.md](platform-conformance.md#f-verification-ledger).
 > Lần chuyển đổi ngày 2026-09-22 được giữ riêng làm bằng chứng lịch sử.
 
-## Dependency security remediation — 2026-11-04
+## Historical dependency security remediation — 2026-11-04
 
 Executed `.\mvnw.cmd -B -ntp clean verify` using Microsoft OpenJDK **21.0.12**,
 from **16:24:51 to 16:28:01 +07:00** on **2026-11-04**: **BUILD SUCCESS, exit 0**.
@@ -20,8 +20,8 @@ from **16:24:51 to 16:28:01 +07:00** on **2026-11-04**: **BUILD SUCCESS, exit 0*
 | Java 21 compatibility probe | Native LZ4/Snappy round trips, Guava usage, excessive Snappy declared-length rejection and unaligned typed-array rejection passed |
 | Runtime output | **3,047 JSON records** parsed with no malformed records or duplicate fields; ERROR output traced to intentional negative tests; no unexpected startup/appender failure |
 
-Spring Boot **4.1.1**, Spring Kafka **4.1.1**, Kafka Clients **4.2.1** and MinIO
-**8.6.0** are unchanged. The version check failed on exactly the three vulnerable
+Historical dependency snapshot: Spring Boot **4.1.1**, Spring Kafka **4.1.1**, Kafka
+Clients **4.2.1** and MinIO **8.6.0** were unchanged. The version check failed on exactly the three vulnerable
 artifacts before the change and passed on the rebuilt JAR/SBOM. Raw output and
 probes remain ignored under `.local/`; actual test XML is under `target/`.
 
@@ -54,7 +54,7 @@ Ngày chạy: **2026-09-22**. Đích: `tutor-net/services/profile-service`. Kế
 - 41 thao tác Profile/health khớp tài liệu OpenAPI; quyền ADMIN/TUTOR/LEARNER, token sai/hết hạn, disabled và Identity timeout.
 - PATCH gộp rollback; hồ sơ công khai/ẩn theo dữ liệu; ownership bản ghi con; học vấn, kinh nghiệm, khu vực dạy và học phí.
 - JPA round-trip, giữ ID/timestamp của dữ liệu không đổi, khóa cập nhật và provision đồng thời.
-- Xác minh, upload, file private, MinIO lỗi, cleanup rollback và orphan cleanup.
+- Xác minh, upload, file private, historical MinIO-error behavior, cleanup rollback và orphan cleanup.
 - Upload chứng chỉ vượt dung lượng trả 413 ProblemDetail, có code FILE_TOO_LARGE và requestId.
 - Outbox transaction/rollback/retry; event trùng; consumer retry/DLT; gửi DLT thất bại không được coi là recovered.
 - Domain không phụ thuộc framework; application không phụ thuộc adapter; inbound adapter không inject outbound port trực tiếp.
