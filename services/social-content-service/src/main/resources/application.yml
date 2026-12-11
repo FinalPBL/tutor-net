@@ -130,11 +130,9 @@ social-content:
   events:
     topic: ${SOCIAL_CONTENT_EVENTS_TOPIC:social-content.events}
   storage:
-    enabled: ${MINIO_ENABLED:false}
-    endpoint: ${MINIO_ENDPOINT:}
-    bucket: ${MINIO_BUCKET:social-content}
-    access-key: ${MINIO_ACCESS_KEY:}
-    secret-key: ${MINIO_SECRET_KEY:}
-    presign-duration: ${MINIO_PRESIGN_DURATION:10m}
-    max-upload-bytes: ${MINIO_MAX_UPLOAD_BYTES:10485760}
-    allowed-content-types: ${MINIO_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp}
+    enabled: ${S3_ENABLED:false}
+    bucket: ${S3_BUCKET:}
+    region: ${AWS_REGION:}
+    presign-duration: ${S3_PRESIGN_DURATION:10m}
+    max-upload-bytes: ${S3_MAX_UPLOAD_BYTES:10485760}
+    allowed-content-types: ${S3_ALLOWED_CONTENT_TYPES:image/jpeg,image/png,image/webp}
