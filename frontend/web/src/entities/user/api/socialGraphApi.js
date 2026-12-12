@@ -25,7 +25,7 @@ export async function listNetwork(kind, { page = 0, size = 20 } = {}, request = 
   return data
 }
 
-export async function listAllNetwork(kind, { size = 20 } = {}) {
+export async function listAllNetwork(kind, { size = 100 } = {}) {
   const ids = []
   let page = 0
   let hasNext = true

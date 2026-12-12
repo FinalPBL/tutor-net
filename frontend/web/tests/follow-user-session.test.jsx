@@ -66,6 +66,7 @@ test('following pagination drains later pages and deduplicates IDs in order', as
   await expect(listAllNetwork('following')).resolves.toEqual([...firstPage, OTHER])
   expect(getRequest).toHaveBeenCalledTimes(2)
   expect(getRequest.mock.calls.map(([, options]) => options.params.page)).toEqual([0, 1])
+  expect(getRequest.mock.calls.map(([, options]) => options.params.size)).toEqual([100, 100])
 })
 
 test('ambiguous follow failure reconciles membership from the authoritative paginated list', async () => {
