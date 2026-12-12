@@ -15,6 +15,8 @@ public interface SchedulingStore {
 
     List<Availability> listAvailability(UUID tutorUserId);
 
+    List<Availability> listAvailability(UUID tutorUserId, int size, long offset);
+
     default long advanceAvailabilityRevision(UUID tutorUserId) {
         return 1L;
     }
@@ -27,7 +29,7 @@ public interface SchedulingStore {
 
     Optional<Session> lockSession(UUID id);
 
-    List<Session> listSessions(UUID userId);
+    List<Session> listSessions(UUID userId, int size, long offset);
 
     void updateSession(Session session);
 }

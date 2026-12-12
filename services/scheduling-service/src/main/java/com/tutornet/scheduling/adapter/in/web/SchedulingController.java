@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -50,8 +51,10 @@ public class SchedulingController {
     }
 
     @GetMapping("/tutors/{tutorUserId}/availability")
-    public List<com.tutornet.scheduling.domain.Availability> listAvailability(@PathVariable UUID tutorUserId) {
-        return operations.listAvailability(tutorUserId);
+    public List<com.tutornet.scheduling.domain.Availability> listAvailability(
+            @PathVariable UUID tutorUserId,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return operations.listAvailability(tutorUserId, page, size);
     }
 
     @DeleteMapping("/availability/{availabilityId}")
@@ -70,8 +73,9 @@ public class SchedulingController {
     }
 
     @GetMapping("/sessions")
-    public List<com.tutornet.scheduling.domain.Session> listSessions() {
-        return operations.listSessions();
+    public List<com.tutornet.scheduling.domain.Session> listSessions(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+        return operations.listSessions(page, size);
     }
 
     @GetMapping("/sessions/{sessionId}")
