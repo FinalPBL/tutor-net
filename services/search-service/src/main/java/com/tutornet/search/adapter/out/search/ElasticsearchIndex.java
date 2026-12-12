@@ -200,11 +200,15 @@ public class ElasticsearchIndex implements SearchIndex {
 
     @Override
     public void initialize(IndexType type) {
+        String existing = null;
         try {
-            current(type);
-            return;
+            existing = current(type);
         } catch (SearchFailure e) {
             if (!e.code().equals("ELASTICSEARCH_NOT_FOUND")) throw e;
+        }
+        if (existing != null) {
+            if (type == IndexType.TUTORS) updateTutorSkillIdsMapping(existing);
+            return;
         }
         // Never resurrect a retained historical generation when recovering a missing alias.
         String target = type.prefix() + "-v1-bootstrap-" + ids.get();
@@ -218,6 +222,101 @@ public class ElasticsearchIndex implements SearchIndex {
                                 "add", Map.of("index", target, "alias", type.alias(), "is_write_index", true)))));
         if (!result.path("acknowledged").asBoolean() || !target.equals(current(type)))
             throw SearchFailure.unavailable("SEARCH_INITIALIZATION_FAILED");
+    }
+
+    private void updateTutorSkillIdsMapping(String existing) {
+        if (existing == null || !existing.matches("tutors-v1-[a-z0-9-]{1,100}")) {
+            throw SearchFailure.unavailable("SEARCH_MAPPING_UNSUPPORTED_GENERATION");
+        }
+        JsonNode response;
+        try {
+            response = call(HttpMethod.GET, "/" + existing + "/_mapping", null);
+        } catch (SearchFailure e) {
+            // Alias discovery succeeded, so a missing concrete target is a schema/readiness
+            // failure. It must never be mistaken for a missing alias and bootstrapped over.
+            if (e.code().equals("ELASTICSEARCH_NOT_FOUND")) {
+                throw SearchFailure.unavailable("SEARCH_MAPPING_INCOMPATIBLE");
+            }
+            throw e;
+        }
+        if (!response.isObject() || response.size() != 1 || !response.has(existing)) {
+            throw SearchFailure.unavailable("SEARCH_MAPPING_INCOMPATIBLE");
+        }
+        JsonNode mapping = response.path(existing).path("mappings");
+        if (!isSupportedTutorV1Mapping(mapping)) {
+            throw SearchFailure.unavailable("SEARCH_MAPPING_INCOMPATIBLE");
+        }
+        JsonNode skillIds =
+                mapping.path("properties").path("skills").path("properties").path("skillIds");
+        if (!skillIds.isMissingNode()) {
+            if (isCompatibleKeywordField(skillIds)) return;
+            throw SearchFailure.unavailable("SEARCH_MAPPING_CONFLICT");
+        }
+        JsonNode updated = call(
+                HttpMethod.PUT,
+                "/" + existing + "/_mapping",
+                Map.of(
+                        "properties",
+                        Map.of("skills", Map.of("properties", Map.of("skillIds", Map.of("type", "keyword"))))));
+        JsonNode acknowledged = updated.path("acknowledged");
+        if (!acknowledged.isBoolean() || !acknowledged.booleanValue()) {
+            throw SearchFailure.unavailable("SEARCH_MAPPING_UPDATE_FAILED");
+        }
+    }
+
+    private boolean isSupportedTutorV1Mapping(JsonNode mapping) {
+        JsonNode properties = mapping.path("properties");
+        JsonNode profile = properties.path("profile");
+        JsonNode profileProperties = profile.path("properties");
+        JsonNode skills = properties.path("skills");
+        JsonNode skillProperties = skills.path("properties");
+        JsonNode capabilities = skillProperties.path("capabilities");
+        JsonNode capabilityProperties = capabilities.path("properties");
+        return "strict".equals(mapping.path("dynamic").asText())
+                && mapping.path("_meta").path("searchSchemaVersion").isIntegralNumber()
+                && mapping.path("_meta").path("searchSchemaVersion").asInt() == 1
+                && "keyword".equals(properties.path("id").path("type").asText())
+                && isSupportedObjectMapping(profile)
+                && "boolean"
+                        .equals(profileProperties.path("visible").path("type").asText())
+                && "text".equals(profileProperties.path("fullName").path("type").asText())
+                && "text".equals(profileProperties.path("bio").path("type").asText())
+                && isSupportedObjectMapping(skills)
+                && "long".equals(skillProperties.path("revision").path("type").asText())
+                && "nested".equals(capabilities.path("type").asText())
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("subjectId")
+                                .path("type")
+                                .asText())
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("gradeIds")
+                                .path("type")
+                                .asText())
+                && "keyword"
+                        .equals(capabilityProperties
+                                .path("skillIds")
+                                .path("type")
+                                .asText());
+    }
+
+    private boolean isSupportedObjectMapping(JsonNode field) {
+        boolean objectType = !field.has("type")
+                || field.path("type").isTextual()
+                        && "object".equals(field.path("type").asText());
+        boolean enabled = !field.has("enabled")
+                || field.path("enabled").isBoolean() && field.path("enabled").booleanValue();
+        return field.isObject()
+                && objectType
+                && enabled
+                && field.path("properties").isObject();
+    }
+
+    private boolean isCompatibleKeywordField(JsonNode field) {
+        boolean indexed = !field.has("index")
+                || field.path("index").isBoolean() && field.path("index").booleanValue();
+        return field.isObject() && "keyword".equals(field.path("type").asText()) && indexed && !field.has("properties");
     }
 
     public boolean healthy() {

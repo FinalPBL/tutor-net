@@ -66,7 +66,10 @@ class SearchServiceIT {
             .withEnv("xpack.security.enabled", "false")
             .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
             .withExposedPorts(9200)
-            .waitingFor(Wait.forHttp("/").forStatusCode(200).withStartupTimeout(Duration.ofMinutes(2)));
+            // Root HTTP readiness can precede index-create readiness; wait for a yellow cluster instead.
+            .waitingFor(Wait.forHttp("/_cluster/health?wait_for_status=yellow&timeout=90s")
+                    .forStatusCode(200)
+                    .withStartupTimeout(Duration.ofMinutes(2)));
 
     @Container
     static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.1.0");
