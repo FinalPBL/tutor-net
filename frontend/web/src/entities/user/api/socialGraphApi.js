@@ -24,3 +24,16 @@ export async function listNetwork(kind, { page = 0, size = 20 } = {}, request = 
   const { data } = await request(`/api/v1/me/${kind}`, { params: { page, size } })
   return data
 }
+
+export async function listAllNetwork(kind, { size = 20 } = {}) {
+  const ids = []
+  let page = 0
+  let hasNext = true
+  while (hasNext) {
+    const result = await listNetwork(kind, { page, size })
+    ids.push(...(result.items ?? []))
+    hasNext = result.hasNext === true
+    page += 1
+  }
+  return [...new Set(ids)]
+}
