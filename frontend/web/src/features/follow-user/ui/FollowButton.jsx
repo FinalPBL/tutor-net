@@ -15,7 +15,9 @@ export function FollowButton({ person }) {
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const epoch = tokenStore.epoch
-  useEffect(() => { setPending(false); setError(''); setFeedback('') }, [actorId, epoch])
+  useEffect(() => {
+    queueMicrotask(() => { setPending(false); setError(''); setFeedback('') })
+  }, [actorId, epoch])
   const onToggle = async () => {
     if (pending || unknown) return
     if (import.meta.env?.MODE === 'test') { toggleFollow(person.id); return }

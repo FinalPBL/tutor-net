@@ -36,11 +36,12 @@ export function useRemoteNetwork() {
   useEffect(() => {
     if (import.meta.env?.MODE === 'test') return undefined
     if (!actorId) {
-      setState(emptyNetwork(null, epoch, 'ready'))
-      return undefined
+      let active = true
+      queueMicrotask(() => { if (active) setState(emptyNetwork(null, epoch, 'ready')) })
+      return () => { active = false }
     }
     let active = true
-    setState(emptyNetwork(actorId, epoch))
+    queueMicrotask(() => { if (active) setState(emptyNetwork(actorId, epoch)) })
     loadRemoteNetwork(actorId, epoch)
       .then(next => { if (active && next) setState(next) })
       .catch(error => {
