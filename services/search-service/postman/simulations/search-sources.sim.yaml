@@ -3,16 +3,16 @@ routing: path
 mocks:
   - name: profile
     routeKey: profile
-    path: ../mocks/profile
+    path: ../mocks/profile/config.yaml
   - name: skills
     routeKey: skills
-    path: ../mocks/skills
+    path: ../mocks/skills/config.yaml
   - name: availability
     routeKey: availability
-    path: ../mocks/availability
+    path: ../mocks/availability/config.yaml
   - name: reputation
     routeKey: reputation
-    path: ../mocks/reputation
+    path: ../mocks/reputation/config.yaml
   - name: opportunity
     routeKey: opportunity
-    path: ../mocks/opportunity
+    path: ../mocks/opportunity/config.yaml

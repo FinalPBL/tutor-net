@@ -174,6 +174,21 @@ class ElasticsearchIndexMappingUpgradeIT {
                         .asText())
                 .isEqualTo(SearchFixtures.MATH.toString());
         assertThat(card.path("skills").has("skillIds")).isFalse();
+
+        index.apply(
+                indexName,
+                new ProjectionChange(
+                        SearchFixtures.TUTOR,
+                        ProjectionSource.SKILLS,
+                        5,
+                        new ProjectionData.Skills(
+                                List.of(new ProjectionData.Capability(SearchFixtures.MATH, List.of(), List.of())),
+                                List.of())));
+        post(client, baseUrl + "/" + indexName + "/_refresh");
+        JsonNode cleared = get(json, client, baseUrl + "/" + indexName + "/_doc/" + SearchFixtures.TUTOR);
+        assertThat(cleared.path("_source").path("skills").path("skillIds")).isEmpty();
+        assertThat(cleared.path("_source").path("skills").path("revision").asLong())
+                .isEqualTo(5);
     }
 
     private static void put(ObjectMapper json, RestClient client, String url, Object body) throws Exception {
