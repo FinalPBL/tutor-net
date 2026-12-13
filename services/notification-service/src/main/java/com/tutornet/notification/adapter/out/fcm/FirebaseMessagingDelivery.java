@@ -8,6 +8,7 @@ import com.tutornet.notification.application.port.out.PushDeliveryResult;
 import com.tutornet.notification.application.port.out.PushTokenStore;
 import com.tutornet.notification.domain.Notification;
 import com.tutornet.notification.platform.httpclient.RemoteServiceException;
+import com.tutornet.notification.platform.web.error.ConfigurationException;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -51,6 +52,7 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
             Clock clock,
             FirebaseProperties properties,
             ObjectMapper objectMapper) {
+        this.projectId = requireProjectId(properties.projectId());
         this.client = builder.baseUrl("https://fcm.googleapis.com")
                 .defaultStatusHandler(HttpStatusCode::isError, (request, response) -> {
                     ProblemDetail problem = null;
@@ -65,12 +67,20 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
         this.tokens = tokens;
         this.presence = presence;
         this.clock = clock;
-        this.projectId = properties.projectId();
         try {
             this.credentials = loadCredentials(properties).createScoped(List.of(SCOPE));
         } catch (IOException e) {
-            throw new IllegalStateException("Firebase ADC/WIF credentials are unavailable", e);
+            throw new ConfigurationException(
+                    "Firebase credentials are unavailable; configure FIREBASE_CREDENTIALS_FILE or Application Default Credentials (ADC/WIF)",
+                    e);
         }
+    }
+
+    private static String requireProjectId(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            throw new ConfigurationException("FIREBASE_PROJECT_ID is required when firebase.enabled=true");
+        }
+        return projectId.strip();
     }
 
     private static GoogleCredentials loadCredentials(FirebaseProperties properties) throws IOException {

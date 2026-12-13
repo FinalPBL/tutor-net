@@ -1,5 +1,6 @@
 package com.tutornet.notification.feature;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -9,6 +10,7 @@ import com.google.auth.oauth2.GoogleCredentials;
 import com.tutornet.notification.adapter.out.fcm.FirebaseMessagingDelivery;
 import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 import com.tutornet.notification.application.port.out.PushTokenStore;
+import com.tutornet.notification.platform.web.error.ConfigurationException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -65,6 +67,47 @@ class FirebaseCredentialsSourceTest {
                     Clock.systemUTC(),
                     new FirebaseProperties(true, "approved-project", ""),
                     new ObjectMapper());
+
+            googleCredentials.verify(GoogleCredentials::getApplicationDefault);
+            googleCredentials.verifyNoMoreInteractions();
+        }
+    }
+
+    @Test
+    void enabledFirebaseFailsBeforeCredentialLookupWhenProjectIdIsMissing() {
+        try (MockedStatic<GoogleCredentials> googleCredentials =
+                org.mockito.Mockito.mockStatic(GoogleCredentials.class)) {
+            assertThatThrownBy(() -> new FirebaseMessagingDelivery(
+                            RestClient.builder(),
+                            mock(PushTokenStore.class),
+                            Optional.empty(),
+                            Clock.systemUTC(),
+                            new FirebaseProperties(true, " ", ""),
+                            new ObjectMapper()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("FIREBASE_PROJECT_ID")
+                    .hasMessageContaining("firebase.enabled=true");
+
+            googleCredentials.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void enabledFirebaseReportsMissingApplicationDefaultCredentialsClearly() throws IOException {
+        try (MockedStatic<GoogleCredentials> googleCredentials =
+                org.mockito.Mockito.mockStatic(GoogleCredentials.class)) {
+            googleCredentials.when(GoogleCredentials::getApplicationDefault).thenThrow(new IOException("unavailable"));
+
+            assertThatThrownBy(() -> new FirebaseMessagingDelivery(
+                            RestClient.builder(),
+                            mock(PushTokenStore.class),
+                            Optional.empty(),
+                            Clock.systemUTC(),
+                            new FirebaseProperties(true, "approved-project", ""),
+                            new ObjectMapper()))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("FIREBASE_CREDENTIALS_FILE")
+                    .hasMessageContaining("Application Default Credentials");
 
             googleCredentials.verify(GoogleCredentials::getApplicationDefault);
             googleCredentials.verifyNoMoreInteractions();
