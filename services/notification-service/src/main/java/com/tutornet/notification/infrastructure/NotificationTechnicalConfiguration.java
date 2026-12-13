@@ -1,12 +1,12 @@
 package com.tutornet.notification.infrastructure;
 
+import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 import com.tutornet.notification.platform.id.IdGenerator;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 
 /** Same wiring as profile-service's ProfileTechnicalConfiguration. */
 @Configuration

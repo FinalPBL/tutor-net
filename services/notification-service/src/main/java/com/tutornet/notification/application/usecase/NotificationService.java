@@ -3,7 +3,7 @@ package com.tutornet.notification.application.usecase;
 import com.tutornet.notification.application.port.in.NotificationServicePort;
 import com.tutornet.notification.application.port.out.NotificationEventDeduplicator;
 import com.tutornet.notification.application.port.out.NotificationRepositoryPort;
-import com.tutornet.notification.application.port.out.PushDeliveryPort;
+import com.tutornet.notification.application.port.out.PushDeliveryQueuePort;
 import com.tutornet.notification.domain.DomainException;
 import com.tutornet.notification.domain.IncomingEvent;
 import com.tutornet.notification.domain.Notification;
@@ -23,7 +23,7 @@ public class NotificationService implements NotificationServicePort {
 
     private final NotificationRepositoryPort notifications;
     private final Optional<NotificationEventDeduplicator> eventDeduplicator;
-    private final Optional<PushDeliveryPort> pushDelivery;
+    private final Optional<PushDeliveryQueuePort> pushDeliveryQueue;
     private final Clock clock;
     private final Supplier<UUID> ids;
 
@@ -31,18 +31,21 @@ public class NotificationService implements NotificationServicePort {
     public NotificationService(
             NotificationRepositoryPort notifications,
             Optional<NotificationEventDeduplicator> eventDeduplicator,
-            Optional<PushDeliveryPort> pushDelivery,
+            Optional<PushDeliveryQueuePort> pushDeliveryQueue,
             Clock clock,
             Supplier<UUID> ids) {
         this.notifications = notifications;
         this.eventDeduplicator = eventDeduplicator;
-        this.pushDelivery = pushDelivery;
+        this.pushDeliveryQueue = pushDeliveryQueue;
         this.clock = clock;
         this.ids = ids;
     }
 
-    public NotificationService(NotificationRepositoryPort notifications,
-            Optional<NotificationEventDeduplicator> eventDeduplicator, Clock clock, Supplier<UUID> ids) {
+    public NotificationService(
+            NotificationRepositoryPort notifications,
+            Optional<NotificationEventDeduplicator> eventDeduplicator,
+            Clock clock,
+            Supplier<UUID> ids) {
         this(notifications, eventDeduplicator, Optional.empty(), clock, ids);
     }
 
@@ -60,9 +63,7 @@ public class NotificationService implements NotificationServicePort {
     private boolean store(Notification n) {
         if (n.type() == Notification.Type.NEW_MESSAGE && notifications.refreshUnreadChat(n)) return true;
         boolean inserted = notifications.insertIfAbsent(n);
-        if (inserted) pushDelivery.ifPresent(delivery -> {
-            try { delivery.deliver(n); } catch (RuntimeException ignored) { /* inbox persistence remains authoritative */ }
-        });
+        if (inserted) pushDeliveryQueue.ifPresent(queue -> queue.enqueue(n));
         return inserted;
     }
 

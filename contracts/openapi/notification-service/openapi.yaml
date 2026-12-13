@@ -56,7 +56,15 @@ paths:
                 token: { type: string, minLength: 1 }
                 platform: { type: string, enum: [ANDROID, IOS, WEB] }
       responses:
-        '201': { description: Device registered }
+        '201':
+          description: Device registered; the id can be used to remove this registration while it remains owned by the authenticated user.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
         '401': { description: Authentication required }
   /api/v1/notifications/devices/{id}:
       delete:

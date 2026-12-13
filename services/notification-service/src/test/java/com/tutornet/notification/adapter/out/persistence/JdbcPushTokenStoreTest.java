@@ -25,11 +25,13 @@ class JdbcPushTokenStoreTest {
         AtomicReference<String> statement = new AtomicReference<>();
         AtomicReference<Object[]> values = new AtomicReference<>();
         doAnswer(invocation -> {
-            Object[] arguments = invocation.getArguments();
-            statement.set((String) arguments[0]);
-            values.set(Arrays.copyOfRange(arguments, 2, arguments.length));
-            return values.get()[0];
-        }).when(jdbc).queryForObject(anyString(), eq(UUID.class), any(Object[].class));
+                    Object[] arguments = invocation.getArguments();
+                    statement.set((String) arguments[0]);
+                    values.set(Arrays.copyOfRange(arguments, 2, arguments.length));
+                    return values.get()[0];
+                })
+                .when(jdbc)
+                .queryForObject(anyString(), eq(UUID.class), any(Object[].class));
 
         UUID registeredId = new JdbcPushTokenStore(jdbc).register(userId, token, "WEB", now);
 
@@ -49,15 +51,17 @@ class JdbcPushTokenStoreTest {
     @Test
     void staleCleanupRequiresTheSameDeviceIdOwnerAndToken() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
-        var registration = new PushTokenStore.TokenRegistration(
-                UUID.randomUUID(), UUID.randomUUID(), "device-token");
+        var registration = new PushTokenStore.TokenRegistration(UUID.randomUUID(), UUID.randomUUID(), "device-token");
         when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0);
 
         boolean removed = new JdbcPushTokenStore(jdbc).removeIfCurrent(registration);
 
         assertThat(removed).isFalse();
-        verify(jdbc).update(
-                "DELETE FROM notification_push_devices WHERE id=? AND user_id=? AND token=?",
-                registration.id(), registration.userId(), registration.token());
+        verify(jdbc)
+                .update(
+                        "DELETE FROM notification_push_devices WHERE id=? AND user_id=? AND token=?",
+                        registration.id(),
+                        registration.userId(),
+                        registration.token());
     }
 }

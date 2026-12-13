@@ -6,8 +6,8 @@ import com.tutornet.notification.adapter.out.fcm.FirebaseMessagingDelivery;
 import com.tutornet.notification.adapter.out.fcm.FirebaseProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
 class FirebaseDisabledTest {
