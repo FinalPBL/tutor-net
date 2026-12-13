@@ -8,8 +8,8 @@ import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidatio
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TimePreference;
@@ -22,6 +22,21 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class OpportunityServiceValidationTest {
+    @Test
+    void capsOpenOpportunityPageAtMarketplaceMaximum() {
+        OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
+        OpportunityService service = service(opportunities, mock(ActiveSubjectGradeValidationPort.class));
+
+        assertThat(service.listOpen(10_000, 10)).isEmpty();
+        assertThatThrownBy(() -> service.listOpen(10_001, 10))
+                .isInstanceOf(DomainException.class)
+                .extracting("field")
+                .isEqualTo("page");
+
+        verify(opportunities).findOpen(10_000, 10);
+        verifyNoMoreInteractions(opportunities);
+    }
+
     @Test
     void validatesSubjectAndGradeBeforeSavingAnOpportunity() {
         OpportunityRepositoryPort opportunities = mock(OpportunityRepositoryPort.class);
@@ -83,9 +98,14 @@ class OpportunityServiceValidationTest {
         when(opportunities.save(any())).thenThrow(failure);
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
 
         assertThatThrownBy(() -> service.create(learner, details(), requestId)).isSameAs(failure);
         verify(recovery).prepare(eq(learner), eq(requestId), eq("MARKETPLACE_REQUEST"), any(), any());
@@ -103,9 +123,14 @@ class OpportunityServiceValidationTest {
         UUID requestId = UUID.randomUUID();
 
         OpportunityService service = new OpportunityService(
-                opportunities, mock(OfferRepositoryPort.class), mock(MarketplaceEvents.class),
+                opportunities,
+                mock(OfferRepositoryPort.class),
+                mock(MarketplaceEvents.class),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
-                (Supplier<UUID>) UUID::randomUUID, skill, quota, recovery);
+                (Supplier<UUID>) UUID::randomUUID,
+                skill,
+                quota,
+                recovery);
 
         service.create(learner, details(), requestId);
 

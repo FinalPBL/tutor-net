@@ -6,8 +6,8 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -17,8 +17,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -40,21 +40,38 @@ public class OpportunityService implements OpportunityServicePort {
             Clock clock,
             Supplier<UUID> ids,
             ActiveSubjectGradeValidationPort skillValidation) {
-        this(opportunities, offers, events, clock, ids, skillValidation, QuotaEntitlementPort.noOp(), QuotaCompensationRecovery.noOp());
+        this(
+                opportunities,
+                offers,
+                events,
+                clock,
+                ids,
+                skillValidation,
+                QuotaEntitlementPort.noOp(),
+                QuotaCompensationRecovery.noOp());
     }
 
     public OpportunityService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
-            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
+            OpportunityRepositoryPort opportunities,
+            OfferRepositoryPort offers,
+            MarketplaceEvents events,
+            Clock clock,
+            Supplier<UUID> ids,
+            ActiveSubjectGradeValidationPort skillValidation,
             QuotaEntitlementPort quota) {
         this(opportunities, offers, events, clock, ids, skillValidation, quota, QuotaCompensationRecovery.noOp());
     }
 
     @Autowired
     public OpportunityService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, MarketplaceEvents events,
-            Clock clock, Supplier<UUID> ids, ActiveSubjectGradeValidationPort skillValidation,
-            QuotaEntitlementPort quota, QuotaCompensationRecovery compensation) {
+            OpportunityRepositoryPort opportunities,
+            OfferRepositoryPort offers,
+            MarketplaceEvents events,
+            Clock clock,
+            Supplier<UUID> ids,
+            ActiveSubjectGradeValidationPort skillValidation,
+            QuotaEntitlementPort quota,
+            QuotaCompensationRecovery compensation) {
         this.opportunities = opportunities;
         this.offers = offers;
         this.events = events;
@@ -92,15 +109,15 @@ public class OpportunityService implements OpportunityServicePort {
     @Override
     @Transactional(readOnly = true)
     public List<TutoringOpportunity> listOpen(int page, int size) {
-        if (page < 0) throw DomainException.invalid("page", "page must not be negative");
-        if (size < 1 || size > 50) throw DomainException.invalid("size", "size must be between 1 and 50");
+        MarketplacePagination.validate(page, size);
         return opportunities.findOpen(page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutoringOpportunity> listMine(UUID learnerUserId) {
-        return opportunities.findByLearner(learnerUserId);
+    public List<TutoringOpportunity> listMine(UUID learnerUserId, int page, int size) {
+        MarketplacePagination.validate(page, size);
+        return opportunities.findByLearner(learnerUserId, page, size);
     }
 
     @Override

@@ -14,7 +14,9 @@ public interface OfferRepositoryPort {
 
     List<TutorOffer> findByOpportunity(UUID opportunityId);
 
-    List<TutorOffer> findByTutor(UUID tutorUserId);
+    List<TutorOffer> findByOpportunity(UUID opportunityId, int page, int size);
+
+    List<TutorOffer> findByTutor(UUID tutorUserId, int page, int size);
 
     boolean existsByOpportunityAndTutor(UUID opportunityId, UUID tutorUserId);
 

@@ -9,7 +9,7 @@ public interface RelationshipRepositoryPort {
     LearningRelationship save(LearningRelationship relationship);
 
     /** Relationships where the user is the learner or the tutor, newest first. */
-    List<LearningRelationship> findByUser(UUID userId);
+    List<LearningRelationship> findByUser(UUID userId, int page, int size);
 
     boolean existsBetween(UUID userA, UUID userB);
 }
