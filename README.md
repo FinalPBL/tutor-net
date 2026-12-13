@@ -1,207 +1,115 @@
 # TutorNET
 
-TutorNET is a focused social platform for tutors and learners, delivered as a
-**microservices backend** built on Spring Boot / Java 21.
+![TutorNET architecture banner](docs/assets/tutornet-banner.svg)
 
----
+TutorNET is a web platform for tutors and learners. The repository contains a React web client, a purpose-built API Gateway, and independently owned Spring services for identity, profiles, skills, social interaction, tutoring opportunities, scheduling, messaging, reviews, notifications, subscriptions, search, feed, and matching.
 
-## Workspace at a Glance
+This status describes source at `dev` commit [`0709256`](https://github.com/FinalPBL/tutor-net/commit/070925693cef24260ce83a2bccd5c8f8a8325ee4). A source merge is not evidence that an image was built, published, deployed, or accepted in a live journey.
 
-```
-tutor-net/
-│
-├── .dev-team/                               # DEV-TEAM harness evidence (root-anchored)
-├── .github/                                 # CI workflow definitions
-│
-├── docs/                                    # System-level architecture documentation
-│   ├── architecture/                        # Platform topology, cross-service patterns
-│   ├── frontend/
-│   ├── adr/                                 # Architecture Decision Records
-│   ├── service-boundaries/                  # Bounded context maps, data ownership
-│   └── operations/                          # Local dev, deployment, runbooks
-│   
-├── frontend/ 
-│   
-├── contracts/                               # Shared API contracts (documents, not code)
-│   ├── openapi/                             # Published REST API specifications
-│   └── events/                              # Integration event schemas and versioning
-│
-├── templates/                               # Golden source templates
-│   ├── spring-api-gateway-template/         # Gateway template (PLANNED)
-│   └── README.md
-│
-├── spring-backend-microservice-template/    # Golden backend template (currently at root)
-│                                            # Logical: templates/spring-backend-microservice-template
-│                                            # Physical move: DEFERRED (see below)
-│
-├── gateway/                                 # Deployable API Gateway edge component
-│   └── README.md                            # (NOT YET IMPLEMENTED)
-│
-├── services/                                # Deployable business microservices
-│   └── README.md                            # Service inventory + instantiation guide
-│
-├── infrastructure/                          # Deployment and environment infrastructure
-│   ├── compose/                             # Docker Compose stacks (multi-service dev)
-│   ├── kubernetes/                          # Kubernetes manifests
-│   └── observability/                       # OTel, Prometheus, Grafana configuration
-│
-├── scripts/                                 # Workspace automation
-│   ├── create-service.ps1                   # Instantiate a new service from the template
-│   └── README.md
-│
-├── tooling/                                 # Development tooling (not product runtime)
-│   └── README.md
-│
-├── tutor-net-harness-project-pack/          # DEV-TEAM AI harness project profile
-│                                            # Should be installed outside the repo (see below)
-│
-├── AGENTS.md                                # Workspace AI governance rules
-├── CONTRIBUTING.md                          # Developer workflow
-└── README.md                                # This file
-```
+## Delivery status
 
----
-
-## What Is Runtime vs. Non-Runtime
-
-| Component | Runtime? | Role |
-|---|---|---|
-| `services/<name>/` | ✅ YES | Deployable business microservice |
-| `gateway/api-gateway/` | ✅ YES | Deployable edge component |
-| `spring-backend-microservice-template/` | ❌ NO | Golden template — built, tested, never deployed |
-| `templates/spring-api-gateway-template/` | ❌ NO | Planned gateway template — never deployed |
-| `contracts/` | ❌ NO | Contract documents — no runtime code |
-| `infrastructure/` | ⚙️ INFRA | Deployment/environment artifacts only |
-| `docs/` | ❌ NO | Documentation only |
-| `scripts/` | ⚙️ TOOLING | Developer automation only |
-| `tooling/` | ❌ NO | Development tooling only |
-| `tutor-net-harness-project-pack/` | ❌ NO | AI harness profile (should be external) |
-
----
-
-## Where Things Live
-
-| What | Where |
+| State | Evidence and limit |
 |---|---|
-| Golden backend template | `spring-backend-microservice-template/` (root, move deferred) |
-| All business services | `services/<service-name>/` |
-| API Gateway | `gateway/api-gateway/` |
-| Published API contracts | `contracts/openapi/` |
-| Event schemas | `contracts/events/` |
-| System architecture docs | `docs/architecture/` |
-| Architecture decisions | `docs/adr/` |
-| Deployment infrastructure | `infrastructure/` |
+| **Merged source** | Current `dev` includes the reviewed service and web changes. PR #194 and PR #227 are ancestors of this commit; the direct-Firestore Messaging PR #209 is merged at this commit. |
+| **Local verification** | Exact-candidate receipts include Social Graph unit tests (9/9), Messaging (169 unit + 12 integration tests), a Web selector (17/17), and the Messaging Firebase selector (17 passed, 1 skipped). These are targeted receipts on their recorded candidates, not a full-repository run on every current-dev component. The skipped Messaging upstream flow was not accepted as live verification. |
+| **Runtime image for this source** | No exact-source local image build is evidenced. The runtime-image build attempt was blocked before launch by Windows `CreateProcess` Error 5. |
+| **ECR publication** | No current-dev image digest is verified as published with source provenance. Earlier ECR digests are historical and not established as builds of this commit. |
+| **Staging deployment** | The latest recorded read-only snapshot predates this source baseline: Gateway, Web, Notification, Profile, and Social Content had one ready replica; Search, Messaging, and Subscription had zero replicas. Social Content was behind the then-latest ECR digest. This is not a deployment claim for `0709256`. |
+| **Live acceptance** | AWS user-journey acceptance, Firebase live messaging/push, and AI-backed matching acceptance are **NOT_RUN**. No D0–D9 completion is claimed. |
 
----
+Hosted CI records with no executed steps and log-retrieval errors are not represented as passing checks. They are not used here as local verification evidence.
 
-## How to Create a New Service
+## Architecture
 
-Use the instantiation script:
+The diagram shows repository responsibilities and intended integration boundaries. It does not describe active Gateway routes or a live deployment. The Gateway starts with no application routes and denies application traffic until reviewed configuration is supplied; see [ADR 0002](docs/adr/0002-spring-cloud-api-gateway.md) and the [Gateway README](gateway/api-gateway/README.md).
+
+```mermaid
+flowchart LR
+  learner[ Learner ] --> web[React web client]
+  tutor[ Tutor ] --> web
+  web -. "API calls; route activation not implied" .-> edge[API Gateway<br/>default: no app routes]
+
+  subgraph services["Independent service boundaries"]
+    identity[Identity<br/>auth and accounts]
+    profile[Profile<br/>tutor and learner profiles]
+    skill[Skill<br/>skills, subjects, grades]
+    graph[Social Graph<br/>follows and connections]
+    content[Social Content<br/>posts and engagement]
+    market[Marketplace<br/>opportunities and offers]
+    schedule[Scheduling<br/>sessions and availability API]
+    message[Messaging<br/>conversation authorization]
+    review[Review]
+    notify[Notification<br/>inbox and device APIs]
+    subscription[Subscription]
+    search[Search]
+    feed[Feed]
+    matching[AI Matching<br/>source present; AI acceptance NOT_RUN]
+  end
+
+  edge -. "only explicitly configured routes" .-> services
+  message -. "requests chat eligibility" .-> market
+  message -. "Admin SDK room, message, and dispatch writes" .-> firestore[(Firebase Firestore)]
+  web -. "Firebase SDK member message writes, message/read listeners, own read-marker writes" .-> firestore
+  services -. "published REST and event contracts" .-> contracts[contracts/openapi and events]
+  services -. "service-owned data; technology varies" .-> stores[(Service-owned data stores)]
+
+  classDef user fill:#eff6ff,stroke:#3568a8,color:#14243a;
+  classDef edge fill:#fff4df,stroke:#ad7425,color:#38270c;
+  classDef service fill:#edf7f1,stroke:#43805c,color:#173624;
+  classDef external fill:#f3efff,stroke:#7258a6,color:#2a1d48;
+  class learner,tutor user;
+  class edge edge;
+  class identity,profile,skill,graph,content,market,schedule,message,review,notify,subscription,search,feed,matching service;
+  class firestore,contracts,stores external;
+```
+
+On canonical `dev`, authenticated conversation members write messages and advance the room sequence in one Firebase SDK transaction under restrictive Firestore Rules; the Web client also listens for messages/read state and writes its own read marker. Messaging uses the Admin SDK for room/message/dispatch operations and retains a server-authoritative compatibility endpoint. Messaging uses PostgreSQL for conversation authorization/outbox work, as described in [ADR 0002: Messaging and Firestore](docs/adr/0002-messaging-firestore.md). Service APIs and event schemas are documented under [`contracts/`](contracts/README.md).
+
+## Product areas in source
+
+These are code areas present on `dev`; listing them does not imply production availability or end-to-end acceptance.
+
+| Area | Source responsibility |
+|---|---|
+| Identity | Authentication, accounts, and identity lifecycle |
+| Profile | Tutor/learner profiles, details, locations, certificates, and avatars |
+| Skill | Skills, subjects, grades, and tutor capabilities |
+| Social Graph | Follows and derived connections |
+| Social Content | Posts and post interactions |
+| Marketplace | Tutoring opportunities, offers, and learning relationships |
+| Scheduling | Scheduling API for availability and sessions |
+| Messaging | Conversation authorization and Firebase-backed client messaging |
+| Review | Reviews |
+| Notification | Notifications, push-device registration, and device presence APIs |
+| Subscription | Subscription API |
+| Search | Search API and read-model maintenance |
+| Feed | Paginated social and opportunity feed |
+| AI Matching | Matching API source; model-backed behavior is not live-accepted |
+
+Published API documents live in [`contracts/openapi/`](contracts/openapi/). System decisions are in [`docs/adr/`](docs/adr/), and the Gateway's default-deny and activation requirements are documented in its [component guide](gateway/api-gateway/README.md).
+
+## Run the web client
+
+The web app uses Node.js and npm. From the repository root:
 
 ```powershell
-.\scripts\create-service.ps1 `
-    -Name profile-service `
-    -Package com.tutornet.profile
+Set-Location frontend/web
+npm ci
+Copy-Item .env.example .env.development.local
+npm run dev
 ```
 
-On macOS/Linux without PowerShell: `./scripts/create-service.sh profile-service com.tutornet.profile`.
+Edit the ignored `.env.development.local` for the local API target; `.env.example` documents `VITE_API_URL`. The app's Firebase messaging code also reads public `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` values. Use an owner-approved project configuration; this README contains no project credentials or values. A successful local startup does not establish Firebase or backend connectivity.
 
-After creation:
-1. Add service-owned business Flyway migrations
-2. Implement domain / application / adapter layers
-3. Enable optional capabilities only when required
-4. Run `.\mvnw.cmd -U -B -ntp clean verify` from the service directory
+Available web scripts are `npm run dev`, `npm run build`, `npm run lint`, `npm test`, and `npm run test:e2e`; see [`package.json`](frontend/web/package.json). Tests and builds have not been run as part of this documentation update.
 
-See [`services/README.md`](services/README.md) for the full workflow.
+## Repository map
 
----
+- [`frontend/web/`](frontend/web/) — React and Vite client.
+- [`gateway/api-gateway/`](gateway/api-gateway/) — stateless Spring Cloud Gateway; application routes are disabled by default.
+- [`services/`](services/) — independently owned Spring service source.
+- [`contracts/`](contracts/) — OpenAPI and event contract documents, not executable code.
+- [`infrastructure/`](infrastructure/) — deployment and local infrastructure definitions; files here are not proof of an active environment.
+- [`docs/adr/`](docs/adr/) — system architecture decisions.
 
-## The Golden Template Rule
-
-`spring-backend-microservice-template/` is a **buildable, testable, copyable** foundation.
-
-It is **never deployed** as a TutorNET runtime service.
-It is **never registered** in Kubernetes, the Gateway, or any service inventory.
-It **must not** contain TutorNET business entities, business tables, or business logic.
-
-Verify the template builds cleanly from its directory:
-```cmd
-cd spring-backend-microservice-template
-.\mvnw.cmd -U -B -ntp clean verify
-```
-
----
-
-## Template Physical Location Note
-
-`spring-backend-microservice-template/` is currently at the repository root for IDE
-and tooling compatibility.
-
-**Logical role:** `templates/spring-backend-microservice-template` (golden backend template)
-
-**Physical move to `templates/`:** DEFERRED — requires updating `.idea/` project metadata
-and template-internal `CONTRIBUTING.md` / `docs/testing/verification.md` git references.
-This will be completed in a dedicated workspace-hygiene task.
-
----
-
-## Technology Baseline
-
-- Java 21 / Spring Boot 4.1
-- PostgreSQL + Flyway + JPA/Hibernate
-- Redis (security session support, optional cache)
-- Kafka (optional, per service)
-- OpenTelemetry / structured logging / metrics
-- Kubernetes (production deployment target)
-- Docker Compose (local development)
-
----
-
-## What TutorNET Is Not Building
-
-The following patterns are **explicitly excluded** unless justified by an ADR:
-
-- Eureka Server (use Kubernetes DNS for service discovery)
-- Config Server (use environment variables and Kubernetes ConfigMaps)
-- Saga Service
-- Outbox Service (each service owns its outbox if needed)
-- CQRS Event Store
-- BFF (Backend for Frontend)
-- Authorization Server (use a purpose-built IdP)
-- Separate service templates for Kafka workers, search, feed, notification
-  (these are backend services with optional capabilities selected)
-
----
-
-## Planned Service Inventory
-
-| # | Service | Status |
-|---|---|---|
-| 01 | identity-service | Not yet instantiated |
-| 02 | profile-service | Not yet instantiated |
-| 03 | skill-service | Not yet instantiated |
-| 04 | social-graph-service | Not yet instantiated |
-| 05 | social-content-service | Not yet instantiated |
-| 06 | marketplace-service | Not yet instantiated |
-| 07 | scheduling-service | Not yet instantiated |
-| 08 | messaging-service | Not yet instantiated |
-| 09 | review-service | Not yet instantiated |
-| 10 | notification-service | Not yet instantiated |
-| 11 | subscription-service | Not yet instantiated |
-| 12 | search-service | Not yet instantiated |
-| 13 | feed-service | Not yet instantiated |
-
----
-
-## AI Harness Project Pack
-
-`tutor-net-harness-project-pack/` contains the DEV-TEAM AI harness project profile.
-
-Per its own `README-APPLY.md`, it **should be installed outside the product repository**:
-
-```
-C:\Users\<you>\.ai-dev-stack\projects\tutor-net-backend
-```
-
-It is currently committed to the repository as a convenience.
-A future workspace-hygiene task will relocate it externally.
+For service-specific configuration, use the target service's `.env.example` and README, checking that its instructions match the current source before relying on historical run steps.
