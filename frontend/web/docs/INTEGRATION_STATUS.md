@@ -1,6 +1,6 @@
 # Web FE–BE integration status
 
-Evidence cutoff: 2026-12-04, source `cbd941750ae5e5cac9568463c43d381824a89789`.
+Evidence cutoff: 2026-12-14 for Notifications, source `0ac253b4f7bb78133240217aaccb8edbdb3efb89`. Other rows retain their 2026-12-04 cutoff at source `cbd941750ae5e5cac9568463c43d381824a89789`.
 This matrix distinguishes source-level API support from a verified local database
 flow. `VITE_API_URL` remains the only FE base URL and all HTTP calls use the shared
 Axios client in `src/shared/api/client.js`.
@@ -13,7 +13,7 @@ Axios client in `src/shared/api/client.js`.
 | Marketplace requests/offers | `src/entities/opportunity`, `src/features/create-tutor-request` | Runtime local create path is disabled; no fake success | Skill catalog lookup plus Marketplace create/update payload mapping implemented | No | `API_IMPLEMENTED` | Production maps catalog UUIDs, enum mode, numeric feeAmount and feeUnit; unequal budget ranges remain explicitly unsupported. See BE-021 |
 | Feed/posts/media | `src/features/feed`, `src/entities/post` | Fixtures are test-only; production is empty/unavailable and upload/create reject explicitly | Backend Feed REST and five projection consumers are source-backed; no FE consumer was verified | No | `BLOCKED` | Upstream snapshot delivery and FE/DB E2E remain unverified; do not reintroduce fixtures |
 | Network | `src/entities/user/model/networkStore` | People/network fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
-| Notifications | `src/entities/notification` | Notification fixtures are test-only; production is empty | No verified FE API integration | No | `BLOCKED` | Backend contract/runtime not verified |
+| Notifications | `src/entities/notification`, `src/features/notification-push` | Fixtures are test-only; production inbox and optional push use the authenticated Notification API | Yes: inbox/unread/read operations, device register/delete, and per-device conversation presence | Not verified end-to-end | `API_IMPLEMENTED` | Notification API and Web Push lifecycle are source-backed. Focused local source tests/build pass; DB-backed delivery and real Firebase/browser acceptance remain unverified. See [Notification integration guide](integration/notification-service.md) |
 | Reviews | `src/entities/review` | No supported FE runtime data source verified | Scheduling→Review path is source-backed; strict completed-event status validation remains pending | No | `BLOCKED` | FE consumer and runtime/E2E proof remain unverified |
 | Search | `src/features/search`, `src/pages/find-tutors` | No production fixture fallback verified | Search REST/rebuild and five-topic projection consumer are source-backed; no FE consumer was verified | No | `BLOCKED` | Upstream snapshot delivery and FE/DB E2E remain unverified; service runtime is not claimed |
 | Subscription/quota | No supported FE flow verified | No supported FE flow verified | No | No | `BLOCKED` | Backend contract/runtime not verified |
@@ -26,6 +26,7 @@ The bounded source verification for this update passed:
 | Test ID | Action | Result |
 |---|---|---|
 | FE-MSG-REAL-01 | Run real-mode boundary and messaging tests | 5/5 tests passed, exit 0 |
+| FE-NOTIFY-WEBPUSH-01 | Reuse exact-source PR #229 Web Push verification on current dev | Focused Vitest 33/33 across 6 files; scoped ESLint, Vite build and local SPA/service-worker preview pass. No real Firebase/browser or Notification DB E2E. |
 | FE-LINT-01 | Run `npm run lint` | 0 errors, exit 0 |
 | FE-BUILD-01 | Run `npm run build` | Vite build passed, exit 0 |
 | FE-UNIT-ALL-01 | Run `npm run test` | 755 passed, 11 skipped; one unrelated `tests/local-edge.test.js` suite is blocked by `SyntaxError: Invalid or unexpected token` while importing `scripts/local-edge.mjs` |
