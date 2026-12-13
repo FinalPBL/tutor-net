@@ -56,7 +56,7 @@ function makeHarness({ permission = 'default', registerFailure = null, removeFai
     session,
     actorForAccess: access => access?.split(':')[1] ?? null,
     readConfig: () => ({ vapidKey: 'public-vapid-key' }),
-    fingerprint: async () => 'opaque-sha256-fingerprint',
+    fingerprint: async token => token.endsWith('-rotated') ? 'rotated-fingerprint' : 'opaque-sha256-fingerprint',
     firebase,
     api,
     inbox,
@@ -134,6 +134,55 @@ describe('Web Push lifecycle', () => {
     expect(h.browser.Notification.requestPermission).toHaveBeenCalledOnce()
   })
 
+  it('removes the previous server registration after a rotated token is safely saved', async () => {
+    const h = makeHarness()
+    h.api.registerDevice
+      .mockResolvedValueOnce({ id: '11111111-1111-4111-8111-111111111111' })
+      .mockResolvedValueOnce({ id: '22222222-2222-4222-8222-222222222222' })
+    h.lifecycle.start()
+    await h.lifecycle.enable()
+    h.firebase.getToken.mockResolvedValue('fcm-token-alice-rotated')
+
+    await h.lifecycle.enable()
+
+    expect(h.api.removeDevice).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      { authorization: 'Bearer token:alice', allowPriorSession: false, sessionEpoch: 1 },
+    )
+    expect(h.lifecycle.getSnapshot()).toMatchObject({ status: 'enabled', deviceId: '22222222-2222-4222-8222-222222222222' })
+    expect(JSON.parse(h.storage.get('tutornet:web-push:device:alice'))).toMatchObject({
+      deviceId: '22222222-2222-4222-8222-222222222222',
+      tokenHash: 'rotated-fingerprint',
+    })
+  })
+
+  it('retains and retries prior-device cleanup when token rotation removal fails', async () => {
+    const h = makeHarness({ removeFailure: new Error('temporary API failure') })
+    h.api.registerDevice
+      .mockResolvedValueOnce({ id: '11111111-1111-4111-8111-111111111111' })
+      .mockResolvedValueOnce({ id: '22222222-2222-4222-8222-222222222222' })
+    h.lifecycle.start()
+    await h.lifecycle.enable()
+    h.firebase.getToken.mockResolvedValue('fcm-token-alice-rotated')
+
+    await h.lifecycle.enable()
+    expect(JSON.parse(h.storage.get('tutornet:web-push:device:alice'))).toMatchObject({ deviceId: '22222222-2222-4222-8222-222222222222' })
+    expect(JSON.parse(h.storage.get('tutornet:web-push:cleanup:alice'))).toEqual([
+      { actorId: 'alice', deviceId: '11111111-1111-4111-8111-111111111111', tokenHash: 'opaque-sha256-fingerprint' },
+    ])
+
+    h.api.removeDevice.mockImplementation(async () => {})
+    h.windowListeners.get('online')()
+    await vi.waitFor(() => expect(h.api.removeDevice).toHaveBeenCalledTimes(2))
+
+    expect(h.api.removeDevice).toHaveBeenLastCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      { authorization: 'Bearer token:alice', allowPriorSession: false, sessionEpoch: 1 },
+    )
+    expect(JSON.parse(h.storage.get('tutornet:web-push:device:alice'))).toMatchObject({ deviceId: '22222222-2222-4222-8222-222222222222' })
+    expect(h.storage.has('tutornet:web-push:cleanup:alice')).toBe(false)
+  })
+
   it('cleans up token state and leaves no listeners after initial device registration fails', async () => {
     const h = makeHarness({ registerFailure: new Error('notification API unavailable') })
     h.lifecycle.start()
@@ -203,6 +252,61 @@ describe('Web Push lifecycle', () => {
     expect(h.lifecycle.getSnapshot().actorId).toBe('bob')
   })
 
+  it('does not revoke a late token after a newer actor becomes current', async () => {
+    const h = makeHarness()
+    let resolveToken
+    h.firebase.getToken.mockImplementationOnce(() => new Promise(resolve => { resolveToken = resolve }))
+    h.lifecycle.start()
+    const enabling = h.lifecycle.enable()
+    await vi.waitFor(() => expect(resolveToken).toBeTypeOf('function'))
+
+    h.session.change('token:bob')
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(h.firebase.deleteToken).not.toHaveBeenCalled()
+    resolveToken('stale-token-alice')
+    await enabling
+
+    expect(h.firebase.deleteToken).not.toHaveBeenCalled()
+    expect(h.api.registerDevice).not.toHaveBeenCalled()
+    expect(h.lifecycle.getSnapshot().actorId).toBe('bob')
+  })
+
+  it('revokes a token that resolves after logout', async () => {
+    const h = makeHarness()
+    let resolveToken
+    h.firebase.getToken.mockImplementationOnce(() => new Promise(resolve => { resolveToken = resolve }))
+    h.lifecycle.start()
+    const enabling = h.lifecycle.enable()
+    await vi.waitFor(() => expect(resolveToken).toBeTypeOf('function'))
+
+    h.session.clear()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(h.firebase.deleteToken).not.toHaveBeenCalled()
+    resolveToken('late-token-after-logout')
+    await enabling
+    await vi.waitFor(() => expect(h.firebase.deleteToken).toHaveBeenCalledOnce())
+
+    expect(h.api.registerDevice).not.toHaveBeenCalled()
+    expect(h.lifecycle.getSnapshot().actorId).toBeNull()
+  })
+
+  it('revokes a token that resolves after runtime disposal', async () => {
+    const h = makeHarness()
+    let resolveToken
+    h.firebase.getToken.mockImplementationOnce(() => new Promise(resolve => { resolveToken = resolve }))
+    const stop = h.lifecycle.start()
+    const enabling = h.lifecycle.enable()
+    await vi.waitFor(() => expect(resolveToken).toBeTypeOf('function'))
+
+    stop()
+    resolveToken('late-token-after-disposal')
+    await enabling
+
+    expect(h.firebase.deleteToken).toHaveBeenCalledOnce()
+    expect(h.api.registerDevice).not.toHaveBeenCalled()
+    expect(h.firebase.listen).not.toHaveBeenCalled()
+  })
+
   it('removes a device whose registration response arrives after logout', async () => {
     const h = makeHarness()
     let resolveRegistration
@@ -220,6 +324,47 @@ describe('Web Push lifecycle', () => {
     expect(h.lifecycle.getSnapshot().actorId).toBeNull()
   })
 
+  it('removes the registration and token when registration resolves after disposal', async () => {
+    const h = makeHarness()
+    let resolveRegistration
+    h.api.registerDevice.mockImplementationOnce(() => new Promise(resolve => { resolveRegistration = resolve }))
+    const stop = h.lifecycle.start()
+    const enabling = h.lifecycle.enable()
+    await vi.waitFor(() => expect(resolveRegistration).toBeTypeOf('function'))
+
+    stop()
+    resolveRegistration({ id: '66666666-6666-4666-8666-666666666666' })
+    await enabling
+
+    expect(h.api.removeDevice).toHaveBeenCalledWith(
+      '66666666-6666-4666-8666-666666666666',
+      { authorization: 'Bearer token:alice', allowPriorSession: true },
+    )
+    expect(h.firebase.deleteToken).toHaveBeenCalledOnce()
+    expect(h.firebase.listen).not.toHaveBeenCalled()
+  })
+
+  it('owner-cleans a registration response that arrives after an actor switch', async () => {
+    const h = makeHarness()
+    let resolveRegistration
+    h.api.registerDevice.mockImplementationOnce(() => new Promise(resolve => { resolveRegistration = resolve }))
+    h.lifecycle.start()
+    const enabling = h.lifecycle.enable()
+    await vi.waitFor(() => expect(resolveRegistration).toBeTypeOf('function'))
+
+    h.session.change('token:bob')
+    resolveRegistration({ id: '55555555-5555-4555-8555-555555555555' })
+    await enabling
+    await vi.waitFor(() => expect(h.api.removeDevice).toHaveBeenCalledWith(
+      '55555555-5555-4555-8555-555555555555',
+      { authorization: 'Bearer token:alice', allowPriorSession: true },
+    ))
+
+    expect(h.storage.has('tutornet:web-push:device:alice')).toBe(false)
+    expect(h.storage.has('tutornet:web-push:device:bob')).toBe(false)
+    expect(h.lifecycle.getSnapshot().actorId).toBe('bob')
+  })
+
   it('removes the old registration with its captured bearer on logout and retries cleanup for its owner', async () => {
     const h = makeHarness({ removeFailure: new Error('offline') })
     h.lifecycle.start()
@@ -232,7 +377,7 @@ describe('Web Push lifecycle', () => {
     h.api.removeDevice.mockImplementation(async () => {})
     h.session.change('token:alice')
     await vi.waitFor(() => expect(h.api.removeDevice).toHaveBeenCalledTimes(2))
-    expect(h.api.removeDevice).toHaveBeenLastCalledWith('11111111-1111-4111-8111-111111111111', { authorization: 'Bearer token:alice', allowPriorSession: true })
+    expect(h.api.removeDevice).toHaveBeenLastCalledWith('11111111-1111-4111-8111-111111111111', { authorization: 'Bearer token:alice', allowPriorSession: false, sessionEpoch: 3 })
   })
 
   it('refreshes the authenticated inbox for foreground and service-worker messages', async () => {
