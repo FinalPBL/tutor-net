@@ -15,15 +15,21 @@ public interface ProfileQueries {
 
     Object list(UUID user, boolean education, UUID child);
 
+    Object list(UUID user, boolean education, UUID child, int page, int size);
+
     Object rates(UUID user);
 
     Object areas(UUID user);
+
+    Object areas(UUID user, int page, int size);
 
     Object adminList(boolean certificates, int page, int size, String status);
 
     Object adminCertificate(UUID id);
 
     Object certificates(UUID user, UUID id);
+
+    Object certificates(UUID user, UUID id, int page, int size);
 
     Object rate(UUID user, String unit);
 

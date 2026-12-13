@@ -40,7 +40,7 @@ public sealed interface ProjectionData {
         public Capability {
             Objects.requireNonNull(subjectId, "subjectId");
             gradeIds = bounded(gradeIds);
-            skillIds = bounded(skillIds);
+            skillIds = bounded(skillIds == null ? List.of() : skillIds);
         }
     }
 
@@ -65,9 +65,14 @@ public sealed interface ProjectionData {
         }
     }
 
-    record Skills(List<Capability> capabilities) implements ProjectionData {
+    record Skills(List<Capability> capabilities, List<UUID> skillIds) implements ProjectionData {
+        public Skills(List<Capability> capabilities) {
+            this(capabilities, List.of());
+        }
+
         public Skills {
             capabilities = bounded(capabilities);
+            skillIds = bounded(skillIds == null ? List.of() : skillIds);
         }
     }
 

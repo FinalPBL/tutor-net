@@ -15,7 +15,7 @@ the same revision always denotes the same full fragment, including removals.
 | Source | Producer | Topic | Event type | Snapshot |
 |---|---|---|---|---|
 | PROFILE | profile-service | search.profile.v1 | search.profile.snapshot | visible, fullName, bio, areaIds, modes, rates |
-| SKILLS | skill-service | search.skills.v1 | search.skills.snapshot | capabilities: subjectId, gradeIds, skillIds |
+| SKILLS | skill-service | search.skills.v1 | search.skills.snapshot | capabilities: subjectId, gradeIds, skillIds; top-level skillIds |
 | AVAILABILITY | scheduling-service | search.availability.v1 | search.availability.snapshot | windows: start, end (UTC instants) |
 | REPUTATION | review-service | search.reputation.v1 | search.reputation.snapshot | averageRating (nullable), reviewCount |
 | OPPORTUNITY | marketplace-service | search.opportunity.v1 | search.opportunity.snapshot | status, title, subjectId, gradeId, areaIds, modes, budget, preferredWindows, createdAt, expiresAt |
@@ -27,6 +27,12 @@ Visibility false and non-OPEN status act as tombstones; later events from other 
 cannot restore visibility. Producers must emit revisions for every change and deletion,
 including identity/visibility changes and taxonomy updates affecting Tutor membership.
 Unknown envelope versions/types/producers or invalid snapshots must not update ES.
+
+The top-level SKILLS `skillIds` list is the owner's independent skill catalog membership;
+it is not inferred from `teachingPairs` or capability-level `skillIds`. Search maps both
+representations separately. Existing strict v1 tutor indices receive only an additive
+`skills.skillIds` keyword mapping after schema validation. Strict v2 aliases are rejected
+by this v1-only bootstrap path; a v1 mapping is never applied to a v2 generation.
 
 These dedicated draft topics intentionally differ from Profile's existing
 `profile.events.v1` invalidation events. Never route the latter into the draft decoder.

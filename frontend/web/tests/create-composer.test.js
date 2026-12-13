@@ -24,6 +24,8 @@ const validRequest = {
   ...INITIAL_REQUEST, subjectId: 'math', gradeId: '8', area: 'Hai Chau',
   feeAmount: '150000', feeUnit: 'SESSION', days: ['MONDAY'], times: ['Evening'],
 }
+const saveTestOpportunity = async opportunity => ({ ...opportunity, id: opportunity.id ?? crypto.randomUUID() })
+
 const image = (changes = {}) => ({ name: 'photo.jpg', type: 'image/jpeg', size: 1000, ...changes })
 
 describe('composer state', () => {
@@ -108,20 +110,20 @@ test('failed saves do not publish a request or block a subsequent save', async (
     save: async () => { throw new Error('Save failed') },
   })).rejects.toThrow('Save failed')
   expect(getOpportunities()).toHaveLength(previous)
-  const request = await createTutorRequest(account, validRequest, { save: async opportunity => opportunity })
+  const request = await createTutorRequest(account, validRequest, { save: saveTestOpportunity })
   expect(getOpportunities()).toContain(request)
 })
 
 test.each(['FREE', 'PLUS', 'PRO', undefined])('does not invent a monthly quota for plan %s', async plan => {
   const account = { ...user(), ...(plan ? { subscription: { plan } } : {}) }
-  const requests = await Promise.all(Array.from({ length: 5 }, () => createTutorRequest(account, validRequest, { save: async opportunity => opportunity })))
+  const requests = await Promise.all(Array.from({ length: 5 }, () => createTutorRequest(account, validRequest, { save: saveTestOpportunity })))
   expect(new Set(requests.map(request => request.id)).size).toBe(5)
   expect(getOpportunities().filter(request => request.createdBy === account.id)).toHaveLength(5)
 })
 
 test('created requests remain OPEN and visible in Home and Find Requests', async () => {
   const account = user()
-  const pending = createTutorRequest(account, validRequest, { save: async opportunity => opportunity })
+  const pending = createTutorRequest(account, validRequest, { save: saveTestOpportunity })
   await vi.runAllTimersAsync()
   const request = await pending
   expect(request.status).toBe(OPPORTUNITY_STATUS.OPEN)
@@ -136,7 +138,7 @@ test('created requests remain OPEN and visible in Home and Find Requests', async
 test.each(['', '   ', 'Hà Nội, Cầu Giấy', 'Hồ Chí Minh, Quận 1'])('accepts optional unrestricted location %j on create and edit', async area => {
   const account = user()
   const values = { ...validRequest, area }
-  const save = async opportunity => opportunity
+  const save = saveTestOpportunity
   expect(validateTutorRequest(values)).toEqual({})
   const request = await createTutorRequest(account, values, { save })
   expect(request.location).toBe(area.trim())
@@ -157,7 +159,7 @@ test('request modal offers an optional location field without a Da Nang restrict
 test('dual-role learners can create and edit without changing assigned roles', async () => {
   const roles = Object.freeze([ROLES.TUTOR, ROLES.LEARNER])
   const account = Object.freeze(user(roles))
-  const save = async opportunity => opportunity
+  const save = saveTestOpportunity
   const request = await createTutorRequest(account, validRequest, { save })
   expect(request.createdBy).toBe(account.id)
   expect(request.poster.subtitle).toMatch(/^learner ·/)

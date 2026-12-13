@@ -15,8 +15,12 @@ public interface QuotaCompensationRecovery {
     static QuotaCompensationRecovery noOp() {
         return new QuotaCompensationRecovery() {
             public void prepare(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {}
-            public void markRemoteConsumed(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {}
+
+            public void markRemoteConsumed(
+                    UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {}
+
             public void markCommitted(UUID userId, UUID requestId, String resourceType, UUID resourceId, Instant at) {}
+
             public void recoverForUser(UUID userId, Instant at) {}
         };
     }

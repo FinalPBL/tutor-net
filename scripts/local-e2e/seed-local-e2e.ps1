@@ -58,11 +58,12 @@ function Wait-MailpitVerificationToken([string]$Email, [int]$TimeoutSeconds = 30
 $seed = Read-JsonFile $SeedFile
 Assert-LocalRuntimeConfiguration -Profile $Profile -GatewayUrl $GatewayUrl -DatabaseTarget 'jdbc:postgresql://127.0.0.1:46432/identity_e2e'
 Assert-LocalEndpoint $MailpitUrl
-Assert-LocalSeedDocument $seed
+$null = Assert-LocalSeedDocument $seed
 $accounts=@($seed.accounts); $state=Read-State; $state.fixtureId=[string]$seed.fixtureId
 if (-not $Execute) {
     [pscustomobject]@{ status='DRY_RUN'; fixtureId=$seed.fixtureId; target=$GatewayUrl.AbsoluteUri; accounts=$accounts.Count; inserted=0; updated=0; skipped=0; stateWrite=$false } | ConvertTo-Json -Compress; exit 0
 }
+if ($Cleanup) { throw 'CLEANUP_REQUIRES_EXPLICIT_RESOURCE_DELETE_PATHS' }
 $sessions=@{}; $inserted=0; $updated=0; $skipped=0
 foreach ($account in $accounts) {
     $slug=Get-Slug $account; $passwordName="TUTORNET_LOCAL_${slug}_PASSWORD"; $password=[Environment]::GetEnvironmentVariable($passwordName)
@@ -91,5 +92,4 @@ foreach ($account in $accounts) {
     } else { $skipped++ }
     Save-State $state
 }
-if ($Cleanup) { throw 'CLEANUP_REQUIRES_EXPLICIT_RESOURCE_DELETE_PATHS' }
 [pscustomobject]@{ status='SEEDED'; fixtureId=$seed.fixtureId; target=$GatewayUrl.AbsoluteUri; accounts=$accounts.Count; inserted=$inserted; updated=$updated; skipped=$skipped; stateFile=$StateFile; cleanup='OWNED_IDS_ONLY;ACCOUNT_DELETE_NOT_SUPPORTED_BY_CONTRACT' } | ConvertTo-Json -Compress

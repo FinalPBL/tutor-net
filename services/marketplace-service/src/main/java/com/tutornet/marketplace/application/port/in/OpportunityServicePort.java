@@ -13,7 +13,7 @@ public interface OpportunityServicePort {
 
     List<TutoringOpportunity> listOpen(int page, int size);
 
-    List<TutoringOpportunity> listMine(UUID learnerUserId);
+    List<TutoringOpportunity> listMine(UUID learnerUserId, int page, int size);
 
     TutoringOpportunity update(UUID learnerUserId, UUID id, OpportunityDetails details);
 

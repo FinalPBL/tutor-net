@@ -44,8 +44,8 @@ public class SocialGraphProjectionConsumer {
         String secondField = follow ? "followedUserId" : "userBId";
         UUID first = UUID.fromString(requiredText(payload, firstField));
         UUID second = UUID.fromString(requiredText(payload, secondField));
-        inbox.executeOnce(
-                "social-graph-neo4j-projection-v1", eventId, () -> projection.apply(eventId, eventType, first, second));
+        projection.apply(eventId, eventType, first, second);
+        inbox.executeOnce("social-graph-neo4j-projection-v1", eventId, () -> {});
     }
 
     private static String requiredText(JsonNode node, String field) {

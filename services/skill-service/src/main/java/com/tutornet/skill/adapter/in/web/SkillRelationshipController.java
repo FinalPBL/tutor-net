@@ -30,8 +30,11 @@ public class SkillRelationshipController {
     }
 
     @GetMapping("/{skillId}/relationships")
-    public ResponseEntity<List<SkillRelationshipDto.Response>> get(@PathVariable UUID skillId) {
-        return ResponseEntity.ok(service.findForSkill(skillId).stream()
+    public ResponseEntity<List<SkillRelationshipDto.Response>> get(
+            @PathVariable UUID skillId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(service.findForSkill(skillId, page, size).stream()
                 .map(SkillRelationshipDto.Response::from)
                 .toList());
     }

@@ -29,7 +29,8 @@ class SubscriptionQuotaClientTest {
     void forwardsValidatedLearnerTokenToSubscription() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        SubscriptionQuotaClient client = new SubscriptionQuotaClient(builder, new SubscriptionClientProperties("http://subscription.test"));
+        SubscriptionQuotaClient client =
+                new SubscriptionQuotaClient(builder, new SubscriptionClientProperties("http://subscription.test"));
         SecurityContextHolder.getContext().setAuthentication(authentication("learner-token", "learner"));
 
         server.expect(requestTo("http://subscription.test/api/v1/subscriptions/me/quota-consumptions"))
@@ -45,7 +46,8 @@ class SubscriptionQuotaClientTest {
     void forwardsDifferentValidatedTutorTokenInsteadOfStaticServiceIdentity() {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-        SubscriptionQuotaClient client = new SubscriptionQuotaClient(builder, new SubscriptionClientProperties("http://subscription.test"));
+        SubscriptionQuotaClient client =
+                new SubscriptionQuotaClient(builder, new SubscriptionClientProperties("http://subscription.test"));
         SecurityContextHolder.getContext().setAuthentication(authentication("tutor-token", "tutor"));
 
         server.expect(requestTo("http://subscription.test/api/v1/subscriptions/me/quota-consumptions"))
@@ -61,13 +63,17 @@ class SubscriptionQuotaClientTest {
         SubscriptionQuotaClient client = new SubscriptionQuotaClient(
                 RestClient.builder(), new SubscriptionClientProperties("http://subscription.test"));
 
-        assertThatThrownBy(() -> client.consume(UUID.randomUUID(), UUID.randomUUID(), "MARKETPLACE_REQUEST", UUID.randomUUID()))
+        assertThatThrownBy(() ->
+                        client.consume(UUID.randomUUID(), UUID.randomUUID(), "MARKETPLACE_REQUEST", UUID.randomUUID()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("validated bearer token");
     }
 
     private static JwtAuthenticationToken authentication(String token, String subject) {
-        Jwt jwt = Jwt.withTokenValue(token).header("alg", "none").claim("sub", subject).build();
+        Jwt jwt = Jwt.withTokenValue(token)
+                .header("alg", "none")
+                .claim("sub", subject)
+                .build();
         return new JwtAuthenticationToken(jwt);
     }
 }

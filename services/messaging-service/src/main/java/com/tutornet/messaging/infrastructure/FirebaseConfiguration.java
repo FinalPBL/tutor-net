@@ -22,9 +22,7 @@ import org.springframework.context.annotation.Configuration;
 public class FirebaseConfiguration {
 
     @Bean(destroyMethod = "delete")
-    FirebaseApp firebaseApp(
-            MessagingFirebaseProperties properties)
-            throws IOException {
+    FirebaseApp firebaseApp(MessagingFirebaseProperties properties) throws IOException {
         String projectId = properties.projectId();
         if (projectId.isBlank()) throw new IllegalStateException("messaging.firebase.project-id is required");
         FirebaseOptions.Builder options = FirebaseOptions.builder()

@@ -67,8 +67,8 @@ class SearchConsumersTest {
 
         consumer.consume(record(ProjectionSource.OPPORTUNITY.topic(), opportunityId.toString(), dedicated));
 
-        verify(operations).apply(new ProjectionChange(
-                opportunityId, ProjectionSource.OPPORTUNITY, 12, opportunity("OPEN")));
+        verify(operations)
+                .apply(new ProjectionChange(opportunityId, ProjectionSource.OPPORTUNITY, 12, opportunity("OPEN")));
         reset(operations);
         dedicated.put("payload", Map.of("id", opportunityId, "revision", 0, "snapshot", opportunity("OPEN")));
         assertThatThrownBy(() -> consumer.consume(

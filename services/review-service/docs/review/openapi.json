@@ -201,6 +201,20 @@
                   }
                 }
               }
+            },
+            "headers": {
+              "X-Page": {
+                "description": "Zero-based page number requested",
+                "schema": { "type": "integer", "minimum": 0 }
+              },
+              "X-Size": {
+                "description": "Requested page size",
+                "schema": { "type": "integer", "minimum": 1, "maximum": 100 }
+              },
+              "X-Has-Next": {
+                "description": "Whether another page is available",
+                "schema": { "type": "boolean" }
+              }
             }
           },
           "400": {

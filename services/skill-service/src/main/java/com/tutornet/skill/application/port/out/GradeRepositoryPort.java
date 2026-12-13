@@ -18,5 +18,7 @@ public interface GradeRepositoryPort {
 
     List<Grade> findAll(boolean activeOnly);
 
+    List<Grade> findAll(boolean activeOnly, int page, int size);
+
     boolean existsByCode(String code);
 }

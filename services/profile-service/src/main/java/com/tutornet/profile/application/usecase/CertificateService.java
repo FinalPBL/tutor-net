@@ -47,6 +47,11 @@ public class CertificateService implements com.tutornet.profile.application.port
         return queries.certificates(user, id);
     }
 
+    @Transactional(readOnly = true)
+    public Object certificates(UUID user, UUID id, int page, int size) {
+        return queries.certificates(user, id, page, size);
+    }
+
     @Transactional
     public Object create(UUID user, CertificatePatch c, UploadFile file) {
         var p = profiles.lock(user);

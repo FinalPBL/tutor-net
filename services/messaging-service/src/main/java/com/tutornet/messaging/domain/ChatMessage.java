@@ -9,9 +9,13 @@ import java.util.UUID;
  * <p>The client chooses the id so a retry can be recognized. The text never leaves Firestore in an integration
  * event; Notification only needs the participant and message identifiers.
  */
-public record ChatMessage(UUID id, UUID conversationId, UUID senderUserId, String text, Instant sentAt) {
+public record ChatMessage(UUID id, UUID conversationId, UUID senderUserId, String text, Instant sentAt, Long sequence) {
 
     public static final int TEXT_MAX = 4000;
+
+    public ChatMessage(UUID id, UUID conversationId, UUID senderUserId, String text, Instant sentAt) {
+        this(id, conversationId, senderUserId, text, sentAt, null);
+    }
 
     public ChatMessage {
         if (id == null) throw DomainException.invalid("messageId", "messageId is required");

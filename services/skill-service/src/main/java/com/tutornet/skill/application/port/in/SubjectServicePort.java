@@ -13,4 +13,6 @@ public interface SubjectServicePort {
     Subject getSubjectById(UUID id);
 
     List<Subject> getSubjects(boolean activeOnly);
+
+    List<Subject> getSubjects(boolean activeOnly, int page, int size);
 }

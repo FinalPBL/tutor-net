@@ -1,35 +1,33 @@
 package com.tutornet.aimatching.application;
 
-import com.tutornet.aimatching.infrastructure.MatchingProperties;
+import com.tutornet.aimatching.application.port.in.MatchingRecommendations;
+import com.tutornet.aimatching.application.port.out.MatchingInputs;
+import com.tutornet.aimatching.domain.EligibleMatch;
+import com.tutornet.aimatching.domain.MatchingCandidate;
+import com.tutornet.aimatching.domain.MatchingCriteria;
+import com.tutornet.aimatching.domain.MatchingEvaluator;
+import com.tutornet.aimatching.domain.TutorCapability;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
 
 @Service
-public class MatchingService {
-    private final RestClient client;
-    private final MatchingProperties properties;
+public class MatchingService implements MatchingRecommendations {
+    private final MatchingInputs inputs;
 
-    public MatchingService(RestClient platformRestClient, MatchingProperties properties) {
-        this.client = platformRestClient;
-        this.properties = properties;
+    public MatchingService(MatchingInputs inputs) {
+        this.inputs = inputs;
     }
 
+    @Override
     public Map<String, Object> recommend(UUID opportunityId, int limit) {
-        String bearer = bearerToken();
-        JsonNode opportunity = getMarketplaceOpportunity(opportunityId, bearer);
+        JsonNode opportunity = inputs.opportunity(opportunityId);
         String status = text(opportunity, "status");
         List<String> unavailable = new ArrayList<>();
         if (!"OPEN".equals(status)) {
@@ -43,93 +41,58 @@ public class MatchingService {
             unavailable.add("FEE_CURRENCY_UNAVAILABLE");
         }
 
-        JsonNode page = searchTutors(opportunity, bearer);
-        List<Map<String, Object>> matches = new ArrayList<>();
-        for (JsonNode candidate : page.path("items")) {
-            if (eligible(candidate, opportunity)) {
-                String tutorId = text(candidate, "id");
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("tutorId", tutorId);
-                item.put("decision", "ELIGIBLE");
-                item.put("reasons", reasons(candidate, opportunity));
-                item.put("rankKey", List.of("subject-grade", "delivery-mode", tutorId));
-                matches.add(item);
+        JsonNode page = inputs.tutors(opportunity);
+        Optional<MatchingCriteria> criteria = MatchingCriteria.tryParse(
+                text(opportunity, "subjectId"), text(opportunity, "gradeId"), text(opportunity, "teachingMode"));
+        if (criteria.isEmpty()) {
+            return response(List.of(), unavailable, "marketplace,search");
+        }
+
+        List<MatchingCandidate> eligible =
+                MatchingEvaluator.filterEligible(criteria.get(), toCandidates(page.path("items")));
+        Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
+        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(criteria.get(), eligible, following, limit);
+        List<Map<String, Object>> items =
+                ranked.stream().map(MatchingService::toItem).toList();
+        return response(items, unavailable, "marketplace,search");
+    }
+
+    private static List<MatchingCandidate> toCandidates(JsonNode items) {
+        List<MatchingCandidate> candidates = new ArrayList<>();
+        for (JsonNode candidate : items) {
+            String tutorId = text(candidate, "id");
+            List<TutorCapability> capabilities = new ArrayList<>();
+            for (JsonNode item : candidate.path("skills").path("capabilities")) {
+                List<String> gradeIds = new ArrayList<>();
+                for (JsonNode gradeId : item.path("gradeIds")) {
+                    if (gradeId.isValueNode()) {
+                        gradeIds.add(gradeId.asText());
+                    }
+                }
+                capabilities.add(new TutorCapability(text(item, "subjectId"), gradeIds));
             }
-        }
-        matches.sort(Comparator.comparing(item -> (String) item.get("tutorId")));
-        return response(matches.stream().limit(limit).toList(), unavailable, "marketplace,search");
-    }
-
-    private JsonNode getMarketplaceOpportunity(UUID id, String bearer) {
-        requireConfigured(properties.marketplaceBaseUrl(), "marketplace");
-        try {
-            return client.get()
-                    .uri(properties.marketplaceBaseUrl() + "/api/v1/opportunities/{id}", id)
-                    .header(HttpHeaders.AUTHORIZATION, bearer)
-                    .retrieve()
-                    .body(JsonNode.class);
-        } catch (RuntimeException ex) {
-            throw new MatchingDependencyUnavailableException("marketplace", ex);
-        }
-    }
-
-    private JsonNode searchTutors(JsonNode opportunity, String bearer) {
-        requireConfigured(properties.searchBaseUrl(), "search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(
-                        properties.searchBaseUrl() + "/api/v1/search/tutors")
-                .queryParam("subjectId", text(opportunity, "subjectId"))
-                .queryParam("gradeId", text(opportunity, "gradeId"))
-                .queryParam("size", 100)
-                .queryParam("sort", "id");
-        String mode = text(opportunity, "teachingMode");
-        if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
-        try {
-            return client.get()
-                    .uri(uri.build(true).toUri())
-                    .header(HttpHeaders.AUTHORIZATION, bearer)
-                    .retrieve()
-                    .body(JsonNode.class);
-        } catch (RuntimeException ex) {
-            throw new MatchingDependencyUnavailableException("search", ex);
-        }
-    }
-
-    private boolean eligible(JsonNode candidate, JsonNode opportunity) {
-        String subjectId = text(opportunity, "subjectId");
-        String gradeId = text(opportunity, "gradeId");
-        if (subjectId.isBlank() || gradeId.isBlank() || text(candidate, "id").isBlank()) return false;
-        boolean capability = false;
-        for (JsonNode item : candidate.path("skills").path("capabilities")) {
-            if (subjectId.equals(text(item, "subjectId")) && containsText(item.path("gradeIds"), gradeId)) {
-                capability = true;
-                break;
+            List<String> modes = new ArrayList<>();
+            for (JsonNode mode : candidate.path("profile").path("modes")) {
+                if (mode.isValueNode()) {
+                    modes.add(mode.asText());
+                }
             }
+            candidates.add(new MatchingCandidate(tutorId, capabilities, modes));
         }
-        if (!capability) return false;
-        String mode = text(opportunity, "teachingMode");
-        if (!"BOTH".equals(mode) && !containsText(candidate.path("profile").path("modes"), mode)) return false;
-        return true;
+        return candidates;
     }
 
-    private static boolean containsText(JsonNode values, String expected) {
-        for (JsonNode value : values) {
-            if (expected.equals(value.asText())) return true;
-        }
-        return false;
-    }
-
-    private List<Map<String, String>> reasons(JsonNode candidate, JsonNode opportunity) {
-        List<Map<String, String>> reasons = new ArrayList<>();
-        reasons.add(reason("PUBLIC_PROFILE", "Search returned a visible tutor profile"));
-        reasons.add(reason("SUBJECT_GRADE", "Search capability matches subjectId and gradeId"));
-        if (!"BOTH".equals(text(opportunity, "teachingMode"))) {
-            reasons.add(reason("DELIVERY_MODE", "Search profile mode matches the opportunity"));
-        }
-        return reasons;
-    }
-
-    private static Map<String, String> reason(String code, String evidence) {
-        return Map.of("code", code, "evidence", evidence);
+    private static Map<String, Object> toItem(EligibleMatch match) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("tutorId", match.tutorId());
+        item.put("decision", match.decision());
+        item.put(
+                "reasons",
+                match.reasons().stream()
+                        .map(reason -> Map.of("code", reason.code(), "evidence", reason.evidence()))
+                        .toList());
+        item.put("rankKey", match.rankKey());
+        return item;
     }
 
     private static Map<String, Object> response(
@@ -141,22 +104,6 @@ public class MatchingService {
         response.put("items", items);
         response.put("unavailableReasons", unavailable);
         return response;
-    }
-
-    private String bearerToken() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication instanceof JwtAuthenticationToken jwt) {
-            boolean learner = authentication.getAuthorities().stream()
-                    .anyMatch(authority -> "ROLE_LEARNER".equals(authority.getAuthority())
-                            || "LEARNER".equals(authority.getAuthority()));
-            if (!learner) throw new AccessDeniedException("LEARNER role is required for matching recommendations");
-            return "Bearer " + jwt.getToken().getTokenValue();
-        }
-        throw new MatchingDependencyUnavailableException("authenticated session");
-    }
-
-    private static void requireConfigured(String value, String dependency) {
-        if (value == null || value.isBlank()) throw new MatchingDependencyUnavailableException(dependency);
     }
 
     private static String text(JsonNode node, String field) {

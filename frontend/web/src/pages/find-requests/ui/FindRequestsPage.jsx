@@ -3,7 +3,9 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigation, useSearchParams } from 'react-router-dom'
 import { filterOpportunities, getVisibleRequests, rankRequests, getActiveFilterCount, useOpportunityFilters, OpportunityFilters, getRequestsListState, getRequestDetailLocation, getRequestsLocation, REQUESTS_QUERY, REQUESTS_SORT, REQUESTS_PAGE_SIZE } from '@/features/opportunity-filter'
 import { searchOpportunities, useRemoteOpportunitySearch } from '@/features/opportunity-search'
-import { getApplications, getApplication, getRecommendedOpportunities, useOffers, withdrawOffer } from '@/entities/opportunity'
+import { getApplications, getApplication, getOpportunity, getRecommendedOpportunities, useOffers, withdrawOffer } from '@/entities/opportunity'
+import { openConversation, messagingErrorMessage } from '@/entities/conversation/api/messagingApi'
+import { startOpportunityConversation } from '@/pages/find-requests/model/messageOpportunity'
 import { useFeedPosts } from '@/features/feed'
 import { ROLES } from '@/shared/constants'
 import { usePageScrollRestoration } from '@/shared/model'
@@ -30,17 +32,46 @@ const SORT_OPTIONS = [
   { id: REQUESTS_SORT.RATE, name: 'Highest rate' },
 ]
 
-function RemoteSearchResults({ result }) {
+function MessageLearnerAction({ opportunityId, navigate }) {
+  const [loading, setLoading] = useState(false)
+  const [errorMessage, setErrorMessage] = useState('')
+  const inFlight = useRef(false)
+  const start = async () => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setLoading(true)
+    setErrorMessage('')
+    try {
+      await startOpportunityConversation({ opportunityId, getOpportunity, openConversation, navigate })
+    } catch (error) {
+      setErrorMessage(messagingErrorMessage(error))
+    } finally {
+      inFlight.current = false
+      setLoading(false)
+    }
+  }
+  return <>
+    <button type="button" className="mt-3 rounded-full border border-primary px-3 py-1.5 text-sm font-semibold text-primary disabled:cursor-not-allowed disabled:opacity-60" disabled={loading} onClick={start}>{loading ? 'Opening…' : 'Message learner'}</button>
+    {errorMessage && <p role="alert" className="mt-2 text-sm text-red-700">{errorMessage}</p>}
+  </>
+}
+
+function RemoteSearchResults({ result, canMessage, navigate }) {
   if (result.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading opportunities…</p></Card>
   if (result.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Opportunity search is unavailable right now. Please try again later.</p></Card>
-  if (!result.items.length) return <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
-  return <div className="space-y-3">{result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
+  return <div className="space-y-3">{!result.items.length
+    ? <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
+    : result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
     <h2 className="font-semibold text-stone-900">{item.title || 'Untitled opportunity'}</h2>
     <p className="mt-1 text-xs text-stone-500">Status: {item.status ?? 'unavailable'}</p>
     <p className="mt-1 text-sm text-stone-700">Subject {item.subjectId ?? 'unavailable'} · Grade {item.gradeId ?? 'unavailable'}</p>
     {Array.isArray(item.areaIds) && <p className="mt-1 text-xs text-stone-500">Areas: {item.areaIds.join(', ') || 'none published'}</p>}
     {Array.isArray(item.modes) && <p className="mt-1 text-xs text-stone-500">Modes: {item.modes.join(', ') || 'none published'}</p>}
-  </Card>)}</div>
+    {canMessage && <MessageLearnerAction opportunityId={item.id ?? item.opportunityId} navigate={navigate} />}
+  </Card>)}
+    {result.loadMoreError && <Card><p role="alert" className="text-sm text-red-700">More opportunities could not be loaded.</p></Card>}
+    {result.hasNext && <PillButton className="w-full" disabled={result.isLoadingMore} onClick={result.loadMore}>{result.isLoadingMore ? 'Loading…' : 'Load more'}</PillButton>}
+  </div>
 }
 
 export function FindRequestsPage() {
@@ -52,11 +83,12 @@ export function FindRequestsPage() {
   const listRef = useRef(null)
   useLayoutEffect(() => {
     const list = listRef.current
-    list.scrollTop = listPositions.get(listKey) ?? 0
-    return () => { listPositions.set(listKey, list.scrollTop) }
+    if (list) list.scrollTop = listPositions.get(listKey) ?? 0
+    return () => { if (list) listPositions.set(listKey, list.scrollTop) }
   }, [listKey])
   const openDetail = id => {
-    listPositions.set(listKey, listRef.current.scrollTop)
+    const list = listRef.current
+    if (list) listPositions.set(listKey, list.scrollTop)
     navigate(getRequestDetailLocation(id, location.search), { state: { requestsReturnTo: listKey } })
   }
   const [searchParams, setSearchParams] = useSearchParams()
@@ -124,7 +156,7 @@ export function FindRequestsPage() {
           </div>
           {activeCount > 0 && <ActiveFilterChips filters={filters} onChange={handleFiltersChange} onFocus={setFocusSection} />}
           </div>
-          {import.meta.env?.MODE !== 'test' ? <RemoteSearchResults result={remoteSearch} /> : <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
+          {import.meta.env?.MODE !== 'test' ? <RemoteSearchResults result={remoteSearch} canMessage={canApply} navigate={navigate} /> : <div ref={listRef} className="find-requests-list space-y-4" tabIndex={0} role="region" aria-label="Tutoring requests">
           {!visibleRequests.length ? (
             <Card className="flex flex-col items-center px-6 py-12 text-center">
               <span className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">

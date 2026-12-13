@@ -69,7 +69,7 @@ Boot's `spring-boot-starter-restclient` for its existing outbound HTTP adapter.
 - Final image after RestClient dependency change built successfully on 2026-11-18.
   Isolated PostgreSQL 18 startup returned readiness UP; runtime UID/GID 65532:65532.
   Outbox remained enabled; Kafka was explicitly disabled for this startup smoke test.
-  This is not evidence of Kafka delivery, MinIO integration or FR-13 acceptance.
+  This is not evidence of Kafka delivery, S3Mock integration or FR-13 acceptance.
 - Local P0 build/startup gates are complete. Temporary smoke-test containers and
   network were removed; no existing user data was deleted.
 - GitHub CI: existing root workflow statically inspected; no remote execution or push.

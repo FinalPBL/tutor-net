@@ -94,6 +94,21 @@ class S3ImageUploadAdapterTest {
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
     }
 
+    @Test
+    void missingStoredLengthIsRejectedAsInvalidImage() {
+        S3Client client = mock(S3Client.class);
+        when(client.headObject(any(HeadObjectRequest.class)))
+                .thenReturn(
+                        HeadObjectResponse.builder().contentType("image/png").build());
+        var adapter = new S3ImageUploadAdapter(
+                provider(client), provider(mock(S3Presigner.class)), properties(true), generator());
+
+        assertThatThrownBy(() -> adapter.requireStoredImage("social-content/" + OBJECT_ID + "/image"))
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(error -> ((ResponseStatusException) error).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
     private <T> ObjectProvider<T> provider(T value) {
         ObjectProvider<T> provider = mock();
         when(provider.getIfAvailable()).thenReturn(value);
@@ -103,14 +118,8 @@ class S3ImageUploadAdapterTest {
     private S3StorageProperties properties(boolean enabled) {
         return new S3StorageProperties(
                 enabled,
-                "http://localhost:9090",
-                "",
                 "social-content",
-                "local",
-                "local-secret",
                 "us-east-1",
-                true,
-                false,
                 Duration.ofMinutes(10),
                 1024 * 1024,
                 List.of("image/png", "image/jpeg", "image/webp"));

@@ -10,6 +10,7 @@ test.skipIf(!env.CHROME_BIN)('Chrome exercises Notifications at four responsive 
   const directory = mkdtempSync(fileURLToPath(new URL('./.notifications-browser-', import.meta.url)))
   try {
     await build({
+      mode: 'test',
       configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
       logLevel: 'error',
       define: { 'process.env.NODE_ENV': JSON.stringify('development') },

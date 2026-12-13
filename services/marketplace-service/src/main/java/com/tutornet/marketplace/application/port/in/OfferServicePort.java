@@ -10,9 +10,9 @@ public interface OfferServicePort {
     TutorOffer submit(UUID tutorUserId, UUID opportunityId, String message);
 
     /** Offers on a request; only the learner who posted it may see them. */
-    List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId);
+    List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId, int page, int size);
 
-    List<TutorOffer> listMine(UUID tutorUserId);
+    List<TutorOffer> listMine(UUID tutorUserId, int page, int size);
 
     /**
      * Accepts one offer in a single transaction: the offer becomes ACCEPTED, other pending offers REJECTED,

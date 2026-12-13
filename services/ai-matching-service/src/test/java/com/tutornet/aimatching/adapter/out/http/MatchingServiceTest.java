@@ -1,0 +1,351 @@
+package com.tutornet.aimatching.adapter.out.http;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+
+import com.tutornet.aimatching.application.MatchingDependencyUnavailableException;
+import com.tutornet.aimatching.application.MatchingService;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
+
+class MatchingServiceTest {
+    private static final UUID OPPORTUNITY = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final String MARKETPLACE = "http://marketplace.test";
+    private static final String SEARCH = "http://search.test";
+    private static final String SOCIAL_GRAPH = "http://social-graph.test";
+    private static final String LEARNER = "00000000-0000-0000-0000-000000000002";
+    private static final String TUTOR_A = "10000000-0000-0000-0000-000000000001";
+    private static final String TUTOR_B = "10000000-0000-0000-0000-000000000002";
+    private static final String TUTOR_Z = "10000000-0000-0000-0000-000000000003";
+
+    private MockRestServiceServer server;
+    private MatchingService service;
+
+    @BeforeEach
+    void setUp() {
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        service = new MatchingService(new HttpMatchingInputs(
+                builder.build(),
+                new com.tutornet.aimatching.infrastructure.MatchingProperties(MARKETPLACE, SEARCH, true, SOCIAL_GRAPH),
+                new SocialGraphFollowingAdapter(
+                        builder.build(),
+                        new com.tutornet.aimatching.infrastructure.MatchingProperties(
+                                MARKETPLACE, SEARCH, true, SOCIAL_GRAPH))));
+        Jwt jwt = Jwt.withTokenValue("redacted-test-token")
+                .header("alg", "RS256")
+                .claim("sub", LEARNER)
+                .build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_LEARNER"))));
+    }
+
+    @AfterEach
+    void tearDown() {
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void keepsOnlyExactHardEligibilityAndRanksByTutorId() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(
+                        "{\"items\":["
+                                + "{\"id\":\"b\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"1\"]}]},\"profile\":{\"modes\":[\"ONLINE\"]}},"
+                                + "{\"id\":\"a\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"10\"]}]},\"profile\":{\"modes\":[\"ONLINE\"]}},"
+                                + "{\"id\":\"c\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"1\"]}]},\"profile\":{\"modes\":[\"OFFLINE\"]}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(result.get("items"))
+                .isEqualTo(List.of(Map.of(
+                        "tutorId",
+                        "b",
+                        "decision",
+                        "ELIGIBLE",
+                        "reasons",
+                        List.of(
+                                Map.of("code", "PUBLIC_PROFILE", "evidence", "Search returned a visible tutor profile"),
+                                Map.of(
+                                        "code",
+                                        "SUBJECT_GRADE",
+                                        "evidence",
+                                        "Search capability matches subjectId and gradeId"),
+                                Map.of(
+                                        "code",
+                                        "DELIVERY_MODE",
+                                        "evidence",
+                                        "Search profile mode matches the opportunity")),
+                        "rankKey",
+                        List.of("subject-grade", "delivery-mode", "b"))));
+        assertThat(result.get("unavailableReasons")).isEqualTo(List.of("FEE_CURRENCY_UNAVAILABLE"));
+        server.verify();
+    }
+
+    @Test
+    void reportsMarketplaceUnavailableAsDependencyFailure() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withServerError());
+
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("marketplace dependency is unavailable");
+        server.verify();
+    }
+
+    @Test
+    void doesNotMatchWhenOpportunityEligibilityFieldsAreMissing() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess("{\"status\":\"OPEN\",\"timePreferences\":{}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(
+                        "{\"items\":[{\"id\":\"a\",\"skills\":{\"capabilities\":[{\"subjectId\":\"\",\"gradeIds\":[\"\"]}]},\"profile\":{\"modes\":[]}}]}",
+                        MediaType.APPLICATION_JSON));
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(result.get("items")).isEqualTo(List.of());
+        assertThat(result.get("unavailableReasons")).isEqualTo(List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE"));
+        server.verify();
+    }
+
+    @Test
+    void promotesDirectlyFollowedEligibleTutorOnlyForOpportunityOwner() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+        server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header(
+                        org.springframework.http.HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(userPage(List.of(TUTOR_B), 0, false), MediaType.APPLICATION_JSON));
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(tutorIds(result)).containsExactly(TUTOR_B, TUTOR_A);
+        assertThat(rankKey(result, TUTOR_B))
+                .isEqualTo(List.of("subject-grade", "delivery-mode", "secondary-signal", "priority-0", TUTOR_B));
+        assertThat(rankKey(result, TUTOR_A))
+                .isEqualTo(List.of("subject-grade", "delivery-mode", "secondary-signal", "priority-1", TUTOR_A));
+        assertThat(result.toString()).doesNotContain("following", "followed", "relationship");
+        server.verify();
+    }
+
+    @Test
+    void followingSignalCannotPromoteAnIneligibleTutor() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(
+                        searchPage(tutor(TUTOR_A, "ONLINE", "1"), tutor(TUTOR_Z, "OFFLINE", "1")),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
+                .andRespond(withSuccess(userPage(List.of(TUTOR_Z), 0, false), MediaType.APPLICATION_JSON));
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(tutorIds(result)).containsExactly(TUTOR_A);
+        assertThat(rankKey(result, TUTOR_A))
+                .isEqualTo(List.of("subject-grade", "delivery-mode", "secondary-signal", "priority-1", TUTOR_A));
+        server.verify();
+    }
+
+    @Test
+    void disabledFollowingTieBreakMakesNoSocialGraphRequestAndKeepsBaselineOrder() {
+        service = serviceWithFollowingTieBreak(false);
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+        assertThat(rankKey(result, TUTOR_A)).isEqualTo(List.of("subject-grade", "delivery-mode", TUTOR_A));
+        server.verify();
+    }
+
+    @Test
+    void failedFollowingLookupPreservesBaselineOrder() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+        server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
+                .andRespond(withServerError());
+
+        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+
+        assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+        assertThat(rankKey(result, TUTOR_A)).isEqualTo(List.of("subject-grade", "delivery-mode", TUTOR_A));
+        server.verify();
+    }
+
+    @Test
+    void missingOrDifferentMarketplaceOwnerMakesNoSocialGraphRequest() {
+        for (String owner : List.of("", "00000000-0000-0000-0000-000000000099")) {
+            server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                    .andRespond(withSuccess(opportunity(owner), MediaType.APPLICATION_JSON));
+            expectTwoEligibleTutors();
+        }
+
+        for (int i = 0; i < 2; i++) {
+            Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
+            assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+        }
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not-a-uuid", "1-1-1-1-1", ""})
+    void invalidLearnerSubjectCannotReadGraphEvenWhenOwnerTextMatches(String subject) {
+        Jwt jwt = Jwt.withTokenValue("redacted-test-token")
+                .header("alg", "RS256")
+                .subject(subject)
+                .build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .setAuthentication(
+                        new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_LEARNER"))));
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(subject), MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        server.verify();
+    }
+
+    @Test
+    void absentOwnerFieldCannotReadGraph() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(
+                        opportunity(LEARNER).replace("\"learnerUserId\":\"" + LEARNER + "\",", ""),
+                        MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        server.verify();
+    }
+
+    @Test
+    void nonOpenOpportunityStopsBeforeSearchAndGraph() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER).replace("OPEN", "CLOSED"), MediaType.APPLICATION_JSON));
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void nonLearnerStillFailsExistingAuthorizationBeforeAnyLookup() {
+        Jwt jwt = Jwt.withTokenValue("redacted-test-token")
+                .header("alg", "RS256")
+                .subject(LEARNER)
+                .build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_TUTOR"))));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        server.verify();
+    }
+
+    @Test
+    void invalidGraphDataLeavesBaselineRankKeysUnchanged() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        expectTwoEligibleTutors();
+        server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
+                .andRespond(withSuccess(userPage(List.of(TUTOR_B), 0, true), MediaType.APPLICATION_JSON));
+
+        var result = service.recommend(OPPORTUNITY, 10);
+        assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+        assertThat(rankKey(result, TUTOR_A)).containsExactly("subject-grade", "delivery-mode", TUTOR_A);
+        server.verify();
+    }
+
+    @Test
+    void sortsFollowedPeersByStableIdAndAppliesLimitAfterTieBreak() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(
+                        searchPage(
+                                tutor(TUTOR_Z, "ONLINE", "1"),
+                                tutor(TUTOR_A, "ONLINE", "1"),
+                                tutor(TUTOR_B, "ONLINE", "1")),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
+                .andRespond(withSuccess(userPage(List.of(TUTOR_Z, TUTOR_B), 0, false), MediaType.APPLICATION_JSON));
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 2))).containsExactly(TUTOR_B, TUTOR_Z);
+        server.verify();
+    }
+
+    private MatchingService serviceWithFollowingTieBreak(boolean enabled) {
+        RestClient.Builder builder = RestClient.builder();
+        server = MockRestServiceServer.bindTo(builder).build();
+        var properties = new com.tutornet.aimatching.infrastructure.MatchingProperties(
+                MARKETPLACE, SEARCH, enabled, enabled ? SOCIAL_GRAPH : "");
+        return new MatchingService(new HttpMatchingInputs(
+                builder.build(), properties, new SocialGraphFollowingAdapter(builder.build(), properties)));
+    }
+
+    private void expectTwoEligibleTutors() {
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(
+                        searchPage(tutor(TUTOR_B, "ONLINE", "1"), tutor(TUTOR_A, "ONLINE", "1")),
+                        MediaType.APPLICATION_JSON));
+    }
+
+    private static String opportunity(String owner) {
+        return "{\"status\":\"OPEN\",\"learnerUserId\":\"" + owner
+                + "\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{}}";
+    }
+
+    private static String searchPage(String... tutors) {
+        return "{\"items\":[" + String.join(",", tutors) + "]}";
+    }
+
+    private static String tutor(String id, String mode, String grade) {
+        return "{\"id\":\"" + id + "\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"" + grade
+                + "\"]}]},\"profile\":{\"modes\":[\"" + mode + "\"]}}";
+    }
+
+    private static String userPage(List<String> ids, int page, boolean hasNext) {
+        return "{\"items\":[\"" + String.join("\",\"", ids) + "\"],\"page\":" + page + ",\"size\":100,\"hasNext\":"
+                + hasNext + "}";
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> tutorIds(Map<String, Object> result) {
+        return ((List<Map<String, Object>>) result.get("items"))
+                .stream().map(item -> (String) item.get("tutorId")).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String> rankKey(Map<String, Object> result, String id) {
+        return ((List<Map<String, Object>>) result.get("items"))
+                .stream()
+                        .filter(item -> id.equals(item.get("tutorId")))
+                        .map(item -> (List<String>) item.get("rankKey"))
+                        .findFirst()
+                        .orElseThrow();
+    }
+}

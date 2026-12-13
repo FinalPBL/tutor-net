@@ -4,11 +4,11 @@ import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.platform.configuration.SubscriptionClientProperties;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -23,19 +23,23 @@ public class SubscriptionQuotaClient implements QuotaEntitlementPort {
 
     @Override
     public boolean consume(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
-        client.post().uri("/api/v1/subscriptions/me/quota-consumptions")
+        client.post()
+                .uri("/api/v1/subscriptions/me/quota-consumptions")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + currentBearerToken())
                 .header("Idempotency-Key", requestId.toString())
                 .body(Map.of("capability", "MARKETPLACE", "resourceType", resourceType, "resourceId", resourceId))
-                .retrieve().toBodilessEntity();
+                .retrieve()
+                .toBodilessEntity();
         return true;
     }
 
     @Override
     public boolean compensate(UUID userId, UUID requestId, String resourceType, UUID resourceId) {
-        client.post().uri("/api/v1/subscriptions/me/quota-consumptions/{requestId}/compensation", requestId)
+        client.post()
+                .uri("/api/v1/subscriptions/me/quota-consumptions/{requestId}/compensation", requestId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + currentBearerToken())
-                .retrieve().toBodilessEntity();
+                .retrieve()
+                .toBodilessEntity();
         return true;
     }
 

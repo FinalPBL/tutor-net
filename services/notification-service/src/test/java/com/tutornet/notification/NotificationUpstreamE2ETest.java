@@ -34,7 +34,8 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("local-e2e")
 class NotificationUpstreamE2ETest {
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private static final HttpClient HTTP =
+            HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     @Test
     void rejectsRemoteRuntimeAddresses() {
@@ -78,9 +79,11 @@ class NotificationUpstreamE2ETest {
 
         RecordMetadata replay;
         try (var producer = new KafkaProducer<String, String>(producerProperties(bootstrap))) {
-            RecordMetadata first = producer.send(new ProducerRecord<>("messaging.events.v1", conversation.toString(), event))
+            RecordMetadata first = producer.send(
+                            new ProducerRecord<>("messaging.events.v1", conversation.toString(), event))
                     .get(10, TimeUnit.SECONDS);
-            replay = producer.send(new ProducerRecord<>(first.topic(), first.partition(), conversation.toString(), event))
+            replay = producer.send(
+                            new ProducerRecord<>(first.topic(), first.partition(), conversation.toString(), event))
                     .get(10, TimeUnit.SECONDS);
         }
 
@@ -89,9 +92,11 @@ class NotificationUpstreamE2ETest {
         assertThat(inbox).as("duplicate event must produce one inbox item").hasSize(1);
         JsonNode item = inbox.getFirst();
         String notificationId = item.path("id").asText();
-        assertThat(item.path("readAt").isMissingNode() || item.path("readAt").isNull()).isTrue();
+        assertThat(item.path("readAt").isMissingNode() || item.path("readAt").isNull())
+                .isTrue();
 
-        HttpResponse<String> read = request(baseUrl + "/api/v1/notifications/" + notificationId + "/read", jwt, "PATCH");
+        HttpResponse<String> read =
+                request(baseUrl + "/api/v1/notifications/" + notificationId + "/read", jwt, "PATCH");
         assertThat(read.statusCode()).isEqualTo(204);
         JsonNode afterRead = getNotifications(baseUrl, jwt);
         JsonNode persisted = findById(afterRead, notificationId);
@@ -115,15 +120,20 @@ class NotificationUpstreamE2ETest {
         JsonNode sent = JSON.readTree(send.body());
         assertThat(sent.path("messageId").asText()).isEqualTo(messageId.toString());
 
-        assertThat(awaitNotifications(notificationUrl, notificationJwt, conversation, messageId)).hasSize(1);
+        assertThat(awaitNotifications(notificationUrl, notificationJwt, conversation, messageId))
+                .hasSize(1);
     }
 
     private static List<JsonNode> matchingMessages(JsonNode inbox, UUID conversation, UUID messageId) {
         List<JsonNode> matches = new ArrayList<>();
         for (JsonNode item : inbox) {
             if ("NEW_MESSAGE".equals(item.path("type").asText())
-                    && conversation.toString().equals(item.path("data").path("conversationId").asText())
-                    && messageId.toString().equals(item.path("data").path("messageId").asText())) {
+                    && conversation
+                            .toString()
+                            .equals(item.path("data").path("conversationId").asText())
+                    && messageId
+                            .toString()
+                            .equals(item.path("data").path("messageId").asText())) {
                 matches.add(item);
             }
         }
@@ -144,8 +154,8 @@ class NotificationUpstreamE2ETest {
                 Thread.sleep(500);
             } while (System.nanoTime() < deadline);
         }
-        throw new AssertionError("notification-service did not commit past replay offset "
-                + replay.offset() + " on " + partition);
+        throw new AssertionError(
+                "notification-service did not commit past replay offset " + replay.offset() + " on " + partition);
     }
 
     private static List<JsonNode> awaitNotifications(String baseUrl, String jwt, UUID conversation, UUID messageId)
@@ -174,14 +184,15 @@ class NotificationUpstreamE2ETest {
         return requestJson(url, jwt, method, null);
     }
 
-    private static HttpResponse<String> requestJson(String url, String jwt, String method, String body) throws Exception {
+    private static HttpResponse<String> requestJson(String url, String jwt, String method, String body)
+            throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + jwt)
                 .header("Content-Type", "application/json")
-                .method(method, body == null
-                        ? HttpRequest.BodyPublishers.noBody()
-                        : HttpRequest.BodyPublishers.ofString(body))
+                .method(
+                        method,
+                        body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body))
                 .build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
@@ -215,10 +226,12 @@ class NotificationUpstreamE2ETest {
                     || uri.getPort() < 1
                     || uri.getPort() > 65535
                     || !uri.getRawAuthority().equals(uri.getHost() + ":" + uri.getPort())) {
-                throw new IllegalArgumentException("Local E2E Kafka bootstrap must contain only loopback host:port pairs");
+                throw new IllegalArgumentException(
+                        "Local E2E Kafka bootstrap must contain only loopback host:port pairs");
             }
             if (!uri.getPath().isEmpty() || uri.getRawQuery() != null || uri.getRawFragment() != null) {
-                throw new IllegalArgumentException("Local E2E Kafka bootstrap must contain only loopback host:port pairs");
+                throw new IllegalArgumentException(
+                        "Local E2E Kafka bootstrap must contain only loopback host:port pairs");
             }
         }
         return value;

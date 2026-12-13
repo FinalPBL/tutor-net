@@ -82,9 +82,8 @@ public final class AccountUseCase implements AccountOperations {
     }
 
     public SessionView session(Caller c, UUID id) {
-        return sessions(c).stream()
-                .filter(s -> s.sessionId().equals(id))
-                .findFirst()
+        caller(c, false);
+        return store.session(c.userId(), id, c.sessionId(), clock.instant())
                 .orElseThrow(() -> new AccountFailure(NOT_FOUND));
     }
 
@@ -94,10 +93,11 @@ public final class AccountUseCase implements AccountOperations {
         store.audit(c.userId(), c.userId(), "OTHER_SESSIONS_REVOKED", null, clock.instant());
     }
 
-    public List<SessionView> userSessions(Caller c, UUID id) {
+    public List<SessionView> userSessions(Caller c, UUID id, int page, int size) {
         readAuthorize(c, "identity.sessions.read");
         readTarget(id);
-        return store.sessions(id, c.sessionId(), clock.instant());
+        validatePage(page, size);
+        return store.sessions(id, c.sessionId(), clock.instant(), page, size);
     }
 
     public void revokeUserSession(Caller c, UUID id, UUID session, String why) {
@@ -190,9 +190,10 @@ public final class AccountUseCase implements AccountOperations {
         store.audit(c.userId(), c.userId(), "PASSWORD_CHANGED", null, clock.instant());
     }
 
-    public List<SessionView> sessions(Caller c) {
+    public List<SessionView> sessions(Caller c, int page, int size) {
         caller(c, false);
-        return store.sessions(c.userId(), c.sessionId(), clock.instant());
+        validatePage(page, size);
+        return store.sessions(c.userId(), c.sessionId(), clock.instant(), page, size);
     }
 
     public void revokeSession(Caller c, UUID session) {
@@ -210,13 +211,17 @@ public final class AccountUseCase implements AccountOperations {
 
     public UserPage users(Caller c, String email, int page, int size) {
         readAuthorize(c, "identity.users.read");
-        if (page < 0 || size < 1 || size > 100 || page > 1000000) throw new AccountFailure(INVALID_INPUT);
+        validatePage(page, size);
         return store.users(
                 email == null
                         ? null
                         : EmailIdentifierNormalizer.normalize(email).normalized(),
                 page,
                 size);
+    }
+
+    private void validatePage(int page, int size) {
+        if (page < 0 || size < 1 || size > 100 || page > 1000000) throw new AccountFailure(INVALID_INPUT);
     }
 
     public UserDetails user(Caller c, UUID id) {

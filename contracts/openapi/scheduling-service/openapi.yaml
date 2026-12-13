@@ -24,10 +24,23 @@ paths:
     get:
       operationId: listTutorAvailability
       security: [{ bearerAuth: [] }]
+      description: >-
+        Active intervals for the requested tutor, ordered by startsAt and ID ascending.
+        Defaults to the first page (page=0, size=20). Request page + 1 after a full page; a short or empty page ends the list.
       parameters:
         - { $ref: '#/components/parameters/TutorUserId' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
       responses:
-        '200': { description: Active availability intervals }
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Availability' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
   /api/v1/availability/{availabilityId}:
     delete:
       operationId: cancelAvailability
@@ -53,8 +66,22 @@ paths:
     get:
       operationId: listSessions
       security: [{ bearerAuth: [] }]
+      description: >-
+        Sessions involving the authenticated user, ordered by startsAt and ID ascending.
+        Defaults to the first page (page=0, size=20). Request page + 1 after a full page; a short or empty page ends the list.
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Size' }
       responses:
-        '200': { description: Sessions involving the authenticated user }
+        '200':
+          description: Page of results
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
   /api/v1/sessions/{sessionId}:
     get:
       operationId: getSession
@@ -104,7 +131,37 @@ components:
     TutorUserId: { name: tutorUserId, in: path, required: true, schema: { type: string, format: uuid } }
     AvailabilityId: { name: availabilityId, in: path, required: true, schema: { type: string, format: uuid } }
     SessionId: { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 0, maximum: 10000, default: 0 } }
+    Size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
   schemas:
+    Availability:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tutorUserId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timeZone: { type: string }
+        status: { type: string, enum: [ACTIVE, CANCELLED] }
+    Session:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        relationshipId: { type: string, format: uuid }
+        availabilityId: { type: string, format: uuid }
+        learnerUserId: { type: string, format: uuid }
+        tutorUserId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        timeZone: { type: string }
+        status: { type: string, enum: [REQUESTED, CONFIRMED, CANCELLED, COMPLETED, DISPUTED] }
+        learnerCompleted: { type: boolean }
+        tutorCompleted: { type: boolean }
+        cancellationActorId: { type: [string, 'null'], format: uuid }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        cancellationReason: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     PublishAvailabilityRequest:
       type: object
       required: [startsAt, endsAt, timeZone]

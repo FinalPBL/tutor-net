@@ -75,8 +75,28 @@ export async function getAvatarLink(avatarPath, { signal } = {}) {
   return (await api.get(avatarPath, { signal })).data
 }
 
-export async function listEducations({ signal } = {}) {
-  return (await api.get(EDUCATIONS_PATH, { signal })).data
+export const EDUCATION_PAGE_SIZE = 100
+export const EDUCATION_MAX_PAGES = 50
+export const EDUCATION_PAGE_LIMIT = 'EDUCATION_PAGE_LIMIT'
+export async function listEducations({ signal, pageSize = EDUCATION_PAGE_SIZE, maxPages = EDUCATION_MAX_PAGES } = {}) {
+  const items = []
+  const seen = new Set()
+  for (let page = 0; page < maxPages; page += 1) {
+    const { data } = await api.get(EDUCATIONS_PATH, { params: { page, size: pageSize }, signal })
+    if (!Array.isArray(data)) throw new Error('Profile returned an invalid education list.')
+    let added = 0
+    for (const item of data) {
+      if (item?.id == null) throw new Error('Profile returned an invalid education record.')
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
+      items.push(item)
+      added += 1
+    }
+    if (data.length < pageSize || (page > 0 && added === 0)) return items
+  }
+  const error = new Error(`More than ${maxPages} pages of education records`)
+  error.code = EDUCATION_PAGE_LIMIT
+  throw error
 }
 
 export async function createEducation(education, { signal } = {}) {

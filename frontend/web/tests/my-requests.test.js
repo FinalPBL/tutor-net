@@ -24,6 +24,8 @@ const values = {
   description: 'Needs exam preparation.',
 }
 
+const saveTestOpportunity = async opportunity => ({ ...opportunity, id: opportunity.id ?? crypto.randomUUID() })
+
 describe('My Requests navigation', () => {
   test('learner navigation includes My Requests and tutor navigation does not', () => {
     expect(LEARNER_PRIMARY_NAV.map(item => item.id)).toContain(NAV_IDS.MY_REQUESTS)
@@ -40,10 +42,10 @@ describe('My Requests navigation', () => {
 describe('request ownership and persistence', () => {
   test('creates an owned request and preserves its identity during edit', async () => {
     const created = await createTutorRequest(user, values, {
-      save: async opportunity => opportunity,
+      save: saveTestOpportunity,
     })
     const createdAt = created.createdAt
-  const edited = await updateTutorRequest(user, created, { ...values, feeAmount: '220000', description: 'Updated request.' }, { save: async opportunity => opportunity })
+  const edited = await updateTutorRequest(user, created, { ...values, feeAmount: '220000', description: 'Updated request.' }, { save: saveTestOpportunity })
 
     expect(edited).toMatchObject({
       id: created.id,
@@ -71,7 +73,7 @@ describe('request ownership and persistence', () => {
 
   test('created requests remain eligible for the feed store', async () => {
     const created = await createTutorRequest(user, values, {
-      save: async opportunity => opportunity,
+      save: saveTestOpportunity,
     })
     expect(getOpportunities().find(opportunity => opportunity.id === created.id).createdBy).toBe(user.id)
   })

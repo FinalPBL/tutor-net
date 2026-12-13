@@ -4,7 +4,7 @@ Bản chuyển đổi từ Profile-Service v2 sang template TutorNET. Code ở s
 
 ## Technology Stack
 
-Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, AWS SDK v2 S3, WireMock 3.13.1, MinIO RELEASE.2025-09-07T16-13-09Z. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
+Java 21, Spring Boot 4.1.1, Maven Wrapper của template, Spring MVC/Security, JPA + Flyway, PostgreSQL 17, Kafka 4.1.0, AWS SDK v2 S3, WireMock 3.13.1. ArchUnit, Testcontainers, Spotless và JaCoCo 60% giữ chuẩn template.
 
 ## Project Structure
 
@@ -25,6 +25,7 @@ Chi tiết chuyển đổi và các breaking change: [conversion.md](docs/profil
 Chạy trong services/profile-service, cần JDK 21 và Docker Desktop Linux containers:
 
 ```powershell
+$env:S3_BUCKET = '<caller-supplied-bucket>'
 java scripts/LocalFixtures.java
 docker compose up -d --wait
 .\mvnw.cmd -B -ntp clean verify
@@ -52,9 +53,9 @@ Nếu Windows chặn script local đã đọc/kiểm tra, chạy qua powershell 
 | PostgreSQL | localhost:55434 / profile_template |
 | Kafka | localhost:59094 |
 | Identity mock | http://localhost:58083 |
-| Local object storage | MinIO S3 / console: http://localhost:59100 / http://localhost:59101 |
+| Object storage | Amazon S3 via the default AWS credential chain; `S3_BUCKET` is required |
 
-Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Local dùng MinIO qua S3 protocol; AWS dùng Amazon S3 qua instance-role credentials, không dùng static key hoặc local credential cho production.
+Flyway tạo database schema mới; không dùng SQL init của v2. Compose có volume riêng, không xóa volume khi thử lại. Local và production đều dùng Amazon S3; đặt `S3_BUCKET` explicit và cấp credentials qua AWS SDK default credential chain (EC2 role trong production). Profile không tự tạo bucket và không dùng static credentials hoặc endpoint override.
 
 ## Postman
 

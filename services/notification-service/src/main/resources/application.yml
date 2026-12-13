@@ -144,3 +144,8 @@ firebase:
   project-id: ${FIREBASE_PROJECT_ID:}
   # Optional mounted service-account JSON; blank preserves ADC/WIF resolution.
   credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+
+notification:
+  presence:
+    # Requires the existing Redis connection; disabled until Redis is provisioned for this service.
+    enabled: ${NOTIFICATION_PRESENCE_ENABLED:false}

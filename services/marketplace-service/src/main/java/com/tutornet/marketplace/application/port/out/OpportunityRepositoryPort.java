@@ -20,5 +20,5 @@ public interface OpportunityRepositoryPort {
     /** Open requests, newest first. */
     List<TutoringOpportunity> findOpen(int page, int size);
 
-    List<TutoringOpportunity> findByLearner(UUID learnerUserId);
+    List<TutoringOpportunity> findByLearner(UUID learnerUserId, int page, int size);
 }

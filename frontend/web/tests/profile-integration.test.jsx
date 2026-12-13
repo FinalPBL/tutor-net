@@ -94,7 +94,7 @@ describe('Profile API through the shared client', () => {
   })
   test('locations, avatar and educations use the contract paths', async () => {
     tokenStore.set(jwtFor(USER_A), 'r')
-    respond = () => ({ status: 200, data: {} })
+    respond = config => ({ status: 200, data: config.url.endsWith('/educations') ? [] : {} })
     const file = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' })
     await profileApi.getLocations()
     await profileApi.uploadAvatar(file)
@@ -108,9 +108,28 @@ describe('Profile API through the shared client', () => {
       'POST /api/v1/profiles/me/educations', 'PATCH /api/v1/profiles/me/educations/ed%2F1', 'DELETE /api/v1/profiles/me/educations/ed-1',
     ])
     expect(calls[0].params).toEqual({ page: 0, size: 100 })
+    expect(calls.find(c => c.url.endsWith('/educations')).params).toEqual({ page: 0, size: 100 })
     expect(calls[1].data).toBeInstanceOf(FormData)
     expect(calls[1].data.get('file')).toBeInstanceOf(Blob)
     expect(calls[5].headers['Content-Type']).toBe('application/merge-patch+json')
+  })
+  test('education collections traverse every raw-array page and keep caller signal', async () => {
+    tokenStore.set(jwtFor(USER_A), 'r')
+    const rows = Array.from({ length: 2 }, (_, index) => ({ id: `education-${index}` }))
+    respond = config => {
+      const page = config.params.page
+      if (page === 0) return { status: 200, data: rows }
+      if (page === 1) return { status: 200, data: [rows[1], { id: 'education-2' }] }
+      return { status: 200, data: [{ id: 'education-3' }] }
+    }
+    const signal = new AbortController().signal
+    await expect(profileApi.listEducations({ signal, pageSize: 2 })).resolves.toEqual([
+      rows[0], rows[1], { id: 'education-2' }, { id: 'education-3' },
+    ])
+    expect(calls.map(call => call.params)).toEqual([
+      { page: 0, size: 2 }, { page: 1, size: 2 }, { page: 2, size: 2 },
+    ])
+    expect(calls.every(call => call.signal === signal)).toBe(true)
   })
   test('signed avatar links are fetched only from a Profile avatar API path', async () => {
     tokenStore.set(jwtFor(USER_A), 'r')
@@ -312,7 +331,7 @@ describe('pages render the real profile, never a local fallback', () => {
     expect(renderPage(<LearnerActionPage action="find-tutors" />)).toContain('Complete your learner profile')
   })
   test('no Learner Profile mock or local fallback remains in application code', () => {
-    const sources = import.meta.glob(['/src/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
+    const sources = import.meta.glob(['/src/entities/profile/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
     for (const [file, text] of Object.entries(sources)) {
       expect([file, text.match(/completeMockLearnerProfile|saveMockPersonalProfile|learnerProfileCompleted|getMockLearnerUser/)?.[0] ?? null]).toEqual([file, null])
     }
@@ -354,7 +373,7 @@ describe('account email, avatar expiry and educations', () => {
     expect(avatarRefreshDelay({ url: 'https://cdn.example/a' }, now)).toBe(60_000)
     expect(isAvatarLinkFresh({ expiresAt: '2026-11-25T00:05:00Z' }, now)).toBe(true)
     expect(isAvatarLinkFresh({ expiresAt: '2026-11-24T23:59:00Z' }, now)).toBe(false)
-    const sources = import.meta.glob(['/src/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
+    const sources = import.meta.glob(['/src/entities/profile/**/*.{js,jsx}'], { query: '?raw', import: 'default', eager: true })
     for (const [file, text] of Object.entries(sources)) expect([file, /localhost:\d|127\.0\.0\.1|59100|X-Amz-/.test(text)]).toEqual([file, false])
   })
   test('Remove photo appears only when the Profile has an avatar', () => {

@@ -28,21 +28,29 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
 
     @Override
     public boolean addFollow(UUID followerUserId, UUID followedUserId, Instant createdAt) {
-        return jdbc.update(
+        boolean changed = jdbc.update(
                         "INSERT INTO follows (follower_user_id, followed_user_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                         followerUserId,
                         followedUserId,
                         Timestamp.from(createdAt))
                 == 1;
+        if (changed) {
+            advanceRevision("FOLLOW", followerUserId, followedUserId, true);
+        }
+        return changed;
     }
 
     @Override
     public boolean removeFollow(UUID followerUserId, UUID followedUserId) {
-        return jdbc.update(
+        boolean changed = jdbc.update(
                         "DELETE FROM follows WHERE follower_user_id = ? AND followed_user_id = ?",
                         followerUserId,
                         followedUserId)
                 == 1;
+        if (changed) {
+            advanceRevision("FOLLOW", followerUserId, followedUserId, false);
+        }
+        return changed;
     }
 
     @Override
@@ -56,20 +64,50 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
     }
 
     @Override
+    public ProjectionState followProjectionState(UUID followerUserId, UUID followedUserId) {
+        return jdbc.queryForObject(
+                """
+                SELECT COALESCE(r.revision, 0) AS revision,
+                       f.follower_user_id IS NOT NULL AS edge_exists
+                FROM (SELECT ?::uuid AS user_a_id, ?::uuid AS user_b_id) requested
+                LEFT JOIN social_graph_edge_revision r
+                  ON r.edge_type = 'FOLLOW'
+                 AND r.user_a_id = requested.user_a_id
+                 AND r.user_b_id = requested.user_b_id
+                LEFT JOIN follows f
+                  ON f.follower_user_id = requested.user_a_id
+                 AND f.followed_user_id = requested.user_b_id
+                """,
+                (rs, rowNum) -> new ProjectionState(rs.getBoolean("edge_exists"), rs.getLong("revision")),
+                followerUserId,
+                followedUserId);
+    }
+
+    @Override
     public boolean addConnection(SocialPair pair, Instant createdAt) {
-        return jdbc.update(
+        boolean changed = jdbc.update(
                         "INSERT INTO connections (user_a_id, user_b_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                         pair.userAId(),
                         pair.userBId(),
                         Timestamp.from(createdAt))
                 == 1;
+        if (changed) {
+            advanceRevision("CONNECTION", pair.userAId(), pair.userBId(), true);
+        }
+        return changed;
     }
 
     @Override
     public boolean removeConnection(SocialPair pair) {
-        return jdbc.update(
-                        "DELETE FROM connections WHERE user_a_id = ? AND user_b_id = ?", pair.userAId(), pair.userBId())
+        boolean changed = jdbc.update(
+                        "DELETE FROM connections WHERE user_a_id = ? AND user_b_id = ?",
+                        pair.userAId(),
+                        pair.userBId())
                 == 1;
+        if (changed) {
+            advanceRevision("CONNECTION", pair.userAId(), pair.userBId(), false);
+        }
+        return changed;
     }
 
     @Override
@@ -80,6 +118,26 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
                 pair.userAId(),
                 pair.userBId());
         return Boolean.TRUE.equals(exists);
+    }
+
+    @Override
+    public ProjectionState connectionProjectionState(SocialPair pair) {
+        return jdbc.queryForObject(
+                """
+                SELECT COALESCE(r.revision, 0) AS revision,
+                       c.user_a_id IS NOT NULL AS edge_exists
+                FROM (SELECT ?::uuid AS user_a_id, ?::uuid AS user_b_id) requested
+                LEFT JOIN social_graph_edge_revision r
+                  ON r.edge_type = 'CONNECTION'
+                 AND r.user_a_id = requested.user_a_id
+                 AND r.user_b_id = requested.user_b_id
+                LEFT JOIN connections c
+                  ON c.user_a_id = requested.user_a_id
+                 AND c.user_b_id = requested.user_b_id
+                """,
+                (rs, rowNum) -> new ProjectionState(rs.getBoolean("edge_exists"), rs.getLong("revision")),
+                pair.userAId(),
+                pair.userBId());
     }
 
     @Override
@@ -141,5 +199,20 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
         boolean hasNext = items.size() > size;
         if (hasNext) items = items.subList(0, size);
         return new UserPage(items, page, size, hasNext);
+    }
+
+    private void advanceRevision(String edgeType, UUID userAId, UUID userBId, boolean exists) {
+        jdbc.update(
+                """
+                INSERT INTO social_graph_edge_revision (edge_type, user_a_id, user_b_id, revision, edge_exists)
+                VALUES (?, ?, ?, 1, ?)
+                ON CONFLICT (edge_type, user_a_id, user_b_id)
+                DO UPDATE SET revision = social_graph_edge_revision.revision + 1,
+                              edge_exists = EXCLUDED.edge_exists
+                """,
+                edgeType,
+                userAId,
+                userBId,
+                exists);
     }
 }

@@ -28,6 +28,16 @@ import org.springframework.stereotype.Component;
 @Component
 public class FirestoreChatStore implements ChatStorePort {
 
+    static long nextSequence(Long current) {
+        return current == null ? 1L : Math.addExact(current, 1L);
+    }
+
+    static boolean sameImmutablePayload(
+            String storedSender, String storedText, String requestedSender, String requestedText) {
+        return java.util.Objects.equals(storedSender, requestedSender)
+                && java.util.Objects.equals(storedText, requestedText);
+    }
+
     private final ObjectProvider<FirebaseApp> firebase;
     private final String eventsTopic;
 
@@ -40,16 +50,22 @@ public class FirestoreChatStore implements ChatStorePort {
 
     @Override
     public void ensureRoom(Conversation c) {
-        Map<String, Object> room = Map.of(
-                "members", List.of(c.participantA().toString(), c.participantB().toString()),
+        Map<String, Object> room = new HashMap<>();
+        room.put(
+                "members", List.of(c.participantA().toString(), c.participantB().toString()));
+        room.put(
                 "createdAt",
-                        Timestamp.ofTimeSecondsAndNanos(
-                                c.createdAt().getEpochSecond(), c.createdAt().getNano()));
+                Timestamp.ofTimeSecondsAndNanos(
+                        c.createdAt().getEpochSecond(), c.createdAt().getNano()));
+        room.put("conversationSequence", 0L);
+        room.put("lastMessageId", "");
         try {
-            FirestoreClient.getFirestore(app())
-                    .collection("conversations")
-                    .document(c.id().toString())
-                    .set(room)
+            Firestore db = FirestoreClient.getFirestore(app());
+            DocumentReference roomRef = db.collection("conversations").document(c.id().toString());
+            db.runTransaction(tx -> {
+                        if (!tx.get(roomRef).get().exists()) tx.create(roomRef, room);
+                        return null;
+                    })
                     .get(10, TimeUnit.SECONDS);
         } catch (DomainException e) {
             throw e;
@@ -66,15 +82,10 @@ public class FirestoreChatStore implements ChatStorePort {
 
     @Override
     public MessageWrite addMessage(Conversation conversation, ChatMessage message) {
-        Map<String, Object> doc = Map.of(
-                "senderId", message.senderUserId().toString(),
-                "text", message.text(),
-                "sentAt",
-                        Timestamp.ofTimeSecondsAndNanos(
-                                message.sentAt().getEpochSecond(),
-                                message.sentAt().getNano()));
         try {
             Firestore db = FirestoreClient.getFirestore(app());
+            DocumentReference roomRef = db.collection("conversations")
+                    .document(message.conversationId().toString());
             DocumentReference ref = db.collection("conversations")
                     .document(message.conversationId().toString())
                     .collection("messages")
@@ -84,6 +95,8 @@ public class FirestoreChatStore implements ChatStorePort {
                     .collection("dispatches")
                     .document(message.id().toString());
             MessageWrite write = db.runTransaction(tx -> {
+                        var roomSnapshot = tx.get(roomRef).get();
+                        if (!roomSnapshot.exists()) throw DomainException.notFound("Conversation room not found");
                         var snapshot = tx.get(ref).get();
                         var dispatch = conversation == null
                                 ? null
@@ -100,8 +113,9 @@ public class FirestoreChatStore implements ChatStorePort {
                         if (snapshot.exists()) {
                             String senderId = snapshot.getString("senderId");
                             String text = snapshot.getString("text");
-                            if (!message.senderUserId().toString().equals(senderId)
-                                    || !message.text().equals(text)) {
+                            Long sequence = snapshot.getLong("sequence");
+                            if (!sameImmutablePayload(
+                                    senderId, text, message.senderUserId().toString(), message.text())) {
                                 throw DomainException.conflict(
                                         "messageId", "messageId is already used with different message content");
                             }
@@ -109,7 +123,11 @@ public class FirestoreChatStore implements ChatStorePort {
                                 tx.create(
                                         dispatchRef,
                                         dispatchDocument(
-                                                conversation, message, sentAt(snapshot, message), eventsTopic));
+                                                conversation,
+                                                message,
+                                                sentAt(snapshot, message),
+                                                sequence == null ? 0L : sequence,
+                                                eventsTopic));
                             }
                             Timestamp sentAt = snapshot.getTimestamp("sentAt");
                             Instant storedAt = sentAt == null
@@ -121,16 +139,39 @@ public class FirestoreChatStore implements ChatStorePort {
                                             message.conversationId(),
                                             message.senderUserId(),
                                             text,
-                                            storedAt),
+                                            storedAt,
+                                            sequence),
                                     false);
                         }
+                        long sequence = nextSequence(roomSnapshot.getLong("conversationSequence"));
+                        Map<String, Object> doc = new HashMap<>();
+                        doc.put("senderId", message.senderUserId().toString());
+                        doc.put("text", message.text());
+                        doc.put("sentAt", timestamp(message.sentAt()));
+                        doc.put("sequence", sequence);
                         tx.create(ref, doc);
                         if (conversation != null) {
+                            tx.update(
+                                    roomRef,
+                                    Map.of(
+                                            "conversationSequence",
+                                            sequence,
+                                            "lastMessageId",
+                                            message.id().toString()));
                             tx.create(
                                     dispatchRef,
-                                    dispatchDocument(conversation, message, timestamp(message.sentAt()), eventsTopic));
+                                    dispatchDocument(
+                                            conversation, message, timestamp(message.sentAt()), sequence, eventsTopic));
                         }
-                        return new MessageWrite(message, true);
+                        return new MessageWrite(
+                                new ChatMessage(
+                                        message.id(),
+                                        message.conversationId(),
+                                        message.senderUserId(),
+                                        message.text(),
+                                        message.sentAt(),
+                                        sequence),
+                                true);
                     })
                     .get(10, TimeUnit.SECONDS);
             // Firestore timestamps have storage precision; return the persisted value so the PostgreSQL
@@ -146,7 +187,8 @@ public class FirestoreChatStore implements ChatStorePort {
                             write.message().conversationId(),
                             write.message().senderUserId(),
                             write.message().text(),
-                            canonicalSentAt),
+                            canonicalSentAt,
+                            write.message().sequence()),
                     write.created());
         } catch (DomainException e) {
             throw e;
@@ -172,7 +214,7 @@ public class FirestoreChatStore implements ChatStorePort {
     }
 
     private static Map<String, Object> dispatchDocument(
-            Conversation conversation, ChatMessage message, Timestamp sentAt, String eventsTopic) {
+            Conversation conversation, ChatMessage message, Timestamp sentAt, long sequence, String eventsTopic) {
         Map<String, Object> dispatch = new HashMap<>();
         dispatch.put(
                 "eventId",
@@ -187,6 +229,7 @@ public class FirestoreChatStore implements ChatStorePort {
         dispatch.put(
                 "recipientUserId", conversation.peerOf(message.senderUserId()).toString());
         dispatch.put("sentAt", sentAt);
+        dispatch.put("sequence", sequence);
         dispatch.put("status", "PENDING");
         dispatch.put("attempts", 0);
         dispatch.put("maxAttempts", 5);

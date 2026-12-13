@@ -5,12 +5,41 @@ import { OpportunityDetailPage } from '@/pages/opportunity-detail'
 import { RequestSidePanel } from '@/pages/messaging/ui/RequestSidePanel'
 import { resetMessagingView } from '@/pages/messaging/model/messagingViewState'
 import { getPostsForFeed } from '@/features/feed'
-import { getConversations, resetConversations, sendMessage, startConversation } from '@/entities/conversation/model/conversationStore'
+import { getConversations, replaceConversations, resetConversations, sendMessage, startConversation } from '@/entities/conversation/model/conversationStore'
 import { NETWORK_PEOPLE } from '@/entities/user'
+import { api } from '@/shared/api'
 import '@/app/index.css'
 
 const pause = () => new Promise(resolve => setTimeout(resolve, 100))
 const assert = (value, message) => { if (!value) throw new Error(message) }
+const actor = 'u-1'
+const maiId = '123e4567-e89b-42d3-a456-426614174001'
+const lanId = '123e4567-e89b-42d3-a456-426614174002'
+const recipientId = '123e4567-e89b-42d3-a456-426614174003'
+const ids = { 'mai-tran': maiId, 'lan-pham': lanId, 'p-1': recipientId }
+const currentThread = id => getConversations().find(item => item.id === id)
+const unexpectedRequests = []
+function assignFixtureIds() {
+  replaceConversations(getConversations().map(thread => {
+    const id = ids[thread.participantId]
+    return id && thread.id !== id ? { ...thread, id } : thread
+  }))
+}
+
+api.defaults.adapter = async config => {
+  const match = /^\/api\/v1\/conversations\/([^/]+)\/messages$/.exec(config.url)
+  if (config.method !== 'post' || !match || !Object.values(ids).includes(match[1])) {
+    unexpectedRequests.push(`${config.method} ${config.url}`)
+    throw new Error('Unexpected Messaging fixture request')
+  }
+  const { messageId, text } = JSON.parse(config.data)
+  const conversationId = match[1]
+  const sentAt = new Date().toISOString()
+  // Feed the fixture store the message that a Firestore subscription would deliver.
+  assert(sendMessage(conversationId, text, actor, sentAt), 'The fixture server only accepts messages to existing threads')
+  return { data: { messageId, conversationId, senderUserId: actor, sentAt }, status: 201, headers: {}, config }
+}
+
 async function run() {
   const checks = []
   for (const width of [1440, 1280, 768, 390]) {
@@ -31,6 +60,8 @@ async function run() {
       { path: '/opportunity/:opportunityId', loader: ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, element: <OpportunityDetailPage /> },
     ], { initialEntries: ['/messaging'] })
     root.render(<RouterProvider router={router} />)
+    await pause()
+    assignFixtureIds()
     await pause()
     const button = text => [...doc.querySelectorAll('button')].find(item => item.textContent.trim() === text)
     const setValue = (element, value) => {
@@ -100,7 +131,9 @@ async function run() {
     assert(!panel.textContent.includes('Send an offer'), 'No duplicate offer form')
     const panelRect = panel.getBoundingClientRect()
     assert(panelRect.right <= width + 1 && panelRect.left >= 0 && panel.scrollWidth <= panel.clientWidth, `Panel fits ${width}: left=${panelRect.left}, right=${panelRect.right}, scroll=${panel.scrollWidth}, client=${panel.clientWidth}`)
-    assert(width < 768 ? Math.abs(panelRect.width - width) < 1 : panelRect.width < width * .65, 'Responsive panel width')
+    const viewportWidth = doc.documentElement.clientWidth
+    assert(width < 768 ? Math.abs(panelRect.width - viewportWidth) < 1 : panelRect.width < viewportWidth * .65,
+      `Responsive panel width: frame=${width}, viewport=${viewportWidth}, panel=${panelRect.width}`)
     assert(panel.contains(doc.activeElement), 'Panel receives focus')
     doc.querySelector('[aria-label="Close dialog"]').click()
     await pause()
@@ -114,7 +147,7 @@ async function run() {
     select('Lan Pham').click()
     await pause()
     assert(doc.querySelector('.messaging-chat h2').textContent === 'Lan Pham', 'Switching conversation')
-    assert(getConversations().find(item => item.id === 'conversation-lan').unread === 0, 'Switch clears unread')
+    assert(currentThread(lanId).unread === 0, 'Switch clears unread')
     button('View request').click()
     await pause()
     panel = doc.querySelector('.messaging-request-panel')
@@ -153,22 +186,23 @@ async function run() {
     assert(button('Back to messaging'), 'Full details provides Messaging return')
     button('Back to messaging').click()
     await pause()
+    assignFixtureIds()
+    await pause()
     input = doc.querySelector('#message-draft')
     assert(doc.querySelector('.messaging-chat h2').textContent === 'Mai Tran' && input.value === 'Hello from browser', 'Full details round trip preserves conversation and draft')
     if (width < 768) { button('Back').click(); await pause() }
-    doc.querySelector('.messaging-compose').click()
-    await pause()
-    assert(doc.querySelector('dialog').open, 'New message opens modal')
-    button('Cancel').click()
-    await pause()
-    assert(!doc.querySelector('dialog'), 'Cancel closes recipient picker')
+    const beforeCompose = getConversations()
+    const compose = doc.querySelector('.messaging-compose')
+    assert(compose.disabled && compose.title.includes('server peer lookup'), 'New message requires server peer lookup')
+    compose.click()
+    assert(!doc.querySelector('dialog') && getConversations() === beforeCompose, 'Disabled compose neither opens a picker nor creates a thread')
     select('Lan Pham').click()
     await pause()
     if (width < 768) { button('Back').click(); await pause() }
     select('Mai Tran').click()
     await pause()
     input = doc.querySelector('#message-draft')
-    assert(input.value === 'Hello from browser', 'Draft survives cancel, Back and conversation switching')
+    assert(input.value === 'Hello from browser', 'Draft survives blocked compose, Back and conversation switching')
     if (width < 768) { button('Back').click(); await pause() }
     button('Other conversations').click()
     await pause()
@@ -179,14 +213,14 @@ async function run() {
     input = doc.querySelector('#message-draft')
     assert(input.value === 'Hello from browser', 'Folder switch preserves draft')
     input.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true, cancelable: true }))
-    assert(getConversations()[0].messages.length === 3, 'IME Enter does not send')
+    assert(currentThread(maiId).messages.length === 3, 'IME Enter does not send')
     const shifted = new view.KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
     input.dispatchEvent(shifted)
     assert(!shifted.defaultPrevented, 'Shift Enter keeps newline behavior')
-    assert(getConversations()[0].messages.length === 3, 'Shift Enter does not send')
+    assert(currentThread(maiId).messages.length === 3, 'Shift Enter does not send')
     input.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
     await pause()
-    assert(getConversations()[0].messages.length === 4, 'Enter sends exactly once')
+    assert(currentThread(maiId).messages.length === 4, 'Enter sends exactly once')
     assert(input.value === '', 'Send clears composer')
     assert(input.getBoundingClientRect().height === initialHeight, 'Send restores compact input')
     const afterSend = doc.querySelector('.messaging-composer').getBoundingClientRect()
@@ -197,14 +231,14 @@ async function run() {
     await pause()
     button('Send').click()
     await pause()
-    assert(getConversations()[0].messages.length === 5, 'Button sends exactly once')
+    assert(currentThread(maiId).messages.length === 5, 'Button sends exactly once')
     const history = doc.querySelector('.messaging-history')
     assert(history.scrollWidth <= history.clientWidth, `Message wrapping ${width}`)
     assert(history.scrollHeight - history.scrollTop - history.clientHeight < 2, 'Sent message visible')
     const headerTop = doc.querySelector('.messaging-chat-header').getBoundingClientRect().top
     history.scrollTop = 0
     history.dispatchEvent(new view.Event('scroll', { bubbles: true }))
-    sendMessage('conversation-mai', 'Scroll preservation test', 'mai-tran')
+    sendMessage(maiId, 'Scroll preservation test', 'mai-tran')
     await pause()
     assert(history.scrollTop === 0, 'Reading old messages preserves scroll')
     assert(doc.querySelector('.messaging-chat-header').getBoundingClientRect().top === headerTop, 'History scroll keeps header fixed')
@@ -220,32 +254,13 @@ async function run() {
       await pause()
       assert(view.getComputedStyle(doc.querySelector('.messaging-list')).display !== 'none', 'Mobile back to list')
     }
-    doc.querySelector('.messaging-compose').click()
+    startConversation('p-1', NETWORK_PEOPLE)
+    assignFixtureIds()
     await pause()
-    const dialog = doc.querySelector('dialog')
-    assert(dialog.open, 'Recipient modal open')
-    const modalRect = dialog.getBoundingClientRect()
-    assert(modalRect.left >= 0 && modalRect.right <= width && modalRect.bottom <= view.innerHeight, `Modal fits ${width}`)
-    assert(button('Open conversation').disabled, 'Recipient required')
-    const snapshot = getConversations()
-    setValue(doc.querySelector('#recipient-search'), 'nobody matches')
-    await pause()
-    assert(doc.querySelector('dialog').textContent.includes('No people found'), 'Recipient search empty state')
-    doc.querySelector('[aria-label="Close dialog"]').click()
-    await pause()
-    assert(!doc.querySelector('dialog') && getConversations() === snapshot, 'Close leaves conversations unchanged')
-    doc.querySelector('.messaging-compose').click()
-    await pause()
-    setValue(doc.querySelector('#recipient-search'), ' ba KHANG ')
-    await pause()
-    assert(doc.querySelectorAll('#message-recipient option').length === 2, 'Recipient search filters existing people')
-    setValue(doc.querySelector('#message-recipient'), 'p-1')
-    await pause()
-    button('Open conversation').click()
+    select('Ba Khang Huynh').click()
     await pause()
     assert(doc.querySelector('.messaging-chat h2').textContent === 'Ba Khang Huynh', 'New recipient')
     assert(doc.body.textContent.includes('Start the conversation'), 'Empty chat state')
-    assert(!doc.querySelector('dialog'), 'Opening conversation closes modal')
     setValue(doc.querySelector('#message-draft'), 'hi')
     await pause()
     button('Send').click()
@@ -254,12 +269,8 @@ async function run() {
     assert(bubble.getBoundingClientRect().width >= 96, 'Short bubble has comfortable width')
     assert(parseFloat(view.getComputedStyle(bubble.querySelector('.messaging-timestamp')).fontSize) >= 12, 'Readable timestamp')
     if (width < 768) { button('Back').click(); await pause() }
-    doc.querySelector('.messaging-compose').click()
-    await pause()
-    setValue(doc.querySelector('#message-recipient'), 'p-1')
-    await pause()
     const threadCount = getConversations().length
-    button('Open conversation').click()
+    select('Ba Khang Huynh').click()
     await pause()
     assert(getConversations().length === threadCount && doc.querySelector('.messaging-bubble').textContent.includes('hi'), 'Existing conversation reused with messages intact')
     for (const person of NETWORK_PEOPLE) startConversation(person.id, NETWORK_PEOPLE)
@@ -282,9 +293,11 @@ async function run() {
     doc.querySelector('.messaging-panel-full').click()
     await pause()
     assert(button('Back to messaging'), 'Messaging origin label')
-    assert(router.state.location.state.conversationId === 'conversation-mai', 'Conversation ID in history state')
+    assert(router.state.location.state.conversationId === maiId, 'Conversation ID in history state')
     resetMessagingView()
     button('Back to messaging').click()
+    await pause()
+    assignFixtureIds()
     await pause()
     assert(doc.querySelector('.messaging-chat h2').textContent === 'Mai Tran', 'Back retains conversation')
     for (const [state, label, target, search] of [
@@ -312,6 +325,8 @@ async function run() {
     assert(doc.body.textContent.includes('Parent’s budget:') && doc.body.textContent.includes('Accepted rate'), 'Detail distinguishes prices')
     button('Message Parent').click()
     await pause()
+    assignFixtureIds()
+    await pause()
     assert(router.state.location.pathname === '/messaging' && doc.querySelector('.messaging-chat h2').textContent === 'Mai Tran', 'Detail Message opens correct participant')
     assert(getConversations().length === countBeforeMessage && doc.body.textContent.includes('Accepted offer: 150k ₫ / session'), 'Message reuses contextual conversation and accepted price')
     checks.push(width)
@@ -325,10 +340,11 @@ async function run() {
     unavailableRoot.unmount()
     frame.remove()
   }
+  assert(unexpectedRequests.length === 0, `Unexpected API calls: ${unexpectedRequests.join(', ')}`)
   return checks
 }
 run().then(checks => {
   const output = document.createElement('pre'); output.id = 'browser-results'; output.textContent = JSON.stringify({ success: true, checks }); document.body.append(output)
 }).catch(error => {
-  const output = document.createElement('pre'); output.id = 'browser-results'; output.textContent = JSON.stringify({ success: false, error: error.message }); document.body.append(output)
+  const output = document.createElement('pre'); output.id = 'browser-results'; output.textContent = JSON.stringify({ success: false, error: error.stack }); document.body.append(output)
 })

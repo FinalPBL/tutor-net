@@ -4,14 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
-import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
@@ -27,7 +25,7 @@ class ObjectStorageTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-01-02T03:04:05Z"), ZoneOffset.UTC);
 
     @Test
-    void usesS3PutAndDoesNotCreateBucketsWhenCreationIsDisabled() {
+    void usesS3PutWithoutAnyBucketCreationCall() {
         var putRequest = new AtomicReference<PutObjectRequest>();
         var calls = new ArrayList<String>();
         var client = s3Client((proxy, method, args) -> {
@@ -37,7 +35,7 @@ class ObjectStorageTest {
             }
             return null;
         });
-        var storage = new ObjectStorage(client, presigner(), "profile", 300, false, CLOCK);
+        var storage = new ObjectStorage(client, presigner(), "profile", 300, CLOCK);
 
         storage.put("profiles/avatar.png", new byte[] {1, 2, 3}, "image/png");
 
@@ -58,23 +56,21 @@ class ObjectStorageTest {
             }
             return null;
         });
-        var storage = new ObjectStorage(client, presigner(), "profile", 300, false, CLOCK);
+        var storage = new ObjectStorage(client, presigner(), "profile", 300, CLOCK);
 
         var result = storage.url("profiles/avatar.png");
 
-        assertThat(result.get("url").toString()).contains("https://profile.s3.example.test/profiles/avatar.png");
+        assertThat(result.get("url").toString()).contains("https://profile.s3.amazonaws.com/profiles/avatar.png");
         assertThat(result).containsEntry("expiresAt", "2026-01-02T03:09:05Z");
         assertThat(headRequest.get().bucket()).isEqualTo("profile");
         assertThat(headRequest.get().key()).isEqualTo("profiles/avatar.png");
     }
 
     @Test
-    void usesStaticCredentialsOnlyForExplicitLocalEndpointCredentials() {
-        AwsCredentialsProvider local = ObjectStorage.credentialsProvider("http://minio:9000", "local", "secret");
-        AwsCredentialsProvider aws = ObjectStorage.credentialsProvider("", "", "");
+    void alwaysUsesTheDefaultAwsCredentialChain() {
+        AwsCredentialsProvider credentials = ObjectStorage.credentialsProvider();
 
-        assertThat(local).isInstanceOf(StaticCredentialsProvider.class);
-        assertThat(aws).isInstanceOf(DefaultCredentialsProvider.class);
+        assertThat(credentials).isInstanceOf(DefaultCredentialsProvider.class);
     }
 
     private static S3Client s3Client(InvocationHandler handler) {
@@ -85,9 +81,9 @@ class ObjectStorageTest {
     private static S3Presigner presigner() {
         return S3Presigner.builder()
                 .region(Region.US_EAST_1)
-                .credentialsProvider(
-                        StaticCredentialsProvider.create(AwsBasicCredentials.create("test-access", "test-secret")))
-                .endpointOverride(URI.create("https://s3.example.test"))
+                .credentialsProvider(StaticCredentialsProvider.create(
+                        software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create(
+                                "test-access", "test-secret")))
                 .build();
     }
 }

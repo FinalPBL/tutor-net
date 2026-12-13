@@ -1,10 +1,13 @@
 # Guarded local Messaging upstream flow
 
 This opt-in driver exercises the local Identity/Marketplace/Messaging path and Firebase Auth and
-Firestore emulators. It sends a matched conversation request, signs the JWT actor into Auth using
-Messaging's custom token, sends and retries a message through Messaging REST, observes it through
-Firestore, checks that clients cannot write messages or another member's read marker, and verifies
-that a stranger cannot read the room or write its read marker.
+Firestore emulators. It sends a matched conversation request and signs the JWT actor into Auth using
+Messaging's custom token. Its REST message send/retry is compatibility coverage for the retained
+server-authoritative `POST /api/v1/conversations/{id}/messages` client; it is not browser direct-send
+acceptance. Browser acceptance must instead sign in with the custom token, create an authenticated
+member message with the Firebase SDK transaction (including the room sequence), observe it with
+`onSnapshot`, and verify server reconciliation of any missing dispatch into the outbox. The driver also
+checks member read-marker rules and stranger room/read denial.
 
 ## Prerequisites
 

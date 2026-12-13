@@ -97,4 +97,11 @@ public class GradeService implements GradeServicePort {
     public List<Grade> getGrades(boolean activeOnly) {
         return repository.findAll(activeOnly);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Grade> getGrades(boolean activeOnly, int page, int size) {
+        PageBounds.validate(page, size);
+        return repository.findAll(activeOnly, page, size);
+    }
 }

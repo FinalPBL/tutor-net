@@ -116,6 +116,23 @@ class ReviewUseCaseTest {
     }
 
     @Test
+    void secondReviewPageKeepsRequestedOffsetAndDetectsContinuation() {
+        var ordered = java.util.stream.IntStream.range(0, 5)
+                .mapToObj(i -> new Review(UUID.randomUUID(), UUID.randomUUID(), learner, tutor, 5 - i, null,
+                        Review.Status.VISIBLE, now.minusSeconds(i), now.minusSeconds(i)))
+                .toList();
+        when(store.listPage(tutor, 1, 2)).thenReturn(ordered.subList(2, 5));
+
+        var page = service.listPage(tutor, 1, 2);
+
+        assertThat(page.items()).containsExactly(ordered.get(2), ordered.get(3));
+        assertThat(page.page()).isEqualTo(1);
+        assertThat(page.size()).isEqualTo(2);
+        assertThat(page.hasNext()).isTrue();
+        verify(store).listPage(tutor, 1, 2);
+    }
+
+    @Test
     void handlesMissingReviewsUnratedTutorsAndPagination() {
         assertThatThrownBy(() -> service.get(id)).isInstanceOf(ReviewFailure.class);
         assertThat(service.reputation(tutor).reviewCount()).isZero();

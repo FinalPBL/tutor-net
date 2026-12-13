@@ -18,5 +18,7 @@ public interface SubjectRepositoryPort {
 
     List<Subject> findAll(boolean activeOnly);
 
+    List<Subject> findAll(boolean activeOnly, int page, int size);
+
     boolean existsByCode(String code);
 }

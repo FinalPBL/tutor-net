@@ -78,6 +78,17 @@ public class JdbcSchedulingStore implements SchedulingStore {
     }
 
     @Override
+    public List<Availability> listAvailability(UUID tutorUserId, int size, long offset) {
+        return jdbc.query(
+                "SELECT * FROM scheduling_availability WHERE tutor_user_id=? AND status='ACTIVE' "
+                        + "ORDER BY starts_at,id LIMIT ? OFFSET ?",
+                AVAILABILITY,
+                tutorUserId,
+                size,
+                offset);
+    }
+
+    @Override
     public long advanceAvailabilityRevision(UUID tutorUserId) {
         return jdbc.queryForObject(
                 "INSERT INTO scheduling_search_revisions(tutor_user_id,revision) VALUES (?,1) "
@@ -127,12 +138,15 @@ public class JdbcSchedulingStore implements SchedulingStore {
     }
 
     @Override
-    public List<Session> listSessions(UUID userId) {
+    public List<Session> listSessions(UUID userId, int size, long offset) {
         return jdbc.query(
-                "SELECT * FROM scheduling_sessions WHERE learner_user_id=? OR tutor_user_id=? ORDER BY starts_at,id",
+                "SELECT * FROM scheduling_sessions WHERE learner_user_id=? OR tutor_user_id=? "
+                        + "ORDER BY starts_at,id LIMIT ? OFFSET ?",
                 SESSION,
                 userId,
-                userId);
+                userId,
+                size,
+                offset);
     }
 
     @Override

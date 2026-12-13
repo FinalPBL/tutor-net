@@ -45,8 +45,10 @@ public class SubjectController {
 
     @GetMapping
     public ResponseEntity<List<SubjectDto.SubjectResponse>> getSubjects(
-            @RequestParam(required = false, defaultValue = "false") boolean activeOnly) {
-        List<Subject> subjects = subjectService.getSubjects(activeOnly);
+            @RequestParam(required = false, defaultValue = "false") boolean activeOnly,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        List<Subject> subjects = subjectService.getSubjects(activeOnly, page, size);
         List<SubjectDto.SubjectResponse> responses =
                 subjects.stream().map(SubjectDto.SubjectResponse::from).toList();
         return ResponseEntity.ok(responses);

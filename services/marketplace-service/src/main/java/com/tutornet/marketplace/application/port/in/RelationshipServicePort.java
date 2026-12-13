@@ -6,7 +6,7 @@ import java.util.UUID;
 
 public interface RelationshipServicePort {
 
-    List<LearningRelationship> listMine(UUID userId);
+    List<LearningRelationship> listMine(UUID userId, int page, int size);
 
     /**
      * Whether two users may chat through the tutoring flow: a learning relationship exists, or one has a

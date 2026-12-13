@@ -93,14 +93,16 @@ public class SkillService implements SkillServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Skill> getSkillsBySubject(UUID subjectId, boolean activeOnly) {
-        return skillRepository.findBySubjectId(subjectId, activeOnly);
+    public List<Skill> getSkillsBySubject(UUID subjectId, boolean activeOnly, int page, int size) {
+        PageBounds.validate(page, size);
+        return skillRepository.findBySubjectId(subjectId, activeOnly, page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Skill> getSkills(boolean activeOnly) {
-        return skillRepository.findAll(activeOnly);
+    public List<Skill> getSkills(boolean activeOnly, int page, int size) {
+        PageBounds.validate(page, size);
+        return skillRepository.findAll(activeOnly, page, size);
     }
 
     @Override

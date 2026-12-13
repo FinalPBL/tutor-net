@@ -11,6 +11,7 @@ test.skipIf(!env.CHROME_BIN).each([false, true])('Chrome checks Phase 1 accessib
   const directory = mkdtempSync(join(tmpdir(), 'tutornet-accessibility-'))
   try {
     await build({
+      mode: 'test',
       configFile: fileURLToPath(new URL('../vite.config.js', import.meta.url)),
       logLevel: 'error',
       define: { 'process.env.NODE_ENV': JSON.stringify('development') },

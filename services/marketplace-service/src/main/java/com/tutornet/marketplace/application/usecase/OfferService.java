@@ -5,9 +5,9 @@ import com.tutornet.marketplace.application.port.out.MarketplaceEvents;
 import com.tutornet.marketplace.application.port.out.MarketplaceEvents.RejectReason;
 import com.tutornet.marketplace.application.port.out.OfferRepositoryPort;
 import com.tutornet.marketplace.application.port.out.OpportunityRepositoryPort;
-import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
-import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
 import com.tutornet.marketplace.application.port.out.QuotaCompensationRecovery;
+import com.tutornet.marketplace.application.port.out.QuotaEntitlementPort;
+import com.tutornet.marketplace.application.port.out.RelationshipRepositoryPort;
 import com.tutornet.marketplace.domain.DomainException;
 import com.tutornet.marketplace.domain.LearningRelationship;
 import com.tutornet.marketplace.domain.TutorOffer;
@@ -17,8 +17,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
-import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -40,19 +40,37 @@ public class OfferService implements OfferServicePort {
             MarketplaceEvents events,
             Clock clock,
             Supplier<UUID> ids) {
-        this(opportunities, offers, relationships, events, clock, ids, QuotaEntitlementPort.noOp(), QuotaCompensationRecovery.noOp());
+        this(
+                opportunities,
+                offers,
+                relationships,
+                events,
+                clock,
+                ids,
+                QuotaEntitlementPort.noOp(),
+                QuotaCompensationRecovery.noOp());
     }
 
     public OfferService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, RelationshipRepositoryPort relationships,
-            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota) {
+            OpportunityRepositoryPort opportunities,
+            OfferRepositoryPort offers,
+            RelationshipRepositoryPort relationships,
+            MarketplaceEvents events,
+            Clock clock,
+            Supplier<UUID> ids,
+            QuotaEntitlementPort quota) {
         this(opportunities, offers, relationships, events, clock, ids, quota, QuotaCompensationRecovery.noOp());
     }
 
     @Autowired
     public OfferService(
-            OpportunityRepositoryPort opportunities, OfferRepositoryPort offers, RelationshipRepositoryPort relationships,
-            MarketplaceEvents events, Clock clock, Supplier<UUID> ids, QuotaEntitlementPort quota,
+            OpportunityRepositoryPort opportunities,
+            OfferRepositoryPort offers,
+            RelationshipRepositoryPort relationships,
+            MarketplaceEvents events,
+            Clock clock,
+            Supplier<UUID> ids,
+            QuotaEntitlementPort quota,
             QuotaCompensationRecovery compensation) {
         this.opportunities = opportunities;
         this.offers = offers;
@@ -85,18 +103,20 @@ public class OfferService implements OfferServicePort {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId) {
+    public List<TutorOffer> listForOpportunity(UUID learnerUserId, UUID opportunityId, int page, int size) {
         opportunities
                 .findById(opportunityId)
                 .orElseThrow(() -> DomainException.missing("Tutoring request not found"))
                 .requireOwner(learnerUserId);
-        return offers.findByOpportunity(opportunityId);
+        MarketplacePagination.validate(page, size);
+        return offers.findByOpportunity(opportunityId, page, size);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<TutorOffer> listMine(UUID tutorUserId) {
-        return offers.findByTutor(tutorUserId);
+    public List<TutorOffer> listMine(UUID tutorUserId, int page, int size) {
+        MarketplacePagination.validate(page, size);
+        return offers.findByTutor(tutorUserId, page, size);
     }
 
     @Override

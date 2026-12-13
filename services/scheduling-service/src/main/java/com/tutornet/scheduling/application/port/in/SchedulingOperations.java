@@ -10,13 +10,13 @@ import java.util.UUID;
 public interface SchedulingOperations {
     Availability publishAvailability(Instant startsAt, Instant endsAt, ZoneId timeZone);
 
-    List<Availability> listAvailability(UUID tutorUserId);
+    List<Availability> listAvailability(UUID tutorUserId, int page, int size);
 
     void cancelAvailability(UUID availabilityId);
 
     Session requestSession(UUID relationshipId, UUID availabilityId);
 
-    List<Session> listSessions();
+    List<Session> listSessions(int page, int size);
 
     Session getSession(UUID sessionId);
 

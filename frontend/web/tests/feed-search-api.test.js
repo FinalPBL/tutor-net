@@ -12,6 +12,19 @@ describe('Feed and Search controller contracts', () => {
     await expect(getFeed({ itemType: 'SOCIAL_POST', limit: 20, cursor: 'next' }, request)).resolves.toEqual({ items: [], nextCursor: null, hasMore: false })
   })
 
+  it('forwards an abort signal to the Feed request adapter', async () => {
+    const controller = new AbortController()
+    let requestConfig
+    const request = async (_path, config) => {
+      requestConfig = config
+      return { data: { items: [], nextCursor: null, hasMore: false } }
+    }
+
+    await getFeed({ signal: controller.signal }, request)
+
+    expect(requestConfig.signal).toBe(controller.signal)
+  })
+
   it('serializes Search repeated UUID filters without inventing projection fields', async () => {
     const request = async path => {
       expect(path).toContain('/api/v1/search/tutors?')
@@ -26,5 +39,15 @@ describe('Feed and Search controller contracts', () => {
   it('uses the opportunities Search route for opportunity queries', async () => {
     const request = async path => { expect(path).toContain('/api/v1/search/opportunities?'); return { data: { items: [] } } }
     await expect(searchOpportunities({ page: 0 }, request)).resolves.toEqual({ items: [] })
+  })
+
+  it('requests the next Search page through the existing paged API contract', async () => {
+    const request = async path => {
+      expect(path).toContain('/api/v1/search/opportunities?')
+      expect(path).toContain('page=1')
+      expect(path).toContain('size=20')
+      return { data: { items: [{ id: 'opportunity-2' }], page: 1, size: 20, hasNext: false } }
+    }
+    await expect(searchOpportunities({ page: 1, size: 20 }, request)).resolves.toMatchObject({ page: 1, hasNext: false })
   })
 })

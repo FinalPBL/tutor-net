@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { searchOpportunities as searchRemote } from '@/features/opportunity-search/api/searchApi'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -17,18 +17,65 @@ function toSearchFilters(filters, searchText, page, size) {
   return { filters: result, unsupportedText: Boolean(searchText.trim()), unsupportedSchedule: Boolean(filters.scheduleDays?.length || filters.scheduleTimes?.length) }
 }
 
+export function appendOpportunitySearchPage(current, result) {
+  const seen = new Set()
+  const items = [...(current.items ?? []), ...(Array.isArray(result.items) ? result.items : [])].filter(item => {
+    const key = item?.id ?? item?.opportunityId
+    if (key == null) return true
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  return {
+    ...current,
+    status: 'ready',
+    items,
+    page: result.page ?? current.page + 1,
+    size: result.size ?? current.size,
+    hasNext: Boolean(result.hasNext),
+    isLoadingMore: false,
+    error: null,
+    loadMoreError: null,
+  }
+}
+
 export function useRemoteOpportunitySearch(filters, searchText, page = 0, size = 20) {
   const query = useMemo(() => toSearchFilters(filters, searchText, page, size), [filters, page, searchText, size])
-  const [state, setState] = useState({ status: 'loading', items: [], page: 0, size, hasNext: false, error: null })
-  const serialized = JSON.stringify(query)
+  const [state, setState] = useState(null)
+  const visibleState = state?.query === query ? state : { status: 'loading', items: [], page, size, hasNext: false, isLoadingMore: false, error: null, loadMoreError: null }
+  const generationRef = useRef(0)
+  const loadingGenerationRef = useRef(null)
 
   useEffect(() => {
+    const generation = ++generationRef.current
     let active = true
     searchRemote(query.filters)
-      .then(result => active && setState({ status: 'ready', items: Array.isArray(result.items) ? result.items : [], page: result.page ?? page, size: result.size ?? size, hasNext: Boolean(result.hasNext), error: null }))
-      .catch(error => active && setState({ status: 'error', items: [], page, size, hasNext: false, error }))
-    return () => { active = false }
-  }, [page, query.filters, serialized, size])
+      .then(result => active && generation === generationRef.current && setState({ query, status: 'ready', items: Array.isArray(result.items) ? result.items : [], page: result.page ?? page, size: result.size ?? size, hasNext: Boolean(result.hasNext), isLoadingMore: false, error: null, loadMoreError: null }))
+      .catch(error => active && generation === generationRef.current && setState({ query, status: 'error', items: [], page, size, hasNext: false, isLoadingMore: false, error, loadMoreError: null }))
+    return () => {
+      active = false
+      if (generationRef.current === generation) generationRef.current += 1
+    }
+  }, [page, query, size])
 
-  return { ...state, unsupportedText: query.unsupportedText, unsupportedSchedule: query.unsupportedSchedule }
+  const loadMore = useCallback(() => {
+    if (state?.query !== query || state.status !== 'ready' || !state.hasNext || state.isLoadingMore || loadingGenerationRef.current === generationRef.current) return
+    const generation = generationRef.current
+    const nextPage = state.page + 1
+    loadingGenerationRef.current = generation
+    setState(current => ({ ...current, isLoadingMore: true, loadMoreError: null }))
+    searchRemote({ ...query.filters, page: nextPage })
+      .then(result => {
+        if (generation !== generationRef.current) return
+        setState(current => appendOpportunitySearchPage(current, result))
+      })
+      .catch(error => {
+        if (generation === generationRef.current) setState(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
+      })
+      .finally(() => {
+        if (loadingGenerationRef.current === generation) loadingGenerationRef.current = null
+      })
+  }, [query, state])
+
+  return { ...visibleState, loadMore, unsupportedText: query.unsupportedText, unsupportedSchedule: query.unsupportedSchedule }
 }
