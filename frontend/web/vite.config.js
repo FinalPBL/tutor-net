@@ -29,6 +29,19 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       proxy: createDevProxy(env),
+      headers: { 'Service-Worker-Allowed': '/' },
+    },
+    build: {
+      rollupOptions: {
+        input: {
+          index: fileURLToPath(new URL('./index.html', import.meta.url)),
+          'firebase-messaging-sw': fileURLToPath(new URL('./src/firebase-messaging-sw.js', import.meta.url)),
+        },
+        output: {
+          entryFileNames: chunk => chunk.name === 'firebase-messaging-sw' ? '[name].js' : 'assets/[name]-[hash].js',
+          chunkFileNames: 'assets/[name]-[hash].js',
+        },
+      },
     },
   }
 })

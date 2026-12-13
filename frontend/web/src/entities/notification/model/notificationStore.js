@@ -20,6 +20,8 @@ let activeActor = null
 let generation = 0
 let controller = null
 let unreadController = null
+let refreshController = null
+let refreshPromise = null
 let firstPagePromise = null
 let nextPagePromise = null
 let unreadCountPromise = null
@@ -50,14 +52,30 @@ function update(next) {
 }
 function updatePageState(next) { pageState = next; listeners.forEach(listener => listener()) }
 function updateUnreadCountState(next) { unreadCountState = next; listeners.forEach(listener => listener()) }
-function mergeItems(existing, incoming) {
+function mergeItems(existing, incoming, { preserveRead = true } = {}) {
   const byId = new Map(existing.map(item => [item.id, item]))
   for (const item of incoming) {
     if (item?.id == null) throw new Error('Notifications returned an invalid notification.')
     const previous = byId.get(item.id)
-    byId.set(item.id, previous ? { ...item, isRead: previous.isRead, readAt: previous.readAt ?? item.readAt } : item)
+    byId.set(item.id, previous ? {
+      ...item,
+      isRead: preserveRead ? previous.isRead : item.isRead,
+      readAt: preserveRead ? previous.readAt ?? item.readAt : item.readAt,
+    } : item)
   }
   return [...byId.values()]
+}
+export function mergeRefreshedNotificationPage(existing, incoming) {
+  return mergeItems(existing, incoming, { preserveRead: false })
+}
+export function notificationPageStateAfterRefresh(current, itemCount, size = PAGE_SIZE) {
+  return {
+    ...current,
+    nextPage: current.hasLoadedPage ? 1 : current.nextPage,
+    hasMore: current.hasMore || itemCount === size,
+    hasLoadedPage: true,
+    isLoading: false,
+  }
 }
 export function setNotificationRead(id, userId, isRead = true) {
   if (import.meta.env?.MODE !== 'test') {
@@ -95,9 +113,12 @@ export function resetNotifications(actorId = null) {
   generation += 1
   controller?.abort()
   unreadController?.abort()
+  refreshController?.abort()
   unreadRequestSequence += 1
   controller = null
   unreadController = null
+  refreshController = null
+  refreshPromise = null
   firstPagePromise = null
   nextPagePromise = null
   unreadCountPromise = null
@@ -114,9 +135,53 @@ export function resetNotifications(actorId = null) {
   })
 }
 
+// Push payloads are hints only. Re-read the authoritative first page and unread
+// aggregate while preserving already loaded older pages and actor/generation fences.
+export async function refreshRemoteNotifications({ actorId = activeActor, size = PAGE_SIZE } = {}) {
+  if (import.meta.env?.MODE === 'test') return state
+  if (!actorId || activeActor !== actorId) return state
+  if (refreshPromise) return refreshPromise
+  const requestGeneration = generation
+  refreshPromise = (async () => {
+    await Promise.all([firstPagePromise, nextPagePromise].filter(Boolean).map(promise => promise.catch(() => {})))
+    if (requestGeneration !== generation || activeActor !== actorId) return state
+    const requestController = new AbortController()
+    refreshController = requestController
+    try {
+      const items = await listNotifications({ page: 0, size, signal: requestController.signal })
+      if (requestGeneration !== generation || activeActor !== actorId || requestController.signal.aborted) return state
+      update(mergeRefreshedNotificationPage(state, items))
+      updatePageState(notificationPageStateAfterRefresh(pageState, items.length, size))
+      return state
+    } finally {
+      if (refreshController === requestController) refreshController = null
+    }
+  })().finally(() => { if (requestGeneration === generation) refreshPromise = null })
+  return refreshPromise
+}
+
+export async function refreshNotificationInbox(actorId = activeActor) {
+  if (!actorId) return null
+  if (activeActor !== actorId) {
+    if (import.meta.env?.MODE === 'test') resetNotifications(actorId)
+    else await loadRemoteNotifications({ actorId })
+  }
+  if (activeActor !== actorId) return null
+  const requestGeneration = generation
+  const results = await Promise.allSettled([
+    refreshRemoteNotifications({ actorId }),
+    loadRemoteUnreadCount({ actorId, force: true }),
+  ])
+  if (requestGeneration !== generation || activeActor !== actorId) return null
+  const failure = results.find(result => result.status === 'rejected')
+  if (failure) throw failure.reason
+  return { notifications: results[0].value, unreadCount: results[1].value }
+}
+
 export async function loadRemoteNotifications({ actorId = null, size = PAGE_SIZE } = {}) {
   if (import.meta.env?.MODE === 'test') return Promise.resolve(state)
   if (activeActor !== actorId) resetNotifications(actorId)
+  if (refreshPromise) await refreshPromise
   if (firstPagePromise) return firstPagePromise
   const requestGeneration = generation
   const requestController = new AbortController()
@@ -201,6 +266,7 @@ export function useNotificationUnreadCount(actorId) {
 
 export async function loadMoreNotifications({ actorId = activeActor, size = PAGE_SIZE } = {}) {
   if (import.meta.env?.MODE === 'test') return state
+  if (refreshPromise) await refreshPromise
   if (activeActor !== actorId) {
     await loadRemoteNotifications({ actorId, size })
     return state
