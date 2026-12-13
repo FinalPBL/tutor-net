@@ -1,96 +1,125 @@
 # TutorNET
 
-![TutorNET architecture banner](docs/assets/tutornet-banner.svg)
+![TutorNET — a platform for tutors and learners](docs/assets/tutornet-banner.svg)
 
-TutorNET is a web platform for tutors and learners. The repository contains a React web client, a purpose-built API Gateway, and independently owned Spring services for identity, profiles, skills, social interaction, tutoring opportunities, scheduling, messaging, reviews, notifications, subscriptions, search, feed, and matching.
+**A tutoring platform for learners and tutors.** TutorNET brings profiles, learning opportunities, scheduling, messaging, community features, and notifications together across a React web client and independently owned service modules.
 
-This status describes source at `dev` commit [`0709256`](https://github.com/FinalPBL/tutor-net/commit/070925693cef24260ce83a2bccd5c8f8a8325ee4). A source merge is not evidence that an image was built, published, deployed, or accepted in a live journey.
+> **Source snapshot:** `dev` at [`9816c530`](https://github.com/FinalPBL/tutor-net/commit/9816c5302766b9db4e3f8a361da375c516b77ce4). Merged source does not by itself establish a built image, deployment, or live acceptance. See the [current release status and blocker register](docs/release/STATUS.md).
 
-## Delivery status
+## What you can do
 
-| State | Evidence and limit |
+| Journey | Capabilities in source |
 |---|---|
-| **Merged source** | Current `dev` includes the reviewed service and web changes. PR #194 and PR #227 are ancestors of this commit; the direct-Firestore Messaging PR #209 is merged at this commit. |
-| **Local verification** | Exact-candidate receipts include Social Graph unit tests (9/9), Messaging (169 unit + 12 integration tests), a Web selector (17/17), and the Messaging Firebase selector (17 passed, 1 skipped). These are targeted receipts on their recorded candidates, not a full-repository run on every current-dev component. The skipped Messaging upstream flow was not accepted as live verification. |
-| **Runtime image for this source** | No exact-source local image build is evidenced. The runtime-image build attempt was blocked before launch by Windows `CreateProcess` Error 5. |
-| **ECR publication** | No current-dev image digest is verified as published with source provenance. Earlier ECR digests are historical and not established as builds of this commit. |
-| **Staging deployment** | The latest recorded read-only snapshot predates this source baseline: Gateway, Web, Notification, Profile, and Social Content had one ready replica; Search, Messaging, and Subscription had zero replicas. Social Content was behind the then-latest ECR digest. This is not a deployment claim for `0709256`. |
-| **Live acceptance** | AWS user-journey acceptance, Firebase live messaging/push, and AI-backed matching acceptance are **NOT_RUN**. No D0–D9 completion is claimed. |
+| Discover and connect | Tutor and learner profiles, skill and grade catalogs, search, follows, social posts, and a paginated feed. |
+| Arrange learning | Learners publish opportunities, tutors submit offers, accepted offers form learning relationships, and Scheduling manages availability and sessions. Reviews record post-session feedback. |
+| Message directly | Eligible users obtain a Firebase custom token and use the Firestore SDK for member-authorized message transactions and listeners. Messaging also owns server-side authorization and dispatch recovery. |
+| Stay informed | The Notification service owns the inbox and device APIs. Optional Web Push refreshes the inbox; a push payload is not the inbox record. |
+| Match thoughtfully | AI Matching source provides a deterministic eligibility and recommendation baseline. Model-backed inference and a live authenticated journey are not accepted as verified. |
 
-Hosted CI records with no executed steps and log-retrieval errors are not represented as passing checks. They are not used here as local verification evidence.
+These are source capabilities, not a claim that every service or route is currently deployed or reachable.
 
-## Architecture
+## Architecture at a glance
 
-The diagram shows repository responsibilities and intended integration boundaries. It does not describe active Gateway routes or a live deployment. The Gateway starts with no application routes and denies application traffic until reviewed configuration is supplied; see [ADR 0002](docs/adr/0002-spring-cloud-api-gateway.md) and the [Gateway README](gateway/api-gateway/README.md).
+```mermaid
+flowchart TD
+  classDef actor fill:#374151,stroke:#d1d5db,stroke-width:2px,color:#fff
+  classDef client fill:#1e40af,stroke:#bfdbfe,stroke-width:2px,color:#fff
+  classDef edge fill:#5b21b6,stroke:#ddd6fe,stroke-width:2px,color:#fff
+  classDef service fill:#0f766e,stroke:#99f6e4,stroke-width:2px,color:#fff
+  classDef contract fill:#c2410c,stroke:#fed7aa,stroke-width:2px,color:#fff
+  classDef data fill:#047857,stroke:#a7f3d0,stroke-width:2px,color:#fff
+
+  person((Learner or tutor)):::actor
+  web([React and Vite web client]):::client
+  gateway([Spring Cloud API Gateway<br/>default: no application routes]):::edge
+  services([14 service modules<br/>independent service boundaries]):::service
+  contracts([OpenAPI and event contracts]):::contract
+  stores[(Service-owned data)]:::data
+
+  person --> web
+  web -.->|environment-configured API origin| gateway
+  gateway -.->|reviewed routes only; default is none| services
+  services -.-> contracts
+  services --> stores
+```
+
+This is repository topology, not live route exposure. The Gateway starts with no application routes and denies application traffic until reviewed configuration is supplied; see the [Gateway ADR](docs/adr/0002-spring-cloud-api-gateway.md) and [Gateway guide](gateway/api-gateway/README.md). Published API and event schemas live under `contracts/`; services retain their own domain code and data ownership.
+
+## Direct Firestore Messaging
+
+### Browser chat path
 
 ```mermaid
 flowchart LR
-  learner[ Learner ] --> web[React web client]
-  tutor[ Tutor ] --> web
-  web -. "API calls; route activation not implied" .-> edge[API Gateway<br/>default: no app routes]
+  classDef client fill:#1e40af,stroke:#bfdbfe,stroke-width:2px,color:#fff
+  classDef external fill:#047857,stroke:#a7f3d0,stroke-width:2px,color:#fff
 
-  subgraph services["Independent service boundaries"]
-    identity[Identity<br/>auth and accounts]
-    profile[Profile<br/>tutor and learner profiles]
-    skill[Skill<br/>skills, subjects, grades]
-    graph[Social Graph<br/>follows and connections]
-    content[Social Content<br/>posts and engagement]
-    market[Marketplace<br/>opportunities and offers]
-    schedule[Scheduling<br/>sessions and availability API]
-    message[Messaging<br/>conversation authorization]
-    review[Review]
-    notify[Notification<br/>inbox and device APIs]
-    subscription[Subscription]
-    search[Search]
-    feed[Feed]
-    matching[AI Matching<br/>source present; AI acceptance NOT_RUN]
-  end
+  web([Web client]):::client
+  firestore[(Firestore)]:::external
 
-  edge -. "only explicitly configured routes" .-> services
-  message -. "requests chat eligibility" .-> market
-  message -. "Admin SDK room, message, and dispatch writes" .-> firestore[(Firebase Firestore)]
-  web -. "Firebase SDK member message writes, message/read listeners, own read-marker writes" .-> firestore
-  services -. "published REST and event contracts" .-> contracts[contracts/openapi and events]
-  services -. "service-owned data; technology varies" .-> stores[(Service-owned data stores)]
-
-  classDef user fill:#eff6ff,stroke:#3568a8,color:#14243a;
-  classDef edge fill:#fff4df,stroke:#ad7425,color:#38270c;
-  classDef service fill:#edf7f1,stroke:#43805c,color:#173624;
-  classDef external fill:#f3efff,stroke:#7258a6,color:#2a1d48;
-  class learner,tutor user;
-  class edge edge;
-  class identity,profile,skill,graph,content,market,schedule,message,review,notify,subscription,search,feed,matching service;
-  class firestore,contracts,stores external;
+  web -->|member message plus room sequence transaction| firestore
+  web -.->|read/listen to messages and read state; write own read marker| firestore
 ```
 
-On canonical `dev`, authenticated conversation members write messages and advance the room sequence in one Firebase SDK transaction under restrictive Firestore Rules; the Web client also listens for messages/read state and writes its own read marker. Messaging uses the Admin SDK for room/message/dispatch operations and retains a server-authoritative compatibility endpoint. Messaging uses PostgreSQL for conversation authorization/outbox work, as described in [ADR 0002: Messaging and Firestore](docs/adr/0002-messaging-firestore.md). Service APIs and event schemas are documented under [`contracts/`](contracts/README.md).
+Firestore Rules allow members to create a message while advancing the room sequence atomically; they deny client dispatch writes. The Web client listens to messages and read state and may write its own read marker.
 
-## Product areas in source
+### Server eligibility and recovery path
 
-These are code areas present on `dev`; listing them does not imply production availability or end-to-end acceptance.
+```mermaid
+flowchart LR
+  classDef client fill:#1e40af,stroke:#bfdbfe,stroke-width:2px,color:#fff
+  classDef service fill:#5b21b6,stroke:#ddd6fe,stroke-width:2px,color:#fff
+  classDef external fill:#047857,stroke:#a7f3d0,stroke-width:2px,color:#fff
+  classDef data fill:#c2410c,stroke:#fed7aa,stroke-width:2px,color:#fff
 
-| Area | Source responsibility |
+  web([Web client]):::client
+  messaging([Messaging service]):::service
+  marketplace([Marketplace]):::service
+  firestore[(Firestore)]:::external
+  postgres[(PostgreSQL outbox)]:::data
+
+  web -->|create conversation and request chat token| messaging
+  messaging -->|verify matched users| marketplace
+  messaging -->|Admin SDK room and compatibility writes; scan dispatches| firestore
+  messaging -->|enqueue deterministic outbox event| postgres
+```
+
+The server uses the Admin SDK for room and compatibility operations; recovery scans dispatches and enqueues deterministic events in PostgreSQL. Firestore and PostgreSQL do not share a transaction. See [Messaging](services/messaging-service/README.md) and [ADR 0002 — Messaging and Firestore](docs/adr/0002-messaging-firestore.md).
+
+## Service catalog
+
+The repository currently contains these 14 service modules. The table describes their source responsibilities; it does not assert runtime availability.
+
+| Service | Responsibility |
 |---|---|
-| Identity | Authentication, accounts, and identity lifecycle |
-| Profile | Tutor/learner profiles, details, locations, certificates, and avatars |
-| Skill | Skills, subjects, grades, and tutor capabilities |
-| Social Graph | Follows and derived connections |
-| Social Content | Posts and post interactions |
-| Marketplace | Tutoring opportunities, offers, and learning relationships |
-| Scheduling | Scheduling API for availability and sessions |
-| Messaging | Conversation authorization and Firebase-backed client messaging |
-| Review | Reviews |
-| Notification | Notifications, push-device registration, and device presence APIs |
-| Subscription | Subscription API |
-| Search | Search API and read-model maintenance |
-| Feed | Paginated social and opportunity feed |
-| AI Matching | Matching API source; model-backed behavior is not live-accepted |
+| [AI Matching](docs/architecture/ai-matching-v1.md) | Deterministic eligibility and recommendation baseline; model-backed acceptance is pending. |
+| [Feed](services/feed-service/src/main/) | Paginated feed of social posts and tutoring opportunities. |
+| [Identity](services/identity-service/src/main/) | Accounts, authentication, sessions, and roles. |
+| [Marketplace](services/marketplace-service/src/main/) | Learner opportunities, tutor offers, and accepted learning relationships. |
+| [Messaging](services/messaging-service/) | Conversation eligibility, Firebase chat tokens, Firestore coordination, and dispatch recovery. |
+| [Notification](services/notification-service/src/main/) | Durable inbox, device registration, push delivery, and optional device presence. |
+| [Profile](services/profile-service/src/main/) | Tutor and learner profiles and profile media. |
+| [Review](services/review-service/src/main/) | Reviews and reputation. |
+| [Scheduling](services/scheduling-service/src/main/) | Availability and session workflows. |
+| [Search](services/search-service/src/main/) | Search APIs and service-owned projections. |
+| [Skill](services/skill-service/src/main/) | Skills, subjects, grades, and tutor capabilities. |
+| [Social Content](services/social-content-service/src/main/) | Social posts and post interactions. |
+| [Social Graph](services/social-graph-service/src/main/) | Follows and connection state. |
+| [Subscription](services/subscription-service/src/main/) | Subscription and entitlement workflows. |
 
-Published API documents live in [`contracts/openapi/`](contracts/openapi/). System decisions are in [`docs/adr/`](docs/adr/), and the Gateway's default-deny and activation requirements are documented in its [component guide](gateway/api-gateway/README.md).
+## Smart Notifications and reliability
 
-## Run the web client
+- Push is opt-in in the Web client. Foreground and service-worker messages refresh the authenticated Notification inbox; the inbox API remains authoritative.
+- Device presence is scoped to a device and session while a signed-in user views a conversation. Presence and push delivery depend on service configuration; live delivery is not verified.
+- Selected service flows use PostgreSQL outbox or inbox patterns with retry and deduplication. Kafka delivery is at least once where documented; TutorNET does not claim system-wide exactly-once processing or high availability.
 
-The web app uses Node.js and npm. From the repository root:
+## AI and machine learning
+
+The AI Matching service documents a deterministic baseline: apply hard eligibility checks first, then return stable, explainable ordering from available owner data. It does not establish a live E5 embedding, Qwen inference, LangGraph workflow, or model-backed Web/Gateway journey. See the [AI Matching architecture](docs/architecture/ai-matching-v1.md) and the current [release status](docs/release/STATUS.md).
+
+## Run the Web client
+
+Prerequisites: Node.js and npm. From the repository root in PowerShell:
 
 ```powershell
 Set-Location frontend/web
@@ -99,17 +128,15 @@ Copy-Item .env.example .env.development.local
 npm run dev
 ```
 
-Edit the ignored `.env.development.local` for the local API target; `.env.example` documents `VITE_API_URL`. The app's Firebase messaging code also reads public `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID` values. Use an owner-approved project configuration; this README contains no project credentials or values. A successful local startup does not establish Firebase or backend connectivity.
+This starts the Web development server only. [`frontend/web/.env.example`](frontend/web/.env.example) documents `VITE_API_URL`; the development server proxies `/api` to that configured backend. API-dependent journeys require the corresponding local service or edge to be running. The app has no mock login or demo account. Firebase Web app values and the public VAPID key must come from the owner-approved project; never place Admin credentials in the Web bundle. See [Web setup](docs/frontend/README.md), [Web scripts](frontend/web/package.json), [Web push integration](frontend/web/docs/integration/notification-service.md), and [Messaging Firebase setup](services/messaging-service/firebase/README.md).
 
-Available web scripts are `npm run dev`, `npm run build`, `npm run lint`, `npm test`, and `npm run test:e2e`; see [`package.json`](frontend/web/package.json). Tests and builds have not been run as part of this documentation update.
+## Contracts, operations, and contribution
 
-## Repository map
-
-- [`frontend/web/`](frontend/web/) — React and Vite client.
-- [`gateway/api-gateway/`](gateway/api-gateway/) — stateless Spring Cloud Gateway; application routes are disabled by default.
-- [`services/`](services/) — independently owned Spring service source.
-- [`contracts/`](contracts/) — OpenAPI and event contract documents, not executable code.
-- [`infrastructure/`](infrastructure/) — deployment and local infrastructure definitions; files here are not proof of an active environment.
-- [`docs/adr/`](docs/adr/) — system architecture decisions.
-
-For service-specific configuration, use the target service's `.env.example` and README, checking that its instructions match the current source before relying on historical run steps.
+| Need | Guide |
+|---|---|
+| OpenAPI and event schemas | [`contracts/`](contracts/README.md) |
+| System decisions | [`docs/adr/`](docs/adr/README.md) |
+| Frontend architecture and conventions | [`docs/frontend/`](docs/frontend/README.md) |
+| Local and service operations | [`docs/operations/`](docs/operations/README.md) |
+| AWSR design and current deployment gates | [AWSR source guide](infrastructure/terraform/awsr-demo/README.md) and [release status](docs/release/STATUS.md) |
+| Service ownership and implementation rules | [`AGENTS.md`](AGENTS.md) and the target service's README |
