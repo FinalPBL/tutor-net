@@ -64,4 +64,22 @@ class JdbcPushTokenStoreTest {
                         registration.userId(),
                         registration.token());
     }
+
+    @Test
+    void presenceOwnershipLookupRequiresBothAuthenticatedUserAndDeviceId() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        UUID userId = UUID.randomUUID();
+        UUID deviceId = UUID.randomUUID();
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), eq(deviceId), eq(userId)))
+                .thenReturn(true);
+
+        assertThat(new JdbcPushTokenStore(jdbc).ownsDevice(userId, deviceId)).isTrue();
+
+        verify(jdbc)
+                .queryForObject(
+                        "SELECT EXISTS (SELECT 1 FROM notification_push_devices WHERE id=? AND user_id=?)",
+                        Boolean.class,
+                        deviceId,
+                        userId);
+    }
 }

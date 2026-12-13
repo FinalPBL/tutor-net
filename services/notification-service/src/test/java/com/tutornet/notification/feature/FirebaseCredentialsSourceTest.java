@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
@@ -38,6 +40,8 @@ class FirebaseCredentialsSourceTest {
             new FirebaseMessagingDelivery(
                     RestClient.builder(),
                     mock(PushTokenStore.class),
+                    Optional.empty(),
+                    Clock.systemUTC(),
                     new FirebaseProperties(true, "approved-project", credentialsFile.toString()),
                     new ObjectMapper());
 
@@ -57,6 +61,8 @@ class FirebaseCredentialsSourceTest {
             new FirebaseMessagingDelivery(
                     RestClient.builder(),
                     mock(PushTokenStore.class),
+                    Optional.empty(),
+                    Clock.systemUTC(),
                     new FirebaseProperties(true, "approved-project", ""),
                     new ObjectMapper());
 

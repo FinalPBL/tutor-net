@@ -11,6 +11,8 @@ public interface PushTokenStore {
 
     boolean remove(UUID userId, UUID deviceId);
 
+    boolean ownsDevice(UUID userId, UUID deviceId);
+
     boolean removeIfCurrent(TokenRegistration registration);
 
     List<TokenRegistration> registrationsFor(UUID userId);

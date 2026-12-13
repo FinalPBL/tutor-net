@@ -15,6 +15,8 @@ public interface PushDeliveryQueuePort {
 
     boolean markNoDevices(PushDeliveryClaim claim, Instant at);
 
+    boolean markSuppressed(PushDeliveryClaim claim, Instant at);
+
     boolean markRetry(PushDeliveryClaim claim, Instant retryAt, String failureCode, Instant at);
 
     boolean markDead(PushDeliveryClaim claim, String failureCode, Instant at);
