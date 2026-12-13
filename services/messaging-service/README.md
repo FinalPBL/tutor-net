@@ -9,13 +9,14 @@ clients into Firebase ([ADR 0002](../../docs/adr/0002-messaging-firestore.md)).
 | `GET /api/v1/conversations` | The caller's conversations: `id`, `peerUserId`, `createdAt`. |
 | `POST /api/v1/chat-token` | `{token}` for Firebase `signInWithCustomToken`. |
 
-Client flow: get the token and sign in, then send messages through
-`POST /api/v1/conversations/{conversationId}/messages` with a client-generated `messageId` and `text`.
-The service writes the message and its durable dispatch record atomically in Firestore, then relays an
-IDs-only event through the PostgreSQL outbox. Retrying the same ID and content is idempotent; reusing an ID
-with changed content returns 409. Clients may read `conversations/{id}/messages` and update
-`conversations/{id}/reads/{uid}` (`lastReadAt`); [Firestore rules](firebase/firestore.rules) prevent direct
-client message writes.
+Browser flow: open a Marketplace-eligible conversation, obtain the Firebase custom token, sign in with
+`signInWithCustomToken`, then create the message and advance the room sequence in one authenticated Firebase
+Firestore transaction. Rules permit only room members whose `senderId` matches the Firebase UID, enforce the
+4000-character schema and immutable/create-only messages, and deny dispatch/outbox writes. The browser receives
+messages with the Firebase SDK listener. `POST /api/v1/conversations/{conversationId}/messages` remains a
+server-authoritative compatibility writer for existing non-browser clients; its stable `messageId` retry and
+409 conflicting-payload behavior remain unchanged. Direct client messages may have no dispatch document, so the
+server recovery worker reconciles them into deterministic IDs-only PostgreSQL outbox events.
 
 Reliable dispatch requires `platform.messaging.outbox.enabled=true` and the configured messaging event
 topic. Firestore and PostgreSQL do not share a transaction: a recovery worker retries pending Firestore

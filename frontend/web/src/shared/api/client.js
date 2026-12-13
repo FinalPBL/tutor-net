@@ -31,7 +31,12 @@ const sessionListeners = new Set()
 const notifySessionChange = cause => sessionListeners.forEach(listener => listener(cause))
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', event => {
-    if (event.key === 'access_token' || event.key === null) notifySessionChange('storage')
+    if (event.key === 'access_token' || event.key === null) {
+      // A storage event comes from another tab, so no local clear/set path bumps this epoch.
+      // Advance it here to fence Firebase listeners and in-flight requests from that session.
+      sessionEpoch += 1
+      notifySessionChange('storage')
+    }
   })
 }
 

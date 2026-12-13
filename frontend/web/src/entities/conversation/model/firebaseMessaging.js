@@ -8,6 +8,7 @@ import {
   onSnapshot,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
 } from 'firebase/firestore'
@@ -144,15 +145,16 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
     for (const conversation of validConversations) {
       const messageQuery = query(
         collection(db, 'conversations', conversation.id, 'messages'),
-        orderBy('sentAt', 'asc'),
+        orderBy('sequence', 'asc'),
       )
       unsubscribeListeners.push(onSnapshot(messageQuery, snapshot => {
         if (!isCurrentSession()) return
         const messages = snapshot.docs.flatMap(messageDoc => {
           const data = messageDoc.data()
           const sentAt = toIso(data.sentAt)
-          if (typeof data.senderId !== 'string' || typeof data.text !== 'string' || !sentAt) return []
-          return [{ id: messageDoc.id, senderId: data.senderId, text: data.text, sentAt }]
+          if (typeof data.senderId !== 'string' || typeof data.text !== 'string' || !sentAt
+            || !Number.isSafeInteger(data.sequence) || data.sequence < 1) return []
+          return [{ id: messageDoc.id, senderId: data.senderId, text: data.text, sentAt, sequence: data.sequence }]
         })
         const latestIncoming = [...messages].reverse().find(message => message.senderId !== uid)
         if (latestIncoming) latestIncomingMessageIds.set(conversation.id, latestIncoming.id)
@@ -185,7 +187,48 @@ export async function connectMessaging({ onConversations, onMessages, onReadMark
         throw error
       }
     }
-    return { conversations: validConversations, uid, markRead, dispose: cleanupSession }
+    const sendMessage = async ({ conversationId, messageId, text }) => {
+      if (!isCurrentSession() || !uid || auth.currentUser?.uid !== uid) {
+        throw fail('UNAUTHORIZED', 'The TutorNET session is no longer active.')
+      }
+      if (!UUID.test(conversationId ?? '') || !UUID.test(messageId ?? '')) {
+        throw fail('INVALID_REQUEST_VALUE', 'Conversation and message IDs must be UUIDs.')
+      }
+      if (typeof text !== 'string' || !text.trim() || text.length > 4000) {
+        throw fail('VALIDATION_FAILED', 'Messages must contain non-whitespace text and be 4000 characters or fewer.')
+      }
+
+      const messageRef = doc(db, 'conversations', conversationId, 'messages', messageId)
+      const conversationRef = doc(db, 'conversations', conversationId)
+      const result = await runTransaction(db, async transaction => {
+        if (!isCurrentSession()) throw fail('UNAUTHORIZED', 'The TutorNET session is no longer active.')
+        const existingSnapshot = await transaction.get(messageRef)
+        if (existingSnapshot.exists()) {
+          const existing = existingSnapshot.data()
+          if (existing?.senderId === uid && existing?.text === text) {
+            return { created: false, conversationId, messageId, senderUserId: uid, sentAt: toIso(existing.sentAt) }
+          }
+          throw fail('CONFLICT', 'This message ID is already used for different content.')
+        }
+        const conversationSnapshot = await transaction.get(conversationRef)
+        const conversation = conversationSnapshot.data()
+        if (!conversationSnapshot.exists() || !Array.isArray(conversation?.members) || !conversation.members.includes(uid)) {
+          throw fail('FORBIDDEN', 'The signed-in user is not a member of this conversation.')
+        }
+        const sequence = conversation.conversationSequence
+        if (!Number.isSafeInteger(sequence) || sequence < 0) {
+          throw fail('DEPENDENCY_UNAVAILABLE', 'Conversation sequencing is unavailable.')
+        }
+        if (!isCurrentSession()) throw fail('UNAUTHORIZED', 'The TutorNET session is no longer active.')
+        const nextSequence = sequence + 1
+        transaction.update(conversationRef, { conversationSequence: nextSequence, lastMessageId: messageId })
+        transaction.set(messageRef, { senderId: uid, text, sentAt: serverTimestamp(), sequence: nextSequence })
+        return { created: true, conversationId, messageId, senderUserId: uid, sentAt: null }
+      })
+      if (!isCurrentSession()) throw fail('UNAUTHORIZED', 'The TutorNET session is no longer active.')
+      return result
+    }
+    return { conversations: validConversations, uid, markRead, sendMessage, dispose: cleanupSession }
   } catch (error) {
     cleanupSession()
     throw error

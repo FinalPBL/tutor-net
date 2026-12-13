@@ -13,11 +13,16 @@ import com.google.firebase.FirebaseApp;
 import com.google.firebase.cloud.FirestoreClient;
 import com.jayway.jsonpath.JsonPath;
 import com.sun.net.httpserver.HttpServer;
+import com.tutornet.messaging.adapter.out.messaging.FirestoreDispatchRecovery;
+import com.tutornet.messaging.application.usecase.MessagingEventIdentity;
+import com.tutornet.messaging.platform.messaging.EventEnvelopeFactory;
+import com.tutornet.messaging.platform.persistence.outbox.OutboxService;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
@@ -54,7 +59,12 @@ import org.testcontainers.utility.DockerImageName;
  * so custom tokens are signed locally.
  */
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest(properties = {"platform.security.mode=JWT", "messaging.firebase.enabled=true"})
+@SpringBootTest(
+        properties = {
+            "platform.security.mode=JWT",
+            "messaging.firebase.enabled=true",
+            "platform.messaging.outbox.enabled=true"
+        })
 class MessagingFlowIT {
 
     @Container
@@ -100,6 +110,12 @@ class MessagingFlowIT {
 
     @Autowired
     private FirebaseApp firebaseApp;
+
+    @Autowired
+    private FirestoreDispatchRecovery dispatchRecovery;
+
+    @Autowired
+    private OutboxService outbox;
 
     private MockMvc mvc;
     private final UUID learner = UUID.randomUUID();
@@ -188,6 +204,63 @@ class MessagingFlowIT {
         assertThat(jwt).hasSize(3);
         String claims = new String(Base64.getUrlDecoder().decode(jwt[1]), StandardCharsets.UTF_8);
         assertThat(JsonPath.<String>read(claims, "$.uid")).isEqualTo(learner.toString());
+    }
+
+    @Test
+    void recoveryRestartsAfterCheckpointInterruptionWithoutDuplicatingPostgresOutboxEvent() throws Exception {
+        allowChat(learner, tutor);
+        String conversationId = JsonPath.read(
+                open(learner, tutor)
+                        .andExpect(status().isCreated())
+                        .andReturn()
+                        .getResponse()
+                        .getContentAsString(),
+                "$.id");
+        UUID messageId = UUID.randomUUID();
+        var db = FirestoreClient.getFirestore(firebaseApp);
+        var room = db.collection("conversations").document(conversationId);
+        var message = room.collection("messages").document(messageId.toString());
+        db.batch()
+                .update(room, java.util.Map.of("conversationSequence", 1L, "lastMessageId", messageId.toString()))
+                .create(
+                        message,
+                        java.util.Map.of(
+                                "senderId",
+                                learner.toString(),
+                                "text",
+                                "client-created",
+                                "sentAt",
+                                com.google.cloud.Timestamp.now(),
+                                "sequence",
+                                1L))
+                .commit()
+                .get();
+
+        dispatchRecovery.recover();
+        long firstCount = jdbc.queryForObject(
+                "SELECT count(*) FROM platform_outbox_event WHERE id = ?",
+                Long.class,
+                MessagingEventIdentity.messageSentId(UUID.fromString(conversationId), messageId));
+        assertThat(firstCount).isEqualTo(1L);
+
+        // Model a process interruption after durable outbox insertion but before checkpoint persistence.
+        db.collection("messageDispatchCheckpoints")
+                .document(conversationId)
+                .delete()
+                .get();
+        new FirestoreDispatchRecovery(
+                        context.getBeanProvider(FirebaseApp.class),
+                        outbox,
+                        context.getBean(EventEnvelopeFactory.class),
+                        context.getBean(Clock.class),
+                        "messaging.events.v1")
+                .recover();
+
+        long restartedCount = jdbc.queryForObject(
+                "SELECT count(*) FROM platform_outbox_event WHERE id = ?",
+                Long.class,
+                MessagingEventIdentity.messageSentId(UUID.fromString(conversationId), messageId));
+        assertThat(restartedCount).isEqualTo(1L);
     }
 
     private ResultActions open(UUID user, UUID peer) throws Exception {

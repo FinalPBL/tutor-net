@@ -14,13 +14,39 @@ service cloud.firestore {
     match /conversations/{conversationId} {
       // Clients list theirs with where('members', 'array-contains', uid).
       allow read: if request.auth != null && request.auth.uid in resource.data.members;
-      allow write: if false;
+      allow create: if false;
+      // A message writer must advance the room counter and identify the message in the same atomic write.
+      // The message rule below independently checks the reciprocal post-write state.
+      allow update: if isMember(conversationId)
+        && request.resource.data.keys().hasOnly(['members', 'createdAt', 'conversationSequence', 'lastMessageId'])
+        && request.resource.data.members == resource.data.members
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.conversationSequence == resource.data.conversationSequence + 1
+        && request.resource.data.lastMessageId is string
+        && !exists(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId))
+        && existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId))
+        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.senderId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(request.resource.data.lastMessageId)).data.sequence == request.resource.data.conversationSequence;
+      allow delete: if false;
 
-      // The service writes messages through the Admin SDK so it can repair the durable event path.
-      // Clients only read realtime messages; client writes would bypass eligibility and notification.
+      // Authenticated members may create one message and advance the room counter in one batch.
+      // Clients cannot create dispatch/outbox records; the server recovery path repairs that handoff.
       match /messages/{messageId} {
         allow read: if isMember(conversationId);
-        allow write: if false;
+        allow create: if isMember(conversationId)
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'sentAt', 'sequence'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.matches('[\\s\\S]*\\S[\\s\\S]*')
+          && request.resource.data.text.size() <= 4000
+          && request.resource.data.sentAt == request.time
+          && request.resource.data.sequence is int
+          && request.resource.data.sequence == getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.conversationSequence
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.conversationSequence + 1
+              == getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.conversationSequence
+          && getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.lastMessageId == messageId;
+        allow update, delete: if false;
       }
 
       // Read state per member (FR-MS-06): messages with sentAt <= lastReadAt are read. Server time only.

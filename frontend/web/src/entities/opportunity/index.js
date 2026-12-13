@@ -1,4 +1,5 @@
 export { getRecommendedOpportunities, getApplications, getApplication, getAcceptedOffer, getApplicationStatus, validateAcceptedOffers } from '@/entities/opportunity/api/opportunityApi'
+export { getOpportunity } from '@/entities/opportunity/api/marketplaceApi'
 export { getOpportunityViewState } from '@/entities/opportunity/model/getOpportunityViewState'
 export { getApplicantCount } from '@/entities/opportunity/model/getApplicantCount'
 export { addOffer, getOffers, initializeOffers, useOffers, withdrawOffer } from '@/entities/opportunity/model/offerStore'
