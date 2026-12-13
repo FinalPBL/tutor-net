@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.tutornet.notification.application.port.out.PushDeliveryFailure;
 import com.tutornet.notification.application.port.out.PushTokenStore;
 import com.tutornet.notification.platform.httpclient.RemoteServiceException;
 import java.util.HashMap;
@@ -31,6 +32,17 @@ class FirebaseMessagingDeliveryClassificationTest {
                 .isInstanceOf(FcmPermanentDeliveryFailure.class);
         assertThat(FirebaseMessagingDelivery.classify(HttpStatus.FORBIDDEN))
                 .isInstanceOf(FcmPermanentDeliveryFailure.class);
+    }
+
+    @Test
+    void classifiedProviderFailuresExposeRetryabilityToTheDeliveryDispatcher() {
+        RuntimeException transientFailure = FirebaseMessagingDelivery.classify(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(transientFailure).isInstanceOf(PushDeliveryFailure.class);
+        assertThat(((PushDeliveryFailure) transientFailure).retryable()).isTrue();
+
+        RuntimeException permanentFailure = FirebaseMessagingDelivery.classify(HttpStatus.BAD_REQUEST);
+        assertThat(permanentFailure).isInstanceOf(PushDeliveryFailure.class);
+        assertThat(((PushDeliveryFailure) permanentFailure).retryable()).isFalse();
     }
 
     @Test
