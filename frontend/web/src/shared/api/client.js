@@ -95,22 +95,26 @@ export function shouldRefreshAfterUnauthorized(error, store = tokenStore) {
   return error?.response?.status === 401
     && Boolean(original)
     && !original?.__clientTelemetry
+    && !original?.__skipSessionRefresh
     && !original?._retry
     && !isAuthEndpoint(original)
     && Boolean(store.refresh)
 }
 
+class StaleSessionError extends Error {
+  constructor() { super('Session changed while sending a request'); this.name = 'StaleSessionError' }
+}
+
 api.interceptors.request.use((config) => {
-  config.__sessionEpoch = tokenStore.epoch
-  if (tokenStore.access && !isAuthEndpoint(config)) {
+  if (Number.isSafeInteger(config.__expectedSessionEpoch) && config.__expectedSessionEpoch !== tokenStore.epoch) {
+    return Promise.reject(new StaleSessionError())
+  }
+  config.__sessionEpoch = Number.isSafeInteger(config.__expectedSessionEpoch) ? config.__expectedSessionEpoch : tokenStore.epoch
+  if (!config.__preserveAuthorization && tokenStore.access && !isAuthEndpoint(config)) {
     config.headers.Authorization = `Bearer ${tokenStore.access}`
   }
   return clientTelemetry.observeRequest(config)
 })
-
-class StaleSessionError extends Error {
-  constructor() { super('Session changed while refreshing'); this.name = 'StaleSessionError' }
-}
 
 let refreshing = null
 

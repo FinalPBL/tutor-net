@@ -13,6 +13,8 @@ import { SUBJECTS, GRADES } from '@/shared/constants'
 import { AppHeader } from '@/widgets/app-header'
 import logoSrc from '@/shared/assets/logo.png'
 import './messaging.css'
+import { useWebPushState } from '@/features/notification-push/model/webPushRuntime'
+import { useDeviceConversationPresence } from '@/features/notification-push/model/useDeviceConversationPresence'
 
 import { formatMessageDate as day, formatMessageTime as time, formatConversationDate } from '@/shared/utils/messageDate'
 
@@ -141,9 +143,11 @@ export function MessagingPage() {
   const [search, setSearch] = useState(() => getMessagingView().search)
   const [creating, setCreating] = useState(false)
   const [drafts, setDrafts] = useState(() => getMessagingView().drafts)
+  const pushState = useWebPushState()
   useEffect(() => { rememberMessagingView({ activeId, folder, search, drafts }) }, [activeId, folder, search, drafts])
   const visible = selectConversations(conversations, NETWORK_PEOPLE, folder, search)
   const active = canShowConversations ? conversations.find(item => item.id === activeId) : null
+  useDeviceConversationPresence(pushState.deviceId, active?.id ?? null)
   useEffect(() => { if (canShowConversations && activeId) markRead(activeId) }, [canShowConversations, activeId, markRead])
   function select(id) { setActiveId(id); markRead(id) }
   function create(recipientId) {

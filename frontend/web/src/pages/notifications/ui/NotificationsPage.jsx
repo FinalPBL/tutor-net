@@ -18,6 +18,7 @@ import { getMessagingView, rememberMessagingView } from '@/pages/messaging/model
 import { groupNotifications, presentNotification } from '../model/notificationPresentation'
 import logoSrc from '@/shared/assets/logo.png'
 import './notifications.css'
+import { WebPushControl } from '@/features/notification-push/ui/WebPushControl'
 
 export function NotificationsPage() {
   const actorId = useInboxActorId()
@@ -77,6 +78,7 @@ function NotificationInbox({ actorId }) {
         <YourApplications applications={applications} />
       </div>}
       center={<Card padding="flush" className="overflow-hidden">
+        <WebPushControl />
         <header className="notifications-heading">
           <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
           <button type="button" className="notifications-mark-all" disabled={unread == null || unread === 0} onClick={() => markAllNotificationsRead(actorId)}>Mark all as read</button>
