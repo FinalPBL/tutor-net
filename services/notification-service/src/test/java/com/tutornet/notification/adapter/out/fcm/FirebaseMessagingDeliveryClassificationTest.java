@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import com.tutornet.notification.application.port.out.DevicePresenceStore;
 import com.tutornet.notification.application.port.out.PushDeliveryFailure;
+import com.tutornet.notification.application.port.out.PushDeliveryResult;
 import com.tutornet.notification.application.port.out.PushTokenStore;
+import com.tutornet.notification.domain.Notification;
 import com.tutornet.notification.platform.httpclient.RemoteServiceException;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +20,111 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 
 class FirebaseMessagingDeliveryClassificationTest {
+    @Test
+    void activeConversationSuppressesOnlyTheMatchingUsersDevice() {
+        UUID user = UUID.randomUUID();
+        UUID conversation = UUID.randomUUID();
+        UUID viewingDevice = UUID.randomUUID();
+        UUID otherDevice = UUID.randomUUID();
+        var viewing = registration(viewingDevice, user, "viewing");
+        var other = registration(otherDevice, user, "other");
+        var presence = mock(DevicePresenceStore.class);
+        var tokens = mock(PushTokenStore.class);
+        when(presence.isViewing(user, viewingDevice, conversation, Instant.EPOCH))
+                .thenReturn(true);
+        when(tokens.removeIfCurrent(any())).thenReturn(false);
+        var sent = new java.util.ArrayList<PushTokenStore.TokenRegistration>();
+
+        PushDeliveryResult result = FirebaseMessagingDelivery.deliverTokens(
+                List.of(viewing, other),
+                registration -> FirebaseMessagingDelivery.shouldSuppress(
+                        notification(user, conversation), registration, presence, Instant.EPOCH),
+                sent::add,
+                tokens);
+
+        assertThat(result).isEqualTo(PushDeliveryResult.ACCEPTED);
+        assertThat(sent).containsExactly(other);
+        verify(presence).isViewing(user, viewingDevice, conversation, Instant.EPOCH);
+        verify(presence).isViewing(user, otherDevice, conversation, Instant.EPOCH);
+    }
+
+    @Test
+    void absentPresenceForTheNotificationConversationDoesNotSuppressPush() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        UUID notificationConversation = UUID.randomUUID();
+        var registration = registration(device, user, "token");
+        var presence = mock(DevicePresenceStore.class);
+        when(presence.isViewing(user, device, notificationConversation, Instant.EPOCH))
+                .thenReturn(false);
+
+        assertThat(FirebaseMessagingDelivery.shouldSuppress(
+                        notification(user, notificationConversation), registration, presence, Instant.EPOCH))
+                .isFalse();
+        verify(presence).isViewing(user, device, notificationConversation, Instant.EPOCH);
+    }
+
+    @Test
+    void suppressesOnlyWhenTheNotificationContainsAConversationId() {
+        UUID user = UUID.randomUUID();
+        var registration = registration(UUID.randomUUID(), user, "token");
+        var presence = mock(DevicePresenceStore.class);
+        Notification nonChat = new Notification(
+                UUID.randomUUID(),
+                user,
+                Notification.Type.OFFER_ACCEPTED,
+                "title",
+                "body",
+                Map.of(),
+                "marketplace-service",
+                "marketplace.offer.accepted",
+                UUID.randomUUID(),
+                null,
+                Instant.EPOCH);
+
+        assertThat(FirebaseMessagingDelivery.shouldSuppress(nonChat, registration, presence, Instant.EPOCH))
+                .isFalse();
+        verifyNoInteractions(presence);
+    }
+
+    @Test
+    void redisFailureFailsOpenAndKeepsThePushEligible() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        UUID conversation = UUID.randomUUID();
+        var registration = registration(device, user, "token");
+        var presence = mock(DevicePresenceStore.class);
+        when(presence.isViewing(user, device, conversation, Instant.EPOCH))
+                .thenThrow(new IllegalStateException("Redis unavailable"));
+
+        assertThat(FirebaseMessagingDelivery.shouldSuppress(
+                        notification(user, conversation), registration, presence, Instant.EPOCH))
+                .isFalse();
+    }
+
+    @Test
+    void reportsSuppressedWhenEveryRegisteredDeviceHasThatConversationOpen() {
+        UUID user = UUID.randomUUID();
+        UUID device = UUID.randomUUID();
+        UUID conversation = UUID.randomUUID();
+        var registration = registration(device, user, "token");
+        var presence = mock(DevicePresenceStore.class);
+        var tokens = mock(PushTokenStore.class);
+        when(presence.isViewing(user, device, conversation, Instant.EPOCH)).thenReturn(true);
+
+        PushDeliveryResult result = FirebaseMessagingDelivery.deliverTokens(
+                List.of(registration),
+                candidate -> FirebaseMessagingDelivery.shouldSuppress(
+                        notification(user, conversation), candidate, presence, Instant.EPOCH),
+                ignored -> {
+                    throw new AssertionError("suppressed device must not receive an OS push");
+                },
+                tokens);
+
+        assertThat(result).isEqualTo(PushDeliveryResult.SUPPRESSED);
+        verifyNoInteractions(tokens);
+    }
+
     @Test
     void throttlingTimeoutAndServerErrorsAreTransient() {
         assertThat(FirebaseMessagingDelivery.classify(HttpStatus.TOO_MANY_REQUESTS))
@@ -126,5 +235,20 @@ class FirebaseMessagingDeliveryClassificationTest {
 
     private static PushTokenStore.TokenRegistration registration(UUID id, UUID userId, String token) {
         return new PushTokenStore.TokenRegistration(id, userId, token);
+    }
+
+    private static Notification notification(UUID user, UUID conversation) {
+        return new Notification(
+                UUID.randomUUID(),
+                user,
+                Notification.Type.NEW_MESSAGE,
+                "title",
+                "body",
+                Map.of("conversationId", conversation.toString()),
+                "messaging-service",
+                "messaging.message.sent",
+                UUID.randomUUID(),
+                null,
+                Instant.EPOCH);
     }
 }

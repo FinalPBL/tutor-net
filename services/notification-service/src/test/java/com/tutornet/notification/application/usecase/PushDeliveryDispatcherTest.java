@@ -81,6 +81,19 @@ class PushDeliveryDispatcherTest {
         assertThat(queue.retryAt).isNull();
     }
 
+    @Test
+    void presenceSuppressionIsRecordedAsTerminalWithoutDiscardingInbox() {
+        var claim = claim(1, 5);
+        var queue = new FakeQueue(claim);
+        PushDeliveryPort delivery = notification -> PushDeliveryResult.SUPPRESSED;
+
+        dispatcher(queue, delivery).dispatchBatch();
+
+        assertThat(queue.suppressedClaims).containsExactly(claim);
+        assertThat(queue.acceptedClaims).isEmpty();
+        assertThat(queue.deadClaims).isEmpty();
+    }
+
     private static PushDeliveryDispatcher dispatcher(FakeQueue queue, PushDeliveryPort delivery) {
         return new PushDeliveryDispatcher(queue, delivery, Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -120,6 +133,7 @@ class PushDeliveryDispatcherTest {
         private final ArrayDeque<PushDeliveryClaim> claims = new ArrayDeque<>();
         private final List<PushDeliveryClaim> acceptedClaims = new ArrayList<>();
         private final List<PushDeliveryClaim> deadClaims = new ArrayList<>();
+        private final List<PushDeliveryClaim> suppressedClaims = new ArrayList<>();
         private Instant retryAt;
         private String failureCode;
 
@@ -143,6 +157,12 @@ class PushDeliveryDispatcherTest {
 
         @Override
         public boolean markNoDevices(PushDeliveryClaim claim, Instant at) {
+            return true;
+        }
+
+        @Override
+        public boolean markSuppressed(PushDeliveryClaim claim, Instant at) {
+            suppressedClaims.add(claim);
             return true;
         }
 

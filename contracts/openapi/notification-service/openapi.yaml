@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: TutorNET Notification Device API
   version: 1.0.0
-  description: Authenticated registration and removal of the current user's own FCM device tokens.
+  description: Authenticated management of the current user's FCM devices and ephemeral per-session push presence.
 paths:
   /api/v1/notifications:
     get:
@@ -76,6 +76,38 @@ paths:
           '204': { description: Device removed }
           '401': { description: Authentication required }
           '404': { description: Device not owned by the authenticated user }
+  /api/v1/notifications/devices/{deviceId}/presence/{sessionId}:
+    put:
+      operationId: updateNotificationDevicePresence
+      security: [{ bearerAuth: [] }]
+      description: Updates one client session's active conversation for a registered device. Send a heartbeat at least every 30 seconds; state expires after 60 seconds without refresh. Use DELETE when the session is not viewing a conversation. Presence is a best-effort hint and does not alter inbox creation.
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sessionId, in: path, required: true, description: Random UUID unique to one client session/tab, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [activeConversationId]
+              properties:
+                activeConversationId: { type: string, format: uuid }
+      responses:
+        '204': { description: Session presence updated; no response body }
+        '401': { description: Authentication required }
+        '404': { description: Device not owned by the authenticated user }
+    delete:
+      operationId: clearNotificationDevicePresence
+      security: [{ bearerAuth: [] }]
+      description: Removes one client session's presence when the session ends.
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sessionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Session presence removed }
+        '401': { description: Authentication required }
+        '404': { description: Device not owned by the authenticated user }
 components:
   schemas:
     NotificationResponse:

@@ -34,6 +34,16 @@ public class JdbcPushTokenStore implements PushTokenStore {
     }
 
     @Override
+    public boolean ownsDevice(UUID userId, UUID deviceId) {
+        Boolean owned = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM notification_push_devices WHERE id=? AND user_id=?)",
+                Boolean.class,
+                deviceId,
+                userId);
+        return Boolean.TRUE.equals(owned);
+    }
+
+    @Override
     public boolean removeIfCurrent(TokenRegistration registration) {
         return jdbc.update(
                         "DELETE FROM notification_push_devices WHERE id=? AND user_id=? AND token=?",

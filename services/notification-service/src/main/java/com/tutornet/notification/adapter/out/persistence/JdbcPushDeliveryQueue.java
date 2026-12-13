@@ -105,6 +105,11 @@ public class JdbcPushDeliveryQueue implements PushDeliveryQueuePort {
     }
 
     @Override
+    public boolean markSuppressed(PushDeliveryClaim claim, Instant at) {
+        return finish(claim, "SUPPRESSED", null, at, false);
+    }
+
+    @Override
     public boolean markRetry(PushDeliveryClaim claim, Instant retryAt, String failureCode, Instant at) {
         return jdbc.update(
                         """

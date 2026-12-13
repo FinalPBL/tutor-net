@@ -44,6 +44,8 @@ public class PushDeliveryDispatcher {
             PushDeliveryResult result = delivery.deliver(claim.notification());
             if (result == PushDeliveryResult.ACCEPTED) {
                 queue.markAccepted(claim, completedAt);
+            } else if (result == PushDeliveryResult.SUPPRESSED) {
+                queue.markSuppressed(claim, completedAt);
             } else {
                 queue.markNoDevices(claim, completedAt);
             }
