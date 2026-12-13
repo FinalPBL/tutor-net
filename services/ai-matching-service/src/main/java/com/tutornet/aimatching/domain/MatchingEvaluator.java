@@ -71,8 +71,12 @@ public final class MatchingEvaluator {
         if (!capabilityMatched) {
             return false;
         }
-        if (criteria.deliveryMode() != DeliveryMode.BOTH
-                && !candidate.modes().contains(criteria.deliveryMode().name())) {
+        if (criteria.deliveryMode() == DeliveryMode.BOTH) {
+            if (!candidate.modes().contains(DeliveryMode.ONLINE.name())
+                    && !candidate.modes().contains(DeliveryMode.OFFLINE.name())) {
+                return false;
+            }
+        } else if (!candidate.modes().contains(criteria.deliveryMode().name())) {
             return false;
         }
         return true;

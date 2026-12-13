@@ -79,7 +79,7 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
                     List.of("MARKETPLACE_UNAVAILABLE"));
         }
 
-        if (opportunity == null) {
+        if (opportunity == null || opportunity.id() == null) {
             return AssistantTutorResult.unavailable(
                     AssistantMode.QUESTION,
                     request.selectedOpportunityId(),
@@ -87,7 +87,7 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
                     List.of("MARKETPLACE_UNAVAILABLE"));
         }
 
-        if (opportunity.id() != null && !opportunity.id().equals(request.selectedOpportunityId())) {
+        if (!opportunity.id().equals(request.selectedOpportunityId())) {
             throw new AssistantOpportunityConflictException("Opportunity identifier mismatch");
         }
 

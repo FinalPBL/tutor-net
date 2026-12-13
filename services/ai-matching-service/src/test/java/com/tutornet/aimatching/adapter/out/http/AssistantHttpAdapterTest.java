@@ -17,6 +17,7 @@ import com.tutornet.aimatching.application.port.in.AssistantOpportunityChoice;
 import com.tutornet.aimatching.application.port.in.AssistantOutcome;
 import com.tutornet.aimatching.application.port.in.AssistantTutorRequest;
 import com.tutornet.aimatching.application.port.in.AssistantTutorResult;
+import com.tutornet.aimatching.application.port.out.QuestionConstraintParser;
 import com.tutornet.aimatching.application.usecase.AssistantTutorRecommendationUseCase;
 import com.tutornet.aimatching.domain.DeliveryMode;
 import com.tutornet.aimatching.domain.EligibleMatch;
@@ -37,6 +38,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -100,6 +102,35 @@ class AssistantHttpAdapterTest {
                 .extracting(ex -> ((AssistantOpportunityConflictException) ex).statusCode())
                 .isEqualTo(409);
 
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "\"id\":null,", "\"id\":7,", "\"id\":\"not-a-uuid\","})
+    void malformedOpportunityIdFailsClosedBeforeParserSearchOrGraph(String idField) {
+        useCase = buildUseCase(
+                new MatchingProperties(MARKETPLACE, SEARCH, true, SOCIAL_GRAPH),
+                new AssistantProperties(AUDIENCE, true, true),
+                (question, criteria, consent) -> {
+                    throw new AssertionError("Parser must not run without a validated opportunity ID");
+                });
+        String body = "{"
+                + idField
+                + "\"learnerUserId\":\"" + LEARNER + "\",\"status\":\"OPEN\",\"subjectId\":\"" + SUBJECT_ID
+                + "\",\"gradeId\":\"" + GRADE_ID + "\",\"teachingMode\":\"ONLINE\"}";
+        server.expect(ExpectedCount.twice(), requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        for (var request : List.of(
+                new AssistantTutorRequest.QuestionRequest(OPPORTUNITY, "prefer online", true),
+                AssistantTutorRequest.QuestionRequest.usingSelectedCriteriaOnly(OPPORTUNITY, 10))) {
+            AssistantTutorResult result = useCase.recommend(request);
+
+            assertThat(result.outcome()).isEqualTo(AssistantOutcome.UNAVAILABLE);
+            assertThat(result.statusCode()).isEqualTo(503);
+            assertThat(result.unavailableReasons()).containsExactly("MARKETPLACE_UNAVAILABLE");
+        }
         server.verify();
     }
 
@@ -450,6 +481,14 @@ class AssistantHttpAdapterTest {
 
     private AssistantTutorRecommendationUseCase buildUseCase(
             MatchingProperties matchingProperties, AssistantProperties assistantProperties) {
+        return buildUseCase(
+                matchingProperties, assistantProperties, new DisabledQuestionConstraintParser(assistantProperties));
+    }
+
+    private AssistantTutorRecommendationUseCase buildUseCase(
+            MatchingProperties matchingProperties,
+            AssistantProperties assistantProperties,
+            QuestionConstraintParser parser) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         RestClient client = builder.build();
@@ -458,8 +497,7 @@ class AssistantHttpAdapterTest {
                 matchingProperties,
                 assistantProperties,
                 new SocialGraphFollowingAdapter(client, matchingProperties));
-        return new AssistantTutorRecommendationUseCase(
-                inputs, new DisabledQuestionConstraintParser(assistantProperties));
+        return new AssistantTutorRecommendationUseCase(inputs, parser);
     }
 
     private static void authenticate(String subject, String role, List<String> audience) {

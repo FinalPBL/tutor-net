@@ -68,6 +68,18 @@ class MatchingEvaluatorTest {
                 .containsExactly("PUBLIC_PROFILE", "SUBJECT_GRADE");
     }
 
+    @Test
+    void bothDeliveryModeRejectsCandidatesWithoutAnySupportedMode() {
+        MatchingCriteria criteria = new MatchingCriteria("math", "1", DeliveryMode.BOTH);
+        MatchingCandidate noMode =
+                new MatchingCandidate(TUTOR_A, List.of(new TutorCapability("math", List.of("1"))), List.of());
+        MatchingCandidate unsupportedMode = candidate(TUTOR_B, "math", "1", "HYBRID");
+
+        List<MatchingCandidate> eligible = MatchingEvaluator.filterEligible(criteria, List.of(noMode, unsupportedMode));
+
+        assertThat(eligible).isEmpty();
+    }
+
     private static MatchingCandidate candidate(String id, String subjectId, String gradeId, String mode) {
         return new MatchingCandidate(id, List.of(new TutorCapability(subjectId, List.of(gradeId))), List.of(mode));
     }
