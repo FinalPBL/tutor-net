@@ -6,7 +6,6 @@ import com.tutornet.messaging.domain.ChatMessage;
 import com.tutornet.messaging.domain.Conversation;
 import com.tutornet.messaging.platform.messaging.EventEnvelopeFactory;
 import com.tutornet.messaging.platform.persistence.outbox.OutboxService;
-import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -29,12 +28,13 @@ public class MessagingEventJournal implements MessagingEvents {
 
     @Override
     public void messageSent(Conversation conversation, ChatMessage message) {
-        var payload = Map.of(
-                "conversationId", conversation.id(),
-                "messageId", message.id(),
-                "senderUserId", message.senderUserId(),
-                "recipientUserId", conversation.peerOf(message.senderUserId()),
-                "sentAt", message.sentAt());
+        var payload = new java.util.HashMap<String, Object>();
+        payload.put("conversationId", conversation.id());
+        payload.put("messageId", message.id());
+        payload.put("senderUserId", message.senderUserId());
+        payload.put("recipientUserId", conversation.peerOf(message.senderUserId()));
+        payload.put("sentAt", message.sentAt());
+        if (message.sequence() != null) payload.put("sequence", message.sequence());
         outbox.enqueueIfAbsent(
                 topic,
                 conversation.id().toString(),

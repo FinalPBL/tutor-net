@@ -124,19 +124,20 @@ describe('Firebase read markers', () => {
     const connection = await connectMessaging(callbacks(), config)
     const conversationId = '22222222-2222-4222-8222-222222222222'
     const messageSnapshot = firebase.snapshots[0].next
-    const snapshot = id => ({
+    const snapshot = (id, sequence) => ({
       docs: [{ id, data: () => ({
         senderId: '33333333-3333-4333-8333-333333333333',
         text: 'New message',
         sentAt: '2026-12-07T04:00:00.000Z',
+        sequence,
       }) }],
     })
 
     await connection.markRead(conversationId)
-    messageSnapshot(snapshot('incoming-1'))
+    messageSnapshot(snapshot('incoming-1', 1))
     await connection.markRead(conversationId)
     await connection.markRead(conversationId)
-    messageSnapshot(snapshot('incoming-2'))
+    messageSnapshot(snapshot('incoming-2', 2))
     await connection.markRead(conversationId)
     await connection.markRead(conversationId)
 
@@ -146,6 +147,35 @@ describe('Firebase read markers', () => {
       { lastReadAt: 'SERVER_TIMESTAMP' },
       { lastReadAt: 'SERVER_TIMESTAMP' },
     ])
+  })
+
+  test('replayed snapshots preserve ordered unique messages after reconnect', async () => {
+    const events = callbacks()
+    await connectMessaging(events, config)
+    const messageSnapshot = firebase.snapshots[0].next
+    const docs = [
+      { id: 'incoming-1', data: () => ({ senderId: '33333333-3333-4333-8333-333333333333', text: 'first', sentAt: '2026-12-07T04:00:00.000Z', sequence: 1 }) },
+      { id: 'incoming-2', data: () => ({ senderId: '33333333-3333-4333-8333-333333333333', text: 'second', sentAt: '2026-12-07T04:01:00.000Z', sequence: 2 }) },
+    ]
+    const replay = { docs }
+
+    messageSnapshot(replay)
+    messageSnapshot(replay)
+
+    expect(events.onMessages).toHaveBeenLastCalledWith(
+      '22222222-2222-4222-8222-222222222222',
+      [
+        { id: 'incoming-1', senderId: '33333333-3333-4333-8333-333333333333', text: 'first', sentAt: '2026-12-07T04:00:00.000Z', sequence: 1 },
+        { id: 'incoming-2', senderId: '33333333-3333-4333-8333-333333333333', text: 'second', sentAt: '2026-12-07T04:01:00.000Z', sequence: 2 },
+      ],
+      '11111111-1111-4111-8111-111111111111',
+    )
+    expect(new Set(events.onMessages.mock.lastCall[1].map(message => message.id)).size).toBe(2)
+
+    firebase.epoch += 1
+    firebase.listeners.forEach(listener => listener())
+    messageSnapshot(replay)
+    expect(events.onMessages).toHaveBeenCalledTimes(2)
   })
 
   test('does not write after the TutorNET session epoch changes', async () => {

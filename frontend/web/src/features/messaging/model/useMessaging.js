@@ -9,7 +9,7 @@ import {
   updateConversationReadMarker,
   useConversations,
 } from '@/entities/conversation'
-import { messagingErrorMessage, sendConversationMessage } from '@/entities/conversation/api/messagingApi'
+import { messagingErrorMessage } from '@/entities/conversation/api/messagingApi'
 import { connectMessaging, readFirebaseConfig } from '@/entities/conversation/model/firebaseMessaging'
 
 export function useMessaging() {
@@ -72,7 +72,12 @@ export function useMessaging() {
       setError(messagingErrorMessage(cause))
     })
   }
-  const send = input => sendConversationMessage(input)
+  const send = input => {
+    if (!connection.current) {
+      return Promise.reject(Object.assign(new Error('A signed-in TutorNET session is required.'), { code: 'UNAUTHORIZED' }))
+    }
+    return connection.current.sendMessage(input)
+  }
 
   return { conversations: getConversations(), status, error, uid, markRead, send }
 }

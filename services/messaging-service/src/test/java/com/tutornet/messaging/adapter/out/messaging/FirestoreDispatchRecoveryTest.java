@@ -2,8 +2,8 @@ package com.tutornet.messaging.adapter.out.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.springframework.dao.TransientDataAccessResourceException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.TransientDataAccessResourceException;
 
 class FirestoreDispatchRecoveryTest {
 

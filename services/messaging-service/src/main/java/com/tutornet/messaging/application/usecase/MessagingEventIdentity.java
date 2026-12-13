@@ -13,6 +13,10 @@ public final class MessagingEventIdentity {
     private MessagingEventIdentity() {}
 
     public static UUID messageSentId(Conversation conversation, ChatMessage message) {
-        return UUID.nameUUIDFromBytes((conversation.id() + ":" + message.id()).getBytes(StandardCharsets.UTF_8));
+        return messageSentId(conversation.id(), message.id());
+    }
+
+    public static UUID messageSentId(UUID conversationId, UUID messageId) {
+        return UUID.nameUUIDFromBytes((conversationId + ":" + messageId).getBytes(StandardCharsets.UTF_8));
     }
 }

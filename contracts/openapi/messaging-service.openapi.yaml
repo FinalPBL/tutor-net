@@ -9,11 +9,14 @@ paths:
   /api/v1/conversations/{conversationId}/messages:
     post:
       operationId: sendConversationMessage
-      summary: Submit a message to a conversation
+      summary: Submit a message to a conversation (HTTP compatibility writer)
       description: >-
-        The caller supplies a stable messageId for retries. Reusing it with the same text returns the original
-        message with 200; reusing it with different text returns 409. Message text is stored in Firestore and is
-        not returned by this endpoint or included in integration events.
+        This retained HTTP operation serves existing non-browser clients; browser clients use an authenticated
+        Firebase SDK transaction and receive messages with Firestore listeners. The caller supplies a stable
+        messageId for retries. Reusing it with the same text returns the original message with 200; reusing it
+        with different text returns 409. Message text is stored in Firestore and is not returned by this endpoint
+        or included in integration events. Server recovery reconciles direct client messages missing a dispatch
+        document into the PostgreSQL outbox.
       security:
         - bearerAuth: []
       parameters:

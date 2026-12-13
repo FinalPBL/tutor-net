@@ -37,11 +37,13 @@ sequence, 2PC, or an exactly-once claim without an explicit service design.
 
 ## Messaging service Firestore dispatch
 
-Firestore and PostgreSQL are separate stores and do not participate in one transaction. For chat
-messages, a Firestore transaction writes the message and a `PENDING` dispatch record together. The
-dispatch ID is derived deterministically from the conversation ID and client message ID. Repeating
-the same ID and immutable message content returns the existing message; changing content for that ID
-is a conflict.
+Firestore and PostgreSQL are separate stores and do not participate in one transaction. The retained HTTP
+writer uses a Firestore transaction to write a message and `PENDING` dispatch record together. Browser clients
+write an authenticated member message and room sequence through the Rules-validated Firebase transaction;
+they cannot create dispatch/outbox documents, so a direct client message may initially have no dispatch record.
+The recovery worker scans those messages, stops at sequence gaps, and creates the deterministic dispatch/outbox
+handoff. The dispatch ID is derived from conversation ID and client message ID. Repeating the same ID and
+immutable content is idempotent; changing content for that ID is a conflict.
 
 The recovery worker claims pending records with a token and lease, then enqueues an IDs-only event in
 the PostgreSQL outbox. It marks the Firestore dispatch `OUTBOXED` only after the PostgreSQL enqueue
