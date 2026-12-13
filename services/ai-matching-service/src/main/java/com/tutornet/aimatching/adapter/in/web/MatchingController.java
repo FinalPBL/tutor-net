@@ -1,6 +1,6 @@
 package com.tutornet.aimatching.adapter.in.web;
 
-import com.tutornet.aimatching.application.MatchingService;
+import com.tutornet.aimatching.application.port.in.MatchingRecommendations;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -17,9 +17,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/ai/matching")
 public class MatchingController {
-    private final MatchingService service;
+    private final MatchingRecommendations service;
 
-    public MatchingController(MatchingService service) {
+    public MatchingController(MatchingRecommendations service) {
         this.service = service;
     }
 
