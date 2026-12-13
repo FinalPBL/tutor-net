@@ -9,8 +9,10 @@ import {
   getDoc,
   getFirestore,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { assertSafeLocalUpstreamFixture } from './scripts/local-upstream-emulator-guard.js';
 
@@ -125,10 +127,27 @@ test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
     }, reject);
   });
 
-  await assert.rejects(
-    setDoc(messageRef, { senderId: learnerId, text: 'direct client write', sentAt: serverTimestamp() }),
-    /PERMISSION_DENIED|permission/i,
-  );
+  const roomRef = doc(db, 'conversations', conversation.id);
+  const directMessageId = randomUUID();
+  const directMessageRef = doc(db, 'conversations', conversation.id, 'messages', directMessageId);
+  const directSequence = await runTransaction(db, async (transaction) => {
+    const room = await transaction.get(roomRef);
+    assert.equal(room.exists(), true, 'authorized member must read the conversation');
+    const nextSequence = room.data().conversationSequence + 1;
+    transaction.update(roomRef, { conversationSequence: nextSequence, lastMessageId: directMessageId });
+    transaction.set(directMessageRef, {
+      senderId: learnerId,
+      text: 'authorized direct client write',
+      sentAt: serverTimestamp(),
+      sequence: nextSequence,
+    });
+    return nextSequence;
+  });
+  const directMessage = await getDoc(directMessageRef);
+  assert.equal(directMessage.exists(), true, 'authorized member direct message must persist');
+  assert.equal(directMessage.data().senderId, learnerId);
+  assert.equal(directMessage.data().sequence, directSequence);
+
   const readRef = doc(db, 'conversations', conversation.id, 'reads', learnerId);
   await setDoc(readRef, { lastReadAt: serverTimestamp() });
   const persistedRead = await getDoc(readRef);
@@ -142,11 +161,27 @@ test('real local Messaging upstream flow', { skip: !enabled }, async (t) => {
   const strangerJwt = required('LOCAL_E2E_STRANGER_JWT');
   await signOut(auth);
   await signInWithCustomToken(auth, (await chatToken(messagingUrl, strangerJwt)).token);
-  await assert.rejects(getDoc(messageRef), /PERMISSION_DENIED|permission/i);
+  const strangerId = auth.currentUser?.uid;
+  assert.ok(strangerId && strangerId !== learnerId && strangerId !== tutorId,
+    'stranger token must represent a non-member');
+  await assert.rejects(getDoc(directMessageRef), /PERMISSION_DENIED|permission/i);
   await assert.rejects(
     setDoc(readRef, { lastReadAt: serverTimestamp() }),
     /PERMISSION_DENIED|permission/i,
   );
+  const strangerMessageId = randomUUID();
+  const strangerBatch = writeBatch(db);
+  strangerBatch.update(roomRef, {
+    conversationSequence: directSequence + 1,
+    lastMessageId: strangerMessageId,
+  });
+  strangerBatch.set(doc(db, 'conversations', conversation.id, 'messages', strangerMessageId), {
+    senderId: strangerId,
+    text: 'unauthorized direct client write',
+    sentAt: serverTimestamp(),
+    sequence: directSequence + 1,
+  });
+  await assert.rejects(strangerBatch.commit(), /PERMISSION_DENIED|permission/i);
 });
 
 async function chatToken(messagingUrl, jwt) {
