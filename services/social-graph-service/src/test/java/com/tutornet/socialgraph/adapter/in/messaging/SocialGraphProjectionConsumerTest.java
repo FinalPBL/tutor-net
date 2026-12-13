@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -31,7 +33,7 @@ class SocialGraphProjectionConsumerTest {
     private ApplySocialGraphProjectionPort projection;
 
     @Test
-    void processesEnvelopeInsideInboxDeduplicationBoundary() throws Exception {
+    void completesProjectionBeforeRecordingInboxCompletion() throws Exception {
         doAnswer(invocation -> {
                     Runnable action = invocation.getArgument(2);
                     action.run();
@@ -46,7 +48,24 @@ class SocialGraphProjectionConsumerTest {
 
         consumer.consume(event);
 
-        verify(projection).apply(EVENT_ID, "social-graph.follow.created.v1", FOLLOWER, FOLLOWED);
+        var calls = inOrder(projection, inbox);
+        calls.verify(projection).apply(EVENT_ID, "social-graph.follow.created.v1", FOLLOWER, FOLLOWED);
+        calls.verify(inbox).executeOnce(eq("social-graph-neo4j-projection-v1"), eq(EVENT_ID), any(Runnable.class));
+    }
+
+    @Test
+    void doesNotRecordInboxCompletionWhenProjectionFails() {
+        doThrow(new IllegalStateException("Neo4j unavailable"))
+                .when(projection)
+                .apply(EVENT_ID, "social-graph.follow.created.v1", FOLLOWER, FOLLOWED);
+        var consumer = new SocialGraphProjectionConsumer(new ObjectMapper(), inbox, projection);
+        String event = """
+                {"eventId":"%s","eventType":"social-graph.follow.created.v1","eventVersion":1,"payload":{"followerUserId":"%s","followedUserId":"%s"}}
+                """
+                .formatted(EVENT_ID, FOLLOWER, FOLLOWED);
+
+        assertThatThrownBy(() -> consumer.consume(event)).isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(inbox);
     }
 
     @ParameterizedTest

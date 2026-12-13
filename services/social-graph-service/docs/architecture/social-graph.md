@@ -20,9 +20,19 @@ and its authoritative Connection query supports the Social Graph portion of FR-1
 - Kafka and Outbox are enabled for the service. Neo4j is off by default and enables Inbox by default
   when enabled. Set `NEO4J_PROJECTION_ENABLED=true`, `NEO4J_HTTP_ENDPOINT`, `NEO4J_DATABASE`,
   `NEO4J_USERNAME` and `NEO4J_PASSWORD` to opt in. Before enabling the consumer, create the
-  Neo4j constraint `CREATE CONSTRAINT social_graph_user_id IF NOT EXISTS FOR (u:User) REQUIRE u.userId IS UNIQUE`.
-  Projection replay of the same event ID is
-  deduplicated. Rebuild and reconciliation for out-of-order distinct events remain open.
+  Neo4j constraints
+  `CREATE CONSTRAINT social_graph_user_id IF NOT EXISTS FOR (u:User) REQUIRE u.userId IS UNIQUE`
+  and
+  `CREATE CONSTRAINT social_graph_projection_fence_key IF NOT EXISTS FOR (f:SocialGraphProjectionFence) REQUIRE f.edgeKey IS UNIQUE`.
+  PostgreSQL stores the authoritative existence state and monotonic revision for each projected
+  edge; the forward migration seeds active legacy relationships at revision 1. Projection reads
+  that state in one short query without taking the command pair lock, then sends it to Neo4j after
+  releasing the PostgreSQL connection. A unique per-edge `SocialGraphProjectionFence` serializes
+  Neo4j writes and retains the latest revision after relationship deletion, so delayed or retried
+  older writes cannot restore stale edges. Kafka v1 envelopes remain unchanged. The Inbox record
+  is written only after projection succeeds; failed or ambiguous writes can be retried safely,
+  and exhausted Kafka retries go to the configured dead-letter topic. A full rebuild or repair of
+  edges with no subsequent event remains open.
 
 [OpenAPI](../../../../contracts/openapi/social-graph-service-v1.yaml) ·
 [Kafka contract](../../../../contracts/events/social-graph-events-v1.md)
