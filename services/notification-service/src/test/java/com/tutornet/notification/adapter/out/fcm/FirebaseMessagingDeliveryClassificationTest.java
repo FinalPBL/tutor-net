@@ -36,8 +36,15 @@ class FirebaseMessagingDeliveryClassificationTest {
     @Test
     void onlyExplicitUnregisteredDetailsAreTokenSpecific() {
         ProblemDetail response = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
-        response.setProperty("error", java.util.Map.of("details", List.of(java.util.Map.of(
-                "@type", "type.googleapis.com/google.firebase.fcm.v1.FcmError", "errorCode", "UNREGISTERED"))));
+        response.setProperty(
+                "error",
+                java.util.Map.of(
+                        "details",
+                        List.of(java.util.Map.of(
+                                "@type",
+                                "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                                "errorCode",
+                                "UNREGISTERED"))));
         var stale = FirebaseMessagingDelivery.classify(new RemoteServiceException(HttpStatus.NOT_FOUND, response));
         assertThat(stale).isInstanceOf(FcmPermanentDeliveryFailure.class);
         assertThat(((FcmPermanentDeliveryFailure) stale).tokenSpecific()).isTrue();
@@ -54,10 +61,13 @@ class FirebaseMessagingDeliveryClassificationTest {
         var stale = registration(UUID.randomUUID(), UUID.randomUUID(), "stale");
         var healthy = registration(UUID.randomUUID(), UUID.randomUUID(), "healthy");
         java.util.ArrayList<PushTokenStore.TokenRegistration> attempted = new java.util.ArrayList<>();
-        FirebaseMessagingDelivery.deliverTokens(List.of(stale, healthy), device -> {
-            attempted.add(device);
-            if (device.equals(stale)) throw new FcmPermanentDeliveryFailure("unregistered", true);
-        }, store);
+        FirebaseMessagingDelivery.deliverTokens(
+                List.of(stale, healthy),
+                device -> {
+                    attempted.add(device);
+                    if (device.equals(stale)) throw new FcmPermanentDeliveryFailure("unregistered", true);
+                },
+                store);
         assertThat(attempted).containsExactly(stale, healthy);
         verify(store).removeIfCurrent(stale);
         verify(store, never()).removeIfCurrent(healthy);
@@ -76,9 +86,12 @@ class FirebaseMessagingDeliveryClassificationTest {
         when(store.removeIfCurrent(stale)).thenAnswer(invocation -> currentRegistrations.remove("shared-token", stale));
 
         assertThat(deliveryOwner).isNotEqualTo(currentOwner);
-        FirebaseMessagingDelivery.deliverTokens(List.of(stale), device -> {
-            throw new FcmPermanentDeliveryFailure("unregistered", true);
-        }, store);
+        FirebaseMessagingDelivery.deliverTokens(
+                List.of(stale),
+                device -> {
+                    throw new FcmPermanentDeliveryFailure("unregistered", true);
+                },
+                store);
 
         assertThat(currentRegistrations).containsEntry("shared-token", current);
         verify(store).removeIfCurrent(stale);
@@ -89,9 +102,13 @@ class FirebaseMessagingDeliveryClassificationTest {
         var store = mock(PushTokenStore.class);
         var first = registration(UUID.randomUUID(), UUID.randomUUID(), "first");
         var second = registration(UUID.randomUUID(), UUID.randomUUID(), "second");
-        assertThatThrownBy(() -> FirebaseMessagingDelivery.deliverTokens(List.of(first, second), device -> {
-            throw new FcmPermanentDeliveryFailure("request rejected");
-        }, store)).isInstanceOf(FcmPermanentDeliveryFailure.class);
+        assertThatThrownBy(() -> FirebaseMessagingDelivery.deliverTokens(
+                        List.of(first, second),
+                        device -> {
+                            throw new FcmPermanentDeliveryFailure("request rejected");
+                        },
+                        store))
+                .isInstanceOf(FcmPermanentDeliveryFailure.class);
         verifyNoInteractions(store);
     }
 

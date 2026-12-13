@@ -16,8 +16,7 @@ import org.springframework.context.annotation.Import;
 
 class NotificationServiceWiringTest {
 
-    private final ApplicationContextRunner context = new ApplicationContextRunner()
-            .withUserConfiguration(Config.class);
+    private final ApplicationContextRunner context = new ApplicationContextRunner().withUserConfiguration(Config.class);
 
     @Test
     void springSelectsThePushAwareNotificationServiceConstructor() {
@@ -41,7 +40,8 @@ class NotificationServiceWiringTest {
                     return false;
                 }
 
-                public List<com.tutornet.notification.domain.Notification> findByRecipient(UUID userId, int page, int size) {
+                public List<com.tutornet.notification.domain.Notification> findByRecipient(
+                        UUID userId, int page, int size) {
                     return List.of();
                 }
 

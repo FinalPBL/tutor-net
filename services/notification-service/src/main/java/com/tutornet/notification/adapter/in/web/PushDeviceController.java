@@ -1,6 +1,7 @@
 package com.tutornet.notification.adapter.in.web;
 
 import com.tutornet.notification.application.port.out.PushTokenStore;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
@@ -13,13 +14,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/notifications/devices")
 public class PushDeviceController {
-    public record RegisterDevice(@NotBlank String token,
+    public record RegisterDevice(
+            @NotBlank String token,
             @NotBlank @Pattern(regexp = "ANDROID|IOS|WEB") String platform) {}
+
     public record DeviceResponse(UUID id) {}
 
     private final PushTokenStore devices;
@@ -33,13 +35,14 @@ public class PushDeviceController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public DeviceResponse register(@Valid @RequestBody RegisterDevice request) {
-        return new DeviceResponse(devices.register(currentUser.id(), request.token(), request.platform(), Instant.now()));
+        return new DeviceResponse(
+                devices.register(currentUser.id(), request.token(), request.platform(), Instant.now()));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void remove(@PathVariable UUID id) {
-        if (!devices.remove(currentUser.id(), id)) throw new org.springframework.web.server.ResponseStatusException(
-                HttpStatus.NOT_FOUND, "Device not found");
+        if (!devices.remove(currentUser.id(), id))
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND, "Device not found");
     }
 }
