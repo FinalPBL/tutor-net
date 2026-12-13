@@ -12,14 +12,23 @@ const tutor = '22222222-2222-2222-2222-222222222222';
 const stranger = '33333333-3333-3333-3333-333333333333';
 const room = 'conversations/c1';
 
-test('dispatch recovery has a collection-group status index', () => {
+test('dispatch recovery has a collection-group status field override', () => {
   const indexes = JSON.parse(readFileSync(new URL('./firestore.indexes.json', import.meta.url), 'utf8'));
   assert.deepEqual(
     indexes.indexes.filter((index) => index.collectionGroup === 'dispatches'),
+    [],
+  );
+  assert.deepEqual(
+    indexes.fieldOverrides.filter((override) =>
+      override.collectionGroup === 'dispatches' && override.fieldPath === 'status'),
     [{
       collectionGroup: 'dispatches',
-      queryScope: 'COLLECTION_GROUP',
-      fields: [{ fieldPath: 'status', order: 'ASCENDING' }],
+      fieldPath: 'status',
+      indexes: [
+        { order: 'ASCENDING', queryScope: 'COLLECTION' },
+        { order: 'DESCENDING', queryScope: 'COLLECTION' },
+        { order: 'ASCENDING', queryScope: 'COLLECTION_GROUP' },
+      ],
     }],
   );
 });
