@@ -33,6 +33,7 @@ EVIDENCE_PATH = SCRIPT_DIR / "examples" / "evidence.v1.json"
 MODEL_OUTPUT_SCHEMA_PATH = SCRIPT_DIR / "schemas" / "completion-output.v1.schema.json"
 MODEL_OUTPUT_SCHEMA_SHA256 = "26928860fbc03882d604a9d91aba0fda0c509c7a57ccee0636fea2a24ae4a996"
 COMPLETION_TRAILER = b" [end of text]\n\n\n"
+WINDOWS_COMPLETION_TRAILER = COMPLETION_TRAILER.replace(b"\n", b"\r\n")
 
 
 def build_prompt(evidence: Any) -> str:
@@ -223,7 +224,8 @@ def candidate_or_fallback_with_diagnostic(stdout: bytes, returncode: int, eviden
     if output_limit_exceeded or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), "OUTPUT_LIMIT_EXCEEDED"
     try:
-        candidate = smoke.parse_json_bytes(_completion_payload(stdout))
+        payload, _ = _split_completion_trailer(stdout)
+        candidate = smoke.parse_json_bytes(payload)
     except smoke.ContractError as exc:
         return smoke.build_fallback(evidence, language="vi", reason="INVALID_OUTPUT"), _diagnostic_code(exc)
     try:
@@ -259,24 +261,23 @@ def _sanitized_invocation(command: list[str]) -> list[str]:
     return safe
 
 
-def _completion_payload(stdout: bytes) -> bytes:
-    """Remove only llama-completion's source-confirmed non-JSON end marker."""
-    return stdout[:-len(COMPLETION_TRAILER)] if stdout.endswith(COMPLETION_TRAILER) else stdout
+def _split_completion_trailer(stdout: bytes) -> tuple[bytes, str]:
+    """Remove at most one exact llama-completion end marker."""
+    if stdout.endswith(COMPLETION_TRAILER):
+        return stdout[:-len(COMPLETION_TRAILER)], "EXACT_LF"
+    if stdout.endswith(WINDOWS_COMPLETION_TRAILER):
+        return stdout[:-len(WINDOWS_COMPLETION_TRAILER)], "CRLF"
+    return stdout, "NONE"
 
 
 def _stdout_structure(stdout: bytes, over_limit: bool) -> dict[str, Any] | None:
     if over_limit or not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         return None
-    payload = _completion_payload(stdout)
+    payload, trailer = _split_completion_trailer(stdout)
     bom = payload.startswith(b"\xef\xbb\xbf")
     prefix = payload.lstrip(b" \t\r\n")
     if prefix.startswith(b"\xef\xbb\xbf"):
         prefix = prefix[3:].lstrip(b" \t\r\n")
-    trailer = "NONE"
-    if len(payload) != len(stdout):
-        trailer = "EXACT_LF"
-    elif stdout.endswith(COMPLETION_TRAILER.replace(b"\n", b"\r\n")):
-        trailer = "CRLF"
     return {
         "utf8BomAtStart": bom,
         "prefixClass": "EMPTY" if not prefix else "OBJECT" if prefix.startswith(b"{") else "ARRAY" if prefix.startswith(b"[") else "OTHER",

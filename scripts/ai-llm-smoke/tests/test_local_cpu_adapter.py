@@ -61,8 +61,27 @@ class LocalCpuAdapterTests(unittest.TestCase):
         candidate = json.dumps(VALID_RESULT, separators=(",", ":")).encode()
         accepted = adapter.candidate_or_fallback(candidate + b" [end of text]\n\n\n", 0, EVIDENCE)
         self.assertEqual(accepted, VALID_RESULT)
-        malformed = adapter.candidate_or_fallback(candidate + b" [end of text]\n", 0, EVIDENCE)
-        self.assertEqual(malformed["fallback"]["reason"], "INVALID_OUTPUT")
+        windows_trailer = b" [end of text]\r\n\r\n\r\n"
+        accepted, code = adapter.candidate_or_fallback_with_diagnostic(candidate + windows_trailer, 0, EVIDENCE)
+        self.assertEqual(accepted, VALID_RESULT)
+        self.assertIsNone(code)
+        for suffix in (b" [end of text]\n", b" [end of text]\r\n\n\r\n",
+                       windows_trailer * 2, windows_trailer + b"extra"):
+            with self.subTest(suffix=suffix):
+                malformed = adapter.candidate_or_fallback(candidate + suffix, 0, EVIDENCE)
+                self.assertEqual(malformed["fallback"]["reason"], "INVALID_OUTPUT")
+
+    def test_windows_framed_payload_still_requires_schema_and_grounding(self):
+        trailer = b" [end of text]\r\n\r\n\r\n"
+        for field, value, expected_code in (
+            ("schemaVersion", "unknown", "SCHEMA_MISMATCH"),
+            ("claims", [{**VALID_RESULT["claims"][0], "value": "science"}], "GROUNDING_MISMATCH"),
+        ):
+            with self.subTest(field=field):
+                candidate = json.dumps({**VALID_RESULT, field: value}).encode()
+                rejected, code = adapter.candidate_or_fallback_with_diagnostic(candidate + trailer, 0, EVIDENCE)
+                self.assertEqual(code, expected_code)
+                self.assertEqual(rejected["fallback"]["reason"], "INVALID_OUTPUT")
 
     def test_generation_schema_only_allows_fixed_synthetic_fixture_values(self):
         schema = json.loads((SCRIPT_DIR / "schemas" / "completion-output.v1.schema.json").read_text(encoding="utf-8"))
@@ -205,14 +224,14 @@ class LocalCpuAdapterTests(unittest.TestCase):
             (b" \t\xef\xbb\xbf" + candidate, False, "OBJECT", "NONE", True),
             (b" \t\r\n" + candidate, False, "OBJECT", "NONE", False),
             (b"private-marker " + candidate, False, "OTHER", "NONE", True),
-            (candidate + adapter.COMPLETION_TRAILER.replace(b"\n", b"\r\n"), False, "OBJECT", "CRLF", True),
+            (candidate + b" [end of text]\r\n\r\n\r\n", False, "OBJECT", "CRLF", False),
         )
         for raw, bom, prefix, trailer, fallback in cases:
             with self.subTest(prefix=prefix, trailer=trailer, bom=bom):
                 structure = adapter._stdout_structure(raw, False)
                 self.assertEqual(structure, {
                     "utf8BomAtStart": bom, "prefixClass": prefix, "trailerClass": trailer,
-                    "payloadBytes": len(raw) - (len(adapter.COMPLETION_TRAILER) if trailer == "EXACT_LF" else 0),
+                    "payloadBytes": len(candidate) if trailer != "NONE" else len(raw),
                 })
                 result = adapter.candidate_or_fallback(raw, 0, EVIDENCE)
                 self.assertEqual(result["fallback"]["used"], fallback)
