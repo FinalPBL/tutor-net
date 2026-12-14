@@ -1,3 +1,6 @@
+// The test renderer uses the classic JSX runtime.
+// eslint-disable-next-line no-unused-vars
+import React from 'react'
 import { POST_HEADER_TOKENS } from '@/shared/ui/cardHeaderTokens'
 import { Avatar } from '@/shared/ui/atoms/Avatar'
 import { SaveButton } from '@/shared/ui/atoms/SaveButton'

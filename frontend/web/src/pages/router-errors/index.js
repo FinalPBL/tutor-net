@@ -1,1 +1,1 @@
-export { NotFoundPage, RouterErrorPage } from '@/pages/router-errors/ui/RouterErrorPages'
+export { NotFoundPage, OpportunityRouteErrorPage, RouterErrorPage } from '@/pages/router-errors/ui/RouterErrorPages'

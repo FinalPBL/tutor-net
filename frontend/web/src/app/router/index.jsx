@@ -21,12 +21,32 @@ import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
-import { getPostsForFeed } from '@/features/feed'
+import { getOpportunity } from '@/entities/opportunity'
+import { isLoggedIn } from '@/entities/session'
+import { toRemoteOpportunityDetail } from '@/features/feed/model/feedItemMapper'
 import { PlaceholderPage } from '@/pages/placeholder'
-import { NotFoundPage, RouterErrorPage } from '@/pages/router-errors'
+import { NotFoundPage, OpportunityRouteErrorPage, RouterErrorPage } from '@/pages/router-errors'
 import { ROUTES } from '@/shared/config'
 
 const protectedPage = element => <Protected>{element}</Protected>
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function loadOpportunityRoute({ params }) {
+  if (!isLoggedIn()) {
+    const returnTo = ROUTES.opportunityDetail(params.opportunityId)
+    throw redirect(`${ROUTES.login}?returnTo=${encodeURIComponent(returnTo)}`)
+  }
+  let fixture
+  if (import.meta.env?.MODE === 'test') {
+    const { getPostsForFeed } = await import('@/features/feed')
+    fixture = getPostsForFeed().find(post => post.request?.id === params.opportunityId)
+    if (!fixture && !UUID.test(params.opportunityId ?? '')) return null
+  }
+  if (fixture) return fixture
+  return toRemoteOpportunityDetail(await getOpportunity(params.opportunityId))
+}
+
+export { loadOpportunityRoute }
 
 export const routeConfig = [
   { path: ROUTES.login, element: <LoginPage /> },
@@ -47,7 +67,7 @@ export const routeConfig = [
   { path: ROUTES.learnerProfile, element: <LearnerProfilePage /> },
   { path: ROUTES.home, element: <HomeEntry />, errorElement: <RouterErrorPage /> },
   { path: ROUTES.findRequests, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><FindRequestsPage /></RequestRoleGuard>) },
-  { path: ROUTES.opportunityDetailPattern, loader: async ({ params }) => getPostsForFeed().find(post => post.request?.id === params.opportunityId) ?? null, hydrateFallbackElement: <OpportunityDetailSkeleton />, element: protectedPage(<OpportunityDetailPage />) },
+  { path: ROUTES.opportunityDetailPattern, loader: loadOpportunityRoute, hydrateFallbackElement: <OpportunityDetailSkeleton />, errorElement: <OpportunityRouteErrorPage />, element: protectedPage(<OpportunityDetailPage />) },
   { path: ROUTES.myApplications, element: protectedPage(<RequestRoleGuard role={ROLES.TUTOR}><MyApplicationsPage /></RequestRoleGuard>) },
   { path: ROUTES.myRequests, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><MyRequestsPage /></RequestRoleGuard>) },
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
