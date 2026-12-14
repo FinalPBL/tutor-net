@@ -107,10 +107,13 @@ has no REST controller or Gateway route.
   --executable <llama-completion.exe> --model <gguf> --port <port>` using the T14 pins.
   Set `ASSISTANT_QUESTION_PARSER_ENABLED=true` and `ASSISTANT_LOCAL_QWEN_PORT` to the
   loopback port on the same host. The worker only passes allowlisted English and
-  Vietnamese delivery-mode phrases to the model. It requires a typed mode and exact
-  evidence from the phrase. Other questions, unavailable inference, and unsupported
+  Vietnamese delivery-mode phrases and the owner-verified opportunity's delivery
+  mode to the model. It requires a typed preference and exact evidence from both
+  inputs. Java checks the returned opportunity mode and rechecks narrowing.
+  Other questions, unavailable inference, and unsupported
   constraints require clarification. The local path sends no identity, opportunity IDs,
-  credentials, or external requests.
+  credentials, or external requests. Run the worker and Matching service from the
+  same revision so their internal request and response fields agree.
 - **Standalone ephemeral criteria:** `CRITERIA` mode validates `{subjectId, gradeId,
   deliveryMode}`, performs no Marketplace read or persistence write, and queries Search
   with shared eligibility/ranking.

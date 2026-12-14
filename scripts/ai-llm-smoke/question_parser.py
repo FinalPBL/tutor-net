@@ -14,44 +14,53 @@ import smoke
 MAX_REQUEST_BYTES = 6_100
 EVIDENCE_MODES = {"online": "ONLINE", "offline": "OFFLINE",
                   "in person": "OFFLINE", "trực tuyến": "ONLINE", "trực tiếp": "OFFLINE"}
+OPPORTUNITY_MODES = ("ONLINE", "OFFLINE", "BOTH")
+OPPORTUNITY_EVIDENCE = "opportunity.deliveryMode"
 QUESTION = re.compile(r"(?:prefer |can we meet |học |ưu tiên )?"
                       r"(online|offline|in person|trực tuyến|trực tiếp)[?.]?")
 OUTPUT_SCHEMA = json.dumps({
     "type": "object",
-    "required": ["deliveryMode", "evidence"],
+    "required": ["deliveryMode", "evidence", "opportunityMode", "opportunityEvidence"],
     "additionalProperties": False,
     "properties": {
         "deliveryMode": {"enum": ["ONLINE", "OFFLINE"]},
         "evidence": {"enum": list(EVIDENCE_MODES)},
+        "opportunityMode": {"enum": OPPORTUNITY_MODES},
+        "opportunityEvidence": {"const": OPPORTUNITY_EVIDENCE},
     },
 })
 
 
-def parse_request(body: bytes) -> tuple[str, str]:
+def parse_request(body: bytes) -> tuple[str, str, str]:
     data = smoke.parse_json_bytes(body)
-    if not isinstance(data, dict) or set(data) != {"question"} or not isinstance(data["question"], str):
+    if (not isinstance(data, dict) or set(data) != {"question", "opportunityMode"}
+            or not isinstance(data["question"], str) or data["opportunityMode"] not in OPPORTUNITY_MODES):
         raise ValueError("invalid parser request")
     phrase = data["question"].strip().lower()
     match = QUESTION.fullmatch(phrase)
-    if match is None:
+    opportunity_mode = data["opportunityMode"]
+    if match is None or opportunity_mode not in ("BOTH", EVIDENCE_MODES[match.group(1)]):
         raise ValueError("unsupported question")
-    return phrase, match.group(1)
+    return phrase, match.group(1), opportunity_mode
 
 
-def validate_completion(stdout: bytes, evidence: str) -> str:
+def validate_completion(stdout: bytes, evidence: str, opportunity_mode: str) -> str:
     payload, _ = runtime._split_completion_trailer(stdout)
     result = smoke.parse_json_bytes(payload)
     expected_mode = EVIDENCE_MODES[evidence]
-    if result != {"deliveryMode": expected_mode, "evidence": evidence}:
+    if result != {"deliveryMode": expected_mode, "evidence": evidence, "opportunityMode": opportunity_mode,
+                  "opportunityEvidence": OPPORTUNITY_EVIDENCE}:
         raise ValueError("ungrounded delivery mode")
     return expected_mode
 
 
-def ask_model(executable: Path, model: Path, phrase: str, evidence: str) -> str:
+def ask_model(executable: Path, model: Path, phrase: str, evidence: str, opportunity_mode: str) -> str:
     prompt = ("Extract only the delivery mode from the question. Copy the exact mode phrase "
               "as evidence. Use ONLINE for online or trực tuyến, and OFFLINE for offline, "
-              "in person or trực tiếp. Return only JSON with deliveryMode and evidence.\n"
-              + json.dumps({"question": phrase}, ensure_ascii=False))
+              "in person or trực tiếp. Copy opportunityMode and the opportunityEvidence reference "
+              "from the supplied opportunity fact. Return only JSON.\n"
+              + json.dumps({"question": phrase, "opportunityMode": opportunity_mode,
+                            "opportunityEvidence": OPPORTUNITY_EVIDENCE}, ensure_ascii=False))
     with tempfile.TemporaryDirectory(prefix="tutornet-question-") as directory:
         prompt_path = Path(directory) / "prompt.txt"
         prompt_path.write_text(prompt, encoding="utf-8")
@@ -60,7 +69,7 @@ def ask_model(executable: Path, model: Path, phrase: str, evidence: str) -> str:
                                              executable.parent, timeout_seconds=18)
         if report["failureCode"] is not None:
             raise ValueError("local inference failed")
-        return validate_completion(report["stdout"], evidence)
+        return validate_completion(report["stdout"], evidence, opportunity_mode)
 
 
 def main() -> None:
@@ -105,16 +114,16 @@ def main() -> None:
                 body = self.rfile.read(length)
                 if len(body) != length:
                     raise ValueError("incomplete request")
-                phrase, evidence = parse_request(body)
+                phrase, evidence, opportunity_mode = parse_request(body)
             except (OSError, ValueError):
                 self.send_error(422)
                 return
             try:
-                mode = ask_model(executable, model, phrase, evidence)
+                mode = ask_model(executable, model, phrase, evidence, opportunity_mode)
             except (OSError, ValueError):
                 self.send_error(503)
                 return
-            payload = json.dumps({"deliveryMode": mode}).encode()
+            payload = json.dumps({"deliveryMode": mode, "opportunityMode": opportunity_mode}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(payload)))
