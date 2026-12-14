@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tutornet.invalid/explanation.v1.schema.json",
+  "title": "TutorNET structured explanation smoke output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "language", "extraction", "claims", "fallback"],
+  "properties": {
+    "schemaVersion": {"const": "tutornet.ai-llm-explanation.v1"},
+    "language": {"enum": ["vi", "en"]},
+    "extraction": {"$ref": "extraction.v1.schema.json"},
+    "claims": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "value", "evidenceRefs"],
+        "properties": {
+          "code": {"enum": ["SUBJECT", "GRADE", "DELIVERY_MODE"]},
+          "value": {"type": "string", "minLength": 1, "maxLength": 120},
+          "evidenceRefs": {"$ref": "#/$defs/referenceList"}
+        }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["used", "reason", "generator"],
+      "properties": {
+        "used": {"type": "boolean"},
+        "reason": {"enum": [null, "INVALID_OUTPUT", "PROVIDER_UNAVAILABLE", "DEADLINE_EXCEEDED"]},
+        "generator": {"enum": [null, "deterministic-v1"]}
+      },
+      "allOf": [
+        {"if": {"properties": {"used": {"const": true}}, "required": ["used"]}, "then": {"properties": {"reason": {"enum": ["INVALID_OUTPUT", "PROVIDER_UNAVAILABLE", "DEADLINE_EXCEEDED"]}, "generator": {"const": "deterministic-v1"}}}},
+        {"if": {"properties": {"used": {"const": false}}, "required": ["used"]}, "then": {"properties": {"reason": {"const": null}, "generator": {"const": null}}}}
+      ]
+    }
+  }
+}

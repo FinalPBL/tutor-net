@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.tutornet.invalid/extraction.v1.schema.json",
+  "title": "TutorNET typed extraction smoke output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "subjects", "grades", "deliveryModes", "evidenceRefs"],
+  "properties": {
+    "schemaVersion": {"const": "tutornet.ai-llm-extraction.v1"},
+    "subjects": {"$ref": "#/$defs/valueList"},
+    "grades": {"$ref": "#/$defs/valueList"},
+    "deliveryModes": {"$ref": "#/$defs/valueList"},
+    "evidenceRefs": {"$ref": "#/$defs/referenceList"}
+  },
+  "$defs": {
+    "valueList": {"type": "array", "maxItems": 40, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 120}},
+    "referenceList": {"type": "array", "maxItems": 40, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 80}}
+  }
+}

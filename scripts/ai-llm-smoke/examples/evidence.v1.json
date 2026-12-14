@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "tutornet.ai-llm-evidence.v1",
+  "dataset": "tutornet.synthetic.v1",
+  "evidence": [
+    {"id": "e1", "field": "subject", "value": "mathematics", "source": "opportunity", "revision": "a1b2c3d", "provenanceTrust": "UNVERIFIED_SYNTHETIC"},
+    {"id": "e2", "field": "grade", "value": "8", "source": "opportunity", "revision": "a1b2c3d", "provenanceTrust": "UNVERIFIED_SYNTHETIC"},
+    {"id": "e3", "field": "deliveryMode", "value": "online", "source": "opportunity", "revision": "a1b2c3d", "provenanceTrust": "UNVERIFIED_SYNTHETIC"}
+  ]
+}
