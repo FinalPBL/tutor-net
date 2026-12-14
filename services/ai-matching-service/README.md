@@ -66,13 +66,14 @@ offset pagination has no frozen cross-page snapshot, so partial or malformed
 coverage returns HTTP 503 before eligibility or ranking. A complete empty
 page is a valid no-match result. Observed sources do not verify freshness.
 
-The service calls the model only when the eligible set can be represented by
-two to sixteen bios. A missing or invalid model
-response keeps the baseline order. A verified permutation adds model positions
-to the existing rank keys and `e5Revision` to `sourceRevisions`. Following
-priority, when available, precedes the E5 position. The model cannot change
-eligibility, and the loopback worker returns only the pinned revision and
-candidate ordinals.
+The model ranks two to one hundred eligible public bios from that complete
+page. The loopback worker runs bounded batches through the real E5 graph and
+combines the cosine scores before applying the caller's result limit. It
+compares scores at six decimal places and returns only the pinned revision and
+groups of tied candidate ordinals. Following and tutor ID break semantic ties.
+A verified result adds model positions to `rankKey` and `e5Revision` to
+`sourceRevisions`. If the configured model cannot rank the full eligible
+pool, the baseline remains available and reports `E5_RANKING_UNAVAILABLE`.
 
 ## Internal Assistant read-only slice (local candidate, no public route)
 

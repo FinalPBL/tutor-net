@@ -51,9 +51,11 @@ public class MatchingService implements MatchingRecommendations {
         List<MatchingCandidate> eligible =
                 MatchingEvaluator.filterEligible(criteria, toCandidates(page.path("items")));
         Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
-        Optional<ModelOrder> modelOrder = eligible.size() < 2 || eligible.size() > 16
-                ? Optional.empty()
-                : inputs.modelOrderForOwner(opportunity, eligibleBios(page.path("items"), eligible));
+        boolean modelRequested = eligible.size() >= 2 && inputs.modelRankingEnabledForOwner(opportunity);
+        Optional<ModelOrder> modelOrder = modelRequested
+                ? inputs.modelOrderForOwner(opportunity, eligibleBios(page.path("items"), eligible))
+                : Optional.empty();
+        if (modelRequested && modelOrder.isEmpty()) unavailable.add("E5_RANKING_UNAVAILABLE");
         List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
                 criteria, eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
         List<Map<String, Object>> items =

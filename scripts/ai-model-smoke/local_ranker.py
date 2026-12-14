@@ -6,12 +6,15 @@ import argparse
 import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from itertools import groupby
 from pathlib import Path
 
 from graph_ranking import build_graph, OwnerCandidate, T13RankingAdapter, load_e5_encoder, rank_owner_candidates
-from smoke import SmokeError, normalize_e5_text
+from ranking import MAX_RANK_CANDIDATES
+from smoke import EXPECTED_REVISION, SmokeError, normalize_e5_text
 
-MAX_REQUEST_BYTES = 132_096
+MAX_CANDIDATES = 100
+MAX_REQUEST_BYTES = 805_000
 
 
 def _unique_fields(pairs):
@@ -31,7 +34,7 @@ def parse_request(body: bytes) -> dict:
         }:
             raise ValueError("invalid fields")
         passages = request["passages"]
-        if not isinstance(passages, list) or not 2 <= len(passages) <= 16:
+        if not isinstance(passages, list) or not 2 <= len(passages) <= MAX_CANDIDATES:
             raise ValueError("invalid candidate count")
         for key, limit in (("query", 255), ("subject", 120), ("grade", 120)):
             if len(request[key]) > limit:
@@ -46,16 +49,40 @@ def parse_request(body: bytes) -> dict:
 
 
 class _EligibleFacts:
-    def __init__(self, data: dict) -> None:
+    def __init__(self, data: dict, start: int) -> None:
         self.data = data
+        self.start = start
 
     def fetch_candidates(self, tenant_id, actor_id, source_id, *, limit):
+        end = self.start + min(limit, MAX_RANK_CANDIDATES)
         return [
             {"candidate_id": f"{position:02}", "owner_id": actor_id, "source_id": source_id,
              "eligible": True, "passage": passage, "subject": self.data["subject"],
              "grade": self.data["grade"], "delivery_mode": self.data["deliveryMode"]}
-            for position, passage in enumerate(self.data["passages"][:limit])
+            for position, passage in enumerate(self.data["passages"][self.start:end], self.start)
         ]
+
+
+def rank_complete_page(data: dict, ranker: T13RankingAdapter) -> dict:
+    scores = []
+    count = len(data["passages"])
+    for start in range(0, count, MAX_RANK_CANDIDATES):
+        snapshot = build_graph().start(
+            {"actor_type": "learner", "source_id": "matching-request", "query": data["query"]},
+            context={"tenant_id": "local", "actor_id": "verified-matching",
+                     "run_id": "matching-request", "adapter": _EligibleFacts(data, start),
+                     "ranker": ranker, "explainer": None},
+            thread_id="matching-request",
+        )
+        receipt = snapshot.get("score_receipt", {})
+        if receipt.get("engine") != "t13-owner-ranking" or receipt.get("revision") != EXPECTED_REVISION:
+            raise ValueError("model ranking unavailable")
+        scores.extend((int(row["candidate_id"]), round(row["score"], 6)) for row in snapshot["scores"])
+    if len(scores) != count or {position for position, _ in scores} != set(range(count)):
+        raise ValueError("incomplete model scores")
+    scores.sort(key=lambda row: (-row[1], row[0]))
+    groups = [[position for position, _ in group] for _, group in groupby(scores, key=lambda row: row[1])]
+    return {"revision": EXPECTED_REVISION, "groups": groups}
 
 
 def main() -> None:
@@ -82,6 +109,8 @@ def main() -> None:
                 return
             if (self.headers.get_all("Host") != [f"127.0.0.1:{args.port}"]
                     or self.headers.get("Origin") is not None
+                    or self.headers.get("Authorization") is not None
+                    or self.headers.get("Cookie") is not None
                     or self.headers.get_content_type() != "application/json"):
                 self.send_error(403)
                 return
@@ -100,19 +129,7 @@ def main() -> None:
                 self.send_error(400)
                 return
             try:
-                snapshot = build_graph().start(
-                    {"actor_type": "learner", "source_id": "matching-request", "query": data["query"]},
-                    context={"tenant_id": "local", "actor_id": "verified-matching",
-                             "run_id": "matching-request", "adapter": _EligibleFacts(data),
-                             "ranker": ranker, "explainer": None},
-                    thread_id="matching-request",
-                )
-                receipt = snapshot.get("score_receipt", {})
-                if receipt.get("engine") != "t13-owner-ranking":
-                    self.send_error(503)
-                    return
-                payload = json.dumps({"revision": receipt["revision"],
-                                      "order": [int(item) for item in snapshot["ranked_candidate_ids"]]}).encode()
+                payload = json.dumps(rank_complete_page(data, ranker)).encode()
             except Exception:
                 self.send_error(503)
                 return

@@ -3,6 +3,7 @@ package com.tutornet.aimatching.domain;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +13,19 @@ class MatchingEvaluatorTest {
     private static final String TUTOR_A = "10000000-0000-0000-0000-000000000001";
     private static final String TUTOR_B = "10000000-0000-0000-0000-000000000002";
     private static final String TUTOR_Z = "10000000-0000-0000-0000-000000000003";
+
+    @Test
+    void followsTiesOnlyAfterComparingSemanticPositions() {
+        MatchingCriteria criteria = new MatchingCriteria("math", "1", DeliveryMode.ONLINE);
+        var candidates = List.of(candidate(TUTOR_A, "math", "1", "ONLINE"),
+                candidate(TUTOR_Z, "math", "1", "ONLINE"), candidate(TUTOR_B, "math", "1", "ONLINE"));
+        var matches = MatchingEvaluator.rankAndLimit(criteria, candidates,
+                Optional.of(Set.of(UUID.fromString(TUTOR_B))),
+                Map.of(TUTOR_A, 1, TUTOR_B, 1, TUTOR_Z, 0), 3);
+        assertThat(matches).extracting(EligibleMatch::tutorId).containsExactly(TUTOR_Z, TUTOR_B, TUTOR_A);
+        assertThat(matches.get(0).rankKey()).containsExactly(
+                "subject-grade", "delivery-mode", "e5-position-00", "secondary-signal", "priority-1", TUTOR_Z);
+    }
 
     @Test
     void deliveryModeAllowsNarrowingOnlyAndRejectsLooseningOrIncompatibleModes() {

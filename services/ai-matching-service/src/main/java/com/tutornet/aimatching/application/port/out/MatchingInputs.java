@@ -13,6 +13,10 @@ public interface MatchingInputs {
 
     Optional<Set<UUID>> followingForOwner(JsonNode opportunity);
 
+    default boolean modelRankingEnabledForOwner(JsonNode opportunity) {
+        return false;
+    }
+
     default Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
         return Optional.empty();
     }

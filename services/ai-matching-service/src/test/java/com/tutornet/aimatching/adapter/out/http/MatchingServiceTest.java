@@ -80,7 +80,7 @@ class MatchingServiceTest {
                         org.springframework.test.json.JsonCompareMode.STRICT))
                 .andRespond(withSuccess(
                         """
-                        {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","order":[1,0]}
+                        {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","groups":[[1],[0]]}
                         """, MediaType.APPLICATION_JSON));
         var result = service.recommend(OPPORTUNITY, 1);
         assertThat(tutorIds(result)).containsExactly(TUTOR_B);
@@ -103,11 +103,35 @@ class MatchingServiceTest {
         expectModelInputs(LEARNER);
         server.expect(requestTo(MODEL)).andRespond(withSuccess(
                 """
-                {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","order":[1,1]}
+                {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","groups":[[1],[1]]}
                 """, MediaType.APPLICATION_JSON));
         var result = service.recommend(OPPORTUNITY, 10);
         assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
         assertThat(result.get("sourceRevisions")).isEqualTo(Map.of("observedSources", "marketplace,search"));
+        assertThat(result.get("unavailableReasons"))
+                .isEqualTo(List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE", "E5_RANKING_UNAVAILABLE"));
+        server.verify();
+    }
+
+    @Test
+    void ranksBeyondFirstSixteenEligibleTutorsBeforeApplyingLimit() {
+        configure(8765);
+        String[] tutors = new String[17];
+        for (int index = 0; index < tutors.length; index++) {
+            String id = "10000000-0000-0000-0000-%012d".formatted(index);
+            tutors[index] = tutor(id, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Example tutor\",\"modes\"");
+        }
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(searchPage(tutors), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(MODEL)).andRespond(withSuccess(
+                """
+                {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98",
+                 "groups":[[16],[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]]}
+                """, MediaType.APPLICATION_JSON));
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 1))).containsExactly("10000000-0000-0000-0000-000000000016");
         server.verify();
     }
 
