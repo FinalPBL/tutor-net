@@ -141,9 +141,14 @@ public class HttpMatchingInputs implements MatchingInputs {
     }
 
     @Override
+    public boolean modelRankingEnabledForOwner(JsonNode opportunity) {
+        return properties.localE5Port() != 0 && isOpportunityOwner(opportunity);
+    }
+
+    @Override
     public Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
-        if (properties.localE5Port() == 0 || !isOpportunityOwner(opportunity) || eligibleBios.size() < 2
-                || eligibleBios.size() > 16) {
+        if (!modelRankingEnabledForOwner(opportunity) || eligibleBios.size() < 2
+                || eligibleBios.size() > SEARCH_PAGE_SIZE) {
             return Optional.empty();
         }
         String title = opportunity.path("title").asText("").strip();
@@ -168,14 +173,20 @@ public class HttpMatchingInputs implements MatchingInputs {
                     });
             if (result == null || !result.isObject() || result.size() != 2
                     || !E5_REVISION.equals(text(result, "revision"))) return Optional.empty();
-            JsonNode order = result.path("order");
-            if (!order.isArray() || order.size() != ids.size()) return Optional.empty();
+            JsonNode groups = result.path("groups");
+            if (!groups.isArray() || groups.isEmpty() || groups.size() > ids.size()) return Optional.empty();
             Map<String, Integer> positions = new HashMap<>();
-            for (int position = 0; position < order.size(); position++) {
-                JsonNode ordinal = order.get(position);
-                if (!ordinal.isInt() || ordinal.asInt() < 0 || ordinal.asInt() >= ids.size()
-                        || positions.putIfAbsent(ids.get(ordinal.asInt()), position) != null) return Optional.empty();
+            for (int position = 0; position < groups.size(); position++) {
+                JsonNode group = groups.get(position);
+                if (!group.isArray() || group.isEmpty() || group.size() > ids.size() - positions.size()) {
+                    return Optional.empty();
+                }
+                for (JsonNode ordinal : group) {
+                    if (!ordinal.isInt() || ordinal.asInt() < 0 || ordinal.asInt() >= ids.size()
+                            || positions.putIfAbsent(ids.get(ordinal.asInt()), position) != null) return Optional.empty();
+                }
             }
+            if (positions.size() != ids.size()) return Optional.empty();
             return Optional.of(new ModelOrder(Map.copyOf(positions), E5_REVISION));
         } catch (RuntimeException unavailable) {
             return Optional.empty();

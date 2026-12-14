@@ -47,8 +47,8 @@ public final class MatchingEvaluator {
         Set<UUID> followingIds = safeFollowing.orElseGet(Set::of);
         List<MatchingCandidate> sorted = new ArrayList<>(eligibleCandidates);
         sorted.sort(Comparator.<MatchingCandidate, Integer>comparing(
-                        candidate -> followed(candidate.tutorId(), followingIds) ? 0 : 1)
-                .thenComparingInt(candidate -> modelPositions.getOrDefault(candidate.tutorId(), Integer.MAX_VALUE))
+                        candidate -> modelPositions.getOrDefault(candidate.tutorId(), Integer.MAX_VALUE))
+                .thenComparingInt(candidate -> followed(candidate.tutorId(), followingIds) ? 0 : 1)
                 .thenComparing(MatchingCandidate::tutorId));
         List<MatchingReason> sharedReasons = reasons(criteria);
         List<EligibleMatch> matches = new ArrayList<>(Math.min(limit, sorted.size()));
@@ -56,12 +56,12 @@ public final class MatchingEvaluator {
         for (int i = 0; i < count; i++) {
             String tutorId = sorted.get(i).tutorId();
             List<String> rankKey = new ArrayList<>(List.of("subject-grade", "delivery-mode"));
+            if (modelPositions.containsKey(tutorId)) {
+                rankKey.add(String.format(Locale.ROOT, "e5-position-%02d", modelPositions.get(tutorId)));
+            }
             if (safeFollowing.isPresent()) {
                 rankKey.add("secondary-signal");
                 rankKey.add(followed(tutorId, followingIds) ? "priority-0" : "priority-1");
-            }
-            if (modelPositions.containsKey(tutorId)) {
-                rankKey.add(String.format(Locale.ROOT, "e5-position-%02d", modelPositions.get(tutorId)));
             }
             rankKey.add(tutorId);
             matches.add(new EligibleMatch(tutorId, "ELIGIBLE", sharedReasons, rankKey));

@@ -78,7 +78,10 @@ components:
             $ref: '#/components/schemas/MatchRecommendation'
         unavailableReasons:
           type: array
-          description: Explicitly unavailable owner data; never interpreted as a negative match.
+          description: >-
+            Unavailable owner data or ranking signals. E5_RANKING_UNAVAILABLE means
+            configured semantic ranking could not score the complete eligible pool and
+            the response uses deterministic ordering. Eligibility is evaluated in both cases.
           items:
             type: string
     MatchRecommendation:
@@ -110,4 +113,6 @@ components:
           minItems: 1
           items:
             type: string
-          description: Ordered, non-weighted tie-break keys used for deterministic sorting.
+          description: >-
+            Ordered ranking keys. When present, the semantic position precedes
+            secondary priority and the tutor ID tie-break.
