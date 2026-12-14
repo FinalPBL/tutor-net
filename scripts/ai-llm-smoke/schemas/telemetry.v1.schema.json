@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tutornet.ai-llm-telemetry.v1",
+  "title": "Privacy-minimized LLM contract smoke telemetry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "outcome", "fallbackUsed", "inputBytes", "outputBytes", "inputTokens", "outputTokens", "providerCostMicros"],
+  "properties": {
+    "schemaVersion": {"const": "tutornet.ai-llm-telemetry.v1"},
+    "outcome": {"enum": ["VALIDATED", "FALLBACK"]},
+    "fallbackUsed": {"type": "boolean"},
+    "inputBytes": {"type": "integer", "minimum": 0, "maximum": 65536},
+    "outputBytes": {"type": "integer", "minimum": 0, "maximum": 65536},
+    "inputTokens": {"type": ["integer", "null"], "minimum": 0},
+    "outputTokens": {"type": ["integer", "null"], "minimum": 0},
+    "providerCostMicros": {"type": ["integer", "null"], "minimum": 0}
+  },
+  "allOf": [
+    {"if": {"properties": {"outcome": {"const": "VALIDATED"}}, "required": ["outcome"]}, "then": {"properties": {"fallbackUsed": {"const": false}}}},
+    {"if": {"properties": {"outcome": {"const": "FALLBACK"}}, "required": ["outcome"]}, "then": {"properties": {"fallbackUsed": {"const": true}}}}
+  ]
+}

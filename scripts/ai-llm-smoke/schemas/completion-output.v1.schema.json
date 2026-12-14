@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fixed synthetic T14 completion output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "language", "extraction", "claims", "fallback"],
+  "properties": {
+    "schemaVersion": {"const": "tutornet.ai-llm-explanation.v1"},
+    "language": {"const": "vi"},
+    "extraction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "subjects", "grades", "deliveryModes", "evidenceRefs"],
+      "properties": {
+        "schemaVersion": {"const": "tutornet.ai-llm-extraction.v1"},
+        "subjects": {"type": "array", "prefixItems": [{"const": "mathematics"}], "minItems": 1, "maxItems": 1},
+        "grades": {"type": "array", "prefixItems": [{"const": "8"}], "minItems": 1, "maxItems": 1},
+        "deliveryModes": {"type": "array", "prefixItems": [{"const": "online"}], "minItems": 1, "maxItems": 1},
+        "evidenceRefs": {"type": "array", "prefixItems": [{"const": "e1"}, {"const": "e2"}, {"const": "e3"}], "minItems": 3, "maxItems": 3}
+      }
+    },
+    "claims": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["code", "value", "evidenceRefs"],
+          "properties": {"code": {"const": "SUBJECT"}, "value": {"const": "mathematics"}, "evidenceRefs": {"type": "array", "prefixItems": [{"const": "e1"}], "minItems": 1, "maxItems": 1}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["code", "value", "evidenceRefs"],
+          "properties": {"code": {"const": "GRADE"}, "value": {"const": "8"}, "evidenceRefs": {"type": "array", "prefixItems": [{"const": "e2"}], "minItems": 1, "maxItems": 1}}
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["code", "value", "evidenceRefs"],
+          "properties": {"code": {"const": "DELIVERY_MODE"}, "value": {"const": "online"}, "evidenceRefs": {"type": "array", "prefixItems": [{"const": "e3"}], "minItems": 1, "maxItems": 1}}
+        }
+      ],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["used", "reason", "generator"],
+      "properties": {"used": {"const": false}, "reason": {"const": null}, "generator": {"const": null}}
+    }
+  }
+}

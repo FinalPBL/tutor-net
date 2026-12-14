@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "tutornet.ai-llm-explanation.v1",
+  "language": "vi",
+  "extraction": {
+    "schemaVersion": "tutornet.ai-llm-extraction.v1",
+    "subjects": ["mathematics"],
+    "grades": ["8"],
+    "deliveryModes": ["online"],
+    "evidenceRefs": ["e1", "e2", "e3"]
+  },
+  "claims": [
+    {"code": "SUBJECT", "value": "mathematics", "evidenceRefs": ["e1"]},
+    {"code": "GRADE", "value": "8", "evidenceRefs": ["e2"]},
+    {"code": "DELIVERY_MODE", "value": "online", "evidenceRefs": ["e3"]}
+  ],
+  "fallback": {"used": false, "reason": null, "generator": null}
+}
