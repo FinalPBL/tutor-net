@@ -1,0 +1,56 @@
+# Never send local dependencies or generated output to the build daemon.
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+dist-ssr/
+**/dist-ssr/
+coverage/
+**/coverage/
+
+# Build context contains only production inputs; test and documentation assets
+# are not read by the multi-stage Dockerfile.
+tests/
+**/tests/
+e2e/
+**/e2e/
+scripts/
+**/scripts/
+docs/
+**/docs/
+test-results/
+**/test-results/
+
+# Keep environment/configuration material out of every image build context.
+.env*
+**/.env*
+*.pem
+**/*.pem
+*.key
+**/*.key
+*.crt
+**/*.crt
+*.p12
+**/*.p12
+*.pfx
+**/*.pfx
+credentials*
+**/credentials*
+secrets*/
+**/secrets*/
+
+# Repository and local-tool metadata.
+.git/
+**/.git/
+.serena/
+**/.serena/
+.vscode/
+**/.vscode/
+.idea/
+**/.idea/
+*.log
+**/*.log
+*.local
+**/*.local
+docker-compose*.yml
+**/docker-compose*.yml
