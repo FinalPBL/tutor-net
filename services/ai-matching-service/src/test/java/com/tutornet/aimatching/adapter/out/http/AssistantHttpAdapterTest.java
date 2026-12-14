@@ -286,6 +286,7 @@ class AssistantHttpAdapterTest {
     @ValueSource(
             strings = {
                 "{\"items\":[]}",
+                "{\"items\":[],\"page\":0,\"size\":20,\"hasNext\":false}",
                 "{\"items\":[],\"page\":0,\"size\":100,\"hasNext\":\"false\"}",
                 "{\"items\":[],\"page\":0,\"size\":100,\"hasNext\":false} {}"
             })
@@ -300,6 +301,22 @@ class AssistantHttpAdapterTest {
         assertThat(result.outcome()).isEqualTo(AssistantOutcome.UNAVAILABLE);
         assertThat(result.statusCode()).isEqualTo(503);
         assertThat(result.unavailableReasons()).containsExactly("SEARCH_UNAVAILABLE");
+        server.verify();
+    }
+
+    @Test
+    void duplicateTutorIdFailsClosedBeforeReturningRecommendations() {
+        String tutor = tutor(TUTOR_A, "ONLINE", "1");
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
+                        + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(withSuccess(searchPage(false, tutor, tutor), MediaType.APPLICATION_JSON));
+
+        AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
+                AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
+
+        assertThat(result.outcome()).isEqualTo(AssistantOutcome.UNAVAILABLE);
+        assertThat(result.unavailableReasons()).containsExactly("SEARCH_UNAVAILABLE");
+        assertThat(result.items()).isEmpty();
         server.verify();
     }
 

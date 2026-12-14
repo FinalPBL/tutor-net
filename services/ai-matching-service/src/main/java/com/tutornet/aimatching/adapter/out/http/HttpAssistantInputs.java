@@ -30,16 +30,17 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class HttpAssistantInputs implements AssistantMatchingInputs {
-    private static final int SEARCH_PAGE_SIZE = 100;
     private static final int MAX_OPPORTUNITY_BYTES = 65_536;
     private static final int MAX_LIST_BYTES = 262_144;
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
     private final RestClient client;
@@ -213,7 +214,7 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                 .path("/api/v1/search/tutors")
                 .queryParam("subjectId", criteria.subjectId())
                 .queryParam("gradeId", criteria.gradeId())
-                .queryParam("size", SEARCH_PAGE_SIZE)
+                .queryParam("size", SearchCandidatePage.SIZE)
                 .queryParam("sort", "id");
         if (criteria.deliveryMode() != DeliveryMode.BOTH) {
             uri.queryParam("mode", criteria.deliveryMode().name());
@@ -233,22 +234,13 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                         if (status != 200) {
                             throw new MatchingDependencyUnavailableException("search");
                         }
-                        byte[] bytes = response.getBody().readNBytes(MAX_LIST_BYTES + 1);
-                        if (bytes.length > MAX_LIST_BYTES) {
+                        byte[] bytes = response.getBody().readNBytes(SearchCandidatePage.MAX_RESPONSE_BYTES + 1);
+                        if (bytes.length > SearchCandidatePage.MAX_RESPONSE_BYTES) {
                             throw new MatchingDependencyUnavailableException("search");
                         }
                         return JSON.readTree(bytes);
                     });
-            if (root == null
-                    || !root.isObject()
-                    || !root.path("items").isArray()
-                    || root.path("items").size() > SEARCH_PAGE_SIZE
-                    || !root.path("page").isInt()
-                    || root.path("page").intValue() != 0
-                    || !root.path("size").isInt()
-                    || root.path("size").intValue() < 1
-                    || root.path("size").intValue() > SEARCH_PAGE_SIZE
-                    || !root.path("hasNext").isBoolean()) {
+            if (!SearchCandidatePage.isValidFirstPage(root)) {
                 throw new MatchingDependencyUnavailableException("search");
             }
             List<MatchingCandidate> candidates = toCandidates(root.path("items"));

@@ -6,7 +6,6 @@ import com.tutornet.aimatching.application.port.out.MatchingInputs;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.io.IOException;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,8 +31,6 @@ public class HttpMatchingInputs implements MatchingInputs {
     private static final String E5_REVISION = "fd1525a9fd15316a2d503bf26ab031a61d056e98";
     private static final int MAX_MODEL_RESPONSE_BYTES = 1_024;
     private static final int MAX_OPPORTUNITY_RESPONSE_BYTES = 262_144;
-    private static final int SEARCH_PAGE_SIZE = 100;
-    private static final int MAX_SEARCH_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final JsonMapper STRICT_JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
@@ -77,7 +74,7 @@ public class HttpMatchingInputs implements MatchingInputs {
                         properties.searchBaseUrl() + "/api/v1/search/tutors")
                 .queryParam("subjectId", text(opportunity, "subjectId"))
                 .queryParam("gradeId", text(opportunity, "gradeId"))
-                .queryParam("size", SEARCH_PAGE_SIZE)
+                .queryParam("size", SearchCandidatePage.SIZE)
                 .queryParam("sort", "id");
         String mode = text(opportunity, "teachingMode");
         if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
@@ -90,34 +87,15 @@ public class HttpMatchingInputs implements MatchingInputs {
                         if (response.getStatusCode().value() != 200) {
                             throw new IllegalStateException("Search did not return a page");
                         }
-                        return boundedJson(response, MAX_SEARCH_RESPONSE_BYTES);
+                        return boundedJson(response, SearchCandidatePage.MAX_RESPONSE_BYTES);
                     });
         } catch (RuntimeException failure) {
             throw new MatchingDependencyUnavailableException("search", failure);
         }
-        requireCompleteSearchPage(page);
+        if (!SearchCandidatePage.isValidFirstPage(page) || page.path("hasNext").booleanValue()) {
+            throw new MatchingDependencyUnavailableException("complete search candidate page", null);
+        }
         return page;
-    }
-
-    private static void requireCompleteSearchPage(JsonNode page) {
-        if (page == null || !page.isObject() || !page.path("items").isArray()
-                || !page.path("page").isInt() || page.path("page").intValue() != 0
-                || !page.path("size").isInt() || page.path("size").intValue() != SEARCH_PAGE_SIZE
-                || page.path("items").size() > SEARCH_PAGE_SIZE
-                || !page.path("hasNext").isBoolean() || page.path("hasNext").booleanValue()) {
-            throw incompleteSearchPage();
-        }
-        Set<String> seen = new HashSet<>();
-        for (JsonNode candidate : page.path("items")) {
-            JsonNode id = candidate.path("id");
-            if (!id.isTextual() || canonicalUuid(id.asText()).isEmpty() || !seen.add(id.asText())) {
-                throw incompleteSearchPage();
-            }
-        }
-    }
-
-    private static MatchingDependencyUnavailableException incompleteSearchPage() {
-        return new MatchingDependencyUnavailableException("complete search candidate page", null);
     }
 
     private static JsonNode boundedJson(ClientHttpResponse response, int limit) throws IOException {
@@ -148,7 +126,7 @@ public class HttpMatchingInputs implements MatchingInputs {
     @Override
     public Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
         if (!modelRankingEnabledForOwner(opportunity) || eligibleBios.size() < 2
-                || eligibleBios.size() > SEARCH_PAGE_SIZE) {
+                || eligibleBios.size() > SearchCandidatePage.SIZE) {
             return Optional.empty();
         }
         String title = opportunity.path("title").asText("").strip();
