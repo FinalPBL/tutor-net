@@ -1,0 +1,18 @@
+{
+  "schema": "tutornet.local-e2e.seed.v1",
+  "fixtureId": "v14-ai-matching-local",
+  "accounts": [
+    { "key": "learner", "email": "matching.learner@example.test", "profilePatch": null }
+  ],
+  "opportunities": [],
+  "posts": [],
+  "comments": [],
+  "offers": [],
+  "matching": {
+    "query": "Toán lớp 10 ôn thi đại học",
+    "expectedProfiles": [
+      { "fullName": "Local AI Fixture Mathematics", "bio": "Gia sư Toán THPT chuyên luyện thi đại học và giải tích" },
+      { "fullName": "Local AI Fixture Piano", "bio": "Dạy đàn piano cơ bản cho thiếu nhi cuối tuần" }
+    ]
+  }
+}

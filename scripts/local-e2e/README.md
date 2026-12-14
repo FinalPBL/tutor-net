@@ -45,3 +45,43 @@ Next unsupported workflows remain explicitly blocked: the 12 non-Identity/Profil
 ```
 
 The current plan is intentionally `BLOCKED`, `started=false`, and `routesEnabled=false` until isolated DB credentials/URLs and local JWT configuration are supplied. Skill is the only one with a source-defined local Postgres compose file (`services/skill-service/compose.yaml`, host port 55437); Marketplace and Subscription compose files are placeholders, so no dependencies are invented. This is configuration/preflight evidence, not seeded data or functional E2E.
+
+## Authenticated local AI Matching
+
+The PowerShell 7 runner `run-ai-matching-local.ps1` uses the existing Identity
+register, Mailpit verification and login flow with a dedicated synthetic learner
+in `ai-matching-fixture.json`. It does not start services or enable routes.
+Before executing, bring up the approved isolated Gateway, Identity, Mailpit,
+Marketplace, Search, Matching and pinned local E5 worker. The local Gateway must
+expose the reviewed auth, JWKS, Search, Marketplace create/read/cancel, and
+Matching routes. Set the synthetic learner password in
+`TUTORNET_LOCAL_LEARNER_PASSWORD` and use a dedicated local seed state file.
+
+Prepare the actual Search projection for an isolated synthetic subject and grade.
+The two visible tutors must have the exact names and bios in
+`ai-matching-fixture.json`. Pass their UUIDs in the manifest's expected semantic
+order, Mathematics then Piano, which must differ from tutor-ID order. The
+runner rejects partial pages, extra tutors, and any changed name or bio before
+calling Matching. Disable optional follow priority for this fixture.
+
+```powershell
+$journey = @{
+    SubjectId = $fixtureSubjectId
+    GradeId = $fixtureGradeId
+    ExpectedTutorOrder = $expectedTutorIds
+    StateFile = $isolatedSeedStateFile
+}
+.\scripts\local-e2e\run-ai-matching-local.ps1 @journey
+.\scripts\local-e2e\run-ai-matching-local.ps1 @journey -Execute
+```
+
+The first command checks inputs without making requests or writing seed state.
+The executable path must observe Gateway rejection without a token and then use
+a token issued by real Identity. It creates a synthetic opportunity, reads back
+its owner, checks Matching's pinned E5 revision and ranked positions, and
+cancels the opportunity through Marketplace. It prints only the result status,
+candidate count, revision and cancellation state. The synthetic account remains
+owned by the existing local seed fixture. Add `-ReuseSeed` on later runs with
+the same verified learner and owned seed state. That option still requires a
+fresh login through Identity. No Qwen or browser acceptance is
+inferred from this API run.
