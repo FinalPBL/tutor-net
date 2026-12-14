@@ -125,3 +125,19 @@ After admission of a separate real-runtime slot, run from the repository root us
 ~~~
 
 This explicit selector reuses the admitted E5 encoder and checks both approved synthetic query variants against a fixed negative-first baseline. It emits aggregate similarities and synthetic IDs only. It stays out of default unittest discovery, and its result does not establish production owner authorization.
+
+## Local E5 ranking through LangGraph
+
+From an environment with the pinned T13 runtime and LangGraph 1.2.8, use the
+selector with the already admitted artifact directory:
+
+```powershell
+python -B scripts/ai-model-smoke/graph_ranking.py --artifact-dir $artifacts
+```
+
+The graph checks scope and eligibility before loading the existing E5 encoder.
+The synthetic selector exits successfully only when it observes E5 scoring and
+ranks the positive passage first. Without an artifact directory it reports
+`UNCONFIGURED`. An admission failure reports `FALLBACK` and a stable error code.
+The receipt excludes passages, queries, owner identifiers, paths, and vectors.
+The run stops at the review boundary and reports Qwen inference as `NOT_RUN`.
