@@ -2,6 +2,7 @@ package com.tutornet.aimatching.application;
 
 import com.tutornet.aimatching.application.port.in.MatchingRecommendations;
 import com.tutornet.aimatching.application.port.out.MatchingInputs;
+import com.tutornet.aimatching.application.port.out.MatchingInputs.ModelOrder;
 import com.tutornet.aimatching.domain.EligibleMatch;
 import com.tutornet.aimatching.domain.MatchingCandidate;
 import com.tutornet.aimatching.domain.MatchingCriteria;
@@ -14,6 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
@@ -31,7 +33,7 @@ public class MatchingService implements MatchingRecommendations {
         String status = text(opportunity, "status");
         List<String> unavailable = new ArrayList<>();
         if (!"OPEN".equals(status)) {
-            return response(List.of(), unavailable, "marketplace");
+            return response(List.of(), unavailable, "marketplace", Optional.empty());
         }
         if (opportunity.path("timePreferences").isMissingNode()
                 || opportunity.path("timePreferences").isEmpty()) {
@@ -45,16 +47,34 @@ public class MatchingService implements MatchingRecommendations {
         Optional<MatchingCriteria> criteria = MatchingCriteria.tryParse(
                 text(opportunity, "subjectId"), text(opportunity, "gradeId"), text(opportunity, "teachingMode"));
         if (criteria.isEmpty()) {
-            return response(List.of(), unavailable, "marketplace,search");
+            return response(List.of(), unavailable, "marketplace,search", Optional.empty());
         }
 
         List<MatchingCandidate> eligible =
                 MatchingEvaluator.filterEligible(criteria.get(), toCandidates(page.path("items")));
         Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
-        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(criteria.get(), eligible, following, limit);
+        JsonNode hasNext = page.path("hasNext");
+        Optional<ModelOrder> modelOrder = !hasNext.isBoolean() || hasNext.asBoolean()
+                || eligible.size() < 2 || eligible.size() > 16
+                ? Optional.empty()
+                : inputs.modelOrderForOwner(opportunity, eligibleBios(page.path("items"), eligible));
+        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
+                criteria.get(), eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
         List<Map<String, Object>> items =
                 ranked.stream().map(MatchingService::toItem).toList();
-        return response(items, unavailable, "marketplace,search");
+        return response(items, unavailable, "marketplace,search", modelOrder);
+    }
+
+    private static Map<String, String> eligibleBios(JsonNode items, List<MatchingCandidate> eligible) {
+        Set<String> ids = eligible.stream().map(MatchingCandidate::tutorId).collect(Collectors.toSet());
+        Map<String, String> bios = new LinkedHashMap<>();
+        for (JsonNode item : items) {
+            String id = text(item, "id");
+            if (!ids.contains(id)) continue;
+            JsonNode bio = item.path("profile").path("bio");
+            if (!bio.isTextual() || bios.putIfAbsent(id, bio.asText().strip()) != null) return Map.of();
+        }
+        return bios.size() == eligible.size() ? bios : Map.of();
     }
 
     private static List<MatchingCandidate> toCandidates(JsonNode items) {
@@ -96,11 +116,13 @@ public class MatchingService implements MatchingRecommendations {
     }
 
     private static Map<String, Object> response(
-            List<Map<String, Object>> items, List<String> unavailable, String sources) {
+            List<Map<String, Object>> items, List<String> unavailable, String sources, Optional<ModelOrder> modelOrder) {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("contractVersion", "ai-matching-v1");
         response.put("eligibilityPolicyVersion", "eligibility-v1");
-        response.put("sourceRevisions", Map.of("observedSources", sources));
+        response.put("sourceRevisions", modelOrder
+                .map(order -> Map.of("observedSources", sources, "e5Revision", order.revision()))
+                .orElseGet(() -> Map.of("observedSources", sources)));
         response.put("items", items);
         response.put("unavailableReasons", unavailable);
         return response;

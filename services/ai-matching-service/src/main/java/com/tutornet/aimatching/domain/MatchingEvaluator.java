@@ -3,6 +3,8 @@ package com.tutornet.aimatching.domain;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -29,6 +31,15 @@ public final class MatchingEvaluator {
             List<MatchingCandidate> eligibleCandidates,
             Optional<Set<UUID>> following,
             int limit) {
+        return rankAndLimit(criteria, eligibleCandidates, following, Map.of(), limit);
+    }
+
+    public static List<EligibleMatch> rankAndLimit(
+            MatchingCriteria criteria,
+            List<MatchingCandidate> eligibleCandidates,
+            Optional<Set<UUID>> following,
+            Map<String, Integer> modelPositions,
+            int limit) {
         if (criteria == null || eligibleCandidates == null || eligibleCandidates.isEmpty() || limit <= 0) {
             return List.of();
         }
@@ -37,20 +48,22 @@ public final class MatchingEvaluator {
         List<MatchingCandidate> sorted = new ArrayList<>(eligibleCandidates);
         sorted.sort(Comparator.<MatchingCandidate, Integer>comparing(
                         candidate -> followed(candidate.tutorId(), followingIds) ? 0 : 1)
+                .thenComparingInt(candidate -> modelPositions.getOrDefault(candidate.tutorId(), Integer.MAX_VALUE))
                 .thenComparing(MatchingCandidate::tutorId));
         List<MatchingReason> sharedReasons = reasons(criteria);
         List<EligibleMatch> matches = new ArrayList<>(Math.min(limit, sorted.size()));
         int count = Math.min(limit, sorted.size());
         for (int i = 0; i < count; i++) {
             String tutorId = sorted.get(i).tutorId();
-            List<String> rankKey = safeFollowing.isPresent()
-                    ? List.of(
-                            "subject-grade",
-                            "delivery-mode",
-                            "secondary-signal",
-                            followed(tutorId, followingIds) ? "priority-0" : "priority-1",
-                            tutorId)
-                    : List.of("subject-grade", "delivery-mode", tutorId);
+            List<String> rankKey = new ArrayList<>(List.of("subject-grade", "delivery-mode"));
+            if (safeFollowing.isPresent()) {
+                rankKey.add("secondary-signal");
+                rankKey.add(followed(tutorId, followingIds) ? "priority-0" : "priority-1");
+            }
+            if (modelPositions.containsKey(tutorId)) {
+                rankKey.add(String.format(Locale.ROOT, "e5-position-%02d", modelPositions.get(tutorId)));
+            }
+            rankKey.add(tutorId);
             matches.add(new EligibleMatch(tutorId, "ELIGIBLE", sharedReasons, rankKey));
         }
         return List.copyOf(matches);

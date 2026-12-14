@@ -1,5 +1,6 @@
 package com.tutornet.aimatching.application.port.out;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -11,4 +12,10 @@ public interface MatchingInputs {
     JsonNode tutors(JsonNode opportunity);
 
     Optional<Set<UUID>> followingForOwner(JsonNode opportunity);
+
+    default Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
+        return Optional.empty();
+    }
+
+    record ModelOrder(Map<String, Integer> positions, String revision) {}
 }
