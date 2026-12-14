@@ -128,6 +128,7 @@ class MatchingServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "{\"items\":[]}",
+        "{\"page\":0,\"size\":20,\"hasNext\":false,\"items\":[]}",
         "{\"page\":1,\"size\":100,\"hasNext\":false,\"items\":[]}",
         "{\"page\":0,\"size\":100,\"hasNext\":\"false\",\"items\":[]}"
     })

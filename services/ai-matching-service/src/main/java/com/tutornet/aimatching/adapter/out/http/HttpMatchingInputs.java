@@ -102,9 +102,8 @@ public class HttpMatchingInputs implements MatchingInputs {
     private static void requireCompleteSearchPage(JsonNode page) {
         if (page == null || !page.isObject() || !page.path("items").isArray()
                 || !page.path("page").isInt() || page.path("page").intValue() != 0
-                || !page.path("size").isInt() || page.path("size").intValue() < 1
-                || page.path("size").intValue() > SEARCH_PAGE_SIZE
-                || page.path("items").size() > page.path("size").intValue()
+                || !page.path("size").isInt() || page.path("size").intValue() != SEARCH_PAGE_SIZE
+                || page.path("items").size() > SEARCH_PAGE_SIZE
                 || !page.path("hasNext").isBoolean() || page.path("hasNext").booleanValue()) {
             throw incompleteSearchPage();
         }
