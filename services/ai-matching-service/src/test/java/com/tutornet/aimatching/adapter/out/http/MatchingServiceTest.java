@@ -116,11 +116,50 @@ class MatchingServiceTest {
     }
 
     @Test
-    void partialSearchPageKeepsBaselineWithoutInvokingModel() {
+    void refusesPartialSearchPageWithoutInvokingModel() {
         configure(8765);
         expectModelInputs(LEARNER, true);
-        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("complete search candidate page dependency is unavailable");
         server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"items\":[]}",
+        "{\"page\":1,\"size\":100,\"hasNext\":false,\"items\":[]}",
+        "{\"page\":0,\"size\":100,\"hasNext\":\"false\",\"items\":[]}"
+    })
+    void rejectsMissingOrWrongSearchPageMetadata(String page) {
+        expectSearchPage(page);
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("complete search candidate page dependency is unavailable");
+        server.verify();
+    }
+
+    @Test
+    void refusesDuplicateTutorIdsEvenIfOneRowWouldFailEligibility() {
+        expectSearchPage(searchPage(tutor(TUTOR_A, "ONLINE", "1"), tutor(TUTOR_A, "OFFLINE", "1")));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("complete search candidate page dependency is unavailable");
+        server.verify();
+    }
+
+    @Test
+    void completeEmptySearchPageReturnsNoMatches() {
+        expectSearchPage(searchPage());
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).isEmpty();
+        server.verify();
+    }
+
+    private void expectSearchPage(String response) {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
     }
 
     private void expectModelInputs(String owner, boolean hasNext) {
@@ -132,7 +171,7 @@ class MatchingServiceTest {
                         tutor(TUTOR_B, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Algebra tutor\",\"modes\""),
                         tutor(TUTOR_A, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Music tutor\",\"modes\""),
                         tutor(TUTOR_Z, "OFFLINE", "1").replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\""))
-                                .replace("\"items\"", "\"hasNext\":" + hasNext + ",\"items\""),
+                                .replace("\"hasNext\":false", "\"hasNext\":" + hasNext),
                         MediaType.APPLICATION_JSON));
     }
 
@@ -146,15 +185,13 @@ class MatchingServiceTest {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
+                        "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"items\":["
-                                + "{\"id\":\"b\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"1\"]}]},\"profile\":{\"modes\":[\"ONLINE\"]}},"
-                                + "{\"id\":\"a\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"10\"]}]},\"profile\":{\"modes\":[\"ONLINE\"]}},"
-                                + "{\"id\":\"c\",\"skills\":{\"capabilities\":[{\"subjectId\":\"math\",\"gradeIds\":[\"1\"]}]},\"profile\":{\"modes\":[\"OFFLINE\"]}}]}",
+                        searchPage(tutor(TUTOR_B, "ONLINE", "1"), tutor(TUTOR_A, "ONLINE", "10"),
+                                tutor(TUTOR_Z, "OFFLINE", "1")),
                         MediaType.APPLICATION_JSON));
 
         Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
@@ -162,7 +199,7 @@ class MatchingServiceTest {
         assertThat(result.get("items"))
                 .isEqualTo(List.of(Map.of(
                         "tutorId",
-                        "b",
+                        TUTOR_B,
                         "decision",
                         "ELIGIBLE",
                         "reasons",
@@ -179,7 +216,7 @@ class MatchingServiceTest {
                                         "evidence",
                                         "Search profile mode matches the opportunity")),
                         "rankKey",
-                        List.of("subject-grade", "delivery-mode", "b"))));
+                        List.of("subject-grade", "delivery-mode", TUTOR_B))));
         assertThat(result.get("unavailableReasons")).isEqualTo(List.of("FEE_CURRENCY_UNAVAILABLE"));
         server.verify();
     }
@@ -196,18 +233,22 @@ class MatchingServiceTest {
     }
 
     @Test
-    void doesNotMatchWhenOpportunityEligibilityFieldsAreMissing() {
+    void doesNotSearchWhenOpportunityEligibilityFieldsAreMissing() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess("{\"status\":\"OPEN\",\"timePreferences\":{}}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
-                .andRespond(withSuccess(
-                        "{\"items\":[{\"id\":\"a\",\"skills\":{\"capabilities\":[{\"subjectId\":\"\",\"gradeIds\":[\"\"]}]},\"profile\":{\"modes\":[]}}]}",
-                        MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\"}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("marketplace matching criteria dependency is unavailable");
+        server.verify();
+    }
 
-        Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
-
-        assertThat(result.get("items")).isEqualTo(List.of());
-        assertThat(result.get("unavailableReasons")).isEqualTo(List.of("AVAILABILITY_TIMEZONE_UNAVAILABLE"));
+    @Test
+    void refusesMarketplaceResponseForAnotherOpportunity() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER).replace(OPPORTUNITY.toString(), TUTOR_Z), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("marketplace dependency is unavailable");
         server.verify();
     }
 
@@ -393,12 +434,12 @@ class MatchingServiceTest {
     }
 
     private static String opportunity(String owner) {
-        return "{\"status\":\"OPEN\",\"learnerUserId\":\"" + owner
+        return "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\",\"learnerUserId\":\"" + owner
                 + "\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{}}";
     }
 
     private static String searchPage(String... tutors) {
-        return "{\"items\":[" + String.join(",", tutors) + "]}";
+        return "{\"page\":0,\"size\":100,\"hasNext\":false,\"items\":[" + String.join(",", tutors) + "]}";
     }
 
     private static String tutor(String id, String mode, String grade) {

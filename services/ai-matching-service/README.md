@@ -58,9 +58,16 @@ LangGraph environment. Set `MATCHING_LOCAL_E5_PORT` to that port on the Matching
 service in the same network namespace. Port 0, the default, disables model use.
 
 The service sends the opportunity title, eligible public bios and matching
-criteria only for an authenticated learner who owns the open opportunity. It
-does not call the model when Search returns a partial page or the eligible set
-cannot be represented by two to sixteen bios. A missing or invalid model
+criteria only for an authenticated learner who owns the open opportunity. The
+Marketplace response must identify the requested opportunity and supply the
+matching criteria for an open opportunity. Matching requires a complete
+Search page 0 with explicit metadata and unique canonical tutor IDs. Search
+offset pagination has no frozen cross-page snapshot, so partial or malformed
+coverage returns HTTP 503 before eligibility or ranking. A complete empty
+page is a valid no-match result. Observed sources do not verify freshness.
+
+The service calls the model only when the eligible set can be represented by
+two to sixteen bios. A missing or invalid model
 response keeps the baseline order. A verified permutation adds model positions
 to the existing rank keys and `e5Revision` to `sourceRevisions`. Following
 priority, when available, precedes the E5 position. The model cannot change

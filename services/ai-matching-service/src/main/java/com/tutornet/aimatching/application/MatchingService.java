@@ -43,23 +43,19 @@ public class MatchingService implements MatchingRecommendations {
             unavailable.add("FEE_CURRENCY_UNAVAILABLE");
         }
 
+        MatchingCriteria criteria = MatchingCriteria.tryParse(
+                        text(opportunity, "subjectId"), text(opportunity, "gradeId"), text(opportunity, "teachingMode"))
+                .orElseThrow(() -> new MatchingDependencyUnavailableException("marketplace matching criteria", null));
         JsonNode page = inputs.tutors(opportunity);
-        Optional<MatchingCriteria> criteria = MatchingCriteria.tryParse(
-                text(opportunity, "subjectId"), text(opportunity, "gradeId"), text(opportunity, "teachingMode"));
-        if (criteria.isEmpty()) {
-            return response(List.of(), unavailable, "marketplace,search", Optional.empty());
-        }
 
         List<MatchingCandidate> eligible =
-                MatchingEvaluator.filterEligible(criteria.get(), toCandidates(page.path("items")));
+                MatchingEvaluator.filterEligible(criteria, toCandidates(page.path("items")));
         Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
-        JsonNode hasNext = page.path("hasNext");
-        Optional<ModelOrder> modelOrder = !hasNext.isBoolean() || hasNext.asBoolean()
-                || eligible.size() < 2 || eligible.size() > 16
+        Optional<ModelOrder> modelOrder = eligible.size() < 2 || eligible.size() > 16
                 ? Optional.empty()
                 : inputs.modelOrderForOwner(opportunity, eligibleBios(page.path("items"), eligible));
         List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
-                criteria.get(), eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
+                criteria, eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
         List<Map<String, Object>> items =
                 ranked.stream().map(MatchingService::toItem).toList();
         return response(items, unavailable, "marketplace,search", modelOrder);
