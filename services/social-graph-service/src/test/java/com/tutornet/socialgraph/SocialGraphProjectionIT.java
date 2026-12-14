@@ -2,6 +2,7 @@ package com.tutornet.socialgraph;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.socialgraph.adapter.out.graph.Neo4jSocialGraphProjectionAdapter;
 import com.tutornet.socialgraph.application.port.in.ApplySocialGraphProjectionPort;
@@ -51,9 +52,8 @@ import org.testcontainers.utility.DockerImageName;
             "platform.messaging.inbox.enabled=true",
             "platform.messaging.kafka.enabled=true",
             "social-graph.neo4j.enabled=true",
-            "spring.datasource.hikari.maximum-pool-size=1",
+            "spring.datasource.hikari.maximum-pool-size=2",
             "spring.datasource.hikari.minimum-idle=0",
-            "spring.datasource.hikari.connection-timeout=1000",
             "spring.kafka.consumer.group-id=social-graph-projection-it",
             "platform.messaging.outbox.poll-interval=60000"
         })
@@ -119,6 +119,7 @@ class SocialGraphProjectionIT {
         neo4jQuery(
                 "CREATE CONSTRAINT social_graph_projection_fence_key IF NOT EXISTS "
                         + "FOR (f:SocialGraphProjectionFence) REQUIRE f.edgeKey IS UNIQUE");
+        awaitNeo4jConstraints();
     }
 
     @BeforeEach
@@ -169,42 +170,10 @@ class SocialGraphProjectionIT {
     }
 
     private static String neo4jQuery(String statement) throws Exception {
-        String body = JSON.writeValueAsString(Map.of("statement", statement));
-        String credentials = Base64.getEncoder()
-                .encodeToString(("neo4j:" + PASSWORD).getBytes(StandardCharsets.UTF_8));
-        HttpRequest request = HttpRequest.newBuilder(queryUri())
-                .header("Authorization", "Basic " + credentials)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(200);
-        return response.body();
+        return neo4jQuery(statement, Map.of());
     }
 
-    private static URI queryUri() {
-        return URI.create("http://" + neo4j.getHost() + ":" + neo4j.getMappedPort(7474) + "/db/neo4j/query/v2");
-    }
-
-    private int followCount() throws Exception {
-        String body = query("MATCH (a:User {userId: $first})-[r:FOLLOWS]->(b:User {userId: $second}) "
-                + "RETURN count(r) AS count");
-        return JSON.readTree(body).path("data").path(0).path("values").path(0).path(0).asInt(-1);
-    }
-
-    private long fenceRevision() throws Exception {
-        String key = "FOLLOW:" + A + ":" + B;
-        String body = query(
-                "MATCH (f:SocialGraphProjectionFence {edgeKey: $edgeKey}) RETURN f.revision AS revision",
-                Map.of("edgeKey", key));
-        return JSON.readTree(body).path("data").path(0).path("values").path(0).path(0).asLong(-1);
-    }
-
-    private String query(String statement) throws Exception {
-        return query(statement, Map.of());
-    }
-
-    private String query(String statement, Map<String, String> parameters) throws Exception {
+    private static String neo4jQuery(String statement, Map<String, String> parameters) throws Exception {
         String body = JSON.writeValueAsString(Map.of("statement", statement, "parameters", parameters));
         String credentials = Base64.getEncoder()
                 .encodeToString(("neo4j:" + PASSWORD).getBytes(StandardCharsets.UTF_8));
@@ -214,8 +183,67 @@ class SocialGraphProjectionIT {
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.statusCode())
+                .as("Neo4j Query API response body: %s", response.body())
+                .isEqualTo(202);
+        JsonNode errors = JSON.readTree(response.body()).path("errors");
+        assertThat(errors.isMissingNode() || errors.size() == 0)
+                .as("Neo4j query errors: %s", errors)
+                .isTrue();
         return response.body();
+    }
+
+    private static void awaitNeo4jConstraints() throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        int readyConstraints = -1;
+        while (System.nanoTime() < deadline) {
+            String result = neo4jQuery("SHOW CONSTRAINTS YIELD name "
+                    + "WHERE name IN ['social_graph_user_id', 'social_graph_projection_fence_key'] "
+                    + "RETURN count(name) AS ready");
+            readyConstraints = firstResultValues(result).path(0).path(0).asInt(-1);
+            if (readyConstraints == 2) {
+                return;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(readyConstraints)
+                .as("both Neo4j projection constraints become visible before timeout")
+                .isEqualTo(2);
+    }
+
+    private static JsonNode firstResultValues(String responseBody) throws Exception {
+        JsonNode data = JSON.readTree(responseBody).path("data");
+        if (data.isArray()) {
+            data = data.path(0);
+        }
+        return data.path("values");
+    }
+
+    private static URI queryUri() {
+        return URI.create("http://" + neo4j.getHost() + ":" + neo4j.getMappedPort(7474) + "/db/neo4j/query/v2");
+    }
+
+    private int followCount() throws Exception {
+        String body = query("MATCH (a:User {userId: $first})-[r:FOLLOWS]->(b:User {userId: $second}) "
+                        + "RETURN count(r) AS count",
+                Map.of("first", A.toString(), "second", B.toString()));
+        return firstResultValues(body).path(0).path(0).asInt(-1);
+    }
+
+    private long fenceRevision() throws Exception {
+        String key = "FOLLOW:" + A + ":" + B;
+        String body = query(
+                "MATCH (f:SocialGraphProjectionFence {edgeKey: $edgeKey}) RETURN f.revision AS revision",
+                Map.of("edgeKey", key));
+        return firstResultValues(body).path(0).path(0).asLong(-1);
+    }
+
+    private String query(String statement) throws Exception {
+        return query(statement, Map.of());
+    }
+
+    private String query(String statement, Map<String, String> parameters) throws Exception {
+        return neo4jQuery(statement, parameters);
     }
 
     @TestConfiguration(proxyBeanMethods = false)
