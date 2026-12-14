@@ -1,0 +1,11 @@
+{
+  "schema": "tutornet.local-e2e.seed.v1",
+  "fixtureId": "v14-ai-matching-local",
+  "accounts": [
+    { "key": "learner", "email": "matching.learner@example.test", "profilePatch": null }
+  ],
+  "opportunities": [],
+  "posts": [],
+  "comments": [],
+  "offers": []
+}

@@ -28,6 +28,9 @@ function Read-State {
 function Invoke-LocalApi {
     param([string]$Method, [string]$Path, [string]$Token, [object]$Body = $null, [string]$ContentType = 'application/json')
     $request = New-LocalApiRequest -Method $Method -Uri (Join-LocalPath $Path) -Token $Token -Body $Body -ContentType $ContentType
+    $request.MaximumRedirection = 0
+    $request.TimeoutSec = 12
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $request.NoProxy = $true }
     try {
         $response = Invoke-WebRequest @request
         $parsed = $null; if ($response.Content) { try { $parsed=$response.Content | ConvertFrom-Json } catch {} }
@@ -39,10 +42,12 @@ function Invoke-LocalApi {
 }
 
 function Get-MailpitVerificationToken([string]$Email) {
-    $messages = (Invoke-WebRequest -UseBasicParsing -Uri ([uri]::new($MailpitUrl, '/api/v1/messages').AbsoluteUri) -TimeoutSec 10).Content | ConvertFrom-Json
+    $request = @{ UseBasicParsing=$true; TimeoutSec=10; MaximumRedirection=0 }
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $request.NoProxy = $true }
+    $messages = (Invoke-WebRequest @request -Uri ([uri]::new($MailpitUrl, '/api/v1/messages').AbsoluteUri)).Content | ConvertFrom-Json
     foreach ($message in @($messages.messages)) {
         if ($message.To -and ($message.To | ConvertTo-Json -Compress) -notmatch [regex]::Escape($Email)) { continue }
-        $detail = (Invoke-WebRequest -UseBasicParsing -Uri ([uri]::new($MailpitUrl, "/api/v1/message/$($message.ID)").AbsoluteUri) -TimeoutSec 10).Content
+        $detail = (Invoke-WebRequest @request -Uri ([uri]::new($MailpitUrl, "/api/v1/message/$($message.ID)").AbsoluteUri)).Content
         $match = [regex]::Match($detail, '[#?&]token=([A-Za-z0-9_-]+)')
         if ($match.Success) { return $match.Groups[1].Value }
     }
