@@ -7,5 +7,12 @@
   "opportunities": [],
   "posts": [],
   "comments": [],
-  "offers": []
+  "offers": [],
+  "matching": {
+    "query": "Toán lớp 10 ôn thi đại học",
+    "expectedProfiles": [
+      { "fullName": "Local AI Fixture Mathematics", "bio": "Gia sư Toán THPT chuyên luyện thi đại học và giải tích" },
+      { "fullName": "Local AI Fixture Piano", "bio": "Dạy đàn piano cơ bản cho thiếu nhi cuối tuần" }
+    ]
+  }
 }

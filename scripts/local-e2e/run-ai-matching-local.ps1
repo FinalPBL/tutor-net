@@ -7,7 +7,6 @@ param(
     [Parameter(Mandatory)][string]$StateFile,
     [uri]$GatewayUrl = 'http://127.0.0.1:48589',
     [uri]$MailpitUrl = 'http://127.0.0.1:41025',
-    [ValidateNotNullOrEmpty()][ValidateLength(1, 255)][string]$Query = 'Algebra tutoring for Grade 10',
     [switch]$Execute,
     [switch]$ReuseSeed
 )
@@ -18,12 +17,13 @@ Import-Module (Join-Path $PSScriptRoot 'LocalE2E.psm1') -Force
 Assert-LocalRuntimeConfiguration -Profile 'local-test' -GatewayUrl $GatewayUrl -DatabaseTarget 'jdbc:postgresql://127.0.0.1:46432/identity_e2e'
 Assert-LocalEndpoint $MailpitUrl
 if ($GatewayUrl.UserInfo -or $MailpitUrl.UserInfo) { throw 'LOCAL_USERINFO_FORBIDDEN' }
-if ([string]::IsNullOrWhiteSpace($Query)) { throw 'AI_FIXTURE_QUERY_REQUIRED' }
 if ($SubjectId -eq [guid]::Empty -or $GradeId -eq [guid]::Empty -or -not $SubjectId -or -not $GradeId) {
     throw 'AI_FIXTURE_TAXONOMY_REQUIRED'
 }
+$seedFile = Join-Path $PSScriptRoot 'ai-matching-fixture.json'
+$seed = Get-Content -LiteralPath $seedFile -Raw -Encoding utf8 | ConvertFrom-Json
 $expected = @($ExpectedTutorOrder | ForEach-Object { $_.ToString() })
-if ($expected.Count -lt 2 -or $expected.Count -gt 16 -or $ExpectedTutorOrder -contains [guid]::Empty -or
+if ($expected.Count -ne $seed.matching.expectedProfiles.Count -or $ExpectedTutorOrder -contains [guid]::Empty -or
     @($expected | Sort-Object -Unique).Count -ne $expected.Count) {
     throw 'AI_FIXTURE_INVALID_TUTOR_IDS'
 }
@@ -64,13 +64,11 @@ $null = Invoke-JourneyApi 'matching-without-bearer' POST ([uri]::new($GatewayUrl
     opportunityId = [guid]::Empty; limit = $expected.Count
 }
 
-$seedFile = Join-Path $PSScriptRoot 'ai-matching-fixture.json'
 if (-not $ReuseSeed) {
     $seedArgs = @{GatewayUrl=$GatewayUrl; MailpitUrl=$MailpitUrl; SeedFile=$seedFile
         StateFile=$StateFile; Profile='local-test'; Execute=$true}
     & (Join-Path $PSScriptRoot 'seed-local-e2e.ps1') @seedArgs | Out-Null
 }
-$seed = Get-Content -LiteralPath $seedFile -Raw | ConvertFrom-Json
 $state = Get-Content -LiteralPath $StateFile -Raw | ConvertFrom-Json
 $account = @($state.accounts | Where-Object { $_.key -eq 'learner' -and $_.fixtureOwner -eq 'local-e2e' })
 if ($state.schema -cne 'tutornet.local-e2e.state.v1' -or $state.owner -cne 'local-e2e' -or
@@ -86,15 +84,9 @@ if (-not $token) { throw 'AI_JOURNEY_IDENTITY_TOKEN_MISSING' }
 
 $searchPath = "/api/v1/search/tutors?subjectId=$SubjectId&gradeId=$GradeId&mode=ONLINE&size=100&sort=id"
 $page = Invoke-JourneyApi 'fixture-search' GET ([uri]::new($GatewayUrl, $searchPath)) 200 $token
-$searchIds = @($page.items | ForEach-Object { [string]$_.id } | Sort-Object) -join ','
-if ($page.hasNext -isnot [bool] -or $page.hasNext -or $searchIds -cne $expectedSet) { throw 'AI_FIXTURE_SEARCH_PAGE_MISMATCH' }
-foreach ($tutor in $page.items) {
-    if (-not ([string]$tutor.profile.fullName).StartsWith('Local AI Fixture ', [StringComparison]::Ordinal) -or
-        [string]::IsNullOrWhiteSpace([string]$tutor.profile.bio)) {
-        throw 'AI_FIXTURE_SYNTHETIC_PUBLIC_PROJECTION_REQUIRED'
-    }
-}
+Assert-LocalMatchingProjection -Page $page -TutorOrder $expected -Profiles $seed.matching.expectedProfiles
 
+$query = [string]$seed.matching.query
 $opportunity = Invoke-JourneyApi 'fixture-create-opportunity' POST ([uri]::new($GatewayUrl, '/api/v1/opportunities')) 201 $token @{
     subjectId=$SubjectId; gradeId=$GradeId; title=$Query; teachingMode='ONLINE'
     description='Synthetic local V14.1 AI matching acceptance fixture'

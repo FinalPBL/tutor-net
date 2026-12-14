@@ -72,4 +72,22 @@ function Assert-LocalSeedStepOrder {
     return $true
 }
 
-Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument, New-LocalApiRequest, Assert-LocalSeedStepOrder
+function Assert-LocalMatchingProjection {
+    param(
+        [Parameter(Mandatory)][object]$Page,
+        [Parameter(Mandatory)][string[]]$TutorOrder,
+        [Parameter(Mandatory)][object[]]$Profiles
+    )
+    if ($Page.hasNext -isnot [bool] -or $Page.hasNext -or $Page.items.Count -ne $TutorOrder.Count -or
+        $Profiles.Count -ne $TutorOrder.Count) { throw 'AI_FIXTURE_SEARCH_PAGE_MISMATCH' }
+    for ($index = 0; $index -lt $TutorOrder.Count; $index++) {
+        $matches = @($Page.items | Where-Object { $_.id -ceq $TutorOrder[$index] })
+        if ($matches.Count -ne 1) { throw 'AI_FIXTURE_SEARCH_PAGE_MISMATCH' }
+        $profile = $matches[0].profile
+        if ($profile.fullName -cne $Profiles[$index].fullName -or $profile.bio -cne $Profiles[$index].bio) {
+            throw 'AI_FIXTURE_SYNTHETIC_PUBLIC_PROJECTION_REQUIRED'
+        }
+    }
+}
+
+Export-ModuleMember -Function Test-LocalEndpoint, Assert-LocalEndpoint, Assert-LocalDatabaseTarget, Assert-LocalRuntimeConfiguration, Assert-LocalSeedDocument, New-LocalApiRequest, Assert-LocalSeedStepOrder, Assert-LocalMatchingProjection

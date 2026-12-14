@@ -57,13 +57,12 @@ expose the reviewed auth, JWKS, Search, Marketplace create/read/cancel, and
 Matching routes. Set the synthetic learner password in
 `TUTORNET_LOCAL_LEARNER_PASSWORD` and use a dedicated local seed state file.
 
-Prepare the actual Search projection for a synthetic subject/grade with two to
-sixteen visible tutors. Each tutor's public name must begin with
-`Local AI Fixture `, and each bio must be synthetic. The runner rejects partial
-pages and any extras or omissions in the selected Search set. Pick an expected
-semantic order that differs from tutor-ID order and disable the optional follow
-priority for this fixture. Subject, grade and tutor UUIDs come from that isolated
-fixture.
+Prepare the actual Search projection for an isolated synthetic subject and grade.
+The two visible tutors must have the exact names and bios in
+`ai-matching-fixture.json`. Pass their UUIDs in the manifest's expected semantic
+order, Mathematics then Piano, which must differ from tutor-ID order. The
+runner rejects partial pages, extra tutors, and any changed name or bio before
+calling Matching. Disable optional follow priority for this fixture.
 
 ```powershell
 $journey = @{
