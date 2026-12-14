@@ -22,7 +22,7 @@ function Save-State([object]$State) {
 function Read-State {
     if (-not (Test-Path -LiteralPath $StateFile -PathType Leaf)) { return [pscustomobject]@{ schema='tutornet.local-e2e.state.v1'; owner='local-e2e'; fixtureId=''; accounts=@(); resources=@() } }
     $state = Read-JsonFile $StateFile
-    if ($state.schema -ne 'tutornet.local-e2e.state.v1' -or $state.owner -ne 'local-e2e') { throw 'STATE_OWNER_OR_SCHEMA_INVALID' }
+    if (-not $state.PSObject.Properties['schema'] -or -not $state.PSObject.Properties['owner'] -or -not $state.PSObject.Properties['fixtureId'] -or -not $state.PSObject.Properties['accounts'] -or $state.schema -ne 'tutornet.local-e2e.state.v1' -or $state.owner -ne 'local-e2e' -or $state.accounts -isnot [array]) { throw 'STATE_OWNER_OR_SCHEMA_INVALID' }
     return $state
 }
 function Invoke-LocalApi {
@@ -59,7 +59,24 @@ $seed = Read-JsonFile $SeedFile
 Assert-LocalRuntimeConfiguration -Profile $Profile -GatewayUrl $GatewayUrl -DatabaseTarget 'jdbc:postgresql://127.0.0.1:46432/identity_e2e'
 Assert-LocalEndpoint $MailpitUrl
 $null = Assert-LocalSeedDocument $seed
-$accounts=@($seed.accounts); $state=Read-State; $state.fixtureId=[string]$seed.fixtureId
+$accounts=@($seed.accounts); $state=Read-State; $stateAccounts=@($state.accounts)
+$storedFixtureId=[string]$state.fixtureId
+if (($storedFixtureId -or $stateAccounts.Count -gt 0) -and $storedFixtureId -ne [string]$seed.fixtureId) { throw 'SEED_STATE_FIXTURE_MISMATCH' }
+foreach ($account in $accounts) {
+    $known=@($stateAccounts | Where-Object { [string]$_.key -eq [string]$account.key })
+    if ($known.Count -gt 1) { throw "SEED_STATE_ACCOUNT_DUPLICATE:$(Get-Slug $account)" }
+    if ($known.Count -eq 1) {
+        $emailProperty=$known[0].PSObject.Properties['email']
+        $ownerProperty=$known[0].PSObject.Properties['fixtureOwner']
+        if (-not $emailProperty -or [string]$emailProperty.Value -ine [string]$account.email -or -not $ownerProperty -or [string]$ownerProperty.Value -ne 'local-e2e') {
+            throw "SEED_STATE_ACCOUNT_OWNER_MISMATCH:$(Get-Slug $account)"
+        }
+    } else {
+        $emailMatch=@($stateAccounts | Where-Object { $_.PSObject.Properties['email'] -and [string]$_.email -ieq [string]$account.email })
+        if ($emailMatch.Count -gt 0) { throw "SEED_STATE_ACCOUNT_KEY_MISMATCH:$(Get-Slug $account)" }
+    }
+}
+$state.fixtureId=[string]$seed.fixtureId
 if (-not $Execute) {
     [pscustomobject]@{ status='DRY_RUN'; fixtureId=$seed.fixtureId; target=$GatewayUrl.AbsoluteUri; accounts=$accounts.Count; inserted=0; updated=0; skipped=0; stateWrite=$false } | ConvertTo-Json -Compress; exit 0
 }
@@ -71,6 +88,22 @@ foreach ($account in $accounts) {
     $steps = @('register')
     $registration=Invoke-LocalApi 'POST' '/api/v1/auth/register' '' ([pscustomobject]@{ email=[string]$account.email; password=$password })
     if ($registration.Status -notin @(201,409)) { throw "SEED_REGISTER_FAILED:${slug}:$($registration.Status)" }
+    $known=@($state.accounts | Where-Object { [string]$_.key -eq [string]$account.key })
+    $registeredUserIdProperty = if ($registration.Body) { $registration.Body.PSObject.Properties['userId'] } else { $null }
+    $registeredUserId = if ($registeredUserIdProperty -and $registeredUserIdProperty.Value) { [string]$registeredUserIdProperty.Value } else { '' }
+    $knownUserId = if ($known.Count -eq 1 -and $known[0].PSObject.Properties['userId'] -and $known[0].PSObject.Properties['userId'].Value) { [string]$known[0].PSObject.Properties['userId'].Value } else { '' }
+    if ($registration.Status -eq 201 -and -not $registeredUserId) { throw "SEED_REGISTRATION_USER_ID_REQUIRED:${slug}" }
+    if ($registration.Status -eq 409 -and ($known.Count -ne 1 -or -not $knownUserId)) { throw "SEED_USER_ID_RECONCILIATION_REQUIRED:${slug}" }
+    if ($registration.Status -eq 409 -and $registeredUserId -and $knownUserId -and $registeredUserId -ne $knownUserId) { throw "SEED_STATE_USER_ID_CONFLICT:${slug}" }
+    if ($known.Count -eq 0) { $state.accounts += [pscustomobject]@{ key=[string]$account.key; email=[string]$account.email; userId=$registeredUserId; fixtureOwner='local-e2e' }; $inserted++ }
+    else {
+        if ($registration.Status -eq 201) {
+            if ($known[0].PSObject.Properties['userId']) { $known[0].PSObject.Properties['userId'].Value = $registeredUserId }
+            else { $known[0] | Add-Member -NotePropertyName userId -NotePropertyValue $registeredUserId }
+        }
+        $updated++
+    }
+    Save-State $state
     $verificationRequest=Invoke-LocalApi 'POST' '/api/v1/auth/verification/request' '' ([pscustomobject]@{ email=[string]$account.email })
     if ($verificationRequest.Status -in @(202,204)) {
         $steps += 'verification-request'
@@ -80,15 +113,13 @@ foreach ($account in $accounts) {
         $steps += 'verification-confirm'
     } elseif ($verificationRequest.Status -ne 409) { throw "SEED_VERIFICATION_REQUEST_FAILED:${slug}:$($verificationRequest.Status)" }
     if ($verificationRequest.Status -eq 409) { $steps += 'verification-confirm' }
-    $steps += 'login'; Assert-LocalSeedStepOrder $steps
+    $steps += 'login'; $null = Assert-LocalSeedStepOrder $steps
     $login=Invoke-LocalApi 'POST' '/api/v1/auth/login' '' ([pscustomobject]@{ email=[string]$account.email; password=$password })
     if ($login.Status -ne 200 -or -not $login.Body.accessToken) { throw "SEED_LOGIN_FAILED:${slug}:$($login.Status)" }
     $sessions[$slug]=[string]$login.Body.accessToken
-    $known=@($state.accounts | Where-Object key -eq [string]$account.key)
-    if ($known.Count -eq 0) { $state.accounts += [pscustomobject]@{ key=[string]$account.key; email=[string]$account.email; userId=[string]$login.Body.userId; fixtureOwner='local-e2e' }; $inserted++ } else { $updated++ }
     if ($null -ne $account.profilePatch) {
-        $profile=Invoke-LocalApi 'PATCH' '/api/v1/profiles/me' $sessions[$slug] $account.profilePatch 'application/merge-patch+json'
-        if ($profile.Status -notin @(200,204)) { throw "SEED_PROFILE_FAILED:${slug}:$($profile.Status)" }
+        $profileResponse=Invoke-LocalApi 'PATCH' '/api/v1/profiles/me' $sessions[$slug] $account.profilePatch 'application/merge-patch+json'
+        if ($profileResponse.Status -notin @(200,204)) { throw "SEED_PROFILE_FAILED:${slug}:$($profileResponse.Status)" }
     } else { $skipped++ }
     Save-State $state
 }
