@@ -26,6 +26,7 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 class MatchingServiceTest {
+    private static final String MODEL = "http://127.0.0.1:8765/rank";
     private static final UUID OPPORTUNITY = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private static final String MARKETPLACE = "http://marketplace.test";
     private static final String SEARCH = "http://search.test";
@@ -40,11 +41,16 @@ class MatchingServiceTest {
 
     @BeforeEach
     void setUp() {
+        configure(0);
+    }
+
+    private void configure(int modelPort) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         service = new MatchingService(new HttpMatchingInputs(
                 builder.build(),
-                new com.tutornet.aimatching.infrastructure.MatchingProperties(MARKETPLACE, SEARCH, true, SOCIAL_GRAPH),
+                new com.tutornet.aimatching.infrastructure.MatchingProperties(
+                        MARKETPLACE, SEARCH, modelPort == 0, SOCIAL_GRAPH, modelPort),
                 new SocialGraphFollowingAdapter(
                         builder.build(),
                         new com.tutornet.aimatching.infrastructure.MatchingProperties(
@@ -56,6 +62,78 @@ class MatchingServiceTest {
         org.springframework.security.core.context.SecurityContextHolder.getContext()
                 .setAuthentication(
                         new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_LEARNER"))));
+    }
+
+    @Test
+    void ownerScopedModelRanksOnlyEligiblePublicBiosWithoutSendingIdentity() {
+        configure(8765);
+        expectModelInputs(LEARNER);
+        server.expect(requestTo(MODEL))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist(
+                        org.springframework.http.HttpHeaders.AUTHORIZATION))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().json(
+                        """
+                        {"query":"Algebra","passages":["Music tutor","Algebra tutor"],
+                         "subject":"math","grade":"1","deliveryMode":"ONLINE"}
+                        """,
+                        org.springframework.test.json.JsonCompareMode.STRICT))
+                .andRespond(withSuccess(
+                        """
+                        {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","order":[1,0]}
+                        """, MediaType.APPLICATION_JSON));
+        var result = service.recommend(OPPORTUNITY, 1);
+        assertThat(tutorIds(result)).containsExactly(TUTOR_B);
+        assertThat(result.get("sourceRevisions")).isEqualTo(Map.of(
+                "observedSources", "marketplace,search", "e5Revision", "fd1525a9fd15316a2d503bf26ab031a61d056e98"));
+        server.verify();
+    }
+
+    @Test
+    void nonOwnerKeepsBaselineWithoutInvokingModel() {
+        configure(8765);
+        expectModelInputs(TUTOR_Z);
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        server.verify();
+    }
+
+    @Test
+    void rejectsDuplicateModelOrdinalsAndKeepsBaseline() {
+        configure(8765);
+        expectModelInputs(LEARNER);
+        server.expect(requestTo(MODEL)).andRespond(withSuccess(
+                """
+                {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","order":[1,1]}
+                """, MediaType.APPLICATION_JSON));
+        var result = service.recommend(OPPORTUNITY, 10);
+        assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+        assertThat(result.get("sourceRevisions")).isEqualTo(Map.of("observedSources", "marketplace,search"));
+        server.verify();
+    }
+
+    private void expectModelInputs(String owner) {
+        expectModelInputs(owner, false);
+    }
+
+    @Test
+    void partialSearchPageKeepsBaselineWithoutInvokingModel() {
+        configure(8765);
+        expectModelInputs(LEARNER, true);
+        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        server.verify();
+    }
+
+    private void expectModelInputs(String owner, boolean hasNext) {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(owner).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+                .andRespond(withSuccess(searchPage(
+                        tutor(TUTOR_B, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Algebra tutor\",\"modes\""),
+                        tutor(TUTOR_A, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Music tutor\",\"modes\""),
+                        tutor(TUTOR_Z, "OFFLINE", "1").replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\""))
+                                .replace("\"items\"", "\"hasNext\":" + hasNext + ",\"items\""),
+                        MediaType.APPLICATION_JSON));
     }
 
     @AfterEach

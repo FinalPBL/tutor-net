@@ -48,6 +48,7 @@ spring:
 matching:
   marketplace-base-url: ${MARKETPLACE_BASE_URL:}
   search-base-url: ${SEARCH_BASE_URL:}
+  local-e5-port: ${MATCHING_LOCAL_E5_PORT:0}
   social-graph-tie-break-enabled: ${SOCIAL_GRAPH_TIE_BREAK_ENABLED:false}
   social-graph-base-url: ${SOCIAL_GRAPH_BASE_URL:}
   assistant:

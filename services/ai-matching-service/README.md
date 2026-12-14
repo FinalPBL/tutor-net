@@ -14,8 +14,8 @@ reusable technical infrastructure, not TutorNET or other business-domain code.
 ## Direct-following Matching decision (local candidate)
 
 The approved optional Social Graph signal only breaks ties between candidates that
-already pass the existing Matching eligibility checks. With no E5 ranker in this
-service, those baseline eligibility peers have equal rank; tutor ID remains the
+already pass the existing Matching eligibility checks. In baseline matching,
+those eligibility peers have equal rank; tutor ID remains the
 final stable tie-break. No new eligibility reason or relationship data is returned.
 The existing `rankKey` string array records generic secondary priority when a
 complete signal is applied; unavailable signals retain the original keys/order.
@@ -48,6 +48,24 @@ and Search freshness/coverage limitations remain unchanged.
 The later Assistant internal tool may reuse the outbound port and deterministic
 ranking semantics. Its owned-opportunity authorization, typed outcomes and shared
 validated criteria require their own implementation; this slice adds none of them.
+
+## Opt-in local E5 ranking
+
+The existing recommendation endpoint can use the pinned local E5 graph to order
+already eligible tutors. Start `scripts/ai-model-smoke/local_ranker.py
+--artifact-dir <admitted-artifacts> --port <port>` in the approved offline E5 and
+LangGraph environment. Set `MATCHING_LOCAL_E5_PORT` to that port on the Matching
+service in the same network namespace. Port 0, the default, disables model use.
+
+The service sends the opportunity title, eligible public bios and matching
+criteria only for an authenticated learner who owns the open opportunity. It
+does not call the model when Search returns a partial page or the eligible set
+cannot be represented by two to sixteen bios. A missing or invalid model
+response keeps the baseline order. A verified permutation adds model positions
+to the existing rank keys and `e5Revision` to `sourceRevisions`. Following
+priority, when available, precedes the E5 position. The model cannot change
+eligibility, and the loopback worker returns only the pinned revision and
+candidate ordinals.
 
 ## Internal Assistant read-only slice (local candidate, no public route)
 
