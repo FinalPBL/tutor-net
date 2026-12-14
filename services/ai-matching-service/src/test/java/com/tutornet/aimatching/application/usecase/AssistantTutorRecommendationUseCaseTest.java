@@ -243,11 +243,12 @@ class AssistantTutorRecommendationUseCaseTest {
         assertThat(parser.calls.get()).isZero();
     }
 
-    @Test
-    void emptyEligibleMatchesWithHasNextTrueFailsClosedAsUnavailableInsteadOfNoMatches() {
+    @ParameterizedTest
+    @ValueSource(strings = {"OFFLINE", "ONLINE"})
+    void incompleteSearchFailsClosedEvenWithAnEligibleTutor(String candidateMode) {
         StubInputs inputs = new StubInputs()
                 .withSearchPage(new AssistantMatchingInputs.SearchTutorPage(
-                        List.of(candidate(TUTOR_A, SUBJECT_ID, GRADE_ID, "OFFLINE")), true));
+                        List.of(candidate(TUTOR_A, SUBJECT_ID, GRADE_ID, candidateMode)), true));
         AssistantTutorRecommendationUseCase useCase = new AssistantTutorRecommendationUseCase(
                 inputs, new CountingParser(ParsedQuestionConstraints.disabled(List.of())));
 
@@ -257,6 +258,7 @@ class AssistantTutorRecommendationUseCaseTest {
         assertThat(result.outcome()).isEqualTo(AssistantOutcome.UNAVAILABLE);
         assertThat(result.statusCode()).isEqualTo(503);
         assertThat(result.complete()).isFalse();
+        assertThat(result.items()).isEmpty();
         assertThat(result.unavailableReasons()).containsExactly("INCOMPLETE_SEARCH_RESULTS");
         assertThat(inputs.followingCalls.get()).isZero();
     }

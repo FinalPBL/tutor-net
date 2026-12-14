@@ -117,8 +117,10 @@ has no REST controller or Gateway route.
 - **Standalone ephemeral criteria:** `CRITERIA` mode validates `{subjectId, gradeId,
   deliveryMode}`, performs no Marketplace read or persistence write, and queries Search
   with shared eligibility/ranking.
-- **Typed outcomes & status distinction:** returns `MATCHES`, `NO_MATCHES` (only when
-  `hasNext == false` is observed), `CLARIFICATION_REQUIRED`, or `UNAVAILABLE` (`503`),
+- **Typed outcomes & status distinction:** `MATCHES` and `NO_MATCHES` require a
+  complete, valid first Search page. When Search reports `hasNext=true`, return
+  `UNAVAILABLE` (`503`) without fetching following data or returning partial matches.
+  The use case also returns `CLARIFICATION_REQUIRED`,
   while keeping `401` (`AssistantAuthenticationRequiredException`), `403`
   (`AssistantAccessDeniedException`), `409` (`AssistantOpportunityConflictException`),
   and `503` distinct.

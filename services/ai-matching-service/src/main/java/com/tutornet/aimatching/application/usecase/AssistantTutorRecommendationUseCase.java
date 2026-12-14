@@ -317,24 +317,21 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
         }
 
         List<String> unavailableReasons = new ArrayList<>(baseUnavailableReasons);
+        if (page.hasNext()) {
+            unavailableReasons.add("INCOMPLETE_SEARCH_RESULTS");
+            return AssistantTutorResult.unavailable(
+                    mode, selectedOpportunityId, observedSources, unavailableReasons);
+        }
         List<MatchingCandidate> eligible = MatchingEvaluator.filterEligible(criteria, page.candidates());
         if (eligible.isEmpty()) {
-            if (page.hasNext()) {
-                unavailableReasons.add("INCOMPLETE_SEARCH_RESULTS");
-                return AssistantTutorResult.unavailable(
-                        mode, selectedOpportunityId, observedSources, unavailableReasons);
-            }
             return AssistantTutorResult.noMatches(
                     mode, selectedOpportunityId, criteria, observedSources, unavailableReasons);
         }
 
         Optional<Set<UUID>> following = inputs.followingForAuthenticatedLearner();
         List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(criteria, eligible, following, limit);
-        if (page.hasNext()) {
-            unavailableReasons.add("SEARCH_PAGINATION_TRUNCATED");
-        }
         return AssistantTutorResult.matches(
-                mode, selectedOpportunityId, criteria, observedSources, !page.hasNext(), ranked, unavailableReasons);
+                mode, selectedOpportunityId, criteria, observedSources, true, ranked, unavailableReasons);
     }
 
     private static List<String> validateRawCriteria(String subjectId, String gradeId, String deliveryMode) {
