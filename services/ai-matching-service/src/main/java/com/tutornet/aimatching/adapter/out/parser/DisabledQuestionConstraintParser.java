@@ -5,9 +5,7 @@ import com.tutornet.aimatching.domain.MatchingCriteria;
 import com.tutornet.aimatching.infrastructure.AssistantProperties;
 import java.util.List;
 import java.util.Objects;
-import org.springframework.stereotype.Component;
 
-@Component
 public class DisabledQuestionConstraintParser implements QuestionConstraintParser {
     private final AssistantProperties properties;
 

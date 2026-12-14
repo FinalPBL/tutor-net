@@ -54,6 +54,7 @@ matching:
   assistant:
     jwt-audience: ${ASSISTANT_JWT_AUDIENCE:}
     question-parser-enabled: ${ASSISTANT_QUESTION_PARSER_ENABLED:false}
+    local-qwen-port: ${ASSISTANT_LOCAL_QWEN_PORT:0}
     external-parser-egress-approved: ${ASSISTANT_EXTERNAL_PARSER_EGRESS_APPROVED:false}
 
 server:

@@ -19,6 +19,7 @@ class AssistantPropertiesTest {
             assertThat(properties.jwtAudience()).isEmpty();
             assertThat(properties.questionParserEnabled()).isFalse();
             assertThat(properties.externalParserEgressApproved()).isFalse();
+            assertThat(properties.localQwenPort()).isZero();
         });
     }
 
@@ -27,13 +28,15 @@ class AssistantPropertiesTest {
         context.withPropertyValues(
                         "matching.assistant.jwt-audience= tutornet-api ",
                         "matching.assistant.question-parser-enabled=true",
-                        "matching.assistant.external-parser-egress-approved=true")
+                        "matching.assistant.external-parser-egress-approved=true",
+                        "matching.assistant.local-qwen-port=44123")
                 .run(application -> {
                     assertThat(application).hasNotFailed();
                     AssistantProperties properties = application.getBean(AssistantProperties.class);
                     assertThat(properties.jwtAudience()).isEqualTo("tutornet-api");
                     assertThat(properties.questionParserEnabled()).isTrue();
                     assertThat(properties.externalParserEgressApproved()).isTrue();
+                    assertThat(properties.localQwenPort()).isEqualTo(44123);
                 });
     }
 
