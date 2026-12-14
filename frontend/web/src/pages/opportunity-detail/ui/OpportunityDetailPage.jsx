@@ -18,6 +18,31 @@ import { APPLICATION_TOKENS, ArrowLeftIcon, Card, PostHeader } from '@/shared/ui
 import { usePageScrollRestoration } from '@/shared/model'
 import { ROUTES } from '@/shared/config'
 
+function RemoteOpportunityDetail({ opportunity }) {
+  const details = [
+    ['Subject', opportunity.subjectId],
+    ['Grade', opportunity.gradeId],
+    ['Teaching mode', opportunity.teachingMode],
+    ['Province', opportunity.province],
+    ['District', opportunity.district],
+    ['Online platform', opportunity.onlinePlatform],
+    ['Sessions per week', opportunity.sessionsPerWeek],
+    ['Fee', opportunity.feeAmount != null ? `${opportunity.feeAmount} ${opportunity.feeUnit ?? ''}`.trim() : undefined],
+    ['Expected start', opportunity.expectedStartDate],
+    ['Status', opportunity.status],
+  ].filter(([, value]) => value != null && value !== '')
+
+  return <Card as="article" className="mx-auto mt-6 max-w-3xl">
+    <Link to={ROUTES.home} className="text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">← Back to home</Link>
+    <p className="mt-5 text-xs font-semibold uppercase tracking-wide text-stone-500">Tutoring opportunity</p>
+    <h1 className="mt-2 text-2xl font-semibold text-stone-900">{opportunity.title}</h1>
+    {opportunity.description && <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-stone-700">{opportunity.description}</p>}
+    {details.length > 0 && <dl className="mt-6 grid gap-3 border-t border-stone-200 pt-5 sm:grid-cols-2">
+      {details.map(([label, value]) => <div key={label}><dt className="text-xs uppercase tracking-wide text-stone-500">{label}</dt><dd className="mt-1 text-sm text-stone-800">{value}</dd></div>)}
+    </dl>}
+  </Card>
+}
+
 export function OpportunityDetailPage() {
   const offerFormRef = useRef(null)
   const post = useLoaderData()
@@ -66,6 +91,7 @@ export function OpportunityDetailPage() {
   const user = account.user
 
   if (!post) return <Card className="mx-auto mt-10 max-w-lg text-center"><h1 className="text-lg font-semibold">Request not found</h1><Link to={returnTo} className="mt-3 inline-block text-sm font-medium text-primary hover:underline">Back to Find Requests</Link></Card>
+  if (post.source === 'remote') return <RemoteOpportunityDetail opportunity={post.opportunity} />
 
   const request = post.request
   const offer = getApplication(request.id, applications)
