@@ -79,8 +79,8 @@ pool, the baseline remains available and reports `E5_RANKING_UNAVAILABLE`.
 
 The internal Assistant slice adds a typed, read-only application boundary
 (`AssistantTutorRecommendations` / `AssistantTutorRecommendationUseCase`) inside
-`services/ai-matching-service` with no REST controller, public route, Gateway entry,
-MCP tool, model/provider client, AWS dependency, or database writes.
+`services/ai-matching-service`. The application boundary is internal and currently
+has no REST controller or Gateway route.
 
 - **Strict modes:** sealed `AssistantTutorRequest` permits only `QUESTION`
   (`selectedOpportunityId`, `question`, `externalProviderConsent`, explicit
@@ -102,6 +102,15 @@ MCP tool, model/provider client, AWS dependency, or database writes.
   constraints return `CLARIFICATION_REQUIRED` with zero Search or Graph calls. Parsed
   preferences may only narrow authoritative values (for example `BOTH` to `ONLINE`),
   never loosen a stored opportunity.
+- **Opt-in local Qwen parser:** with an admitted local CPU slot, start
+  `python scripts/ai-llm-smoke/question_parser.py --runtime-archive <archive>
+  --executable <llama-completion.exe> --model <gguf> --port <port>` using the T14 pins.
+  Set `ASSISTANT_QUESTION_PARSER_ENABLED=true` and `ASSISTANT_LOCAL_QWEN_PORT` to the
+  loopback port on the same host. The worker only passes allowlisted English and
+  Vietnamese delivery-mode phrases to the model. It requires a typed mode and exact
+  evidence from the phrase. Other questions, unavailable inference, and unsupported
+  constraints require clarification. The local path sends no identity, opportunity IDs,
+  credentials, or external requests.
 - **Standalone ephemeral criteria:** `CRITERIA` mode validates `{subjectId, gradeId,
   deliveryMode}`, performs no Marketplace read or persistence write, and queries Search
   with shared eligibility/ranking.

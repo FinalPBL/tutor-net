@@ -52,13 +52,16 @@ def build_prompt(evidence: Any) -> str:
     return prompt
 
 
-def build_command(executable: Path, model: Path, prompt: str) -> list[str]:
+def build_command(executable: Path, model: Path, prompt: str | Path, *, output_schema: str | None = None) -> list[str]:
+    prompt_args = ["--file", str(prompt)] if isinstance(prompt, Path) else ["-p", prompt]
+    schema_args = (["--json-schema-file", str(MODEL_OUTPUT_SCHEMA_PATH)] if output_schema is None
+                   else ["--json-schema", output_schema])
     return [
-        str(executable), "-m", str(model), "-p", prompt,
+        str(executable), "-m", str(model), *prompt_args,
         "--predict", str(MAX_GENERATION_TOKENS), "--ctx-size", "512", "--temp", "0", "--seed", "0",
         "--gpu-layers", "0", "--threads", "2", "--no-display-prompt", "--no-conversation",
         "--single-turn", "--simple-io", "--color", "off", "--reasoning", "off",
-        "--json-schema-file", str(MODEL_OUTPUT_SCHEMA_PATH),
+        *schema_args,
     ]
 
 

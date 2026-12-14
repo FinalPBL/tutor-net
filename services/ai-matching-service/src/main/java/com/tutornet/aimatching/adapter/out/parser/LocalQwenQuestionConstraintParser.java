@@ -1,0 +1,96 @@
+package com.tutornet.aimatching.adapter.out.parser;
+
+import com.tutornet.aimatching.application.port.in.AssistantTutorRequest;
+import com.tutornet.aimatching.application.port.out.QuestionConstraintParser;
+import com.tutornet.aimatching.domain.MatchingCriteria;
+import com.tutornet.aimatching.infrastructure.AssistantProperties;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Component
+public class LocalQwenQuestionConstraintParser implements QuestionConstraintParser {
+    private static final int MAX_RESPONSE_BYTES = 128;
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+            .build();
+    private final AssistantProperties properties;
+    private final DisabledQuestionConstraintParser disabled;
+    private final RestClient client;
+    private final Semaphore slot = new Semaphore(1);
+
+    @Autowired
+    public LocalQwenQuestionConstraintParser(AssistantProperties properties) {
+        this(properties, localClient());
+    }
+
+    LocalQwenQuestionConstraintParser(AssistantProperties properties, RestClient client) {
+        this.properties = properties;
+        this.disabled = new DisabledQuestionConstraintParser(properties);
+        this.client = client;
+    }
+
+    @Override
+    public ParsedQuestionConstraints parse(
+            String question, MatchingCriteria opportunityCriteria, boolean externalProviderConsent) {
+        if (!properties.questionParserEnabled() || properties.localQwenPort() == 0) {
+            return disabled.parse(question, opportunityCriteria, externalProviderConsent);
+        }
+        if (question == null || question.isBlank() || question.length() > AssistantTutorRequest.MAX_QUESTION_LENGTH) {
+            return ParsedQuestionConstraints.unsupported(List.of("UNSUPPORTED_QUESTION_CONSTRAINTS"));
+        }
+        if (!slot.tryAcquire()) return unavailable();
+        try {
+            return client.post()
+                    .uri("http://127.0.0.1:" + properties.localQwenPort() + "/parse")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("question", question))
+                    .exchange((request, response) -> {
+                        if (response.getStatusCode().value() == 422) {
+                            return ParsedQuestionConstraints.unsupported(List.of("UNSUPPORTED_QUESTION_CONSTRAINTS"));
+                        }
+                        if (response.getStatusCode().value() != 200) return unavailable();
+                        byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
+                        if (body.length > MAX_RESPONSE_BYTES) return unavailable();
+                        JsonNode result = JSON.readTree(body);
+                        if (result == null || !result.isObject() || result.size() != 1) return unavailable();
+                        String mode = result.path("deliveryMode").asText("");
+                        if (!"ONLINE".equals(mode) && !"OFFLINE".equals(mode)) return unavailable();
+                        return ParsedQuestionConstraints.parsed(Optional.empty(), Optional.empty(),
+                                Optional.of(mode), List.of(), false);
+                    });
+        } catch (RuntimeException unavailable) {
+            return unavailable();
+        } finally {
+            slot.release();
+        }
+    }
+
+    private static ParsedQuestionConstraints unavailable() {
+        return ParsedQuestionConstraints.unsupported(List.of("LOCAL_QWEN_PARSER_UNAVAILABLE"));
+    }
+
+    private static RestClient localClient() {
+        HttpClient client = HttpClient.newBuilder()
+                .proxy(HttpClient.Builder.NO_PROXY)
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .connectTimeout(Duration.ofSeconds(2))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+        factory.setReadTimeout(Duration.ofSeconds(22));
+        return RestClient.builder().requestFactory(factory).build();
+    }
+}
