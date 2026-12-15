@@ -718,7 +718,12 @@ def _verify_explanation(result: object, evidence: list[EligibleCandidate]) -> bo
         if key in seen:
             return False
         seen.add(key)
-    return True
+    required = {
+        (item["candidate_id"], field)
+        for item in evidence
+        for field in ("subject", "grade", "delivery_mode")
+    }
+    return seen == required
 
 
 def _explain(state: RecommendationState, runtime: Runtime[GraphContext]) -> dict[str, object]:
