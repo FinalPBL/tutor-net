@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { getUnreadNotificationCount, listNotifications } from '@/entities/notification/api/notificationApi'
+import { allowsFixtureNotificationReadMutations } from '@/pages/notifications/model/notificationReadPolicy'
 
 describe('notification API contract', () => {
+  it('keeps undocumented read mutations fixture-only', () => {
+    expect(allowsFixtureNotificationReadMutations('production')).toBe(false)
+    expect(allowsFixtureNotificationReadMutations('test')).toBe(true)
+  })
+
   it('maps the authenticated inbox response to the page model', async () => {
     const request = async (path, config) => {
       expect(path).toBe('/api/v1/notifications')

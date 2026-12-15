@@ -16,6 +16,7 @@ import { RecommendedOpportunities } from '@/widgets/home-sidebar/ui/RecommendedO
 import { YourApplications } from '@/widgets/home-sidebar/ui/YourApplications'
 import { getMessagingView, rememberMessagingView } from '@/pages/messaging/model/messagingViewState'
 import { groupNotifications, presentNotification } from '../model/notificationPresentation'
+import { allowsFixtureNotificationReadMutations } from '../model/notificationReadPolicy'
 import logoSrc from '@/shared/assets/logo.png'
 import './notifications.css'
 import { WebPushControl } from '@/features/notification-push/ui/WebPushControl'
@@ -46,6 +47,7 @@ function NotificationInbox({ actorId }) {
   const tabsId = useId()
   const navigate = useNavigate()
   const unread = unreadState.status === 'ready' ? unreadState.count : null
+  const fixtureReadMutationsEnabled = allowsFixtureNotificationReadMutations(import.meta.env?.MODE)
   const context = { user, people: NETWORK_PEOPLE, posts, applications, conversations }
   const visible = actorId ? selectNotifications(notifications, actorId, tab === 'unread') : []
   function changeTab(value) {
@@ -58,15 +60,15 @@ function NotificationInbox({ actorId }) {
     if (!id) return
     const conversation = conversations.find(conversation => conversation.id === id)
     rememberMessagingView({ ...getMessagingView(), activeId: id, folder: conversation?.folder ?? 'focused', search: '' })
-    setNotificationRead(item.id, actorId)
+    if (fixtureReadMutationsEnabled) setNotificationRead(item.id, actorId)
     navigate(ROUTES.messaging)
   }
   function open(item, view) {
     if (view.conversation) openConversation(item, view)
     else if (view.post) {
-      setNotificationRead(item.id, actorId)
+      if (fixtureReadMutationsEnabled) setNotificationRead(item.id, actorId)
       navigate(ROUTES.opportunityDetail(view.post.request.id), { state: { origin: 'notifications' } })
-    } else setNotificationRead(item.id, actorId)
+    } else if (fixtureReadMutationsEnabled) setNotificationRead(item.id, actorId)
   }
 
   return <div className="notifications-page">
@@ -81,7 +83,7 @@ function NotificationInbox({ actorId }) {
         <WebPushControl />
         <header className="notifications-heading">
           <h1 className="text-xl font-semibold text-stone-900">Notifications</h1>
-          <button type="button" className="notifications-mark-all" disabled={unread == null || unread === 0} onClick={() => markAllNotificationsRead(actorId)}>Mark all as read</button>
+          {fixtureReadMutationsEnabled && <button type="button" className="notifications-mark-all" disabled={unread == null || unread === 0} onClick={() => markAllNotificationsRead(actorId)}>Mark all as read</button>}
         </header>
         {loadError && <p role="alert" className="px-5 py-3 text-sm text-red-700">{loadError}</p>}
         {unreadState.status === 'error' && <p role="alert" className="px-5 py-3 text-sm text-red-700">Unread notification count is temporarily unavailable.</p>}
@@ -116,7 +118,7 @@ function NotificationInbox({ actorId }) {
                     <div className="notification-actions">
                       {view?.action && <PillButton variant={view.post ? 'solid' : 'outline'} className="min-h-11" onClick={() => open(item, view)}>{view.action}</PillButton>}
                       {view?.canMessage && <PillButton className="min-h-11" onClick={() => openConversation(item, view)}>Message parent</PillButton>}
-                      {(!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, actorId, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
+                      {fixtureReadMutationsEnabled && (!item.remote || !item.isRead) && <button type="button" className="notification-read-action" onClick={() => setNotificationRead(item.id, actorId, !item.isRead)}>{item.isRead ? 'Mark as unread' : 'Mark as read'}</button>}
                     </div>
                   </div>
                 </li>
