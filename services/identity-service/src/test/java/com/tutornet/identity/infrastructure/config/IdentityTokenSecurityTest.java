@@ -69,7 +69,11 @@ class IdentityTokenSecurityTest {
                 "test",
                 properties.accessTtl());
         for (List<String> roles : List.of(
-                List.of("LEARNER"), List.of("TUTOR", "LEARNER"), List.of("TUTOR"), List.of("ADMIN"), List.<String>of())) {
+                List.of("LEARNER"),
+                List.of("TUTOR", "LEARNER"),
+                List.of("TUTOR"),
+                List.of("ADMIN"),
+                List.<String>of())) {
             var account = new IdentityAccount(
                     USER, UUID.randomUUID(), "user@example.test", "unused", true, "ACTIVE", 1, roles);
             var jwt = decoder.decode(issuer.access(account, FAMILY, NOW));
