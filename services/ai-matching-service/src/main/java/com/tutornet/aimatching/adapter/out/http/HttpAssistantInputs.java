@@ -209,17 +209,12 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
     public SearchTutorPage searchTutors(MatchingCriteria criteria) {
         Objects.requireNonNull(criteria, "criteria must not be null");
         ValidatedSession session = authenticateLearner();
-        URI base = MatchingDependencyOrigin.parse(matchingProperties.searchBaseUrl(), "search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUri(base)
-                .path("/api/v1/search/tutors/snapshot")
-                .queryParam("subjectId", criteria.subjectId())
-                .queryParam("gradeId", criteria.gradeId())
-                .queryParam("size", SearchCandidatePage.SIZE)
-                .queryParam("sort", "id");
-        if (criteria.deliveryMode() != DeliveryMode.BOTH) {
-            uri.queryParam("mode", criteria.deliveryMode().name());
-        }
-        JsonNode items = SearchCandidatePage.fetch(client, uri.build().encode().toUri(), session.bearerHeader());
+        URI firstPage = SearchCandidatePage.firstPageUri(
+                matchingProperties.searchBaseUrl(),
+                criteria.subjectId(),
+                criteria.gradeId(),
+                criteria.deliveryMode().name());
+        JsonNode items = SearchCandidatePage.fetch(client, firstPage, session.bearerHeader());
         return new SearchTutorPage(toCandidates(items), false);
     }
 
