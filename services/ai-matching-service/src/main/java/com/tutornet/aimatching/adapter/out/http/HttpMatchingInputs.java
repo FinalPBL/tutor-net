@@ -79,9 +79,9 @@ public class HttpMatchingInputs implements MatchingInputs {
     @Override
     public JsonNode tutors(JsonNode opportunity) {
         String bearer = bearerToken();
-        requireConfigured(properties.searchBaseUrl(), "search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(
-                        properties.searchBaseUrl() + "/api/v1/search/tutors/snapshot")
+        var searchOrigin = MatchingDependencyOrigin.parse(properties.searchBaseUrl(), "search");
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUri(searchOrigin)
+                .path("/api/v1/search/tutors/snapshot")
                 .queryParam("subjectId", text(opportunity, "subjectId"))
                 .queryParam("gradeId", text(opportunity, "gradeId"))
                 .queryParam("size", SearchCandidatePage.SIZE)

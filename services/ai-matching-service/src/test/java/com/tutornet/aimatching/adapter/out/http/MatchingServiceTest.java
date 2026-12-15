@@ -45,12 +45,16 @@ class MatchingServiceTest {
     }
 
     private void configure(int modelPort) {
+        configure(modelPort, SEARCH);
+    }
+
+    private void configure(int modelPort, String searchOrigin) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         service = new MatchingService(new HttpMatchingInputs(
                 builder.build(),
                 new com.tutornet.aimatching.infrastructure.MatchingProperties(
-                        MARKETPLACE, SEARCH, modelPort == 0, SOCIAL_GRAPH, modelPort),
+                        MARKETPLACE, searchOrigin, modelPort == 0, SOCIAL_GRAPH, modelPort),
                 new SocialGraphFollowingAdapter(
                         builder.build(),
                         new com.tutornet.aimatching.infrastructure.MatchingProperties(
@@ -181,6 +185,26 @@ class MatchingServiceTest {
     void completeEmptySearchPageReturnsNoMatches() {
         expectSearchPage(searchPage());
         assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).isEmpty();
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://user@search.test",
+                "http://search.test/prefix",
+                "http://search.test?existing=value",
+                "http://search.test#fragment"
+            })
+    void rejectsNonOriginSearchConfigurationBeforeSendingBearer(String searchOrigin) {
+        configure(0, searchOrigin);
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("search dependency is not configured")
+                .hasNoCause();
         server.verify();
     }
 

@@ -68,7 +68,7 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
     public OpportunitySnapshot fetchOpportunity(UUID opportunityId) {
         Objects.requireNonNull(opportunityId, "opportunityId must not be null");
         ValidatedSession session = authenticateLearner();
-        URI base = parseTrustedOrigin(matchingProperties.marketplaceBaseUrl(), "marketplace");
+        URI base = MatchingDependencyOrigin.parse(matchingProperties.marketplaceBaseUrl(), "marketplace");
         URI target = UriComponentsBuilder.fromUri(base)
                 .path("/api/v1/opportunities/{id}")
                 .buildAndExpand(opportunityId)
@@ -138,7 +138,7 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
     @Override
     public List<AssistantOpportunityChoice> fetchMyOpportunities() {
         ValidatedSession session = authenticateLearner();
-        URI base = parseTrustedOrigin(matchingProperties.marketplaceBaseUrl(), "marketplace");
+        URI base = MatchingDependencyOrigin.parse(matchingProperties.marketplaceBaseUrl(), "marketplace");
         URI target = UriComponentsBuilder.fromUri(base)
                 .path("/api/v1/opportunities/mine")
                 .build()
@@ -209,7 +209,7 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
     public SearchTutorPage searchTutors(MatchingCriteria criteria) {
         Objects.requireNonNull(criteria, "criteria must not be null");
         ValidatedSession session = authenticateLearner();
-        URI base = parseTrustedOrigin(matchingProperties.searchBaseUrl(), "search");
+        URI base = MatchingDependencyOrigin.parse(matchingProperties.searchBaseUrl(), "search");
         UriComponentsBuilder uri = UriComponentsBuilder.fromUri(base)
                 .path("/api/v1/search/tutors/snapshot")
                 .queryParam("subjectId", criteria.subjectId())
@@ -267,26 +267,6 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
             throw new AssistantAuthenticationRequiredException("Bearer token is missing");
         }
         return new ValidatedSession(userId, "Bearer " + tokenValue);
-    }
-
-    private static URI parseTrustedOrigin(String rawBaseUrl, String dependency) {
-        if (rawBaseUrl == null || rawBaseUrl.isBlank()) {
-            throw new MatchingDependencyUnavailableException(dependency);
-        }
-        try {
-            URI base = URI.create(rawBaseUrl);
-            if (!("http".equals(base.getScheme()) || "https".equals(base.getScheme()))
-                    || base.getHost() == null
-                    || base.getUserInfo() != null
-                    || base.getQuery() != null
-                    || base.getFragment() != null
-                    || !base.getPath().isEmpty()) {
-                throw new MatchingDependencyUnavailableException(dependency);
-            }
-            return base;
-        } catch (IllegalArgumentException invalidUri) {
-            throw new MatchingDependencyUnavailableException(dependency, invalidUri);
-        }
     }
 
     private static List<MatchingCandidate> toCandidates(JsonNode items) {
