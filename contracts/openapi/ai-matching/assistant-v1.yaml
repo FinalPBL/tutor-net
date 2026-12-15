@@ -43,30 +43,45 @@ paths:
                 $ref: '#/components/schemas/Result'
         '400':
           description: VALIDATION_ERROR for an invalid request document.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '401':
           description: UNAUTHORIZED for a missing or invalid bearer.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
           description: FORBIDDEN for a caller without the required role, scope or opportunity ownership.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '409':
           description: CONFLICT for an owned opportunity that is unavailable or no longer OPEN.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
         '413':
           description: ASSISTANT_REQUEST_TOO_LARGE for a body exceeding 8192 bytes.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/problem+json:
               schema:

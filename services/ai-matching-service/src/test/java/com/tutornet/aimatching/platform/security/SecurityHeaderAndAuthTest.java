@@ -80,6 +80,7 @@ class SecurityHeaderAndAuthTest {
             throws Exception {
         mockMvc.perform(get("/api/v1/protected-endpoint").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
                 .andExpect(jsonPath("$.type").value("urn:company:problem:unauthorized"))
                 .andExpect(jsonPath("$.title").value("Authentication required"))
