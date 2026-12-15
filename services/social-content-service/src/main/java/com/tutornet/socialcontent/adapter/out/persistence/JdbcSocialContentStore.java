@@ -99,6 +99,27 @@ public class JdbcSocialContentStore implements SocialContentStore {
     }
 
     @Override
+    public List<UUID> findHiddenPostIds(UUID viewerId) {
+        return jdbc.queryForList(
+                "SELECT post_id FROM post_visibility_hides WHERE viewer_user_id = ? ORDER BY post_id",
+                UUID.class,
+                viewerId);
+    }
+
+    @Override
+    public void addHiddenPost(UUID viewerId, UUID postId) {
+        jdbc.update(
+                "INSERT INTO post_visibility_hides (viewer_user_id, post_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                viewerId,
+                postId);
+    }
+
+    @Override
+    public void removeHiddenPost(UUID viewerId, UUID postId) {
+        jdbc.update("DELETE FROM post_visibility_hides WHERE viewer_user_id = ? AND post_id = ?", viewerId, postId);
+    }
+
+    @Override
     public Optional<Comment> findComment(UUID commentId) {
         return jdbc.query("SELECT * FROM comments WHERE id = ?", COMMENT_MAPPER, commentId).stream()
                 .findFirst();

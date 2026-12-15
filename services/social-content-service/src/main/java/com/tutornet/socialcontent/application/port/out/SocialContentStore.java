@@ -24,6 +24,12 @@ public interface SocialContentStore {
 
     boolean deletePost(UUID postId);
 
+    List<UUID> findHiddenPostIds(UUID viewerId);
+
+    void addHiddenPost(UUID viewerId, UUID postId);
+
+    void removeHiddenPost(UUID viewerId, UUID postId);
+
     Optional<Comment> findComment(UUID commentId);
 
     Page<Comment> findComments(UUID postId, int page, int size, boolean includeHidden);

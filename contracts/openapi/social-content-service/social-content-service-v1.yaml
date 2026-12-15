@@ -3,7 +3,7 @@ info:
   title: TutorNET Social Content Service API
   version: 1.0.0
   description: >-
-    Contract for the public posts collection. The service returns active posts
+    Contract for the public posts collection and personal Feed hide preferences. The service returns active posts
     only, ordered by createdAt descending and UUID id descending as a stable
     tie-breaker. Pagination uses zero-based page and bounded page size. The
     service security chain explicitly permits anonymous GET requests to this
@@ -68,8 +68,116 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/posts/hidden:
+    get:
+      operationId: listHiddenPostPreferences
+      summary: List social post IDs hidden by the current viewer
+      description: >-
+        The bearer token subject determines the viewer. Requires a Learner or Tutor.
+        Clients use this list to suppress matching social posts from their Feed display.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The viewer's hidden post IDs, which may be empty.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HiddenPostPreferences'
+        '401':
+          $ref: '#/components/responses/HideAuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/HideRoleRequired'
+  /api/v1/posts/{postId}/hidden:
+    parameters:
+      - name: postId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: hidePostForViewer
+      summary: Hide an active post in the current viewer's Feed display
+      description: >-
+        Sets a durable preference for the bearer token subject only. Repeating the
+        request for the same active post succeeds. The post and its moderation state
+        are unaffected.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Preference is set.
+        '400':
+          $ref: '#/components/responses/InvalidHidePostId'
+        '401':
+          $ref: '#/components/responses/HideAuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/HideRoleRequired'
+        '404':
+          description: The post does not exist or is not active.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    delete:
+      operationId: unhidePostForViewer
+      summary: Clear the current viewer's hide preference for a post
+      description: >-
+        Clears only the bearer token subject's preference. Succeeds if the preference
+        is already absent or the post is missing, deleted, or under moderation.
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Preference is absent.
+        '400':
+          $ref: '#/components/responses/InvalidHidePostId'
+        '401':
+          $ref: '#/components/responses/HideAuthenticationRequired'
+        '403':
+          $ref: '#/components/responses/HideRoleRequired'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    HideAuthenticationRequired:
+      description: An authenticated user with a valid UUID subject is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    HideRoleRequired:
+      description: The authenticated user is neither a Learner nor a Tutor.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidHidePostId:
+      description: The post ID is invalid.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
   schemas:
+    HiddenPostPreferences:
+      type: object
+      required: [postIds]
+      properties:
+        postIds:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
     PostPage:
       type: object
       required: [items, page, size, totalElements]

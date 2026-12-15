@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -56,6 +57,23 @@ public class SocialContentController {
     @GetMapping("/posts/{postId}")
     public Post getPost(@PathVariable UUID postId) {
         return useCase.getPost(postId);
+    }
+
+    @GetMapping("/posts/hidden")
+    public HiddenPostPreferences hiddenPostPreferences() {
+        return new HiddenPostPreferences(useCase.hiddenPostIds());
+    }
+
+    @PutMapping("/posts/{postId}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void hidePostForViewer(@PathVariable UUID postId) {
+        useCase.hidePostForViewer(postId);
+    }
+
+    @DeleteMapping("/posts/{postId}/hidden")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unhidePostForViewer(@PathVariable UUID postId) {
+        useCase.unhidePostForViewer(postId);
     }
 
     @GetMapping("/posts/{postId}/image-url")
@@ -148,6 +166,8 @@ public class SocialContentController {
     public record PostRequest(@NotBlank String content, String imageObjectKey) {}
 
     public record ContentRequest(@NotBlank String content) {}
+
+    public record HiddenPostPreferences(List<UUID> postIds) {}
 
     public record ImageUploadRequest(@NotBlank String contentType, long contentLength) {}
 }
