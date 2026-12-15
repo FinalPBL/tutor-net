@@ -231,9 +231,7 @@ class GatewayConfiguration {
     converter.setJwtGrantedAuthoritiesConverter(
         jwt -> {
           var authorities = new ArrayList<org.springframework.security.core.GrantedAuthority>();
-          Optional.ofNullable(jwt.getClaimAsStringList("roles"))
-              .orElseGet(List::of)
-              .stream()
+          Optional.ofNullable(jwt.getClaimAsStringList("roles")).orElseGet(List::of).stream()
               .filter(role -> role != null && role.matches("[A-Z][A-Z0-9_]{0,63}"))
               .map(
                   role ->
@@ -311,8 +309,7 @@ class GatewayConfiguration {
                                   map(
                                       user ->
                                           new AuthorizationDecision(
-                                              isAuthorized(user, route.get()))
-                                  )
+                                              isAuthorized(user, route.get())))
                               .defaultIfEmpty(new AuthorizationDecision(false));
                         }))
         .exceptionHandling(
