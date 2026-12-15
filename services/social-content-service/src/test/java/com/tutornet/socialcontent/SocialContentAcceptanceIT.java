@@ -241,7 +241,9 @@ class SocialContentAcceptanceIT {
         assertThat(JSON.readTree(expect("GET", "/posts/hidden", viewer, null, 200)))
                 .isEqualTo(JSON.readTree("{\"postIds\":[\"" + id + "\"]}"));
         assertThat(count("post_visibility_hides")).isEqualTo(1);
-        assertThat(JSON.readTree(expect("GET", "/posts/" + id, owner, null, 200)).path("status").asText())
+        assertThat(JSON.readTree(expect("GET", "/posts/" + id, owner, null, 200))
+                        .path("status")
+                        .asText())
                 .isEqualTo("ACTIVE");
         assertThat(count("platform_outbox_event")).isEqualTo(1);
 
