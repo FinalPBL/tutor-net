@@ -19,18 +19,18 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesBindEx
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.FileSystemResource;
-import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
-import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
@@ -57,8 +57,12 @@ class ConfigurationTest {
                     60000)));
 
     UrlBasedCorsConfigurationSource source = new GatewayConfiguration().corsSource(settings);
-    CorsConfiguration cors = source.getCorsConfiguration(MockServerWebExchange.from(
-        MockServerHttpRequest.get("/api/test").header("Origin", "https://frontend.test").build()));
+    CorsConfiguration cors =
+        source.getCorsConfiguration(
+            MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/test")
+                    .header("Origin", "https://frontend.test")
+                    .build()));
 
     assertNotNull(cors);
     assertEquals(List.of("https://frontend.test"), cors.getAllowedOrigins());
@@ -86,7 +90,8 @@ class ConfigurationTest {
             .anyMatch(authority -> authority.getAuthority().equals("ROLE_LEARNER")));
     assertTrue(
         authentication.getAuthorities().stream()
-            .anyMatch(authority -> authority.getAuthority().equals("SCOPE_ai.assistant.recommend")));
+            .anyMatch(
+                authority -> authority.getAuthority().equals("SCOPE_ai.assistant.recommend")));
     assertTrue(
         authentication.getAuthorities().stream()
             .noneMatch(
@@ -110,9 +115,7 @@ class ConfigurationTest {
     var expected =
         Map.of(
             "scheduling-tutor-availability",
-            List.of(
-                "/api/v1/tutors/{tutorUserId}/availability",
-                "scheduling-service"),
+            List.of("/api/v1/tutors/{tutorUserId}/availability", "scheduling-service"),
             "scheduling-sessions",
             List.of("/api/v1/sessions", "scheduling-service"),
             "scheduling-session-detail",
@@ -131,16 +134,15 @@ class ConfigurationTest {
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .map(GatewaySettings.Route::id)
             .collect(java.util.stream.Collectors.toSet()));
-    for (var route : settings.routes().stream()
-        .filter(route -> !route.id().equals("profile-client-logs"))
-        .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
-        .toList()) {
+    for (var route :
+        settings.routes().stream()
+            .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
+            .toList()) {
       assertEquals(expected.get(route.id()).get(0), route.path());
       assertEquals(List.of("GET"), route.methods());
       assertEquals(
-          "http://"
-              + expected.get(route.id()).get(1)
-              + ".tutornet-staging.svc.cluster.local:8080",
+          "http://" + expected.get(route.id()).get(1) + ".tutornet-staging.svc.cluster.local:8080",
           route.target().toString());
       assertFalse(route.publicRoute(), route.id());
       assertTrue(route.relayToken(), route.id());
@@ -172,9 +174,10 @@ class ConfigurationTest {
         Binder.get(environment)
             .bind("gateway", GatewaySettings.class)
             .orElseThrow(AssertionError::new);
-    var clientLogRoutes = settings.routes().stream()
-        .filter(route -> route.path().equals("/api/v1/client-logs/batch"))
-        .toList();
+    var clientLogRoutes =
+        settings.routes().stream()
+            .filter(route -> route.path().equals("/api/v1/client-logs/batch"))
+            .toList();
 
     assertEquals(1, clientLogRoutes.size());
     var route = clientLogRoutes.getFirst();
@@ -212,9 +215,10 @@ class ConfigurationTest {
         Binder.get(environment)
             .bind("gateway", GatewaySettings.class)
             .orElseThrow(AssertionError::new);
-    var aiRoutes = settings.routes().stream()
-        .filter(route -> route.path().equals("/api/v1/ai/assistant/tutor-recommendations"))
-        .toList();
+    var aiRoutes =
+        settings.routes().stream()
+            .filter(route -> route.path().equals("/api/v1/ai/assistant/tutor-recommendations"))
+            .toList();
 
     assertEquals(1, aiRoutes.size());
     var route = aiRoutes.getFirst();
