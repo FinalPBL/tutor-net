@@ -56,7 +56,7 @@ public final class IdentityTokenIssuer implements AuthTokens {
 
     @Override
     public String access(IdentityAccount a, UUID family, Instant now) {
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        var claims = JwtClaimsSet.builder()
                 .issuer(issuer)
                 .audience(List.of(audience))
                 .subject(a.userId().toString())
@@ -66,14 +66,16 @@ public final class IdentityTokenIssuer implements AuthTokens {
                 .id(ids.nextId().toString())
                 .claim("sid", family.toString())
                 .claim("auth_version", a.authVersion())
-                .claim("roles", a.roles())
-                .build();
+                .claim("roles", a.roles());
+        if (a.roles().contains("LEARNER")) {
+            claims.claim("scope", "ai.assistant.recommend");
+        }
         return encoder.encode(JwtEncoderParameters.from(
                         JwsHeader.with(SignatureAlgorithm.RS256)
                                 .keyId(kid)
                                 .type("at+jwt")
                                 .build(),
-                        claims))
+                        claims.build()))
                 .getTokenValue();
     }
 }

@@ -114,3 +114,12 @@ password and verify the address. A later verification-only resend cannot revive 
 Email-change messages include `&purpose=CHANGE_EMAIL` in the URL fragment. The web client
 requires a signed-in session and sends the token to `/api/v1/users/me/email-changes/confirm`,
 then discards the local session because Identity invalidates all sessions after the change.
+
+### Assistant scope
+
+Identity adds the space-delimited JWT claim `scope` with the exact value
+`ai.assistant.recommend` when the account's server-managed roles include
+`LEARNER`. Other accounts receive no scope from this policy. Requests cannot
+supply scopes. Existing JWTs keep their original claims until normal login or
+refresh issues a new access token. Assistant access requires both the role and
+the scope.
