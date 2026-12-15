@@ -98,8 +98,8 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                         }
                         return JSON.readTree(bytes);
                     });
-            if (root == null || !root.isObject()) {
-                throw new MatchingDependencyUnavailableException("marketplace");
+            if (root == null || !root.isObject() || !MarketplaceOpportunityDetail.hasObservedUpdatedAt(root)) {
+                throw new MatchingDependencyUnavailableException("marketplace", null);
             }
             UUID parsedId = null;
             JsonNode idNode = root.path("id");
@@ -211,7 +211,7 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
         ValidatedSession session = authenticateLearner();
         URI base = parseTrustedOrigin(matchingProperties.searchBaseUrl(), "search");
         UriComponentsBuilder uri = UriComponentsBuilder.fromUri(base)
-                .path("/api/v1/search/tutors")
+                .path("/api/v1/search/tutors/snapshot")
                 .queryParam("subjectId", criteria.subjectId())
                 .queryParam("gradeId", criteria.gradeId())
                 .queryParam("size", SearchCandidatePage.SIZE)
@@ -219,39 +219,8 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
         if (criteria.deliveryMode() != DeliveryMode.BOTH) {
             uri.queryParam("mode", criteria.deliveryMode().name());
         }
-        try {
-            JsonNode root = client.get()
-                    .uri(uri.build().encode().toUri())
-                    .header(HttpHeaders.AUTHORIZATION, session.bearerHeader())
-                    .exchange((request, response) -> {
-                        int status = response.getStatusCode().value();
-                        if (status == 401) {
-                            throw new AssistantAuthenticationRequiredException("Search rejected authentication");
-                        }
-                        if (status == 403) {
-                            throw new AssistantAccessDeniedException("Search denied access");
-                        }
-                        if (status != 200) {
-                            throw new MatchingDependencyUnavailableException("search");
-                        }
-                        byte[] bytes = response.getBody().readNBytes(SearchCandidatePage.MAX_RESPONSE_BYTES + 1);
-                        if (bytes.length > SearchCandidatePage.MAX_RESPONSE_BYTES) {
-                            throw new MatchingDependencyUnavailableException("search");
-                        }
-                        return JSON.readTree(bytes);
-                    });
-            if (!SearchCandidatePage.isValidFirstPage(root)) {
-                throw new MatchingDependencyUnavailableException("search");
-            }
-            List<MatchingCandidate> candidates = toCandidates(root.path("items"));
-            return new SearchTutorPage(candidates, root.path("hasNext").booleanValue());
-        } catch (AssistantAuthenticationRequiredException
-                | AssistantAccessDeniedException
-                | MatchingDependencyUnavailableException expected) {
-            throw expected;
-        } catch (RuntimeException failure) {
-            throw new MatchingDependencyUnavailableException("search", failure);
-        }
+        JsonNode items = SearchCandidatePage.fetch(client, uri.build().encode().toUri(), session.bearerHeader());
+        return new SearchTutorPage(toCandidates(items), false);
     }
 
     @Override

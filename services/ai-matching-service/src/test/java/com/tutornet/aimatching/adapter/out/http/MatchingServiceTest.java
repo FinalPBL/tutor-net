@@ -92,10 +92,12 @@ class MatchingServiceTest {
     }
 
     @Test
-    void nonOwnerKeepsBaselineWithoutInvokingModel() {
+    void nonOwnerIsDeniedBeforeSearchOrModel() {
         configure(8765);
-        expectModelInputs(TUTOR_Z);
-        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(opportunity(TUTOR_Z), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         server.verify();
     }
 
@@ -126,7 +128,7 @@ class MatchingServiceTest {
                 .andRespond(withSuccess(
                         opportunity(LEARNER).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
                         MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(searchPage(tutors), MediaType.APPLICATION_JSON));
         server.expect(requestTo(MODEL)).andRespond(withSuccess("""
                 {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98",
@@ -141,7 +143,7 @@ class MatchingServiceTest {
     }
 
     @Test
-    void refusesPartialSearchPageWithoutInvokingModel() {
+    void refusesIncompleteSnapshotWithoutInvokingModel() {
         configure(8765);
         expectModelInputs(LEARNER, true);
         assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
@@ -154,9 +156,9 @@ class MatchingServiceTest {
     @ValueSource(
             strings = {
                 "{\"items\":[]}",
-                "{\"page\":0,\"size\":20,\"hasNext\":false,\"items\":[]}",
-                "{\"page\":1,\"size\":100,\"hasNext\":false,\"items\":[]}",
-                "{\"page\":0,\"size\":100,\"hasNext\":\"false\",\"items\":[]}"
+                "{\"total\":1,\"nextCursor\":null,\"items\":[]}",
+                "{\"total\":401,\"nextCursor\":null,\"items\":[]}",
+                "{\"total\":0,\"nextCursor\":\"false\",\"items\":[]}"
             })
     void rejectsMissingOrWrongSearchPageMetadata(String page) {
         expectSearchPage(page);
@@ -185,7 +187,7 @@ class MatchingServiceTest {
     private void expectSearchPage(String response) {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(response, MediaType.APPLICATION_JSON));
     }
 
@@ -194,7 +196,7 @@ class MatchingServiceTest {
                 .andRespond(withSuccess(
                         opportunity(owner).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
                         MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(
                         searchPage(
                                         tutor(TUTOR_B, "ONLINE", "1")
@@ -203,7 +205,7 @@ class MatchingServiceTest {
                                                 .replace("\"modes\"", "\"bio\":\"Music tutor\",\"modes\""),
                                         tutor(TUTOR_Z, "OFFLINE", "1")
                                                 .replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\""))
-                                .replace("\"hasNext\":false", "\"hasNext\":" + hasNext),
+                                .replace("\"total\":3", "\"total\":" + (hasNext ? 4 : 3)),
                         MediaType.APPLICATION_JSON));
     }
 
@@ -214,13 +216,15 @@ class MatchingServiceTest {
 
     @Test
     void keepsOnlyExactHardEligibilityAndRanksByTutorId() {
+        service = serviceWithFollowingTieBreak(false);
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
                         "{\"id\":\"" + OPPORTUNITY
-                                + "\",\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
+                                + "\",\"status\":\"OPEN\",\"learnerUserId\":\"" + LEARNER
+                                + "\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
                         MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
                         searchPage(
@@ -271,10 +275,22 @@ class MatchingServiceTest {
     void doesNotSearchWhenOpportunityEligibilityFieldsAreMissing() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(
-                        "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\"}", MediaType.APPLICATION_JSON));
+                        "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\",\"learnerUserId\":\"" + LEARNER
+                                + "\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}",
+                        MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
                 .isInstanceOf(MatchingDependencyUnavailableException.class)
                 .hasMessage("marketplace matching criteria dependency is unavailable");
+        server.verify();
+    }
+
+    @Test
+    void malformedObservedTimestampStopsBeforeSearch() {
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(
+                        opportunity(LEARNER).replace("2026-01-01T00:00:00Z", "invalid"), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class);
         server.verify();
     }
 
@@ -314,7 +330,7 @@ class MatchingServiceTest {
     void followingSignalCannotPromoteAnIneligibleTutor() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(
                         searchPage(tutor(TUTOR_A, "ONLINE", "1"), tutor(TUTOR_Z, "OFFLINE", "1")),
                         MediaType.APPLICATION_JSON));
@@ -359,23 +375,22 @@ class MatchingServiceTest {
     }
 
     @Test
-    void missingOrDifferentMarketplaceOwnerMakesNoSocialGraphRequest() {
+    void malformedOrDifferentMarketplaceOwnerStopsBeforeSearchAndGraph() {
         for (String owner : List.of("", "00000000-0000-0000-0000-000000000099")) {
             server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                     .andRespond(withSuccess(opportunity(owner), MediaType.APPLICATION_JSON));
-            expectTwoEligibleTutors();
         }
 
         for (int i = 0; i < 2; i++) {
-            Map<String, Object> result = service.recommend(OPPORTUNITY, 10);
-            assertThat(tutorIds(result)).containsExactly(TUTOR_A, TUTOR_B);
+            assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         }
         server.verify();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"not-a-uuid", "1-1-1-1-1", ""})
-    void invalidLearnerSubjectCannotReadGraphEvenWhenOwnerTextMatches(String subject) {
+    void invalidLearnerSubjectStopsBeforeSearchEvenWhenOwnerTextMatches(String subject) {
         Jwt jwt = Jwt.withTokenValue("redacted-test-token")
                 .header("alg", "RS256")
                 .subject(subject)
@@ -385,20 +400,19 @@ class MatchingServiceTest {
                         new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_LEARNER"))));
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(opportunity(subject), MediaType.APPLICATION_JSON));
-        expectTwoEligibleTutors();
-
-        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         server.verify();
     }
 
     @Test
-    void absentOwnerFieldCannotReadGraph() {
+    void absentOwnerFieldStopsBeforeSearchAndGraph() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(
                         opportunity(LEARNER).replace("\"learnerUserId\":\"" + LEARNER + "\",", ""),
                         MediaType.APPLICATION_JSON));
-        expectTwoEligibleTutors();
-        assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).containsExactly(TUTOR_A, TUTOR_B);
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         server.verify();
     }
 
@@ -441,7 +455,7 @@ class MatchingServiceTest {
     void sortsFollowedPeersByStableIdAndAppliesLimitAfterTieBreak() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andRespond(withSuccess(opportunity(LEARNER), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(
                         searchPage(
                                 tutor(TUTOR_Z, "ONLINE", "1"),
@@ -464,7 +478,7 @@ class MatchingServiceTest {
     }
 
     private void expectTwoEligibleTutors() {
-        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
+        server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors/snapshot?")))
                 .andRespond(withSuccess(
                         searchPage(tutor(TUTOR_B, "ONLINE", "1"), tutor(TUTOR_A, "ONLINE", "1")),
                         MediaType.APPLICATION_JSON));
@@ -472,11 +486,12 @@ class MatchingServiceTest {
 
     private static String opportunity(String owner) {
         return "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\",\"learnerUserId\":\"" + owner
-                + "\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{}}";
+                + "\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{}}";
     }
 
     private static String searchPage(String... tutors) {
-        return "{\"page\":0,\"size\":100,\"hasNext\":false,\"items\":[" + String.join(",", tutors) + "]}";
+        String items = String.join(",", java.util.Arrays.stream(tutors).sorted().toList());
+        return "{\"total\":" + tutors.length + ",\"nextCursor\":null,\"items\":[" + items + "]}";
     }
 
     private static String tutor(String id, String mode, String grade) {
