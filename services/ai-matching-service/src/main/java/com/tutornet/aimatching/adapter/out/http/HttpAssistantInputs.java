@@ -280,6 +280,9 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
         boolean learner = authentication.getAuthorities().stream()
                 .anyMatch(authority ->
                         "ROLE_LEARNER".equals(authority.getAuthority()) || "LEARNER".equals(authority.getAuthority()));
+        learner = learner
+                || (jwt.getToken().getClaims().get("roles") instanceof java.util.Collection<?> roles
+                        && roles.contains("LEARNER"));
         if (!learner) {
             throw new AssistantAccessDeniedException("LEARNER role is required for assistant recommendations");
         }

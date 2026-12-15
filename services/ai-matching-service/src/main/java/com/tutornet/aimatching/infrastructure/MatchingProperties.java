@@ -15,7 +15,9 @@ public record MatchingProperties(
     }
 
     public MatchingProperties(
-            String marketplaceBaseUrl, String searchBaseUrl, boolean socialGraphTieBreakEnabled,
+            String marketplaceBaseUrl,
+            String searchBaseUrl,
+            boolean socialGraphTieBreakEnabled,
             String socialGraphBaseUrl) {
         this(marketplaceBaseUrl, searchBaseUrl, socialGraphTieBreakEnabled, socialGraphBaseUrl, 0);
     }

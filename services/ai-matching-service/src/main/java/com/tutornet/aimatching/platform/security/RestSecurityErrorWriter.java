@@ -29,6 +29,7 @@ public class RestSecurityErrorWriter {
             throws IOException {
         response.setStatus(status.value());
         response.setContentType("application/problem+json");
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         if (status == HttpStatus.UNAUTHORIZED) {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }

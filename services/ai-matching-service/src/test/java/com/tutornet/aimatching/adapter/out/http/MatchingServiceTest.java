@@ -72,20 +72,22 @@ class MatchingServiceTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist(
                         org.springframework.http.HttpHeaders.AUTHORIZATION))
-                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content().json(
-                        """
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.content()
+                        .json("""
                         {"query":"Algebra","passages":["Music tutor","Algebra tutor"],
                          "subject":"math","grade":"1","deliveryMode":"ONLINE"}
-                        """,
-                        org.springframework.test.json.JsonCompareMode.STRICT))
-                .andRespond(withSuccess(
-                        """
+                        """, org.springframework.test.json.JsonCompareMode.STRICT))
+                .andRespond(withSuccess("""
                         {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","groups":[[1],[0]]}
                         """, MediaType.APPLICATION_JSON));
         var result = service.recommend(OPPORTUNITY, 1);
         assertThat(tutorIds(result)).containsExactly(TUTOR_B);
-        assertThat(result.get("sourceRevisions")).isEqualTo(Map.of(
-                "observedSources", "marketplace,search", "e5Revision", "fd1525a9fd15316a2d503bf26ab031a61d056e98"));
+        assertThat(result.get("sourceRevisions"))
+                .isEqualTo(Map.of(
+                        "observedSources",
+                        "marketplace,search",
+                        "e5Revision",
+                        "fd1525a9fd15316a2d503bf26ab031a61d056e98"));
         server.verify();
     }
 
@@ -101,8 +103,7 @@ class MatchingServiceTest {
     void rejectsDuplicateModelOrdinalsAndKeepsBaseline() {
         configure(8765);
         expectModelInputs(LEARNER);
-        server.expect(requestTo(MODEL)).andRespond(withSuccess(
-                """
+        server.expect(requestTo(MODEL)).andRespond(withSuccess("""
                 {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98","groups":[[1],[1]]}
                 """, MediaType.APPLICATION_JSON));
         var result = service.recommend(OPPORTUNITY, 10);
@@ -122,12 +123,12 @@ class MatchingServiceTest {
             tutors[index] = tutor(id, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Example tutor\",\"modes\"");
         }
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess(opportunity(LEARNER).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
+                .andRespond(withSuccess(
+                        opportunity(LEARNER).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
                 .andRespond(withSuccess(searchPage(tutors), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(MODEL)).andRespond(withSuccess(
-                """
+        server.expect(requestTo(MODEL)).andRespond(withSuccess("""
                 {"revision":"fd1525a9fd15316a2d503bf26ab031a61d056e98",
                  "groups":[[16],[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]]}
                 """, MediaType.APPLICATION_JSON));
@@ -150,12 +151,13 @@ class MatchingServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "{\"items\":[]}",
-        "{\"page\":0,\"size\":20,\"hasNext\":false,\"items\":[]}",
-        "{\"page\":1,\"size\":100,\"hasNext\":false,\"items\":[]}",
-        "{\"page\":0,\"size\":100,\"hasNext\":\"false\",\"items\":[]}"
-    })
+    @ValueSource(
+            strings = {
+                "{\"items\":[]}",
+                "{\"page\":0,\"size\":20,\"hasNext\":false,\"items\":[]}",
+                "{\"page\":1,\"size\":100,\"hasNext\":false,\"items\":[]}",
+                "{\"page\":0,\"size\":100,\"hasNext\":\"false\",\"items\":[]}"
+            })
     void rejectsMissingOrWrongSearchPageMetadata(String page) {
         expectSearchPage(page);
         assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
@@ -189,13 +191,18 @@ class MatchingServiceTest {
 
     private void expectModelInputs(String owner, boolean hasNext) {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess(opportunity(owner).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
+                .andRespond(withSuccess(
+                        opportunity(owner).replace("\"status\"", "\"title\":\"Algebra\",\"status\""),
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
-                .andRespond(withSuccess(searchPage(
-                        tutor(TUTOR_B, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Algebra tutor\",\"modes\""),
-                        tutor(TUTOR_A, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Music tutor\",\"modes\""),
-                        tutor(TUTOR_Z, "OFFLINE", "1").replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\""))
+                .andRespond(withSuccess(
+                        searchPage(
+                                        tutor(TUTOR_B, "ONLINE", "1")
+                                                .replace("\"modes\"", "\"bio\":\"Algebra tutor\",\"modes\""),
+                                        tutor(TUTOR_A, "ONLINE", "1")
+                                                .replace("\"modes\"", "\"bio\":\"Music tutor\",\"modes\""),
+                                        tutor(TUTOR_Z, "OFFLINE", "1")
+                                                .replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\""))
                                 .replace("\"hasNext\":false", "\"hasNext\":" + hasNext),
                         MediaType.APPLICATION_JSON));
     }
@@ -210,12 +217,15 @@ class MatchingServiceTest {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
+                        "{\"id\":\"" + OPPORTUNITY
+                                + "\",\"status\":\"OPEN\",\"subjectId\":\"math\",\"gradeId\":\"1\",\"teachingMode\":\"ONLINE\",\"timePreferences\":{\"timezone\":\"UTC\"},\"feeAmount\":100}",
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(org.hamcrest.Matchers.startsWith(SEARCH + "/api/v1/search/tutors?")))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
-                        searchPage(tutor(TUTOR_B, "ONLINE", "1"), tutor(TUTOR_A, "ONLINE", "10"),
+                        searchPage(
+                                tutor(TUTOR_B, "ONLINE", "1"),
+                                tutor(TUTOR_A, "ONLINE", "10"),
                                 tutor(TUTOR_Z, "OFFLINE", "1")),
                         MediaType.APPLICATION_JSON));
 
@@ -260,7 +270,8 @@ class MatchingServiceTest {
     @Test
     void doesNotSearchWhenOpportunityEligibilityFieldsAreMissing() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess("{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\"}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        "{\"id\":\"" + OPPORTUNITY + "\",\"status\":\"OPEN\"}", MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
                 .isInstanceOf(MatchingDependencyUnavailableException.class)
                 .hasMessage("marketplace matching criteria dependency is unavailable");
@@ -270,7 +281,8 @@ class MatchingServiceTest {
     @Test
     void refusesMarketplaceResponseForAnotherOpportunity() {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess(opportunity(LEARNER).replace(OPPORTUNITY.toString(), TUTOR_Z), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(
+                        opportunity(LEARNER).replace(OPPORTUNITY.toString(), TUTOR_Z), MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
                 .isInstanceOf(MatchingDependencyUnavailableException.class)
                 .hasMessage("marketplace dependency is unavailable");

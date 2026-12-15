@@ -12,10 +12,15 @@ final class SearchCandidatePage {
     private SearchCandidatePage() {}
 
     static boolean isValidFirstPage(JsonNode page) {
-        if (page == null || !page.isObject() || !page.path("items").isArray()
-                || !page.path("page").isInt() || page.path("page").intValue() != 0
-                || !page.path("size").isInt() || page.path("size").intValue() != SIZE
-                || page.path("items").size() > SIZE || !page.path("hasNext").isBoolean()) {
+        if (page == null
+                || !page.isObject()
+                || !page.path("items").isArray()
+                || !page.path("page").isInt()
+                || page.path("page").intValue() != 0
+                || !page.path("size").isInt()
+                || page.path("size").intValue() != SIZE
+                || page.path("items").size() > SIZE
+                || !page.path("hasNext").isBoolean()) {
             return false;
         }
         Set<String> seen = new HashSet<>();

@@ -75,12 +75,17 @@ A verified result adds model positions to `rankKey` and `e5Revision` to
 `sourceRevisions`. If the configured model cannot rank the full eligible
 pool, the baseline remains available and reports `E5_RANKING_UNAVAILABLE`.
 
-## Internal Assistant read-only slice (local candidate, no public route)
+## Assistant read-only use case and HTTP binding
 
 The internal Assistant slice adds a typed, read-only application boundary
 (`AssistantTutorRecommendations` / `AssistantTutorRecommendationUseCase`) inside
-`services/ai-matching-service`. The application boundary is internal and currently
-has no REST controller or Gateway route.
+`services/ai-matching-service`. The
+[Assistant v1 HTTP contract](../../contracts/openapi/ai-matching/assistant-v1.yaml)
+defines the protected POST. The controller is disabled by default through
+`ASSISTANT_HTTP_ENABLED`. Activation requires the approved Gateway bearer relay,
+the first-party Identity learner scope `ai.assistant.recommend`, JWT security mode,
+and configured issuer and Assistant audience. Tokens issued before the scope grant
+require normal login or refresh.
 
 - **Strict modes:** sealed `AssistantTutorRequest` permits only `QUESTION`
   (`selectedOpportunityId`, `question`, `externalProviderConsent`, explicit

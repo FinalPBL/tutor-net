@@ -52,6 +52,7 @@ matching:
   social-graph-tie-break-enabled: ${SOCIAL_GRAPH_TIE_BREAK_ENABLED:false}
   social-graph-base-url: ${SOCIAL_GRAPH_BASE_URL:}
   assistant:
+    http-enabled: ${ASSISTANT_HTTP_ENABLED:false}
     jwt-audience: ${ASSISTANT_JWT_AUDIENCE:}
     question-parser-enabled: ${ASSISTANT_QUESTION_PARSER_ENABLED:false}
     local-qwen-port: ${ASSISTANT_LOCAL_QWEN_PORT:0}

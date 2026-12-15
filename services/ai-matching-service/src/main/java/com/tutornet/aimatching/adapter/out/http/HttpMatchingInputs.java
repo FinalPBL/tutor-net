@@ -55,7 +55,8 @@ public class HttpMatchingInputs implements MatchingInputs {
                     .uri(properties.marketplaceBaseUrl() + "/api/v1/opportunities/{id}", opportunityId)
                     .header(HttpHeaders.AUTHORIZATION, bearer)
                     .exchange((request, response) -> boundedJson(response, MAX_OPPORTUNITY_RESPONSE_BYTES));
-            if (opportunity == null || !opportunity.isObject()
+            if (opportunity == null
+                    || !opportunity.isObject()
                     || !opportunityId.toString().equals(text(opportunity, "id"))
                     || !Set.of("OPEN", "CLOSED", "CANCELLED").contains(text(opportunity, "status"))) {
                 throw new IllegalStateException("Marketplace did not return the requested opportunity");
@@ -125,7 +126,8 @@ public class HttpMatchingInputs implements MatchingInputs {
 
     @Override
     public Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
-        if (!modelRankingEnabledForOwner(opportunity) || eligibleBios.size() < 2
+        if (!modelRankingEnabledForOwner(opportunity)
+                || eligibleBios.size() < 2
                 || eligibleBios.size() > SearchCandidatePage.SIZE) {
             return Optional.empty();
         }
@@ -141,15 +143,24 @@ public class HttpMatchingInputs implements MatchingInputs {
                     .uri("http://127.0.0.1:" + properties.localE5Port() + "/rank")
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of(
-                            "query", title, "passages", passages,
-                            "subject", text(opportunity, "subjectId"), "grade", text(opportunity, "gradeId"),
-                            "deliveryMode", text(opportunity, "teachingMode")))
+                            "query",
+                            title,
+                            "passages",
+                            passages,
+                            "subject",
+                            text(opportunity, "subjectId"),
+                            "grade",
+                            text(opportunity, "gradeId"),
+                            "deliveryMode",
+                            text(opportunity, "teachingMode")))
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() != 200) return null;
                         byte[] body = response.getBody().readNBytes(MAX_MODEL_RESPONSE_BYTES + 1);
                         return body.length > MAX_MODEL_RESPONSE_BYTES ? null : STRICT_JSON.readTree(body);
                     });
-            if (result == null || !result.isObject() || result.size() != 2
+            if (result == null
+                    || !result.isObject()
+                    || result.size() != 2
                     || !E5_REVISION.equals(text(result, "revision"))) return Optional.empty();
             JsonNode groups = result.path("groups");
             if (!groups.isArray() || groups.isEmpty() || groups.size() > ids.size()) return Optional.empty();
@@ -160,8 +171,11 @@ public class HttpMatchingInputs implements MatchingInputs {
                     return Optional.empty();
                 }
                 for (JsonNode ordinal : group) {
-                    if (!ordinal.isInt() || ordinal.asInt() < 0 || ordinal.asInt() >= ids.size()
-                            || positions.putIfAbsent(ids.get(ordinal.asInt()), position) != null) return Optional.empty();
+                    if (!ordinal.isInt()
+                            || ordinal.asInt() < 0
+                            || ordinal.asInt() >= ids.size()
+                            || positions.putIfAbsent(ids.get(ordinal.asInt()), position) != null)
+                        return Optional.empty();
                 }
             }
             if (positions.size() != ids.size()) return Optional.empty();
@@ -207,8 +221,8 @@ public class HttpMatchingInputs implements MatchingInputs {
 
     private static boolean isLearner(Authentication authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ROLE_LEARNER".equals(authority.getAuthority())
-                        || "LEARNER".equals(authority.getAuthority()));
+                .anyMatch(authority ->
+                        "ROLE_LEARNER".equals(authority.getAuthority()) || "LEARNER".equals(authority.getAuthority()));
     }
 
     private static void requireConfigured(String value, String dependency) {
