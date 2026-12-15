@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -32,6 +33,11 @@ public class LogSanitizer {
     private static final int MAX_STRING_LENGTH = 1024;
     private static final int MAX_SCALAR_LENGTH = 256;
     private static final int MAX_DEPTH = 5;
+    private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
+            "(?i)\\b(password|passwd|token|access[_-]?token|refresh[_-]?token|auth(?:orization)?|api[_-]?key|client[_-]?secret|secret|credential|cookie)\\b(\\s*[:=]\\s*)(?:Bearer\\s+[^\\s,;]+|\"[^\"]*\"|'[^']*'|[^\\s,;]+)");
+    private static final Pattern BEARER_CREDENTIAL = Pattern.compile("(?i)\\bBearer\\s+[A-Za-z0-9._~+/-]+=*");
+    private static final Pattern JWT_CREDENTIAL = Pattern.compile(
+            "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])");
 
     public String sanitize(String input) {
         return sanitizeText(input, MAX_STRING_LENGTH);
@@ -47,6 +53,9 @@ public class LogSanitizer {
     public String sanitizeText(String input, int maxLength) {
         if (input == null) return null;
         String clean = input.replaceAll("[\r\n\u0000-\u001F\u007F]", " ").strip();
+        clean = SENSITIVE_ASSIGNMENT.matcher(clean).replaceAll("$1$2***");
+        clean = BEARER_CREDENTIAL.matcher(clean).replaceAll("Bearer ***");
+        clean = JWT_CREDENTIAL.matcher(clean).replaceAll("***");
         return clean.length() <= maxLength ? clean : clean.substring(0, maxLength);
     }
 

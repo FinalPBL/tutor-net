@@ -47,7 +47,7 @@
     {"id":"social-graph-following","service":"social-graph","path":"/api/v1/me/following/{userId}","methods":["PUT","DELETE"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"social-graph-connection-internal","service":"social-graph","path":"/internal/api/v1/connections/{userAId}/{userBId}","methods":["GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"feed-read","service":"feed","path":"/api/v1/feed","methods":["GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health","source":"services/feed-service source controller"},
-    {"id":"feed-client-logs","service":"feed","path":"/api/v1/client-logs/batch","methods":["POST"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health","source":"services/feed-service source controller"},
+    {"id":"profile-client-logs","service":"profile","path":"/api/v1/client-logs/batch","methods":["POST"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health","source":"services/profile-service adapter client-log controller; canonical public owner"},
     {"id":"search-tutors","service":"search","path":"/api/v1/search/tutors","methods":["GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"search-opportunities","service":"search","path":"/api/v1/search/opportunities","methods":["GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"search-index-rebuilds","service":"search","path":"/internal/v1/search/index-rebuilds","methods":["POST","GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},

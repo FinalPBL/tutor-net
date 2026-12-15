@@ -99,9 +99,12 @@ class ConfigurationTest {
     assertEquals(
         expected.keySet(),
         settings.routes().stream()
+            .filter(route -> !route.id().equals("profile-client-logs"))
             .map(GatewaySettings.Route::id)
             .collect(java.util.stream.Collectors.toSet()));
-    for (var route : settings.routes()) {
+    for (var route : settings.routes().stream()
+        .filter(route -> !route.id().equals("profile-client-logs"))
+        .toList()) {
       assertEquals(expected.get(route.id()).get(0), route.path());
       assertEquals(List.of("GET"), route.methods());
       assertEquals(
@@ -115,6 +118,46 @@ class ConfigurationTest {
       assertEquals(60, route.limit(), route.id());
       assertEquals(60000, route.windowMs(), route.id());
     }
+  }
+
+  @Test
+  void clientLogIngressHasOneProtectedProfileRouteWithBoundedRateLimit() throws Exception {
+    var environment = new StandardEnvironment();
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    var overrides = new java.util.Properties();
+    overrides.setProperty("gateway.issuer", "https://issuer.test");
+    overrides.setProperty("gateway.jwks", "https://issuer.test/jwks");
+    overrides.setProperty("gateway.audience", "test-api");
+    overrides.setProperty("gateway.key-secret", "x".repeat(32));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-routes", yaml.getObject()));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-policy-test", overrides));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var clientLogRoutes = settings.routes().stream()
+        .filter(route -> route.path().equals("/api/v1/client-logs/batch"))
+        .toList();
+
+    assertEquals(1, clientLogRoutes.size());
+    var route = clientLogRoutes.getFirst();
+    assertEquals("profile-client-logs", route.id());
+    assertEquals(List.of("POST"), route.methods());
+    assertEquals(
+        "http://profile-service.tutornet-staging.svc.cluster.local:8080",
+        route.target().toString());
+    assertFalse(route.publicRoute());
+    assertTrue(route.relayToken());
+    assertEquals(30, route.limit());
+    assertEquals(60000, route.windowMs());
+    assertDoesNotThrow(() -> settings.validate(false));
   }
 
   @Test
