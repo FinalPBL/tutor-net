@@ -23,7 +23,8 @@ export function OpportunityRouteErrorPage() {
   const error = useRouteError()
   const { revalidate, state } = useRevalidator()
   const location = useLocation()
-  const unauthorized = error?.status === 401 || error?.status === 403
+  const status = error?.status ?? error?.response?.status
+  const unauthorized = status === 401 || status === 403
   const notFound = error?.status === 404 || error?.response?.status === 404 || error?.code === 'INVALID_REQUEST_VALUE'
   if (unauthorized) {
     const returnTo = getSafeReturnTo(`${location.pathname}${location.search ?? ''}`)

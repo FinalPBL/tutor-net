@@ -27,6 +27,7 @@ export function mapFeedItem(item) {
   if (item.itemType === FEED_ITEM_TYPES.SOCIAL_POST || item.itemType === 'SOCIAL_POST') {
     return {
       id: item.itemId,
+      sourceId: item.sourceId,
       type: FEED_ITEM_TYPES.SOCIAL_POST,
       author,
       content: text(payload.contentPreview) ?? '',

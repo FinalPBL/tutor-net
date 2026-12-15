@@ -1,6 +1,6 @@
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { ROLES } from '@/shared/constants'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/shared/config'
 import { getApplication, withdrawOffer } from '@/entities/opportunity'
@@ -11,16 +11,35 @@ import { PostCard } from '@/widgets/home-feed/ui/PostCard'
 import { FEED_TABS, filterFeedPosts } from '@/widgets/home-feed/model/feedTabs'
 import { HOME_STYLES } from '@/shared/ui/homeStyles'
 
+const hiddenPostsKey = actorId => `tutornet:hidden-feed-posts:${actorId || 'anonymous'}`
+function readHiddenPosts(key) {
+  if (typeof window === 'undefined') return []
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) ?? '[]')
+    return Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : []
+  } catch { return [] }
+}
+
 export function HomeFeed({ user, userInitials, posts, applications, onApply, composerUser, onCreateRequest }) {
   const account = useAccountMode()
   const panelId = useId()
   const navigate = useNavigate()
-  const [hiddenPostIds, setHiddenPostIds] = useState([])
+  const storageKey = hiddenPostsKey(user?.id)
+  const [hiddenPostIds, setHiddenPostIds] = useState(() => readHiddenPosts(storageKey))
   const [selectedTab, setSelectedTab] = useState('all')
   const visiblePosts = posts.filter((post) => !hiddenPostIds.includes(post.id))
   const filteredPosts = useMemo(() => filterFeedPosts(visiblePosts, selectedTab), [selectedTab, visiblePosts])
 
-  const hidePost = (postId) => setHiddenPostIds((current) => [...current, postId])
+  useEffect(() => {
+    let active = true
+    queueMicrotask(() => { if (active) setHiddenPostIds(readHiddenPosts(storageKey)) })
+    return () => { active = false }
+  }, [storageKey])
+  const hidePost = (postId) => setHiddenPostIds((current) => {
+    const next = current.includes(postId) ? current : [...current, postId]
+    try { window.localStorage.setItem(storageKey, JSON.stringify(next)) } catch { /* local persistence is best effort */ }
+    return next
+  })
   const handleSend = post => sharePost(post.id, post.author?.name ? `${post.author.name}'s post` : 'TutorNET post')
 
   return (

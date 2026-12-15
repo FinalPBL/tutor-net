@@ -27,8 +27,9 @@ export function RemoteFeedState({ feed, onLoadMore }) {
     ? <p role="status" className="rounded-xl border border-dashed border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">No feed items yet.</p>
     : posts.map(post => post.type === FEED_ITEM_TYPES.TUTORING_OPPORTUNITY
       ? <RemoteOpportunityCard key={post.id} post={post} />
-      : <PostCard key={post.id} post={post} onDismiss={() => {}} />)}
+      : <PostCard key={post.id} post={post} onDismiss={() => { void feed.hidePost(post.sourceId).catch(() => {}) }} />)}
     {feed.loadMoreError && <p role="alert" className="text-sm text-red-700">More feed items could not be loaded.</p>}
+    {feed.hideError && <p role="alert" className="text-sm text-red-700">This post could not be hidden. Please try again.</p>}
     {feed.hasMore && feed.nextCursor && <button type="button" className="w-full rounded-full border border-primary px-4 py-2 text-sm font-semibold text-primary disabled:opacity-60" disabled={feed.isLoadingMore} onClick={onLoadMore}>{feed.isLoadingMore ? 'Loading…' : 'Load more'}</button>}
   </div>
 }
