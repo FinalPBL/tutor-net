@@ -43,8 +43,8 @@ class SearchCandidatePageTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         RestClient client = builder.build();
         URI firstPage = SearchCandidatePage.firstPageUri("http://search.test", "math", "1", "ONLINE");
-        server.expect(requestTo(firstPage)).andRespond(withSuccess(
-                page(101, "opaque+&=%", 0, 100).toString(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(firstPage))
+                .andRespond(withSuccess(page(101, "opaque+&=%", 0, 100).toString(), MediaType.APPLICATION_JSON));
         server.expect(requestTo(firstPage + "&cursor=opaque%2B%26%3D%25")).andRespond(request -> {
             throw new IOException("Transport failed for " + request.getURI());
         });
