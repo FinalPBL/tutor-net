@@ -1,6 +1,7 @@
 package com.tutornet.skill.platform.web.error;
 
 import com.tutornet.skill.application.ConflictException;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort.WriteDeniedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.ArrayList;
@@ -246,8 +247,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         request));
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    ResponseEntity<ProblemDetail> accessDenied(AccessDeniedException ex, HttpServletRequest request) {
+    @ExceptionHandler({AccessDeniedException.class, WriteDeniedException.class})
+    ResponseEntity<ProblemDetail> accessDenied(HttpServletRequest request) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(problems.create(
                         HttpStatus.FORBIDDEN, "forbidden", "Access denied", "Access is denied.", "FORBIDDEN", request));

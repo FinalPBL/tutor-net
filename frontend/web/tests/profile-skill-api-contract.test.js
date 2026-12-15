@@ -1,13 +1,33 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { api } from '@/shared/api'
+import { api, tokenStore } from '@/shared/api'
 import { getMyProfile, updateMyProfile } from '@/entities/profile/api/profileApi'
 import { listSubjects, loadMarketplaceCatalog, SKILL_CATALOG_MAX_PAGES, SKILL_CATALOG_PAGE_LIMIT } from '@/features/create-tutor-request/api/skillCatalogApi'
+import { getTutorCapability, saveTutorSkills, saveTutorTeachingPairs } from '@/features/tutor-profile-setup/api/tutorCapabilityApi'
 
 const profile = { userId: 'learner-1', fullName: 'Learner', bio: 'Math' }
 
 afterEach(() => vi.restoreAllMocks())
 
 describe('Profile and Skill service contract paths', () => {
+  test('uses the active tutor subject for the read and the separate owner writes', async () => {
+    const id = '00000000-0000-4000-8000-000000000001'
+    vi.spyOn(tokenStore, 'access', 'get').mockReturnValue(`header.${btoa(JSON.stringify({ sub: id }))}.signature`)
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ data: { tutorUserId: id } })
+    const put = vi.spyOn(api, 'put').mockResolvedValue({ data: { tutorUserId: id } })
+    const pairs = [{ subjectId: 'subject', gradeId: 'grade' }]
+    const config = { __expectedSessionEpoch: tokenStore.epoch }
+
+    await getTutorCapability(id)
+    await saveTutorTeachingPairs(id, pairs)
+    await saveTutorSkills(id, ['skill'])
+    expect(get).toHaveBeenCalledWith(`/api/v1/tutors/${id}/capability`, { ...config, signal: undefined })
+    expect(put).toHaveBeenNthCalledWith(1, `/api/v1/tutors/${id}/teaching-pairs`, { teachingPairs: pairs }, config)
+    expect(put).toHaveBeenNthCalledWith(2, `/api/v1/tutors/${id}/skills`, { skillIds: ['skill'] }, config)
+
+    await expect(saveTutorSkills('different-tutor', [])).rejects.toThrow('The tutor session changed.')
+    expect(put).toHaveBeenCalledTimes(2)
+  })
+
   test('reads and merge-patches the authenticated profile through the shared API client', async () => {
     vi.spyOn(api, 'get').mockResolvedValue({ data: profile })
     vi.spyOn(api, 'patch').mockResolvedValue({ data: { ...profile, bio: null } })

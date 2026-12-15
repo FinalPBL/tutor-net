@@ -2,8 +2,11 @@ package com.tutornet.skill.adapter.in.web;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -14,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
 import com.tutornet.skill.application.port.in.TutorCapabilityServicePort;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort.WriteActor;
 import com.tutornet.skill.domain.Subject;
 import com.tutornet.skill.domain.TutorCapability;
 import com.tutornet.skill.platform.configuration.SecurityProperties;
@@ -21,13 +25,17 @@ import com.tutornet.skill.platform.security.RestAccessDeniedHandler;
 import com.tutornet.skill.platform.security.RestAuthenticationEntryPoint;
 import com.tutornet.skill.platform.security.RestSecurityErrorWriter;
 import com.tutornet.skill.platform.security.SecurityConfiguration;
+import com.tutornet.skill.platform.security.SpringSecurityCurrentActorProvider;
 import com.tutornet.skill.platform.web.error.ApiProblemFactory;
 import com.tutornet.skill.platform.web.error.GlobalExceptionHandler;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,6 +48,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
@@ -55,6 +64,7 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
             GlobalExceptionHandler.class,
             SubjectController.class,
             TutorCapabilityController.class,
+            SpringSecurityCurrentActorProvider.class,
             AccessRulesTest.TestConfig.class
         },
         properties = {"platform.security.mode=JWT", "platform.security.jwt-issuer-uri=http://localhost/issuer"})
@@ -130,53 +140,58 @@ class AccessRulesTest {
         verify(subjectService, never()).createSubject(anyString(), anyString(), any());
     }
 
-    @Test
-    void tutorCanDeclareOwnSkills() throws Exception {
-        UUID tutorId = UUID.randomUUID();
-        when(capabilityService.declareSkills(any(), any()))
-                .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
+    @ParameterizedTest
+    @ValueSource(strings = {"teaching-pairs", "capabilities", "skills"})
+    void tutorCanWriteOwnCapability(String resource) throws Exception {
+        UUID target = UUID.randomUUID();
+        var capability = TutorCapability.createEmpty(target, Instant.now());
+        if (resource.equals("skills")) {
+            when(capabilityService.declareSkills(actor(target, "ROLE_TUTOR"), eq(target), eq(Set.of())))
+                    .thenReturn(capability);
+        } else {
+            when(capabilityService.declareTeachingPairs(actor(target, "ROLE_TUTOR"), eq(target), eq(Set.of())))
+                    .thenReturn(capability);
+        }
 
-        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "TUTOR"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
+        write("/api/v1/tutors/" + target + "/" + resource, resource, token(target, "TUTOR"))
                 .andExpect(status().isOk());
     }
 
-    @Test
-    void learnerCannotDeclareOwnSkills() throws Exception {
-        UUID learnerId = UUID.randomUUID();
+    @ParameterizedTest
+    @ValueSource(strings = {"teaching-pairs", "capabilities", "skills"})
+    void ownerWritesRequireTheTutorRoleAndMatchingSubject(String resource) throws Exception {
+        UUID target = UUID.randomUUID();
+        String path = "/api/v1/tutors/" + target + "/" + resource;
 
-        mockMvc.perform(put("/api/v1/tutors/" + learnerId + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(learnerId, "LEARNER"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
-                .andExpect(status().isForbidden());
-        verify(capabilityService, never()).declareSkills(any(), any());
+        write(path, resource, null).andExpect(status().isUnauthorized());
+        write(path, resource, token(target, "LEARNER")).andExpect(status().isForbidden());
+        write(path, resource, token(UUID.randomUUID(), "TUTOR")).andExpect(status().isForbidden());
+        write(path, resource, token(UUID.randomUUID(), "TUTOR", "ADMIN")).andExpect(status().isForbidden());
+        write(path, resource, token(target, "ADMIN")).andExpect(status().isForbidden());
+        verifyNoInteractions(capabilityService);
     }
 
-    @Test
-    void adminCanDeclareTutorSkillsWithoutOwnership() throws Exception {
-        UUID tutorId = UUID.randomUUID();
-        when(capabilityService.declareSkills(any(), any()))
-                .thenReturn(TutorCapability.createEmpty(tutorId, Instant.now()));
+    @ParameterizedTest
+    @ValueSource(strings = {"teaching-pairs", "skills"})
+    void explicitAdminWriteKeepsActorDistinctFromTarget(String resource) throws Exception {
+        UUID target = UUID.randomUUID();
+        UUID admin = UUID.randomUUID();
+        String path = "/api/v1/admin/tutors/" + target + "/" + resource;
 
-        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(tutorId, "ADMIN"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
-                .andExpect(status().isOk());
-    }
+        write(path, resource, null).andExpect(status().isUnauthorized());
+        write(path, resource, token(target, "TUTOR")).andExpect(status().isForbidden());
+        verifyNoInteractions(capabilityService);
 
-    @Test
-    void unauthenticatedUserCannotDeclareSkills() throws Exception {
-        UUID tutorId = UUID.randomUUID();
+        var capability = TutorCapability.createEmpty(target, Instant.now());
+        if (resource.equals("skills")) {
+            when(capabilityService.adminDeclareSkills(actor(admin, "ROLE_ADMIN"), eq(target), eq(Set.of())))
+                    .thenReturn(capability);
+        } else {
+            when(capabilityService.adminDeclareTeachingPairs(actor(admin, "ROLE_ADMIN"), eq(target), eq(Set.of())))
+                    .thenReturn(capability);
+        }
 
-        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
-                .andExpect(status().isUnauthorized());
-        verify(capabilityService, never()).declareSkills(any(), any());
+        write(path, resource, token(admin, "ADMIN")).andExpect(status().isOk());
     }
 
     @Test
@@ -185,35 +200,26 @@ class AccessRulesTest {
         when(jwtDecoder.decode(value))
                 .thenThrow(new org.springframework.security.oauth2.jwt.JwtValidationException(
                         "invalid", List.of(new org.springframework.security.oauth2.core.OAuth2Error("invalid_token"))));
-        UUID tutorId = UUID.randomUUID();
 
-        mockMvc.perform(put("/api/v1/tutors/" + tutorId + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + value)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
+        write("/api/v1/tutors/" + UUID.randomUUID() + "/skills", "skills", "Bearer " + value)
                 .andExpect(status().isUnauthorized());
-        verify(capabilityService, never()).declareSkills(any(), any());
+        verifyNoInteractions(capabilityService);
     }
 
-    @Test
-    void userCannotDeclareAnotherTutorsSkills() throws Exception {
-        UUID owner = UUID.randomUUID();
-        mockMvc.perform(put("/api/v1/tutors/" + UUID.randomUUID() + "/skills")
-                        .header(HttpHeaders.AUTHORIZATION, token(owner, "TUTOR"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(DECLARE_SKILLS))
-                .andExpect(status().isForbidden());
-        verify(capabilityService, never()).declareSkills(any(), any());
+    private static WriteActor actor(UUID subject, String authority) {
+        return argThat(actor -> actor != null
+                && subject.toString().equals(actor.subject())
+                && actor.authorities().contains(authority));
     }
 
-    @Test
-    void userCannotDeclareAnotherTutorsTeachingPairs() throws Exception {
-        mockMvc.perform(put("/api/v1/tutors/" + UUID.randomUUID() + "/teaching-pairs")
-                        .header(HttpHeaders.AUTHORIZATION, token(UUID.randomUUID(), "LEARNER"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teachingPairs\":[]}"))
-                .andExpect(status().isForbidden());
-        verify(capabilityService, never()).declareTeachingPairs(any(), any());
+    private ResultActions write(String path, String resource, String authorization) throws Exception {
+        var request = put(path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(resource.equals("skills") ? DECLARE_SKILLS : "{\"teachingPairs\":[]}");
+        if (authorization != null) {
+            request.header(HttpHeaders.AUTHORIZATION, authorization);
+        }
+        return mockMvc.perform(request);
     }
 
     @Test

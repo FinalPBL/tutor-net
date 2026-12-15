@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tutornet.skill.application.ConflictException;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort.WriteActor;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort.WriteDeniedException;
 import com.tutornet.skill.application.port.out.GradeRepositoryPort;
 import com.tutornet.skill.application.port.out.SkillRepositoryPort;
 import com.tutornet.skill.application.port.out.SubjectRepositoryPort;
@@ -142,7 +145,7 @@ class UseCaseTest {
         when(capabilityRepository.save(any(TutorCapability.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         TeachingPair pair = TeachingPair.of(subjectId, gradeId);
-        TutorCapability capability = capabilityService.declareTeachingPairs(tutorId, Set.of(pair));
+        TutorCapability capability = capabilityService.declareTeachingPairs(tutor(tutorId), tutorId, Set.of(pair));
 
         assertThat(capability.getTutorUserId()).isEqualTo(tutorId);
         assertThat(capability.getTeachingPairs()).containsExactly(pair);
@@ -160,7 +163,7 @@ class UseCaseTest {
         when(capabilityRepository.findByTutorUserId(tutorId)).thenReturn(Optional.empty());
         when(capabilityRepository.save(any(TutorCapability.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        TutorCapability capability = capabilityService.declareSkills(tutorId, Set.of(skillId));
+        TutorCapability capability = capabilityService.declareSkills(tutor(tutorId), tutorId, Set.of(skillId));
 
         assertThat(capability.getTutorUserId()).isEqualTo(tutorId);
         assertThat(capability.getSkillIds()).containsExactly(skillId);
@@ -170,13 +173,14 @@ class UseCaseTest {
     @Test
     @DisplayName("TutorCapabilityService rejects an inactive subject")
     void declareTeachingPairsRejectsInactiveSubject() {
+        UUID tutorId = UUID.randomUUID();
         UUID subjectId = UUID.randomUUID();
         Subject subject = Subject.create(subjectId, "MATH", "Math", null, now);
         subject.deactivate(now);
         when(subjectRepository.findById(subjectId)).thenReturn(Optional.of(subject));
 
         assertThatThrownBy(() -> capabilityService.declareTeachingPairs(
-                        UUID.randomUUID(), Set.of(TeachingPair.of(subjectId, UUID.randomUUID()))))
+                        tutor(tutorId), tutorId, Set.of(TeachingPair.of(subjectId, UUID.randomUUID()))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Subject is not active");
         verify(capabilityRepository, never()).save(any());
@@ -185,6 +189,7 @@ class UseCaseTest {
     @Test
     @DisplayName("TutorCapabilityService rejects an inactive grade")
     void declareTeachingPairsRejectsInactiveGrade() {
+        UUID tutorId = UUID.randomUUID();
         UUID subjectId = UUID.randomUUID();
         UUID gradeId = UUID.randomUUID();
         Grade grade = Grade.create(gradeId, "G10", "Grade 10", now);
@@ -194,7 +199,7 @@ class UseCaseTest {
         when(gradeRepository.findById(gradeId)).thenReturn(Optional.of(grade));
 
         assertThatThrownBy(() -> capabilityService.declareTeachingPairs(
-                        UUID.randomUUID(), Set.of(TeachingPair.of(subjectId, gradeId))))
+                        tutor(tutorId), tutorId, Set.of(TeachingPair.of(subjectId, gradeId))))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Grade is not active");
         verify(capabilityRepository, never()).save(any());
@@ -203,14 +208,53 @@ class UseCaseTest {
     @Test
     @DisplayName("TutorCapabilityService rejects an inactive skill")
     void declareSkillsRejectsInactiveSkill() {
+        UUID tutorId = UUID.randomUUID();
         UUID skillId = UUID.randomUUID();
         Skill skill = Skill.create(skillId, "Calculus", null, Set.of(), now);
         skill.deactivate(now);
         when(skillRepository.findById(skillId)).thenReturn(Optional.of(skill));
 
-        assertThatThrownBy(() -> capabilityService.declareSkills(UUID.randomUUID(), Set.of(skillId)))
+        assertThatThrownBy(() -> capabilityService.declareSkills(tutor(tutorId), tutorId, Set.of(skillId)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Skill is not active");
         verify(capabilityRepository, never()).save(any());
+    }
+
+    @Test
+    void deniedWritesDoNotTouchCatalogOrCapabilityStorage() {
+        UUID target = UUID.randomUUID();
+        var admin = new WriteActor(UUID.randomUUID().toString(), Set.of("ROLE_ADMIN"));
+        var learner = new WriteActor(target.toString(), Set.of("ROLE_LEARNER"));
+        var otherTutor = tutor(UUID.randomUUID());
+
+        assertThatThrownBy(() -> capabilityService.declareTeachingPairs(otherTutor, target, Set.of()))
+                .isInstanceOf(WriteDeniedException.class);
+        assertThatThrownBy(() -> capabilityService.declareSkills(learner, target, Set.of(UUID.randomUUID())))
+                .isInstanceOf(WriteDeniedException.class);
+        assertThatThrownBy(() -> capabilityService.declareSkills(admin, target, Set.of()))
+                .isInstanceOf(WriteDeniedException.class);
+        assertThatThrownBy(() -> capabilityService.declareTeachingPairs(null, target, Set.of()))
+                .isInstanceOf(WriteDeniedException.class);
+        assertThatThrownBy(() -> capabilityService.adminDeclareSkills(tutor(target), target, Set.of()))
+                .isInstanceOf(WriteDeniedException.class);
+        verifyNoInteractions(capabilityRepository, subjectRepository, gradeRepository, skillRepository);
+    }
+
+    @Test
+    void explicitAdminWritesSaveTheTargetTutorsAggregate() {
+        UUID target = UUID.randomUUID();
+        var admin = new WriteActor(UUID.randomUUID().toString(), Set.of("ROLE_ADMIN"));
+        when(capabilityRepository.save(any(TutorCapability.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(capabilityService
+                        .adminDeclareTeachingPairs(admin, target, Set.of())
+                        .getTutorUserId())
+                .isEqualTo(target);
+        assertThat(capabilityService.adminDeclareSkills(admin, target, Set.of()).getTutorUserId())
+                .isEqualTo(target);
+    }
+
+    private static WriteActor tutor(UUID tutorId) {
+        return new WriteActor(tutorId.toString(), Set.of("ROLE_TUTOR"));
     }
 }
