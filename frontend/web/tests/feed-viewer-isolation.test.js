@@ -57,9 +57,17 @@ vi.mock('react', async importOriginal => {
 })
 
 vi.mock('@/features/feed/api/feedApi', () => ({ getFeed: vi.fn() }))
+vi.mock('@/features/feed/api/hiddenPostsApi', () => ({ getHiddenPostIds: vi.fn(), hidePostRemote: vi.fn() }))
 
 import { getFeed } from '@/features/feed/api/feedApi'
+import { getHiddenPostIds, hidePostRemote } from '@/features/feed/api/hiddenPostsApi'
+import { tokenStore } from '@/shared/api'
+import { getSessionUserId } from '@/entities/profile/model/profileQueries'
 import { useRemoteFeed } from '@/features/feed/model/useRemoteFeed'
+
+const ACTOR_A = '11111111-1111-4111-8111-111111111111'
+const ACTOR_B = '22222222-2222-4222-8222-222222222222'
+const jwtFor = sub => `header.${btoa(JSON.stringify({ sub }))}.signature`
 
 function deferred() {
   let resolve
@@ -137,6 +145,7 @@ describe('useRemoteFeed viewer isolation and retry', () => {
   afterEach(() => {
     hook?.unmount()
     hook = null
+    tokenStore.clear()
   })
 
   test('clears the prior viewer and ignores an aborted page reply after account switch and logout', async () => {
@@ -201,6 +210,72 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     await flushHookUpdates()
     expect(hook.current.status).toBe('ready')
     expect(hook.current.items).toEqual([{ itemId: 'a-1' }])
+  })
+
+  test('loads actor hidden IDs before rendering and filters every page', async () => {
+    const hidden = deferred()
+    const first = deferred()
+    const second = deferred()
+    getHiddenPostIds.mockReturnValue(hidden.promise)
+    getFeed.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
+
+    first.resolve({ items: [{ itemId: 'feed-visible-1', sourceId: 'post-visible-1' }, { itemId: 'feed-hidden-1', sourceId: 'post-hidden-1' }], nextCursor: 'next', hasMore: true })
+    await flushHookUpdates()
+    expect(hook.current.status).toBe('loading')
+    expect(hook.current.items).toEqual([])
+
+    hidden.resolve(['post-hidden-1'])
+    await flushHookUpdates()
+    expect(hook.current.items).toEqual([{ itemId: 'feed-visible-1', sourceId: 'post-visible-1' }])
+
+    hook.current.loadMore()
+    second.resolve({ items: [{ itemId: 'feed-hidden-1', sourceId: 'post-hidden-1' }, { itemId: 'feed-visible-2', sourceId: 'post-visible-2' }], nextCursor: null, hasMore: false })
+    await flushHookUpdates()
+    expect(hook.current.items).toEqual([{ itemId: 'feed-visible-1', sourceId: 'post-visible-1' }, { itemId: 'feed-visible-2', sourceId: 'post-visible-2' }])
+  })
+
+  test('ignores a stale hidden-list response after actor switch', async () => {
+    const hiddenA = deferred()
+    const hiddenB = deferred()
+    getHiddenPostIds.mockReturnValueOnce(hiddenA.promise).mockReturnValueOnce(hiddenB.promise)
+    getFeed.mockResolvedValue({ items: [{ itemId: 'shared-post' }], nextCursor: null, hasMore: false })
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
+    hook.rerender({ itemType: 'SOCIAL_POST', viewerId: 'actor-b' }, { commit: false })
+    hook.commitEffects()
+
+    hiddenA.resolve(['shared-post'])
+    await flushHookUpdates()
+    expect(hook.current.items).toEqual([])
+
+    hiddenB.resolve([])
+    await flushHookUpdates()
+    expect(hook.current.items).toEqual([{ itemId: 'shared-post' }])
+  })
+
+  test('rejects hide when the actor changes before mutation dispatch', async () => {
+    tokenStore.set(jwtFor(ACTOR_A), null)
+    getHiddenPostIds.mockResolvedValue([])
+    getFeed.mockResolvedValue({ items: [{ itemId: 'feed-post', sourceId: 'post-id' }], nextCursor: null, hasMore: false })
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: ACTOR_A })
+    await flushHookUpdates()
+
+    const pendingHide = hook.current.hidePost('post-id')
+    tokenStore.set(jwtFor(ACTOR_B), null)
+    await expect(pendingHide).rejects.toMatchObject({ code: 'STALE_HIDE_SESSION' })
+    expect(hidePostRemote).not.toHaveBeenCalled()
+  })
+
+  test('passes the initiating epoch to the hide request boundary', async () => {
+    tokenStore.set(jwtFor(ACTOR_A), null)
+    getHiddenPostIds.mockResolvedValue([])
+    getFeed.mockResolvedValue({ items: [{ itemId: 'feed-post', sourceId: 'post-id' }], nextCursor: null, hasMore: false })
+    hidePostRemote.mockResolvedValue(undefined)
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: getSessionUserId() })
+    await flushHookUpdates()
+
+    await hook.current.hidePost('post-id')
+    expect(hidePostRemote).toHaveBeenCalledWith('post-id', { expectedEpoch: expect.any(Number) })
   })
 
   test('hides the prior page immediately when the same viewer changes feed filters', async () => {

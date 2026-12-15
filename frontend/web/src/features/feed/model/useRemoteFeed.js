@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getFeed } from '@/features/feed/api/feedApi'
+import { getHiddenPostIds, hidePostRemote } from '@/features/feed/api/hiddenPostsApi'
+import { tokenStore } from '@/shared/api'
+import { getSessionUserId } from '@/entities/profile/model/profileQueries'
 
-export function appendFeedPage(current, page) {
+function filterHidden(items, hiddenPostIds) {
+  const hidden = new Set(hiddenPostIds ?? [])
+  return (Array.isArray(items) ? items : []).filter(item => !hidden.has(item?.sourceId))
+}
+
+export function appendFeedPage(current, page, hiddenPostIds = current.hiddenPostIds) {
   const seen = new Set()
-  const items = [...(current.items ?? []), ...(Array.isArray(page.items) ? page.items : [])].filter(item => {
+  const items = [...(current.items ?? []), ...filterHidden(page.items, hiddenPostIds)].filter(item => {
     const key = item?.itemId
     if (key == null) return true
     if (seen.has(key)) return false
@@ -20,6 +28,8 @@ export function appendFeedPage(current, page) {
     isLoadingMore: false,
     error: null,
     loadMoreError: null,
+    hiddenPostIds: hiddenPostIds ?? [],
+    hideError: null,
   }
 }
 
@@ -55,13 +65,14 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
     const requests = requestsRef.current
     const controller = new AbortController()
     requests.add(controller)
-    getFeed({ itemType: request.itemType, limit: request.limit, signal: controller.signal })
-      .then(page => active && generation === generationRef.current && setState({ request, feed: {
+    Promise.all([getHiddenPostIds({ signal: controller.signal }), getFeed({ itemType: request.itemType, limit: request.limit, signal: controller.signal })])
+      .then(([hiddenPostIds, page]) => active && generation === generationRef.current && setState({ request, feed: {
         ...emptyFeedState(request.viewerId),
         status: 'ready',
-        items: page.items ?? [],
+        items: filterHidden(page.items, hiddenPostIds),
         nextCursor: page.nextCursor ?? null,
         hasMore: Boolean(page.hasMore && page.nextCursor),
+        hiddenPostIds,
       } }))
       .catch(error => active && generation === generationRef.current && setState({ request, feed: {
         ...emptyFeedState(request.viewerId),
@@ -90,7 +101,7 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
     getFeed({ itemType: request.itemType, limit: request.limit, cursor, signal: controller.signal })
       .then(page => {
         if (generation !== generationRef.current) return
-        updateFeed(current => appendFeedPage(current, page))
+        updateFeed(current => appendFeedPage(current, page, current.hiddenPostIds))
       })
       .catch(error => {
         if (generation === generationRef.current) updateFeed(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
@@ -102,5 +113,29 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
   }, [request, state])
 
   const retry = useCallback(() => setRetryVersion(version => version + 1), [])
-  return { ...visibleState, loadMore, retry }
+  const hidePost = useCallback((postId) => {
+    const generation = generationRef.current
+    const actorId = request.viewerId
+    const epoch = tokenStore.epoch
+    return Promise.resolve().then(() => {
+      if (tokenStore.epoch !== epoch || getSessionUserId() !== actorId) {
+        const error = new Error('Your session changed. Hide was not sent.')
+        error.code = 'STALE_HIDE_SESSION'
+        throw error
+      }
+      return hidePostRemote(postId, { expectedEpoch: epoch })
+    }).then(() => {
+      if (generation !== generationRef.current) return
+      setState(current => current?.request === request ? { request, feed: {
+        ...current.feed,
+        items: current.feed.items.filter(item => item?.sourceId !== postId),
+        hiddenPostIds: [...new Set([...current.feed.hiddenPostIds, postId])],
+        hideError: null,
+      } } : current)
+    }).catch(error => {
+      if (generation === generationRef.current) setState(current => current?.request === request ? { request, feed: { ...current.feed, hideError: error } } : current)
+      throw error
+    })
+  }, [request])
+  return { ...visibleState, loadMore, retry, hidePost }
 }

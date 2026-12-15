@@ -59,6 +59,18 @@ describe('opportunity route error recovery', () => {
     expect(markup).not.toContain('evil.example')
   })
 
+  test('recognizes Axios response status for expired-session recovery', () => {
+    useRouteError.mockReturnValue({ response: { status: 403 }, statusText: 'Forbidden' })
+    useRevalidator.mockReturnValue({ revalidate: vi.fn(), state: 'idle' })
+    useLocation.mockReturnValue({ pathname: `/opportunity/${opportunityId}`, search: '' })
+
+    const markup = renderToStaticMarkup(<MemoryRouter><OpportunityRouteErrorPage /></MemoryRouter>)
+
+    expect(markup).toContain('Your session has expired')
+    expect(markup).toContain(`/login?returnTo=${encodeURIComponent(`/opportunity/${opportunityId}`)}`)
+    expect(markup).not.toContain('Try again')
+  })
+
   test('offers retry and home recovery for a network loader failure', () => {
     const revalidate = vi.fn()
     useRouteError.mockReturnValue(new Error('Network unavailable'))
