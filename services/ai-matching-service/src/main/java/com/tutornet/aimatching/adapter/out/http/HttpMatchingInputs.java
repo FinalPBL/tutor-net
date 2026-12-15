@@ -90,7 +90,9 @@ public class HttpMatchingInputs implements MatchingInputs {
         if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
         try {
             var result = STRICT_JSON.createObjectNode();
-            result.set("items", SearchCandidatePage.fetch(client, uri.build().encode().toUri(), bearer));
+            result.set(
+                    "items",
+                    SearchCandidatePage.fetch(client, uri.build().encode().toUri(), bearer));
             return result;
         } catch (AssistantAuthenticationRequiredException | AssistantAccessDeniedException failure) {
             throw new MatchingDependencyUnavailableException("search", failure);

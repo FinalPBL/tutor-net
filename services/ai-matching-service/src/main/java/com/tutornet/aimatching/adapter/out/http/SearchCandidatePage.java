@@ -44,7 +44,8 @@ final class SearchCandidatePage {
             if (remainingBytes == 0 || System.nanoTime() - started >= MAX_TRAVERSAL_NANOS) throw incomplete();
             URI uri = cursor == null
                     ? firstPage
-                    : URI.create(firstPage.toASCIIString() + "&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8));
+                    : URI.create(
+                            firstPage.toASCIIString() + "&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8));
             int limit = remainingBytes;
             try {
                 byte[] body = client.get()
@@ -89,8 +90,10 @@ final class SearchCandidatePage {
             throw incomplete();
         }
         JsonNode count = page.path("total");
-        if (!count.isIntegralNumber() || !count.canConvertToInt()
-                || count.intValue() < 0 || count.intValue() > MAX_PAGES * SIZE
+        if (!count.isIntegralNumber()
+                || !count.canConvertToInt()
+                || count.intValue() < 0
+                || count.intValue() > MAX_PAGES * SIZE
                 || (total >= 0 && count.intValue() != total)) {
             throw incomplete();
         }
@@ -98,14 +101,15 @@ final class SearchCandidatePage {
         JsonNode next = page.path("nextCursor");
         JsonNode slice = page.path("items");
         int remaining = total - items.size();
-        if (slice.size() != Math.min(SIZE, remaining)
-                || next.isNull() != (slice.size() == remaining)) {
+        if (slice.size() != Math.min(SIZE, remaining) || next.isNull() != (slice.size() == remaining)) {
             throw incomplete();
         }
         String cursor = null;
         if (!next.isNull()) {
-            if (!next.isTextual() || next.asText().isBlank()
-                    || next.asText().length() > MAX_CURSOR_LENGTH || !cursors.add(next.asText())) {
+            if (!next.isTextual()
+                    || next.asText().isBlank()
+                    || next.asText().length() > MAX_CURSOR_LENGTH
+                    || !cursors.add(next.asText())) {
                 throw incomplete();
             }
             cursor = next.asText();
@@ -113,7 +117,8 @@ final class SearchCandidatePage {
         for (JsonNode candidate : slice) {
             JsonNode id = candidate.path("id");
             // Strict ascending canonical IDs enforce uniqueness within and across slices.
-            if (!id.isTextual() || MatchingEvaluator.canonicalUuid(id.asText()).isEmpty()
+            if (!id.isTextual()
+                    || MatchingEvaluator.canonicalUuid(id.asText()).isEmpty()
                     || previousId.compareTo(id.asText()) >= 0) {
                 throw incomplete();
             }

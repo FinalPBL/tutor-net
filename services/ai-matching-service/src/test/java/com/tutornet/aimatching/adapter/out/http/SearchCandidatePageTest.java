@@ -40,14 +40,15 @@ class SearchCandidatePageTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {
-        "{\"items\":[],\"total\":0}",
-        "{\"items\":[],\"total\":401,\"nextCursor\":null}",
-        "{\"items\":[],\"total\":0.0,\"nextCursor\":null}",
-        "{\"items\":[],\"total\":18446744073709551616,\"nextCursor\":null}",
-        "{\"items\":[],\"total\":1,\"nextCursor\":null}",
-        "{\"items\":[],\"total\":1,\"nextCursor\":\"stalled\"}"
-    })
+    @ValueSource(
+            strings = {
+                "{\"items\":[],\"total\":0}",
+                "{\"items\":[],\"total\":401,\"nextCursor\":null}",
+                "{\"items\":[],\"total\":0.0,\"nextCursor\":null}",
+                "{\"items\":[],\"total\":18446744073709551616,\"nextCursor\":null}",
+                "{\"items\":[],\"total\":1,\"nextCursor\":null}",
+                "{\"items\":[],\"total\":1,\"nextCursor\":\"stalled\"}"
+            })
     void rejectsInvalidOrUnboundedSnapshots(String body) {
         assertThatThrownBy(() -> snapshot.append(json.readTree(body)))
                 .isInstanceOf(MatchingDependencyUnavailableException.class);
@@ -72,8 +73,7 @@ class SearchCandidatePageTest {
         ObjectNode page = (ObjectNode) page(1, null, 1, 2);
         page.put("total", 2);
         page.withArray("items").addObject().put("id", "10000000-0000-0000-0000-000000000000");
-        assertThatThrownBy(() -> snapshot.append(page))
-                .isInstanceOf(MatchingDependencyUnavailableException.class);
+        assertThatThrownBy(() -> snapshot.append(page)).isInstanceOf(MatchingDependencyUnavailableException.class);
     }
 
     @Test
@@ -92,8 +92,8 @@ class SearchCandidatePageTest {
             page.put("nextCursor", cursor);
         }
         var items = page.putArray("items");
-        IntStream.range(start, end).forEach(index ->
-                items.addObject().put("id", "10000000-0000-0000-0000-%012d".formatted(index)));
+        IntStream.range(start, end)
+                .forEach(index -> items.addObject().put("id", "10000000-0000-0000-0000-%012d".formatted(index)));
         return page;
     }
 }
