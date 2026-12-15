@@ -48,8 +48,7 @@ public class MatchingService implements MatchingRecommendations {
                 .orElseThrow(() -> new MatchingDependencyUnavailableException("marketplace matching criteria", null));
         JsonNode page = inputs.tutors(opportunity);
 
-        List<MatchingCandidate> eligible =
-                MatchingEvaluator.filterEligible(criteria, toCandidates(page.path("items")));
+        List<MatchingCandidate> eligible = MatchingEvaluator.filterEligible(criteria, toCandidates(page.path("items")));
         Optional<Set<UUID>> following = eligible.isEmpty() ? Optional.empty() : inputs.followingForOwner(opportunity);
         boolean modelRequested = eligible.size() >= 2 && inputs.modelRankingEnabledForOwner(opportunity);
         Optional<ModelOrder> modelOrder = modelRequested
@@ -57,7 +56,11 @@ public class MatchingService implements MatchingRecommendations {
                 : Optional.empty();
         if (modelRequested && modelOrder.isEmpty()) unavailable.add("E5_RANKING_UNAVAILABLE");
         List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
-                criteria, eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
+                criteria,
+                eligible,
+                following,
+                modelOrder.map(ModelOrder::positions).orElseGet(Map::of),
+                limit);
         List<Map<String, Object>> items =
                 ranked.stream().map(MatchingService::toItem).toList();
         return response(items, unavailable, "marketplace,search", modelOrder);
@@ -114,13 +117,18 @@ public class MatchingService implements MatchingRecommendations {
     }
 
     private static Map<String, Object> response(
-            List<Map<String, Object>> items, List<String> unavailable, String sources, Optional<ModelOrder> modelOrder) {
+            List<Map<String, Object>> items,
+            List<String> unavailable,
+            String sources,
+            Optional<ModelOrder> modelOrder) {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("contractVersion", "ai-matching-v1");
         response.put("eligibilityPolicyVersion", "eligibility-v1");
-        response.put("sourceRevisions", modelOrder
-                .map(order -> Map.of("observedSources", sources, "e5Revision", order.revision()))
-                .orElseGet(() -> Map.of("observedSources", sources)));
+        response.put(
+                "sourceRevisions",
+                modelOrder
+                        .map(order -> Map.of("observedSources", sources, "e5Revision", order.revision()))
+                        .orElseGet(() -> Map.of("observedSources", sources)));
         response.put("items", items);
         response.put("unavailableReasons", unavailable);
         return response;

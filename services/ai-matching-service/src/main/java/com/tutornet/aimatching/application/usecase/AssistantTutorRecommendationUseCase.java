@@ -319,8 +319,7 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
         List<String> unavailableReasons = new ArrayList<>(baseUnavailableReasons);
         if (page.hasNext()) {
             unavailableReasons.add("INCOMPLETE_SEARCH_RESULTS");
-            return AssistantTutorResult.unavailable(
-                    mode, selectedOpportunityId, observedSources, unavailableReasons);
+            return AssistantTutorResult.unavailable(mode, selectedOpportunityId, observedSources, unavailableReasons);
         }
         List<MatchingCandidate> eligible = MatchingEvaluator.filterEligible(criteria, page.candidates());
         if (eligible.isEmpty()) {

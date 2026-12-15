@@ -14,7 +14,8 @@ public record AssistantProperties(
         this(jwtAudience, false, false);
     }
 
-    public AssistantProperties(String jwtAudience, boolean questionParserEnabled, boolean externalParserEgressApproved) {
+    public AssistantProperties(
+            String jwtAudience, boolean questionParserEnabled, boolean externalParserEgressApproved) {
         this(jwtAudience, questionParserEnabled, externalParserEgressApproved, 0);
     }
 

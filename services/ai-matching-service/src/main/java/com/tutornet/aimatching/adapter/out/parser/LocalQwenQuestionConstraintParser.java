@@ -50,8 +50,11 @@ public class LocalQwenQuestionConstraintParser implements QuestionConstraintPars
         if (!properties.questionParserEnabled() || properties.localQwenPort() == 0) {
             return disabled.parse(question, opportunityCriteria, externalProviderConsent);
         }
-        if (question == null || question.isBlank() || question.length() > AssistantTutorRequest.MAX_QUESTION_LENGTH
-                || opportunityCriteria == null || opportunityCriteria.deliveryMode() == null) {
+        if (question == null
+                || question.isBlank()
+                || question.length() > AssistantTutorRequest.MAX_QUESTION_LENGTH
+                || opportunityCriteria == null
+                || opportunityCriteria.deliveryMode() == null) {
             return ParsedQuestionConstraints.unsupported(List.of("UNSUPPORTED_QUESTION_CONSTRAINTS"));
         }
         if (!slot.tryAcquire()) return unavailable();
@@ -69,16 +72,20 @@ public class LocalQwenQuestionConstraintParser implements QuestionConstraintPars
                         byte[] body = response.getBody().readNBytes(MAX_RESPONSE_BYTES + 1);
                         if (body.length > MAX_RESPONSE_BYTES) return unavailable();
                         JsonNode result = JSON.readTree(body);
-                        if (result == null || !result.isObject() || result.size() != 2
-                                || !opportunityMode.name().equals(result.path("opportunityMode").asText(""))) {
+                        if (result == null
+                                || !result.isObject()
+                                || result.size() != 2
+                                || !opportunityMode
+                                        .name()
+                                        .equals(result.path("opportunityMode").asText(""))) {
                             return unavailable();
                         }
                         String mode = result.path("deliveryMode").asText("");
                         Optional<DeliveryMode> proposed = DeliveryMode.tryParse(mode)
                                 .filter(value -> value != DeliveryMode.BOTH && opportunityMode.canNarrowTo(value));
                         if (proposed.isEmpty()) return unavailable();
-                        return ParsedQuestionConstraints.parsed(Optional.empty(), Optional.empty(),
-                                proposed.map(DeliveryMode::name), List.of(), false);
+                        return ParsedQuestionConstraints.parsed(
+                                Optional.empty(), Optional.empty(), proposed.map(DeliveryMode::name), List.of(), false);
                     });
         } catch (RuntimeException unavailable) {
             return unavailable();

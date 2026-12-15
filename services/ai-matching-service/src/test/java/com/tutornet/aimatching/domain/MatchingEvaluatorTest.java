@@ -17,14 +17,20 @@ class MatchingEvaluatorTest {
     @Test
     void followsTiesOnlyAfterComparingSemanticPositions() {
         MatchingCriteria criteria = new MatchingCriteria("math", "1", DeliveryMode.ONLINE);
-        var candidates = List.of(candidate(TUTOR_A, "math", "1", "ONLINE"),
-                candidate(TUTOR_Z, "math", "1", "ONLINE"), candidate(TUTOR_B, "math", "1", "ONLINE"));
-        var matches = MatchingEvaluator.rankAndLimit(criteria, candidates,
+        var candidates = List.of(
+                candidate(TUTOR_A, "math", "1", "ONLINE"),
+                candidate(TUTOR_Z, "math", "1", "ONLINE"),
+                candidate(TUTOR_B, "math", "1", "ONLINE"));
+        var matches = MatchingEvaluator.rankAndLimit(
+                criteria,
+                candidates,
                 Optional.of(Set.of(UUID.fromString(TUTOR_B))),
-                Map.of(TUTOR_A, 1, TUTOR_B, 1, TUTOR_Z, 0), 3);
+                Map.of(TUTOR_A, 1, TUTOR_B, 1, TUTOR_Z, 0),
+                3);
         assertThat(matches).extracting(EligibleMatch::tutorId).containsExactly(TUTOR_Z, TUTOR_B, TUTOR_A);
-        assertThat(matches.get(0).rankKey()).containsExactly(
-                "subject-grade", "delivery-mode", "e5-position-00", "secondary-signal", "priority-1", TUTOR_Z);
+        assertThat(matches.get(0).rankKey())
+                .containsExactly(
+                        "subject-grade", "delivery-mode", "e5-position-00", "secondary-signal", "priority-1", TUTOR_Z);
     }
 
     @Test
