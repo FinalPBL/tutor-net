@@ -4,9 +4,6 @@ import com.tutornet.profile.platform.clientlog.ClientLogBatchRequest;
 import com.tutornet.profile.platform.clientlog.ClientLogIngestionService;
 import com.tutornet.profile.platform.clientlog.ClientLogRateLimiter;
 import com.tutornet.profile.platform.configuration.ObservabilityProperties;
-import com.tutornet.profile.platform.context.RequestContext;
-import com.tutornet.profile.platform.context.RequestContextHolder;
-import com.tutornet.profile.platform.security.CurrentActorProvider;
 import com.tutornet.profile.platform.web.error.ApiProblemFactory;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -15,6 +12,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -28,27 +27,37 @@ public class ClientLogController {
     private final ObservabilityProperties properties;
     private final ClientLogRateLimiter rateLimiter;
     private final ApiProblemFactory problemFactory;
-    private final CurrentActorProvider actorProvider;
 
     public ClientLogController(
             ClientLogIngestionService service,
             ObservabilityProperties properties,
             ClientLogRateLimiter rateLimiter,
-            ApiProblemFactory problemFactory,
-            CurrentActorProvider actorProvider) {
+            ApiProblemFactory problemFactory) {
         this.service = service;
         this.properties = properties;
         this.rateLimiter = rateLimiter;
         this.problemFactory = problemFactory;
-        this.actorProvider = actorProvider;
     }
 
     @PostMapping("/batch")
-    public ResponseEntity<?> ingest(@Valid @RequestBody ClientLogBatchRequest batch, HttpServletRequest request) {
-        String clientIp = resolveClientIp(request);
-        String actorId = resolveActorId();
+    public ResponseEntity<?> ingest(
+            @AuthenticationPrincipal Jwt principal,
+            @Valid @RequestBody ClientLogBatchRequest batch,
+            HttpServletRequest request) {
+        if (principal == null
+                || principal.getSubject() == null
+                || principal.getSubject().isBlank()) {
+            ProblemDetail problem = problemFactory.create(
+                    HttpStatus.UNAUTHORIZED,
+                    "unauthorized",
+                    "Unauthorized",
+                    "An authenticated bearer token is required for client log ingestion.",
+                    "UNAUTHORIZED",
+                    request);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(problem);
+        }
 
-        if (rateLimiter != null && !rateLimiter.tryAcquire(clientIp, actorId)) {
+        if (!rateLimiter.tryAcquire(resolveClientIp(request), principal.getSubject())) {
             ProblemDetail problem = problemFactory.create(
                     HttpStatus.TOO_MANY_REQUESTS,
                     "too-many-requests",
@@ -79,12 +88,5 @@ public class ClientLogController {
         if (request == null) return "unknown";
         String remoteAddr = request.getRemoteAddr();
         return (remoteAddr != null && !remoteAddr.isBlank()) ? remoteAddr : "unknown";
-    }
-
-    private String resolveActorId() {
-        if (actorProvider != null && actorProvider.current() != null) {
-            return actorProvider.current().id();
-        }
-        return RequestContextHolder.current().map(RequestContext::actorId).orElse(null);
     }
 }

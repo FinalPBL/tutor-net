@@ -42,7 +42,7 @@ class ClientLogIngestionServiceTest {
                 "info",
                 "Button clicked",
                 "click",
-                Map.of("password", "secret123", "key", "val"));
+                Map.of("password", "secret123", "key", "val", "headers", Map.of("Authorization", "example")));
 
         service.ingest(List.of(entry));
 
@@ -55,6 +55,7 @@ class ClientLogIngestionServiceTest {
         assertThat(event.metadata())
                 .containsEntry("password", "***")
                 .containsEntry("key", "val")
+                .containsEntry("headers", Map.of("Authorization", "***"))
                 .containsEntry("serviceName", "payment-service")
                 .containsEntry("environment", "prod");
     }

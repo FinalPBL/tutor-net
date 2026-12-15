@@ -2,6 +2,7 @@ package com.tutornet.profile.platform.clientlog;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -12,4 +13,4 @@ import java.util.List;
  * this DTO limits the number of parsed events.
  */
 public record ClientLogBatchRequest(
-        @NotEmpty @Size(max = 100) List<@Valid ClientLogEntryRequest> events) {}
+        @NotEmpty @Size(max = 100) List<@NotNull @Valid ClientLogEntryRequest> events) {}

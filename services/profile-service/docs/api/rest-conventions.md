@@ -46,10 +46,25 @@ Controller → Inbound Port → Application Use Case → Outbound Port → Adapt
 | Rate limited | 429 Too Many Requests |
 
 ## Client Log Endpoint
-`POST /api/v1/client-logs/batch` enforces:
-- 100 entries maximum (`@Size(max=100)`)
-- endpoint-local 256KB default request-body ceiling (`262,144` bytes) checked before MVC/Jackson for both declared and unknown/chunked body lengths
-- per-client/actor rate limiting
-- RFC 9457 errors for application-level rejection
 
-The inbound filter buffers only this endpoint's bounded body and preserves it for MVC. Do not assume `getRemoteAddr()` identifies the original client behind arbitrary proxies; configure trusted proxy forwarding at deployment level and never trust raw `X-Forwarded-For` application input.
+Profile owns the Gateway-facing `POST /api/v1/client-logs/batch`. The Gateway
+relays a validated Identity access token. Profile must run in JWT mode with
+`CLIENT_LOGGING_ENABLED=true`. The actor used for rate limiting comes from the
+validated JWT subject. Service-local routes outside Profile retain their own
+configuration and callers.
+
+Send JSON with an `events` array of 1 to 100 non-null objects. Each event requires
+`level` (up to 16 characters) and `message` (up to 1024 characters). Optional
+fields are `timestamp` (ISO-8601 instant), `action` (up to 80 characters), and
+`metadata` (an object with up to 20 entries). Free text should contain no secrets
+or personal data. Profile strips control characters and redacts sensitive
+metadata keys, including nested keys, before writing structured client events.
+It queues log work in-process and has no database persistence or delivery receipt.
+
+Successful scheduling returns empty `202`. Errors use RFC 9457. Invalid JSON,
+empty or invalid events, and batches over the DTO maximum return `400`.
+A missing or invalid bearer token returns `401` in JWT mode. `413` applies to
+the configured body ceiling (524288 bytes by default, including chunked bodies)
+and to a configured event ceiling below 100. The service-local per-actor
+limiter defaults to 100 requests per minute and returns `429` when exhausted.
+The Gateway enforces its own distributed quota separately.
