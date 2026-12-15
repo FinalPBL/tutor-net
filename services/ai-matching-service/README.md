@@ -27,15 +27,13 @@ origin are required before a lookup can occur. The outbound adapter reuses the
 platform HTTP client and its timeouts; it only reads the bearer-scoped
 `GET /api/v1/me/following?page=...&size=100` contract.
 
-Before any graph request, the authenticated LEARNER JWT must have a canonical UUID
-subject equal to Marketplace's authoritative `learnerUserId`. At inspected dev
-`b1bf47c47047fbe885be324525062ec563293b9f`, the Marketplace OpenAPI requires that
-field (`contracts/openapi/marketplace-service/openapi.yaml`, Opportunity schema),
-and `MarketplaceDto.OpportunityResponse.from` maps it from `o.learnerUserId()`.
-Marketplace detail GET itself does not enforce opportunity ownership. This local
-signal gate therefore does not change the existing Matching response authorization
-contract: absent, malformed or mismatched owner data gives no graph lookup and
-preserves the baseline result.
+Before Search, opportunity-based Matching checks the requested ID against
+Marketplace detail and requires a canonical LEARNER JWT subject equal to
+Marketplace's authoritative `learnerUserId`. Only an OPEN opportunity may
+proceed to Search, the optional following lookup or ranking. Marketplace detail
+GET itself does not enforce ownership. Both opportunity-detail adapters require
+its published updatedAt date-time as an observed field. It supplies no
+freshness, ordering or cross-service version guarantee.
 
 The graph signal is all-or-nothing: at most ten pages of 100 unique canonical UUIDs,
 16 KiB per response page, strict page metadata and JSON validation, no partial set
@@ -123,8 +121,8 @@ require normal login or refresh.
   deliveryMode}`, performs no Marketplace read or persistence write, and queries Search
   with shared eligibility/ranking.
 - **Typed outcomes & status distinction:** `MATCHES` and `NO_MATCHES` require a
-  complete, valid first Search page. When Search reports `hasNext=true`, return
-  `UNAVAILABLE` (`503`) without fetching following data or returning partial matches.
+  complete Search snapshot. An expired, drifting, invalid or oversized snapshot
+  returns `UNAVAILABLE` (`503`) before any following lookup or candidate ranking.
   The use case also returns `CLARIFICATION_REQUIRED`,
   while keeping `401` (`AssistantAuthenticationRequiredException`), `403`
   (`AssistantAccessDeniedException`), `409` (`AssistantOpportunityConflictException`),
@@ -140,6 +138,20 @@ outbound HTTP test package with its original baseline assertions preserved. This
 removes both the legacy application-layer HTTP/security/config dependencies and
 the additional dependencies introduced during the follow-signal WIP, without
 changing or excluding the architecture checks.
+
+Both Matching paths read Search's authenticated `GET /api/v1/search/tutors/snapshot`
+with the same filters and bearer on each request. Matching requires exactly the
+reported frozen total of strictly ascending canonical tutor IDs and a terminal
+null cursor. The traversal is bounded to four 100-item requests, 4 MiB of aggregate
+response bytes and a 60-second acceptance window. Search availability includes its
+PIT configuration. A complete PIT describes the index view. Upstream owner-data
+freshness is `UNKNOWN`. Deterministic hard eligibility still runs over the complete
+pool. Legacy E5 ranking retains its existing 100-passage limit and uses the existing
+deterministic fallback when the eligible pool exceeds that limit.
+
+The local journey script's offset-page candidate check predates PIT consumption.
+Use it for model-backed acceptance only once the entire consumed candidate pool
+can be verified against authorized synthetic data.
 
 ## Verify
 

@@ -25,6 +25,7 @@ import com.tutornet.aimatching.infrastructure.AssistantProperties;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -117,7 +118,8 @@ class AssistantHttpAdapterTest {
         String body = "{"
                 + idField
                 + "\"learnerUserId\":\"" + LEARNER + "\",\"status\":\"OPEN\",\"subjectId\":\"" + SUBJECT_ID
-                + "\",\"gradeId\":\"" + GRADE_ID + "\",\"teachingMode\":\"ONLINE\"}";
+                + "\",\"gradeId\":\"" + GRADE_ID
+                + "\",\"teachingMode\":\"ONLINE\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}";
         server.expect(ExpectedCount.twice(), requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
@@ -131,6 +133,21 @@ class AssistantHttpAdapterTest {
             assertThat(result.statusCode()).isEqualTo(503);
             assertThat(result.unavailableReasons()).containsExactly("MARKETPLACE_UNAVAILABLE");
         }
+        server.verify();
+    }
+
+    @Test
+    void missingObservedTimestampStopsBeforeSearch() {
+        String body = opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "ONLINE")
+                .replace("\"updatedAt\":\"2026-01-01T00:00:00Z\",", "");
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        AssistantTutorResult result =
+                useCase.recommend(AssistantTutorRequest.QuestionRequest.usingSelectedCriteriaOnly(OPPORTUNITY, 10));
+
+        assertThat(result.unavailableReasons()).containsExactly("MARKETPLACE_UNAVAILABLE");
+        assertThat(result.items()).isEmpty();
         server.verify();
     }
 
@@ -207,12 +224,12 @@ class AssistantHttpAdapterTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess(
                         opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "ONLINE"), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
                 .andRespond(withSuccess(
-                        searchPage(false, tutor(TUTOR_A, "ONLINE", "1"), tutor(TUTOR_B, "ONLINE", "1")),
+                        searchPage(tutor(TUTOR_A, "ONLINE", "1"), tutor(TUTOR_B, "ONLINE", "1")),
                         MediaType.APPLICATION_JSON));
         server.expect(requestTo(SOCIAL_GRAPH + "/api/v1/me/following?page=0&size=100"))
                 .andExpect(method(HttpMethod.GET))
@@ -237,11 +254,11 @@ class AssistantHttpAdapterTest {
         useCase = buildUseCase(
                 new MatchingProperties(MARKETPLACE, SEARCH, false, ""),
                 new AssistantProperties(AUDIENCE, false, false));
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id"))
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
-                .andRespond(withSuccess(searchPage(false, tutor(TUTOR_A, "OFFLINE", "1")), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(searchPage(tutor(TUTOR_A, "OFFLINE", "1")), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.BOTH), 10));
@@ -251,6 +268,62 @@ class AssistantHttpAdapterTest {
         assertThat(result.complete()).isTrue();
         assertThat(result.items()).extracting(EligibleMatch::tutorId).containsExactly(TUTOR_A);
         server.verify();
+    }
+
+    @Test
+    void followsOpaquePitCursorAndRanksCandidatesOnlyAfterTerminalPage() {
+        String firstRequest = expectFirstPitPage();
+        String lastTutor = "10000000-0000-0000-0000-000000000101";
+        server.expect(requestTo(firstRequest + "&cursor=opaque%2B%26%3D%25"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(
+                        snapshotPage(101, "null", tutor(lastTutor, "ONLINE", "1")), MediaType.APPLICATION_JSON));
+
+        AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
+                AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
+
+        assertThat(result.outcome()).isEqualTo(AssistantOutcome.MATCHES);
+        assertThat(result.statusCode()).isEqualTo(200);
+        assertThat(result.complete()).isTrue();
+        assertThat(result.items()).extracting(EligibleMatch::tutorId).containsExactly(TUTOR_A, lastTutor);
+        server.verify();
+    }
+
+    @Test
+    void expiredPitAfterFirstPageReturnsUnavailableWithoutPartialCandidatesOrRetry() {
+        String firstRequest = expectFirstPitPage();
+        server.expect(requestTo(firstRequest + "&cursor=opaque%2B%26%3D%25"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withStatus(HttpStatus.GONE));
+
+        AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
+                AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
+
+        assertThat(result.outcome()).isEqualTo(AssistantOutcome.UNAVAILABLE);
+        assertThat(result.statusCode()).isEqualTo(503);
+        assertThat(result.complete()).isFalse();
+        assertThat(result.unavailableReasons()).containsExactly("SEARCH_UNAVAILABLE");
+        assertThat(result.items()).isEmpty();
+        server.verify();
+    }
+
+    private String expectFirstPitPage() {
+        useCase = buildUseCase(
+                new MatchingProperties(MARKETPLACE, SEARCH, false, ""),
+                new AssistantProperties(AUDIENCE, false, false));
+        String firstRequest = SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
+                + "&size=100&sort=id&mode=ONLINE";
+        String[] firstPage = IntStream.rangeClosed(1, 100)
+                .mapToObj(index ->
+                        tutor("10000000-0000-0000-0000-%012d".formatted(index), index == 1 ? "ONLINE" : "OFFLINE", "1"))
+                .toArray(String[]::new);
+        server.expect(requestTo(firstRequest))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(snapshotPage(101, "\"opaque+&=%\"", firstPage), MediaType.APPLICATION_JSON));
+        return firstRequest;
     }
 
     @ParameterizedTest
@@ -286,13 +359,13 @@ class AssistantHttpAdapterTest {
     @ValueSource(
             strings = {
                 "{\"items\":[]}",
-                "{\"items\":[],\"page\":0,\"size\":20,\"hasNext\":false}",
-                "{\"items\":[],\"page\":0,\"size\":100,\"hasNext\":\"false\"}",
-                "{\"items\":[],\"page\":0,\"size\":100,\"hasNext\":false} {}"
+                "{\"items\":[],\"total\":1,\"nextCursor\":null}",
+                "{\"items\":[],\"total\":0,\"nextCursor\":\"false\"}",
+                "{\"items\":[],\"total\":0,\"nextCursor\":null} {}"
             })
     void malformedOrTrailingJsonFromSearchReturns503Unavailable(String badSearchBody) {
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
                 .andRespond(withSuccess(badSearchBody, MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
@@ -307,9 +380,9 @@ class AssistantHttpAdapterTest {
     @Test
     void duplicateTutorIdFailsClosedBeforeReturningRecommendations() {
         String tutor = tutor(TUTOR_A, "ONLINE", "1");
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
-                .andRespond(withSuccess(searchPage(false, tutor, tutor), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(withSuccess(searchPage(tutor, tutor), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
@@ -322,9 +395,9 @@ class AssistantHttpAdapterTest {
 
     @Test
     void malformedCandidateObjectReturns503UnavailableInsteadOfNoMatches() {
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
-                .andRespond(withSuccess(searchPage(false, "null"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(withSuccess(searchPage("null"), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
@@ -337,9 +410,9 @@ class AssistantHttpAdapterTest {
 
     @Test
     void incompleteCandidateObjectReturns503UnavailableInsteadOfNoMatches() {
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
-                .andRespond(withSuccess(searchPage(false, "{\"id\":\"" + TUTOR_A + "\"}"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(withSuccess(searchPage("{\"id\":\"" + TUTOR_A + "\"}"), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
@@ -365,10 +438,10 @@ class AssistantHttpAdapterTest {
         useCase = buildUseCase(
                 new MatchingProperties(MARKETPLACE, SEARCH, false, ""),
                 new AssistantProperties(AUDIENCE, false, false));
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
-                .andRespond(withSuccess(
-                        searchPage(false, tutorWithRate(TUTOR_A, "ONLINE", rate)), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(
+                        withSuccess(searchPage(tutorWithRate(TUTOR_A, "ONLINE", rate)), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
@@ -390,10 +463,10 @@ class AssistantHttpAdapterTest {
         useCase = buildUseCase(
                 new MatchingProperties(MARKETPLACE, SEARCH, false, ""),
                 new AssistantProperties(AUDIENCE, false, false));
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors?subjectId=" + SUBJECT_ID + "&gradeId=" + GRADE_ID
-                        + "&size=100&sort=id&mode=ONLINE"))
-                .andRespond(withSuccess(
-                        searchPage(false, tutorWithRate(TUTOR_A, "ONLINE", rate)), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andRespond(
+                        withSuccess(searchPage(tutorWithRate(TUTOR_A, "ONLINE", rate)), MediaType.APPLICATION_JSON));
 
         AssistantTutorResult result = useCase.recommend(new AssistantTutorRequest.CriteriaRequest(
                 AssistantCriteria.of(SUBJECT_ID, GRADE_ID, DeliveryMode.ONLINE), 10));
@@ -531,11 +604,16 @@ class AssistantHttpAdapterTest {
         return "{\"id\":\"" + id + "\",\"title\":\"Math Help\",\"status\":\"" + status
                 + "\",\"learnerUserId\":\"" + owner
                 + "\",\"subjectId\":\"" + SUBJECT_ID + "\",\"gradeId\":\"" + GRADE_ID + "\",\"teachingMode\":\"" + mode
-                + "\",\"timePreferences\":[{\"dayOfWeek\":\"MONDAY\",\"startTime\":\"09:00\",\"endTime\":\"10:00\"}]}";
+                + "\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"timePreferences\":[{\"dayOfWeek\":\"MONDAY\",\"startTime\":\"09:00\",\"endTime\":\"10:00\"}]}";
     }
 
-    private static String searchPage(boolean hasNext, String... tutors) {
-        return "{\"items\":[" + String.join(",", tutors) + "],\"page\":0,\"size\":100,\"hasNext\":" + hasNext + "}";
+    private static String searchPage(String... tutors) {
+        return snapshotPage(tutors.length, "null", tutors);
+    }
+
+    private static String snapshotPage(int total, String nextCursorJson, String... tutors) {
+        return "{\"items\":[" + String.join(",", tutors) + "],\"total\":" + total + ",\"nextCursor\":" + nextCursorJson
+                + "}";
     }
 
     private static String tutor(String id, String mode, String grade) {
