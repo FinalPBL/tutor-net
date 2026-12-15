@@ -1,0 +1,184 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Learner Assistant API
+  version: 1.0.0
+paths:
+  /api/v1/ai/assistant/tutor-recommendations:
+    post:
+      operationId: recommendAssistantTutors
+      description: >-
+        Requires a verified Identity JWT with the configured issuer and audience,
+        unexpired access, canonical learner UUID subject, LEARNER role, and exact
+        ai.assistant.recommend scope. The Gateway explicitly relays the bearer
+        to AI Matching. The body carries neither actor identity nor bearer.
+        QUESTION requires ownership of the selected OPEN opportunity. The
+        service bounds the UTF-8 JSON document to 8192 bytes and rejects unknown
+        fields, duplicate keys, and trailing documents. All service responses
+        set Cache-Control no-store. Availability depends on the approved route
+        and issuer activation.
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/QuestionRequest'
+              - $ref: '#/components/schemas/CriteriaRequest'
+              discriminator:
+                propertyName: mode
+                mapping:
+                  QUESTION: '#/components/schemas/QuestionRequest'
+                  CRITERIA: '#/components/schemas/CriteriaRequest'
+      responses:
+        '200':
+          description: MATCHES, NO_MATCHES or CLARIFICATION_REQUIRED.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        '400':
+          description: VALIDATION_ERROR for an invalid request document.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: UNAUTHORIZED for a missing or invalid bearer.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: FORBIDDEN for a caller without the required role, scope or opportunity ownership.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: CONFLICT for an owned opportunity that is unavailable or no longer OPEN.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: ASSISTANT_REQUEST_TOO_LARGE for a body exceeding 8192 bytes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: UNAVAILABLE result for incomplete dependencies, or ASSISTANT_AUTH_UNAVAILABLE problem.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    NoStore:
+      schema:
+        type: string
+        const: no-store
+  schemas:
+    Limit:
+      type: integer
+      minimum: 1
+      maximum: 50
+      default: 20
+    QuestionRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, selectedOpportunityId]
+      properties:
+        mode: {const: QUESTION}
+        selectedOpportunityId: {type: string, format: uuid}
+        question: {type: string, minLength: 1, maxLength: 1000, pattern: '\S'}
+        externalProviderConsent: {type: boolean, default: false}
+        useSelectedCriteriaOnly: {type: boolean, default: false}
+        limit:
+          $ref: '#/components/schemas/Limit'
+      if:
+        required: [useSelectedCriteriaOnly]
+        properties:
+          useSelectedCriteriaOnly: {const: true}
+      then:
+        not:
+          required: [question]
+        properties:
+          externalProviderConsent: {const: false}
+      else:
+        required: [question]
+    CriteriaRequest:
+      type: object
+      additionalProperties: false
+      required: [mode, criteria]
+      properties:
+        mode: {const: CRITERIA}
+        criteria:
+          $ref: '#/components/schemas/Criteria'
+        limit:
+          $ref: '#/components/schemas/Limit'
+    Criteria:
+      type: object
+      additionalProperties: false
+      required: [subjectId, gradeId, deliveryMode]
+      properties:
+        subjectId: {type: string, format: uuid}
+        gradeId: {type: string, format: uuid}
+        deliveryMode: {enum: [ONLINE, OFFLINE, BOTH]}
+    Result:
+      type: object
+      additionalProperties: false
+      required: [outcome, statusCode, mode, contractVersion, eligibilityPolicyVersion,
+                 sourceRevisions, complete, items, unavailableReasons, clarificationCodes,
+                 clarificationMessage, selectedOpportunityId, appliedCriteria]
+      properties:
+        outcome: {enum: [MATCHES, NO_MATCHES, CLARIFICATION_REQUIRED, UNAVAILABLE]}
+        statusCode: {enum: [200, 503]}
+        mode: {enum: [QUESTION, CRITERIA]}
+        contractVersion: {const: ai-assistant-matching-v1}
+        eligibilityPolicyVersion: {const: eligibility-v1}
+        sourceRevisions:
+          type: object
+          additionalProperties: {type: string}
+        complete: {type: boolean}
+        items:
+          type: array
+          items:
+            $ref: './v1.yaml#/components/schemas/MatchRecommendation'
+        unavailableReasons:
+          type: array
+          items: {type: string}
+        clarificationCodes:
+          type: array
+          items: {type: string}
+        clarificationMessage: {type: string}
+        selectedOpportunityId: {type: [string, 'null'], format: uuid}
+        appliedCriteria:
+          oneOf:
+          - $ref: '#/components/schemas/Criteria'
+          - type: 'null'
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: {type: string}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        code: {type: string}

@@ -11,7 +11,10 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
+import org.springframework.security.oauth2.jwt.JwtTypeValidator;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -61,7 +64,14 @@ public class SecurityConfiguration {
         if (properties.jwtIssuerUri() == null || properties.jwtIssuerUri().isBlank()) {
             throw new ConfigurationException("platform.security.jwt-issuer-uri is required when SECURITY_MODE=JWT");
         }
-        return JwtDecoders.fromIssuerLocation(properties.jwtIssuerUri());
+        var decoder = NimbusJwtDecoder.withIssuerLocation(properties.jwtIssuerUri())
+                .validateType(false)
+                .build();
+        var type = new JwtTypeValidator("JWT", "at+jwt");
+        type.setAllowEmpty(true);
+        decoder.setJwtValidator(
+                JwtValidators.createDefaultWithValidators(new JwtIssuerValidator(properties.jwtIssuerUri()), type));
+        return decoder;
     }
 
     @Bean
