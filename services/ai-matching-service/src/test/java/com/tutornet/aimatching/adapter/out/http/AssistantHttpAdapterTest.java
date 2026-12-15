@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.tutornet.aimatching.adapter.in.web.AssistantController;
 import com.tutornet.aimatching.adapter.out.parser.DisabledQuestionConstraintParser;
 import com.tutornet.aimatching.application.AssistantAccessDeniedException;
 import com.tutornet.aimatching.application.AssistantAuthenticationRequiredException;
@@ -23,6 +24,12 @@ import com.tutornet.aimatching.domain.DeliveryMode;
 import com.tutornet.aimatching.domain.EligibleMatch;
 import com.tutornet.aimatching.infrastructure.AssistantProperties;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
+import com.tutornet.aimatching.platform.configuration.SecurityProperties;
+import com.tutornet.aimatching.platform.web.error.ApiProblemFactory;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -35,6 +42,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -71,6 +79,66 @@ class AssistantHttpAdapterTest {
     @AfterEach
     void tearDown() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void identityLearnerScopeGatesOwnedOpportunityAndRelaysSameBearerToSnapshot() {
+        String issuer = "https://identity.example.test";
+        Instant now = Instant.parse("2026-12-15T00:00:00Z");
+        var assistantProperties = new AssistantProperties(AUDIENCE, false, false);
+        useCase = buildUseCase(new MatchingProperties(MARKETPLACE, SEARCH, false, ""), assistantProperties);
+        var controller = new AssistantController(
+                useCase,
+                assistantProperties,
+                new SecurityProperties(SecurityProperties.Mode.JWT, false, List.of(), issuer, false),
+                Clock.fixed(now, ZoneOffset.UTC),
+                new ApiProblemFactory());
+        var claims = Jwt.withTokenValue("redacted-test-token")
+                .header("alg", "RS256")
+                .header("typ", "at+jwt")
+                .issuer(issuer)
+                .subject(LEARNER)
+                .audience(List.of(AUDIENCE))
+                .expiresAt(now.plusSeconds(60))
+                .claim("roles", List.of("LEARNER"));
+        var oldToken = new JwtAuthenticationToken(claims.build(), List.of(new SimpleGrantedAuthority("ROLE_LEARNER")));
+        SecurityContextHolder.getContext().setAuthentication(oldToken);
+        assertThat(controller.recommend(ownedCriteriaRequest(), oldToken).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        server.verify();
+
+        var scopedToken = new JwtAuthenticationToken(
+                claims.claim("scope", "ai.assistant.recommend").build(),
+                List.of(new SimpleGrantedAuthority("ROLE_LEARNER")));
+        SecurityContextHolder.getContext().setAuthentication(scopedToken);
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(
+                        opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "ONLINE"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(searchPage(tutor(TUTOR_A, "ONLINE", "1")), MediaType.APPLICATION_JSON));
+
+        var response = controller.recommend(ownedCriteriaRequest(), scopedToken);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+        assertThat(response.getBody()).isInstanceOfSatisfying(AssistantTutorResult.class, result -> {
+            assertThat(result.outcome()).isEqualTo(AssistantOutcome.MATCHES);
+            assertThat(result.complete()).isTrue();
+            assertThat(result.items()).extracting(EligibleMatch::tutorId).containsExactly(TUTOR_A);
+        });
+        server.verify();
+    }
+
+    private static MockHttpServletRequest ownedCriteriaRequest() {
+        var request = new MockHttpServletRequest("POST", "/api/v1/ai/assistant/tutor-recommendations");
+        String body = "{\"mode\":\"QUESTION\",\"selectedOpportunityId\":\"" + OPPORTUNITY
+                + "\",\"useSelectedCriteriaOnly\":true}";
+        request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        return request;
     }
 
     @Test
