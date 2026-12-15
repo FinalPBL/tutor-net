@@ -56,16 +56,16 @@ LangGraph environment. Set `MATCHING_LOCAL_E5_PORT` to that port on the Matching
 service in the same network namespace. Port 0, the default, disables model use.
 
 The service sends the opportunity title, eligible public bios and matching
-criteria only for an authenticated learner who owns the open opportunity. The
-Marketplace response must identify the requested opportunity and supply the
-matching criteria for an open opportunity. Matching requires a complete
-Search page 0 with explicit metadata and unique canonical tutor IDs. Search
-offset pagination has no frozen cross-page snapshot, so partial or malformed
-coverage returns HTTP 503 before eligibility or ranking. A complete empty
-page is a valid no-match result. Observed sources do not verify freshness.
+criteria only for an authenticated learner who owns the open opportunity.
+Marketplace detail must identify the requested opportunity and supply its observed
+`updatedAt` and matching criteria. Matching reads a complete Search PIT snapshot
+before evaluating eligibility or ranking. Partial, expired, oversized, or
+malformed traversals return HTTP 503. A complete empty snapshot is a valid
+no-match result. The snapshot fixes the Search index view for that traversal.
+Upstream owner-data freshness remains unknown.
 
 The model ranks two to one hundred eligible public bios from that complete
-page. The loopback worker runs bounded batches through the real E5 graph and
+snapshot. The loopback worker runs bounded batches through the real E5 graph and
 combines the cosine scores before applying the caller's result limit. It
 compares scores at six decimal places and returns only the pinned revision and
 groups of tied candidate ordinals. Following and tutor ID break semantic ties.
