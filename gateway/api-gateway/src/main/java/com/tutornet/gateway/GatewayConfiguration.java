@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.*;
 import org.springframework.cloud.gateway.route.*;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
+import org.springframework.cloud.gateway.support.RouteMetadataUtils;
 import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
 import org.springframework.http.*;
@@ -51,7 +52,7 @@ class GatewayConfiguration {
     boolean localTest = Arrays.asList(env.getActiveProfiles()).contains("local-test");
     settings.validate(localTest);
     if (!localTest
-        && !settings.routes().isEmpty()
+        && settings.routes().stream().anyMatch(r -> Boolean.TRUE.equals(r.enabled()))
         && (!env.getProperty("spring.data.redis.ssl.enabled", Boolean.class, false)
             || env.getProperty("spring.data.redis.host", "").isBlank()
             || env.getProperty("spring.data.redis.username", "").isBlank()
@@ -59,19 +60,30 @@ class GatewayConfiguration {
       throw new IllegalArgumentException(
           "Enabled routes require external Redis TLS and ACL credentials");
     var routes = builder.routes();
-    for (var r : settings.routes())
+    for (var r : settings.routes()) {
+      if (!Boolean.TRUE.equals(r.enabled())) continue;
       routes.route(
           r.id(),
-          p ->
-              p.path(r.path())
-                  .and()
-                  .method(r.methods().toArray(String[]::new))
-                  .filters(
-                      f ->
+          p -> {
+            return p.path(r.path())
+                .and()
+                .method(r.methods().toArray(String[]::new))
+                .filters(
+                    f -> {
+                      var configured =
                           f.filter((x, chain) -> limiter.filter(x, chain, r))
-                              .setRequestSize(11L * 1024 * 1024)
-                              .filter((x, chain) -> relayOrStrip(x, chain, r)))
-                  .uri(r.target()));
+                              .setRequestSize(r.maxBodyBytes())
+                              .filter((x, chain) -> relayOrStrip(x, chain, r));
+                      return Boolean.TRUE.equals(r.noStore())
+                          ? configured.setResponseHeader("Cache-Control", "no-store")
+                          : configured;
+                    })
+                .metadata(
+                    RouteMetadataUtils.RESPONSE_TIMEOUT_ATTR,
+                    Math.toIntExact(r.responseTimeoutMs()))
+                .uri(r.target());
+          });
+    }
     return routes.build();
   }
 
@@ -217,15 +229,45 @@ class GatewayConfiguration {
       jwtAuthenticationConverter() {
     var converter = new JwtAuthenticationConverter();
     converter.setJwtGrantedAuthoritiesConverter(
-        jwt ->
-            Optional.ofNullable(jwt.getClaimAsStringList("roles")).orElseGet(List::of).stream()
-                .filter(role -> role != null && role.matches("[A-Z][A-Z0-9_]{0,63}"))
-                .<org.springframework.security.core.GrantedAuthority>map(
-                    role ->
+        jwt -> {
+          var authorities = new ArrayList<org.springframework.security.core.GrantedAuthority>();
+          Optional.ofNullable(jwt.getClaimAsStringList("roles"))
+              .orElseGet(List::of)
+              .stream()
+              .filter(role -> role != null && role.matches("[A-Z][A-Z0-9_]{0,63}"))
+              .map(
+                  role ->
+                      new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                          "ROLE_" + role))
+              .forEach(authorities::add);
+          String scopeClaim = jwt.getClaimAsString("scope");
+          if (scopeClaim != null && !scopeClaim.isBlank())
+            Arrays.stream(scopeClaim.strip().split(" +"))
+                .filter(scope -> scope.matches("[A-Za-z][A-Za-z0-9._:-]{0,127}"))
+                .map(
+                    scope ->
                         new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                            "ROLE_" + role))
-                .toList());
+                            "SCOPE_" + scope))
+                .forEach(authorities::add);
+          return authorities;
+        });
     return new ReactiveJwtAuthenticationConverterAdapter(converter);
+  }
+
+  static boolean isAuthorized(
+      org.springframework.security.core.Authentication user, GatewaySettings.Route route) {
+    return route.publicRoute()
+        || user != null
+            && user.isAuthenticated()
+            && hasAuthority(user, "ROLE_", route.role())
+            && hasAuthority(user, "SCOPE_", route.scope());
+  }
+
+  private static boolean hasAuthority(
+      org.springframework.security.core.Authentication user, String prefix, String required) {
+    return required == null
+        || user.getAuthorities().stream()
+            .anyMatch(authority -> authority.getAuthority().equals(prefix + required));
   }
 
   @Bean
@@ -256,7 +298,8 @@ class GatewayConfiguration {
                               settings.routes().stream()
                                   .filter(
                                       r ->
-                                          r.methods().contains(req.getMethod().name())
+                                          Boolean.TRUE.equals(r.enabled())
+                                              && r.methods().contains(req.getMethod().name())
                                               && new AntPathMatcher()
                                                   .match(r.path(), req.getPath().value()))
                                   .findFirst();
@@ -268,17 +311,8 @@ class GatewayConfiguration {
                                   map(
                                       user ->
                                           new AuthorizationDecision(
-                                              user.isAuthenticated()
-                                                  && (route.get().role() == null
-                                                      || user.getAuthorities().stream()
-                                                          .anyMatch(
-                                                              g ->
-                                                                  g.getAuthority()
-                                                                      .equals(
-                                                                          "ROLE_"
-                                                                              + route
-                                                                                  .get()
-                                                                                  .role())))))
+                                              isAuthorized(user, route.get()))
+                                  )
                               .defaultIfEmpty(new AuthorizationDecision(false));
                         }))
         .exceptionHandling(

@@ -66,6 +66,34 @@ class ConfigurationTest {
   }
 
   @Test
+  void jwtAuthenticationConverterExposesExactSpaceDelimitedScopes() {
+    var jwt =
+        Jwt.withTokenValue("test-token")
+            .header("alg", "RS256")
+            .issuer("https://issuer.test")
+            .subject("learner-1")
+            .audience(List.of("test-api"))
+            .claim("roles", List.of("LEARNER"))
+            .claim("scope", "profile.read ai.assistant.recommend ai.assistant.recommendations")
+            .build();
+
+    var authentication =
+        new GatewayConfiguration().jwtAuthenticationConverter().convert(jwt).block();
+
+    assertNotNull(authentication);
+    assertTrue(
+        authentication.getAuthorities().stream()
+            .anyMatch(authority -> authority.getAuthority().equals("ROLE_LEARNER")));
+    assertTrue(
+        authentication.getAuthorities().stream()
+            .anyMatch(authority -> authority.getAuthority().equals("SCOPE_ai.assistant.recommend")));
+    assertTrue(
+        authentication.getAuthorities().stream()
+            .noneMatch(
+                authority -> authority.getAuthority().equals("SCOPE_ai.assistant.recommendation")));
+  }
+
+  @Test
   void sixSchedulingAndSocialGraphReadRoutesUseApprovedProtectedPolicy() throws Exception {
     var environment = new StandardEnvironment();
     var yaml = new YamlPropertiesFactoryBean();
@@ -100,10 +128,12 @@ class ConfigurationTest {
         expected.keySet(),
         settings.routes().stream()
             .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .map(GatewaySettings.Route::id)
             .collect(java.util.stream.Collectors.toSet()));
     for (var route : settings.routes().stream()
         .filter(route -> !route.id().equals("profile-client-logs"))
+        .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
         .toList()) {
       assertEquals(expected.get(route.id()).get(0), route.path());
       assertEquals(List.of("GET"), route.methods());
@@ -158,6 +188,84 @@ class ConfigurationTest {
     assertEquals(30, route.limit());
     assertEquals(60000, route.windowMs());
     assertDoesNotThrow(() -> settings.validate(false));
+  }
+
+  @Test
+  void aiAssistantRouteRequiresLearnerScopeAndRemainsDisabled() throws Exception {
+    var environment = new StandardEnvironment();
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    var overrides = new java.util.Properties();
+    overrides.setProperty("gateway.issuer", "https://issuer.test");
+    overrides.setProperty("gateway.jwks", "https://issuer.test/jwks");
+    overrides.setProperty("gateway.audience", "test-api");
+    overrides.setProperty("gateway.key-secret", "x".repeat(32));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-routes", yaml.getObject()));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-policy-test", overrides));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var aiRoutes = settings.routes().stream()
+        .filter(route -> route.path().equals("/api/v1/ai/assistant/tutor-recommendations"))
+        .toList();
+
+    assertEquals(1, aiRoutes.size());
+    var route = aiRoutes.getFirst();
+    assertEquals("ai-assistant-tutor-recommendations", route.id());
+    assertEquals(List.of("POST"), route.methods());
+    assertEquals(
+        "http://ai-matching-service.tutornet-staging.svc.cluster.local:8080",
+        route.target().toString());
+    assertEquals("LEARNER", route.role());
+    assertEquals("ai.assistant.recommend", route.scope());
+    assertTrue(route.relayToken());
+    assertFalse(route.publicRoute());
+    assertFalse(route.enabled());
+    assertEquals(8192, route.maxBodyBytes());
+    assertEquals(30000, route.responseTimeoutMs());
+    assertTrue(route.noStore());
+    assertDoesNotThrow(() -> settings.validate(false));
+
+    var jwt =
+        Jwt.withTokenValue("test-token")
+            .header("alg", "RS256")
+            .issuer("https://issuer.test")
+            .subject("learner-1")
+            .audience(List.of("test-api"))
+            .build();
+    var learnerWithScope =
+        new JwtAuthenticationToken(
+            jwt,
+            List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "ROLE_LEARNER"),
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "SCOPE_ai.assistant.recommend")));
+    var learnerWithoutScope =
+        new JwtAuthenticationToken(
+            jwt,
+            List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "ROLE_LEARNER")));
+    var learnerWithOtherScope =
+        new JwtAuthenticationToken(
+            jwt,
+            List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "ROLE_LEARNER"),
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "SCOPE_ai.assistant.recommendations")));
+
+    assertTrue(GatewayConfiguration.isAuthorized(learnerWithScope, route));
+    assertFalse(GatewayConfiguration.isAuthorized(learnerWithoutScope, route));
+    assertFalse(GatewayConfiguration.isAuthorized(learnerWithOtherScope, route));
   }
 
   @Test
@@ -379,7 +487,7 @@ class ConfigurationTest {
   }
 
   @Test
-  void rejectsObsoleteScopeRoutePropertyDuringRealConfigurationBinding() {
+  void rejectsUnknownRoutePropertyDuringRealConfigurationBinding() {
     new ApplicationContextRunner()
         .withUserConfiguration(BindingConfiguration.class)
         .withPropertyValues(
@@ -389,7 +497,7 @@ class ConfigurationTest {
             "gateway.routes[0].target=https://profile-service.tutornet-staging.svc.cluster.local:8080",
             "gateway.routes[0].limit=30",
             "gateway.routes[0].window-ms=60000",
-            "gateway.routes[0].scope=profile.read")
+            "gateway.routes[0].scope-prototype=profile.read")
         .run(
             context -> {
               assertInstanceOf(

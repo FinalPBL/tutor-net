@@ -46,8 +46,53 @@ public record GatewaySettings(
       boolean publicRoute,
       boolean relayToken,
       String role,
+      String scope,
+      Boolean enabled,
+      Long maxBodyBytes,
+      Long responseTimeoutMs,
+      Boolean noStore,
       int limit,
-      long windowMs) {}
+      long windowMs) {
+    private static final long DEFAULT_MAX_BODY_BYTES = 11L * 1024 * 1024;
+    private static final long DEFAULT_RESPONSE_TIMEOUT_MS = 5000;
+
+    @org.springframework.boot.context.properties.bind.ConstructorBinding
+    public Route {
+      methods = methods == null ? List.of() : List.copyOf(methods);
+      enabled = enabled == null || enabled;
+      maxBodyBytes = maxBodyBytes == null ? DEFAULT_MAX_BODY_BYTES : maxBodyBytes;
+      responseTimeoutMs =
+          responseTimeoutMs == null ? DEFAULT_RESPONSE_TIMEOUT_MS : responseTimeoutMs;
+      noStore = noStore != null && noStore;
+    }
+
+    public Route(
+        String id,
+        String path,
+        List<String> methods,
+        URI target,
+        boolean publicRoute,
+        boolean relayToken,
+        String role,
+        int limit,
+        long windowMs) {
+      this(
+          id,
+          path,
+          methods,
+          target,
+          publicRoute,
+          relayToken,
+          role,
+          null,
+          null,
+          null,
+          null,
+          null,
+          limit,
+          windowMs);
+    }
+  }
 
   void validate(boolean localTest) {
     var ids = new HashSet<String>();
@@ -90,11 +135,19 @@ public record GatewaySettings(
           || r.path().contains("?")
           || r.methods() == null
           || r.methods().isEmpty()
+          || r.scope() != null
+              && (!r.scope().matches("[A-Za-z][A-Za-z0-9._:-]{0,127}")
+                  || r.publicRoute()
+                  || !r.relayToken())
+          || r.maxBodyBytes() < 1
+          || r.maxBodyBytes() > 11L * 1024 * 1024
+          || r.responseTimeoutMs() < 1
+          || r.responseTimeoutMs() > 60000
           || r.limit() < 1
           || r.limit() > 10000
           || r.windowMs() < 100
           || r.windowMs() > 3600000
-          || r.publicRoute() && (r.relayToken() || r.role() != null))
+          || r.publicRoute() && (r.relayToken() || r.role() != null || r.scope() != null))
         throw new IllegalArgumentException("Invalid or duplicate route policy");
       for (String method : r.methods()) {
         if (!Set.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD").contains(method)

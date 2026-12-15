@@ -136,6 +136,7 @@ this gate.
 | Skill | `/api/v1/skills/**`, `/api/v1/subjects/**`, `/api/v1/grades/**` | JWT; mutating endpoints require ADMIN; reads are authenticated by service policy | Candidate; relay; ADMIN on mutations |
 | Marketplace | `/api/v1/opportunities/**`, `/api/v1/offers/**`, `/api/v1/learning-relationships/mine` | JWT; learner/tutor checks use Identity UUID `sub` and `roles` | Candidate; relay; LEARNER/TUTOR per operation |
 | Marketplace | `/internal/v1/chat-eligibility` | Private service call; not public | Explicit deny |
+| AI Matching | `POST /api/v1/ai/assistant/tutor-recommendations` | Validated JWT; LEARNER plus exact `ai.assistant.recommend` scope; validated bearer relay; no-store; 8 KiB body ceiling | Disabled until Identity scope and Matching Service readiness are verified; 30/min quota and 30s timeout are proposals pending route-owner approval |
 
 ### Frontend — disabled
 
