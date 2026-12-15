@@ -86,9 +86,15 @@ class RankingAdapterDouble:
 
 
 class ExplanationAdapterDouble:
-    def __init__(self, error: Exception | None = None, invalid: bool = False) -> None:
+    def __init__(
+        self,
+        error: Exception | None = None,
+        invalid: bool = False,
+        fields: tuple[str, ...] = ("subject", "grade", "delivery_mode"),
+    ) -> None:
         self.error = error
         self.invalid = invalid
+        self.fields = fields
         self.calls: list[tuple[list[dict[str, str]], list[str]]] = []
 
     def explain(
@@ -118,11 +124,12 @@ class ExplanationAdapterDouble:
             "claims": [
                 {
                     "candidate_id": item["candidate_id"],
-                    "field": "subject",
-                    "value": item["subject"],
-                    "evidence_ref": f"{item['candidate_id']}:subject",
+                    "field": field,
+                    "value": item[field],
+                    "evidence_ref": f"{item['candidate_id']}:{field}",
                 }
                 for item in evidence
+                for field in self.fields
             ],
             "fallback": {"used": False, "reason": None, "generator": None},
         }
@@ -551,6 +558,15 @@ class LangGraphSmokeTests(unittest.TestCase):
         result, _ = self.start(
             adapter, context_fields={"ranker": ranker, "explainer": explainer}
         )
+
+        self.assertTrue(result["explanation"]["fallback"]["used"])
+        self.assertEqual(result["explanation"]["fallback"]["reason"], "INVALID_OUTPUT")
+
+    def test_partial_explanation_uses_labeled_fallback(self) -> None:
+        adapter = CandidateAdapterDouble(["candidate-1"])
+        explainer = ExplanationAdapterDouble(fields=("subject",))
+
+        result, _ = self.start(adapter, context_fields={"explainer": explainer})
 
         self.assertTrue(result["explanation"]["fallback"]["used"])
         self.assertEqual(result["explanation"]["fallback"]["reason"], "INVALID_OUTPUT")
