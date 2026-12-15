@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { formatLocation, toPersonalValues, useAvatarImage, useMyProfile } from '@/entities/profile'
+import { useSessionUserId, useTutorToken } from '@/entities/profile/model/profileQueries'
 import { EditProfileForm } from '@/features/edit-profile/ui/EditProfileForm'
 import { GRADES, SUBJECTS } from '@/shared/constants'
 import { ROUTES } from '@/shared/config'
 import { formatPreferredTimes, formatPriceRange, formatTeachingMode } from '@/shared/utils'
 import { Avatar, Badge, Card, Dialog, PillButton } from '@/shared/ui'
 import { LOCATIONS } from '@/features/tutor-profile-setup/model/constants'
+import { TutorCapabilityEditor } from '@/features/tutor-profile-setup/ui/TutorCapabilityEditor'
 import { AppHeader, NAV_IDS } from '@/widgets/app-header'
 import { HomeLayout } from '@/widgets/home-layout'
 import { ProfileSidebar } from '@/widgets/profile-sidebar'
@@ -28,6 +30,8 @@ export function TutorMyProfile({ account }) {
   const user = account.user
   const query = useMyProfile()
   const profile = account.source === 'authenticated' ? query.profile : null
+  const actorId = useSessionUserId()
+  const tutorToken = useTutorToken()
   const draft = profile?.tutor ?? {}
   const avatar = useAvatarImage(profile)
   const personal = profile ? { ...toPersonalValues(profile), location: formatLocation(profile.location) }
@@ -78,8 +82,9 @@ export function TutorMyProfile({ account }) {
         ]} />
       </ProfileSection>
       <ProfileSection title="Teaching capabilities">
-        <ProfileFields fields={[[ 'Subjects', subjects ], [ 'Grades', grades ]]} />
-        <p className="mt-3 text-sm text-stone-500">Skills are not available in the current profile.</p>
+        {account.source === 'authenticated' && actorId && tutorToken
+          ? <TutorCapabilityEditor key={actorId} userId={actorId} />
+          : <ProfileFields fields={[[ 'Subjects', subjects ], [ 'Grades', grades ]]} />}
       </ProfileSection>
       <ProfileSection title="Teaching information">
         <ProfileFields fields={[

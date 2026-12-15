@@ -7,9 +7,21 @@ import java.util.UUID;
 
 public interface TutorCapabilityServicePort {
 
-    TutorCapability declareTeachingPairs(UUID tutorUserId, Set<TeachingPair> pairs);
+    record WriteActor(String subject, Set<String> authorities) {
+        public WriteActor {
+            authorities = Set.copyOf(authorities);
+        }
+    }
 
-    TutorCapability declareSkills(UUID tutorUserId, Set<UUID> skillIds);
+    class WriteDeniedException extends RuntimeException {}
+
+    TutorCapability declareTeachingPairs(WriteActor actor, UUID tutorUserId, Set<TeachingPair> pairs);
+
+    TutorCapability declareSkills(WriteActor actor, UUID tutorUserId, Set<UUID> skillIds);
+
+    TutorCapability adminDeclareTeachingPairs(WriteActor actor, UUID tutorUserId, Set<TeachingPair> pairs);
+
+    TutorCapability adminDeclareSkills(WriteActor actor, UUID tutorUserId, Set<UUID> skillIds);
 
     TutorCapability getCapabilityByTutor(UUID tutorUserId);
 }

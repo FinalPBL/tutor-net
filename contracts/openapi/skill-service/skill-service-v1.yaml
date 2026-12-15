@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: TutorNET Skill Service API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
-    Contract for the Skill Service skills and subjects collection endpoints.
-    Both endpoints return one bounded page as a raw JSON array, without
+    Contract for Skill catalog reads and tutor capability management.
+    The collection endpoints return one bounded page as a raw JSON array, without
     pagination metadata, and are ordered by id ascending. Access depends on
     platform.security.mode: JWT mode requires an authenticated bearer token;
     PERMIT_ALL allows anonymous access; DENY_ALL (the default when mode is not
@@ -161,8 +161,214 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /api/v1/tutors/{tutorUserId}/capability:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    get:
+      operationId: getTutorCapability
+      summary: Read a tutor capability
+      description: >-
+        Requires an authenticated JWT in JWT mode.
+      security:
+        - bearerAuth: []
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+  /api/v1/tutors/{tutorUserId}/capabilities:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    get:
+      operationId: getTutorCapabilityAlias
+      summary: Read a tutor capability (alias)
+      description: >-
+        Requires an authenticated JWT in JWT mode.
+      security:
+        - bearerAuth: []
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+    put:
+      operationId: replaceOwnCapabilityTeachingPairs
+      summary: Replace own teaching pairs (alias)
+      description: >-
+        Requires TUTOR and a JWT subject equal to tutorUserId. A token with ADMIN alone must use the separate admin operation.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachingPairsWrite'
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+        '404': {$ref: '#/components/responses/CapabilityReferenceNotFound'}
+  /api/v1/tutors/{tutorUserId}/teaching-pairs:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    put:
+      operationId: replaceOwnTeachingPairs
+      summary: Replace own teaching pairs
+      description: >-
+        Requires TUTOR and a JWT subject equal to tutorUserId. Replaces the full teaching-pair set; an empty set clears it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachingPairsWrite'
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+        '404': {$ref: '#/components/responses/CapabilityReferenceNotFound'}
+  /api/v1/tutors/{tutorUserId}/skills:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    put:
+      operationId: replaceOwnSkillIds
+      summary: Replace own skill IDs
+      description: >-
+        Requires TUTOR and a JWT subject equal to tutorUserId. Replaces the full skill set; an empty set clears it.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillIdsWrite'
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+        '404': {$ref: '#/components/responses/CapabilityReferenceNotFound'}
+  /api/v1/admin/tutors/{tutorUserId}/teaching-pairs:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    put:
+      operationId: adminReplaceTutorTeachingPairs
+      summary: Administratively replace a tutor’s teaching pairs
+      description: >-
+        Requires ADMIN. The authenticated administrator remains the actor and the path identifies the target tutor. Replaces the full teaching-pair set.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeachingPairsWrite'
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+        '404': {$ref: '#/components/responses/CapabilityReferenceNotFound'}
+  /api/v1/admin/tutors/{tutorUserId}/skills:
+    parameters:
+      - $ref: '#/components/parameters/TutorUserId'
+    put:
+      operationId: adminReplaceTutorSkillIds
+      summary: Administratively replace a tutor’s skill IDs
+      description: >-
+        Requires ADMIN. The authenticated administrator remains the actor and the path identifies the target tutor. Replaces the full skill set.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SkillIdsWrite'
+      responses:
+        '200': {$ref: '#/components/responses/TutorCapability'}
+        '400': {$ref: '#/components/responses/InvalidCapabilityRequest'}
+        '401': {$ref: '#/components/responses/CapabilityUnauthorized'}
+        '403': {$ref: '#/components/responses/CapabilityForbidden'}
+        '404': {$ref: '#/components/responses/CapabilityReferenceNotFound'}
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    TutorUserId:
+      name: tutorUserId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    TutorCapability:
+      description: Current tutor capability.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/TutorCapability'}
+    InvalidCapabilityRequest:
+      description: Invalid identifiers or request body, or a referenced catalog item is inactive.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    CapabilityUnauthorized:
+      description: Authentication required.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    CapabilityForbidden:
+      description: Authenticated caller lacks the required role or owner scope.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    CapabilityReferenceNotFound:
+      description: A referenced catalog item does not exist.
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
   schemas:
+    TeachingPair:
+      type: object
+      required: [subjectId, gradeId]
+      properties:
+        subjectId: {type: string, format: uuid}
+        gradeId: {type: string, format: uuid}
+    TeachingPairsWrite:
+      type: object
+      required: [teachingPairs]
+      properties:
+        teachingPairs:
+          type: array
+          items: {$ref: '#/components/schemas/TeachingPair'}
+    SkillIdsWrite:
+      type: object
+      required: [skillIds]
+      properties:
+        skillIds:
+          type: array
+          items: {type: string, format: uuid}
+    TutorCapability:
+      type: object
+      required: [tutorUserId, teachingPairs, skillIds, updatedAt]
+      properties:
+        tutorUserId: {type: string, format: uuid}
+        teachingPairs:
+          type: array
+          items: {$ref: '#/components/schemas/TeachingPair'}
+        skillIds:
+          type: array
+          items: {type: string, format: uuid}
+        updatedAt: {type: string, format: date-time}
     Skill:
       type: object
       required: [id, name, status, subjectIds, createdAt, updatedAt]

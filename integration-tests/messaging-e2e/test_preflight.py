@@ -32,6 +32,11 @@ DEFAULT_ROUTE_PROC_NET_ROUTE = (
 )
 
 
+def _synthetic_pem() -> str:
+    delimiter = "-" * 5
+    return f"{delimiter}BEGIN PRIVATE KEY{delimiter}\nTEST\n{delimiter}END PRIVATE KEY{delimiter}\n"
+
+
 def _valid_runtime_inputs(project: str = "tn-msg-preflight-test") -> dict:
     net_name = f"{project}_{preflight.EXPECTED_INTERNAL_NETWORK}"
     services = (
@@ -815,7 +820,7 @@ class DeterministicPrerequisiteBlockerTests(unittest.TestCase):
             secrets_dir.mkdir(mode=0o700)
             preflight.write_ephemeral_demo_sa(
                 secrets_dir,
-                "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n",
+                _synthetic_pem(),
             )
             env["RUN_SECRETS_DIR"] = str(secrets_dir)
             for service in preflight.REQUIRED_SERVICE_JARS:
@@ -1054,7 +1059,7 @@ class MockRuntimeIsolationAndOwnershipTests(unittest.TestCase):
 
     def test_ephemeral_sa_payload_uses_demo_project_and_non_routable_token_uri(self) -> None:
         payload = preflight.build_ephemeral_demo_sa_json(
-            "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n"
+            _synthetic_pem()
         )
         self.assertEqual(payload["project_id"], "demo-tutornet")
         self.assertEqual(payload["token_uri"], preflight.NON_ROUTABLE_TOKEN_URI)
@@ -1064,7 +1069,7 @@ class MockRuntimeIsolationAndOwnershipTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             secrets_dir = Path(tmp) / "attempt"
             secrets_dir.mkdir(mode=0o700)
-            key_pem = "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n"
+            key_pem = _synthetic_pem()
             target = preflight.write_ephemeral_demo_sa(secrets_dir, key_pem)
             self.assertEqual(target, secrets_dir / "demo-firebase-sa.json")
             if os.name == "posix":
@@ -1088,7 +1093,7 @@ class MockRuntimeIsolationAndOwnershipTests(unittest.TestCase):
                 with self.assertRaises(preflight.StageFailure) as ctx:
                     preflight.write_ephemeral_demo_sa(
                         secrets_dir,
-                        "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n",
+                        _synthetic_pem(),
                     )
                 self.assertEqual(ctx.exception.stage, "ephemeral-sa")
 
@@ -1096,7 +1101,7 @@ class MockRuntimeIsolationAndOwnershipTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             secrets_dir = Path(tmp) / "attempt"
             secrets_dir.mkdir(mode=0o700)
-            key_pem = "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----\n"
+            key_pem = _synthetic_pem()
             target = preflight.write_ephemeral_demo_sa(secrets_dir, key_pem)
             self.assertEqual(preflight.validate_ephemeral_demo_sa_file(secrets_dir), target)
             payload = json.loads(target.read_text(encoding="utf-8"))

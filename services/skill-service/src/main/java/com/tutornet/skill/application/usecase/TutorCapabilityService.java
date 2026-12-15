@@ -60,7 +60,19 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
 
     @Override
     @Transactional
-    public TutorCapability declareTeachingPairs(UUID tutorUserId, Set<TeachingPair> pairs) {
+    public TutorCapability declareTeachingPairs(WriteActor actor, UUID tutorUserId, Set<TeachingPair> pairs) {
+        requireOwner(actor, tutorUserId);
+        return replaceTeachingPairs(tutorUserId, pairs);
+    }
+
+    @Override
+    @Transactional
+    public TutorCapability adminDeclareTeachingPairs(WriteActor actor, UUID tutorUserId, Set<TeachingPair> pairs) {
+        requireRole(actor, "ROLE_ADMIN");
+        return replaceTeachingPairs(tutorUserId, pairs);
+    }
+
+    private TutorCapability replaceTeachingPairs(UUID tutorUserId, Set<TeachingPair> pairs) {
         if (tutorUserId == null) {
             throw new IllegalArgumentException("Tutor user ID cannot be null");
         }
@@ -93,7 +105,19 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
 
     @Override
     @Transactional
-    public TutorCapability declareSkills(UUID tutorUserId, Set<UUID> skillIds) {
+    public TutorCapability declareSkills(WriteActor actor, UUID tutorUserId, Set<UUID> skillIds) {
+        requireOwner(actor, tutorUserId);
+        return replaceSkills(tutorUserId, skillIds);
+    }
+
+    @Override
+    @Transactional
+    public TutorCapability adminDeclareSkills(WriteActor actor, UUID tutorUserId, Set<UUID> skillIds) {
+        requireRole(actor, "ROLE_ADMIN");
+        return replaceSkills(tutorUserId, skillIds);
+    }
+
+    private TutorCapability replaceSkills(UUID tutorUserId, Set<UUID> skillIds) {
         if (tutorUserId == null) {
             throw new IllegalArgumentException("Tutor user ID cannot be null");
         }
@@ -129,6 +153,22 @@ public class TutorCapabilityService implements TutorCapabilityServicePort {
         return capabilityRepository
                 .findByTutorUserId(tutorUserId)
                 .orElseGet(() -> TutorCapability.createEmpty(tutorUserId, Instant.now(clock)));
+    }
+
+    private static void requireOwner(WriteActor actor, UUID tutorUserId) {
+        requireRole(actor, "ROLE_TUTOR");
+        if (tutorUserId == null || !tutorUserId.toString().equals(actor.subject())) {
+            throw new WriteDeniedException();
+        }
+    }
+
+    private static void requireRole(WriteActor actor, String role) {
+        if (actor == null
+                || actor.subject() == null
+                || actor.subject().isBlank()
+                || !actor.authorities().contains(role)) {
+            throw new WriteDeniedException();
+        }
     }
 
     private static void requireActive(EntityStatus status, String type, UUID id) {

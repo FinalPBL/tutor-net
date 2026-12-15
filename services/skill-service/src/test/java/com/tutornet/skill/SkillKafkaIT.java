@@ -8,6 +8,7 @@ import com.tutornet.skill.application.port.in.SkillRelationshipServicePort;
 import com.tutornet.skill.application.port.in.SkillServicePort;
 import com.tutornet.skill.application.port.in.SubjectServicePort;
 import com.tutornet.skill.application.port.in.TutorCapabilityServicePort;
+import com.tutornet.skill.application.port.in.TutorCapabilityServicePort.WriteActor;
 import com.tutornet.skill.domain.SkillRelationshipType;
 import com.tutornet.skill.domain.TeachingPair;
 import java.time.Duration;
@@ -80,8 +81,9 @@ class SkillKafkaIT {
         grades.updateGrade(grade.getId(), "Grade Ten", null, null);
         relationships.create(skill.getId(), secondSkill.getId(), SkillRelationshipType.RELATED);
         UUID tutor = UUID.randomUUID();
-        capabilities.declareTeachingPairs(tutor, Set.of(TeachingPair.of(subject.getId(), grade.getId())));
-        capabilities.declareSkills(tutor, Set.of(skill.getId()));
+        var actor = new WriteActor(tutor.toString(), Set.of("ROLE_TUTOR"));
+        capabilities.declareTeachingPairs(actor, tutor, Set.of(TeachingPair.of(subject.getId(), grade.getId())));
+        capabilities.declareSkills(actor, tutor, Set.of(skill.getId()));
         skills.linkSubject(skill.getId(), secondSubject.getId());
         skills.unlinkSubject(skill.getId(), secondSubject.getId());
 

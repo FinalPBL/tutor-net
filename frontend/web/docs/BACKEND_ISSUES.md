@@ -169,6 +169,10 @@ and Identity statuses were then reconciled against the merged Gateway changes in
   - `POST /api/v1/client-logs/batch` is implemented by Profile, Skill and Marketplace.
 - **Impact:** any edge (Gateway or local reverse proxy) needs exact path rules. A plain
   prefix rule routes Skill calls to Profile.
+- **Tutor capability editor:** authenticated tutors use their session subject for
+  Skill capability reads and owner writes. The editor requires the exact Skill
+  routes and catalog reads at the edge. ADMIN capability changes use the separate
+  operations in the Skill OpenAPI contract.
 - **Proposal:** record ownership of these paths in `docs/ops/service-route-registry.md`,
   or move them under service-unique prefixes.
 
