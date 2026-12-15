@@ -1,4 +1,7 @@
-target/
+# Keep the runtime context limited to the verified application artifact.
+!target/
+target/*
+!target/ai-matching-service-0.1.0-SNAPSHOT.jar
 .git/
 .idea/
 .vscode/
