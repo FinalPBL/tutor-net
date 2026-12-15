@@ -55,6 +55,7 @@ public class SecurityConfiguration {
 
         http.authorizeHttpRequests(auth -> {
             auth.requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
+            auth.requestMatchers(HttpMethod.GET, "/api/v1/posts/hidden").authenticated();
             auth.requestMatchers(HttpMethod.GET, "/api/v1/posts", "/api/v1/posts/**")
                     .permitAll();
             if (properties.permitPrometheusUnauthenticated()) {

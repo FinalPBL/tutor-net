@@ -11,6 +11,7 @@ import com.tutornet.socialcontent.domain.SocialContent.Comment;
 import com.tutornet.socialcontent.domain.SocialContent.Post;
 import com.tutornet.socialcontent.domain.SocialContent.Status;
 import java.time.Clock;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -52,6 +53,25 @@ public class SocialContentUseCase {
     @Transactional(readOnly = true)
     public Post getPost(UUID id) {
         return findPost(id, false);
+    }
+
+    @Transactional(readOnly = true)
+    public List<UUID> hiddenPostIds() {
+        return store.findHiddenPostIds(actorId(requireRole(AUTHOR_ROLES)));
+    }
+
+    @Transactional
+    public void hidePostForViewer(UUID postId) {
+        UUID viewerId = actorId(requireRole(AUTHOR_ROLES));
+        if (findPost(postId, true).status() != Status.ACTIVE) {
+            throw notFound("Post not found");
+        }
+        store.addHiddenPost(viewerId, postId);
+    }
+
+    @Transactional
+    public void unhidePostForViewer(UUID postId) {
+        store.removeHiddenPost(actorId(requireRole(AUTHOR_ROLES)), postId);
     }
 
     @Transactional

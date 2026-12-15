@@ -227,6 +227,68 @@ class SocialContentAcceptanceIT {
     }
 
     @Test
+    void hiddenPostPreferenceIsPrivateAndIdempotent() throws Exception {
+        String owner = token(OWNER, "LEARNER");
+        String viewer = token(OTHER, "TUTOR");
+        String id = create(owner);
+        String preference = "/posts/" + id + "/hidden";
+
+        expect("PUT", preference, viewer, null, 204);
+        expect("PUT", preference, viewer, null, 204);
+        expect("DELETE", preference + "?actorId=" + OTHER, owner, null, 204);
+        assertThat(JSON.readTree(expect("GET", "/posts/hidden?actorId=" + OTHER, owner, null, 200)))
+                .isEqualTo(JSON.readTree("{\"postIds\":[]}"));
+        assertThat(JSON.readTree(expect("GET", "/posts/hidden", viewer, null, 200)))
+                .isEqualTo(JSON.readTree("{\"postIds\":[\"" + id + "\"]}"));
+        assertThat(count("post_visibility_hides")).isEqualTo(1);
+        assertThat(JSON.readTree(expect("GET", "/posts/" + id, owner, null, 200))
+                        .path("status")
+                        .asText())
+                .isEqualTo("ACTIVE");
+        assertThat(count("platform_outbox_event")).isEqualTo(1);
+
+        expect("DELETE", preference, viewer, null, 204);
+        expect("DELETE", preference, viewer, null, 204);
+        assertThat(JSON.readTree(expect("GET", "/posts/hidden", viewer, null, 200)))
+                .isEqualTo(JSON.readTree("{\"postIds\":[]}"));
+        assertThat(count("post_visibility_hides")).isZero();
+    }
+
+    @Test
+    void hiddenPostPreferenceRequiresAnAuthenticatedLearnerOrTutor() throws Exception {
+        String id = create(token(OWNER, "LEARNER"));
+        String preference = "/posts/" + id + "/hidden";
+        String admin = token(OTHER, "ADMIN");
+        expect("GET", "/posts/hidden", null, null, 401);
+        expect("PUT", preference, null, null, 401);
+        expect("DELETE", preference, null, null, 401);
+        expect("GET", "/posts/hidden", admin, null, 403);
+        expect("PUT", preference, admin, null, 403);
+        expect("DELETE", preference, admin, null, 403);
+        assertThat(count("post_visibility_hides")).isZero();
+    }
+
+    @Test
+    void deletingPostClearsPreferencesAndUnhideRemainsIdempotent() throws Exception {
+        String owner = token(OWNER, "LEARNER");
+        String viewer = token(OTHER, "TUTOR");
+        String id = create(owner);
+        String preference = "/posts/" + id + "/hidden";
+        String admin = token(OTHER, "ADMIN");
+
+        expect("POST", "/posts/" + id + "/moderation/hide", admin, null, 200);
+        expect("PUT", preference, viewer, null, 404);
+        expect("DELETE", preference, viewer, null, 204);
+        expect("POST", "/posts/" + id + "/moderation/restore", admin, null, 200);
+        expect("PUT", preference, viewer, null, 204);
+        expect("DELETE", "/posts/" + id, viewer, null, 403);
+        expect("DELETE", "/posts/" + id, owner, null, 204);
+        assertThat(count("post_visibility_hides")).isZero();
+        expect("PUT", preference, viewer, null, 404);
+        expect("DELETE", preference, viewer, null, 204);
+    }
+
+    @Test
     void failedBusinessTransactionRollsBackPostAndEvent() throws Exception {
         jdbc.execute(
                 "CREATE OR REPLACE FUNCTION reject_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected failure'; END $$");

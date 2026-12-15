@@ -17,6 +17,8 @@ All routes are under `/api/v1`:
 | `GET` / `POST` | `/posts/{postId}/comments` | List or create comments |
 | `PUT` / `DELETE` | `/comments/{commentId}` | Owner edits or deletes a comment |
 | `POST` | `/posts/{postId}/like` | Toggle the caller's Like |
+| `GET` | `/posts/hidden` | List the authenticated viewer's hidden post IDs |
+| `PUT` / `DELETE` | `/posts/{postId}/hidden` | Set or clear the authenticated viewer's Hide preference |
 | `POST` | `/posts/{postId}/moderation/{hide\|restore}` | Admin moderation |
 | `POST` | `/comments/{commentId}/moderation/{hide\|restore}` | Admin moderation |
 | `POST` | `/images/upload-url` | Create a presigned AWS S3 PUT URL |
@@ -31,6 +33,11 @@ owner's key.
 Public reads only return `ACTIVE` content. Learner/Tutor mutations require ownership; moderation
 routes require `ROLE_ADMIN`. Hidden Posts cannot be commented on or liked. Likes toggle off on the
 second request and the composite primary key prevents duplicate likes.
+
+Learners and Tutors can hide active posts from their own Feed display. The bearer subject scopes
+the preference, and clients apply `GET /posts/hidden` to each Feed page. Setting or clearing the
+preference is idempotent. A post deletion clears all preferences for that post. Personal Hide leaves
+post ownership, moderation state, and direct access to public posts intact.
 
 ## Local configuration
 

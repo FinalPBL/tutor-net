@@ -81,6 +81,13 @@ class SecurityHeaderAndAuthTest {
     }
 
     @Test
+    void hiddenPostPreferencesRequireAuthenticationDespitePublicPostReads() throws Exception {
+        mockMvc.perform(get("/api/v1/posts/hidden"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
+    }
+
+    @Test
     void unauthenticatedAccessToProtectedEndpointReturns401WithWwwAuthenticateHeaderAndProblemDetail()
             throws Exception {
         mockMvc.perform(get("/api/v1/protected-endpoint").accept(MediaType.APPLICATION_JSON))

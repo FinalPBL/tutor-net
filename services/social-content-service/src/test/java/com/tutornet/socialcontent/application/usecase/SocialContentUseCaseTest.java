@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.tutornet.socialcontent.application.port.out.ActorContextPort;
@@ -17,6 +18,7 @@ import com.tutornet.socialcontent.domain.SocialContent.Status;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -75,6 +77,46 @@ class SocialContentUseCaseTest {
         assertThatThrownBy(() -> useCase.toggleLike(POST_ID))
                 .isInstanceOf(SocialContentFailure.class)
                 .hasMessageContaining("Post not found");
+    }
+
+    @Test
+    void personalHideUsesViewerSubjectForReadsAndWrites() {
+        UUID authorId = UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        when(store.findPost(POST_ID, ACTOR_ID, true)).thenReturn(Optional.of(post(authorId, Status.ACTIVE)));
+        when(store.findHiddenPostIds(ACTOR_ID)).thenReturn(List.of(POST_ID));
+
+        useCase.hidePostForViewer(POST_ID);
+        assertThat(useCase.hiddenPostIds()).containsExactly(POST_ID);
+        useCase.unhidePostForViewer(POST_ID);
+
+        verify(store).addHiddenPost(ACTOR_ID, POST_ID);
+        verify(store).removeHiddenPost(ACTOR_ID, POST_ID);
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void personalHideCannotBeSetForModeratedPost() {
+        when(store.findPost(POST_ID, ACTOR_ID, true)).thenReturn(Optional.of(post(ACTOR_ID, Status.HIDDEN)));
+
+        assertThatThrownBy(() -> useCase.hidePostForViewer(POST_ID))
+                .isInstanceOfSatisfying(SocialContentFailure.class, failure -> assertThat(failure.status())
+                        .isEqualTo(404));
+    }
+
+    @Test
+    void nonAuthorRoleCannotReadOrChangePersonalHide() {
+        when(actors.current()).thenReturn(new ActorContextPort.Actor(ACTOR_ID.toString(), Set.of("ROLE_ADMIN"), true));
+
+        assertThatThrownBy(useCase::hiddenPostIds)
+                .isInstanceOfSatisfying(SocialContentFailure.class, failure -> assertThat(failure.status())
+                        .isEqualTo(403));
+        assertThatThrownBy(() -> useCase.hidePostForViewer(POST_ID))
+                .isInstanceOfSatisfying(SocialContentFailure.class, failure -> assertThat(failure.status())
+                        .isEqualTo(403));
+        assertThatThrownBy(() -> useCase.unhidePostForViewer(POST_ID))
+                .isInstanceOfSatisfying(SocialContentFailure.class, failure -> assertThat(failure.status())
+                        .isEqualTo(403));
+        verifyNoInteractions(store, events);
     }
 
     @Test
