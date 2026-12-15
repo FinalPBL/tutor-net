@@ -22,6 +22,8 @@
   ],
   "plannedRoutes": [
     {"id":"skill-health","service":"skill","path":"/actuator/health","methods":["GET"],"auth":"service-health-only","relayToken":false,"state":"disabled-until-health"},
+    {"id":"skill-admin-tutor-teaching-pairs","service":"skill","path":"/api/v1/admin/tutors/{tutorUserId}/teaching-pairs","methods":["PUT"],"auth":"validated-bearer","role":"ADMIN","relayToken":true,"state":"disabled-until-health","source":"contracts/openapi/skill-service/skill-service-v1.yaml"},
+    {"id":"skill-admin-tutor-skills","service":"skill","path":"/api/v1/admin/tutors/{tutorUserId}/skills","methods":["PUT"],"auth":"validated-bearer","role":"ADMIN","relayToken":true,"state":"disabled-until-health","source":"contracts/openapi/skill-service/skill-service-v1.yaml"},
     {"id":"marketplace-opportunities","service":"marketplace","path":"/api/v1/opportunities","methods":["POST","GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"marketplace-opportunities-mine","service":"marketplace","path":"/api/v1/opportunities/mine","methods":["GET"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
     {"id":"marketplace-opportunity","service":"marketplace","path":"/api/v1/opportunities/{id}","methods":["GET","PUT"],"auth":"validated-bearer","relayToken":true,"state":"disabled-until-health"},
