@@ -6,6 +6,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,6 +26,25 @@ public class SearchController {
     @GetMapping("/api/v1/search/tutors")
     public SearchOperations.Page tutors(@RequestParam MultiValueMap<String, String> params) {
         return operations.search(IndexType.TUTORS, criteria(params));
+    }
+
+    @GetMapping("/api/v1/search/tutors/snapshot")
+    public ResponseEntity<SearchOperations.TutorSnapshot> tutorSnapshot(
+            @RequestParam MultiValueMap<String, String> params, @AuthenticationPrincipal Jwt jwt) {
+        var filters = new LinkedMultiValueMap<>(params);
+        var cursors = filters.remove("cursor");
+        if (filters.containsKey("page")
+                || (cursors != null
+                        && (cursors.size() != 1 || cursors.getFirst().isBlank()))) {
+            throw new IllegalArgumentException("Snapshot supports one cursor and no offset");
+        }
+        String subject = jwt == null ? null : jwt.getSubject();
+        if (subject == null) throw new IllegalArgumentException("Snapshot requires an actor");
+        UUID actor = UUID.fromString(subject);
+        if (!actor.toString().equals(subject)) throw new IllegalArgumentException("Invalid snapshot actor");
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(operations.tutorSnapshot(criteria(filters), actor, cursors == null ? null : cursors.getFirst()));
     }
 
     @GetMapping("/api/v1/search/opportunities")

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tutornet.search.application.SearchFailure;
 import com.tutornet.search.application.port.in.SearchOperations.Page;
+import com.tutornet.search.application.port.in.SearchOperations.TutorSnapshot;
 import com.tutornet.search.application.port.out.SearchIndex;
 import com.tutornet.search.domain.*;
 import com.tutornet.search.platform.httpclient.RemoteServiceException;
@@ -19,6 +20,9 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 public class ElasticsearchIndex implements SearchIndex {
+    private static final long SNAPSHOT_TTL_MS = 60_000;
+    private static final java.util.regex.Pattern CANONICAL_ID =
+            java.util.regex.Pattern.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final String UPDATE = """
         if (ctx._source[params.field] == null || ctx._source[params.field].revision < params.revision) {
           ctx._source[params.field] = params.data;
@@ -37,6 +41,7 @@ public class ElasticsearchIndex implements SearchIndex {
     private final String apiKey;
     private final Clock clock;
     private final java.util.function.Supplier<UUID> ids;
+    private final SnapshotCursor snapshotCursor;
 
     public ElasticsearchIndex(
             RestClient http,
@@ -45,12 +50,24 @@ public class ElasticsearchIndex implements SearchIndex {
             String apiKey,
             Clock clock,
             java.util.function.Supplier<UUID> ids) {
+        this(http, json, baseUrl, apiKey, clock, ids, "");
+    }
+
+    public ElasticsearchIndex(
+            RestClient http,
+            ObjectMapper json,
+            String baseUrl,
+            String apiKey,
+            Clock clock,
+            java.util.function.Supplier<UUID> ids,
+            String snapshotCursorKey) {
         this.http = http;
         this.json = json;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.apiKey = apiKey;
         this.clock = clock;
         this.ids = ids;
+        this.snapshotCursor = snapshotCursorKey.isBlank() ? null : new SnapshotCursor(json, snapshotCursorKey);
         URI uri = URI.create(this.baseUrl);
         if (!Set.of("http", "https").contains(uri.getScheme())
                 || uri.getHost() == null
@@ -75,6 +92,135 @@ public class ElasticsearchIndex implements SearchIndex {
             items.add(json.convertValue(hit.path("_source"), new TypeReference<Map<String, Object>>() {}));
         }
         return new Page(List.copyOf(items), criteria.page(), criteria.size(), hits.size() > criteria.size());
+    }
+
+    @Override
+    public TutorSnapshot tutorSnapshot(SearchCriteria criteria, UUID actor, String cursor) {
+        if (snapshotCursor == null) throw SearchFailure.unavailable("SEARCH_SNAPSHOT_DISABLED");
+        SnapshotCursor.State position = cursor == null ? null : snapshotCursor.decode(cursor, actor, criteria);
+        long expiresAt = position == null ? clock.millis() + SNAPSHOT_TTL_MS : position.expiresAt();
+        if (expiresAt <= clock.millis()) throw expiredSnapshot();
+
+        String pit;
+        if (position == null) {
+            JsonNode opened = call(
+                    HttpMethod.POST,
+                    "/" + IndexType.TUTORS.alias() + "/_pit?keep_alive=60s&allow_partial_search_results=false",
+                    null);
+            pit = requireSnapshotId(opened.path("id"));
+            if (!noFailedShards(opened)) {
+                closeSnapshot(pit);
+                throw SearchFailure.unavailable("SEARCH_INCOMPLETE");
+            }
+        } else {
+            pit = position.pit();
+        }
+        String latestPit = pit;
+        boolean retain = position != null;
+        try {
+            long remaining = expiresAt - clock.millis();
+            if (remaining <= 0) throw expiredSnapshot();
+            var query = new HashMap<>(ElasticsearchQueries.build(IndexType.TUTORS, criteria, clock.instant()));
+            query.remove("from");
+            query.put("size", criteria.size() + 1);
+            query.put("track_total_hits", true);
+            query.put("sort", List.of(Map.of("id", "asc"), Map.of("_shard_doc", "asc")));
+            query.put("pit", Map.of("id", pit, "keep_alive", remaining + "ms"));
+            if (position != null) query.put("search_after", List.of(position.lastId(), position.lastShard()));
+
+            JsonNode response = call(HttpMethod.POST, "/_search?allow_partial_search_results=false", query);
+            latestPit = requireSnapshotId(response.path("pit_id"));
+            if (expiresAt <= clock.millis()) throw expiredSnapshot();
+            TutorSnapshot result = snapshotPage(response, position, latestPit, expiresAt, actor, criteria);
+            retain = retain || result.nextCursor() != null;
+            return result;
+        } catch (SearchFailure failure) {
+            if (position != null && "ELASTICSEARCH_NOT_FOUND".equals(failure.code())) throw expiredSnapshot();
+            throw failure;
+        } finally {
+            if (!retain) closeSnapshot(latestPit);
+        }
+    }
+
+    private TutorSnapshot snapshotPage(
+            JsonNode response,
+            SnapshotCursor.State position,
+            String pit,
+            long expiresAt,
+            UUID actor,
+            SearchCriteria criteria) {
+        var hitEnvelope = response.path("hits");
+        var totalCount = hitEnvelope.path("total");
+        var count = totalCount.path("value");
+        var hits = hitEnvelope.path("hits");
+        if (!response.path("timed_out").isBoolean()
+                || response.path("timed_out").booleanValue()
+                || !noFailedShards(response)
+                || !hits.isArray()
+                || !"eq".equals(totalCount.path("relation").asText())
+                || !count.isIntegralNumber()
+                || !count.canConvertToLong()) {
+            throw SearchFailure.unavailable("SEARCH_INCOMPLETE");
+        }
+        long total = count.longValue();
+        long seen = position == null ? 0 : position.seen();
+        if (total < seen
+                || (position != null && total != position.total())
+                || hits.size() != Math.min(total - seen, criteria.size() + 1L)) {
+            throw SearchFailure.unavailable("SEARCH_INCOMPLETE");
+        }
+        String previous = position == null ? null : position.lastId();
+        var items = new ArrayList<Map<String, Object>>();
+        SnapshotCursor.State next = null;
+        for (var hit : hits) {
+            var source = hit.path("_source");
+            var sort = hit.path("sort");
+            String id = source.path("id").asText("");
+            if (!source.path("id").isTextual()
+                    || !sort.isArray()
+                    || sort.size() != 2
+                    || !sort.get(0).isTextual()
+                    || !id.equals(sort.get(0).textValue())
+                    || !sort.get(1).isIntegralNumber()
+                    || !sort.get(1).canConvertToLong()
+                    || !CANONICAL_ID.matcher(id).matches()
+                    || (previous != null && previous.compareTo(id) >= 0)) {
+                throw SearchFailure.unavailable("SEARCH_INCOMPLETE");
+            }
+            previous = id;
+            if (items.size() < criteria.size()) {
+                items.add(json.convertValue(source, new TypeReference<Map<String, Object>>() {}));
+                if (items.size() == criteria.size() && hits.size() > criteria.size()) {
+                    next = new SnapshotCursor.State(
+                            pit, id, sort.get(1).longValue(), seen + items.size(), total, expiresAt);
+                }
+            }
+        }
+        return new TutorSnapshot(
+                List.copyOf(items), total, next == null ? null : snapshotCursor.encode(next, actor, criteria));
+    }
+
+    private static boolean noFailedShards(JsonNode response) {
+        var failed = response.path("_shards").path("failed");
+        return failed.isIntegralNumber() && failed.longValue() == 0;
+    }
+
+    private static String requireSnapshotId(JsonNode id) {
+        if (!id.isTextual() || id.textValue().isBlank()) throw SearchFailure.unavailable("SEARCH_INCOMPLETE");
+        return id.textValue();
+    }
+
+    private static SearchFailure expiredSnapshot() {
+        return new SearchFailure(
+                410, "SEARCH_SNAPSHOT_EXPIRED", "Search snapshot expired; restart from the first page");
+    }
+
+    private void closeSnapshot(String pit) {
+        try {
+            call(HttpMethod.DELETE, "/_pit", Map.of("id", pit));
+        } catch (SearchFailure unavailable) {
+            // The original PIT TTL bounds cleanup when Elasticsearch cannot close it now.
+        }
     }
 
     @Override

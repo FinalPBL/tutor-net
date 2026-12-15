@@ -14,6 +14,7 @@ import java.time.Clock;
 import java.util.*;
 import javax.sql.DataSource;
 import org.flywaydb.core.api.Location;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -56,9 +57,20 @@ public class SearchConfiguration {
 
     @Bean
     ElasticsearchIndex searchIndex(
-            RestClient platformRestClient, ObjectMapper json, SearchProperties p, Clock clock, IdGenerator ids) {
+            RestClient platformRestClient,
+            ObjectMapper json,
+            SearchProperties p,
+            Clock clock,
+            IdGenerator ids,
+            @Value("${search.snapshot-cursor-key:}") String snapshotCursorKey) {
         return new ElasticsearchIndex(
-                platformRestClient, json, p.elasticsearchUrl(), p.elasticsearchApiKey(), clock, ids::nextId);
+                platformRestClient,
+                json,
+                p.elasticsearchUrl(),
+                p.elasticsearchApiKey(),
+                clock,
+                ids::nextId,
+                snapshotCursorKey);
     }
 
     @Bean

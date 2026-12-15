@@ -1,11 +1,14 @@
 package com.tutornet.search.application.port.out;
 
 import com.tutornet.search.application.port.in.SearchOperations.Page;
+import com.tutornet.search.application.port.in.SearchOperations.TutorSnapshot;
 import com.tutornet.search.domain.*;
 import java.util.UUID;
 
 public interface SearchIndex {
     Page search(IndexType type, SearchCriteria criteria);
+
+    TutorSnapshot tutorSnapshot(SearchCriteria criteria, UUID actor, String cursor);
 
     void create(IndexType type, String index);
 
