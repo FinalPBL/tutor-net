@@ -1,5 +1,18 @@
 # TutorNET Search Service
 
+Tutor snapshot pagination is available at `GET /api/v1/search/tutors/snapshot`.
+It requires a learner JWT and the same filters and size on every request. The
+response includes an exact frozen total and a nullable continuation cursor.
+The cursor expires 60 seconds after the first request. Start again after a 410
+and discard pages from the expired traversal. The existing offset API keeps
+its original response. Snapshot consistency applies to the Search index view.
+
+Enable snapshots with a deployment-specific base64-encoded 32-byte
+`SEARCH_SNAPSHOT_CURSOR_KEY` shared by Search replicas via approved secret
+configuration. An unset key disables snapshots. Rotating the key invalidates
+existing cursors. The Elasticsearch principal needs read access to the tutor
+alias and permissions for its PIT lifecycle.
+
 Search giúp hai nhóm người dùng tìm nhau:
 
 - **Learner** tìm Tutor.

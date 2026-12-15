@@ -138,6 +138,7 @@ search:
   enabled: ${SEARCH_ENABLED:false}
   elasticsearch-url: ${SEARCH_ELASTICSEARCH_URL:http://localhost:9200}
   elasticsearch-api-key: ${SEARCH_ELASTICSEARCH_API_KEY:}
+  snapshot-cursor-key: ${SEARCH_SNAPSHOT_CURSOR_KEY:}
   issuer: ${SEARCH_ISSUER:}
   jwk-set-uri: ${SEARCH_JWK_SET_URI:}
   audience: ${SEARCH_AUDIENCE:tutornet-api}

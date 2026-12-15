@@ -67,7 +67,9 @@ public class SearchSecurityConfiguration {
                             return new JwtAuthenticationToken(jwt, authorities);
                         })))
                 .authorizeHttpRequests(auth -> auth.requestMatchers(
-                                org.springframework.http.HttpMethod.GET, "/api/v1/search/tutors")
+                                org.springframework.http.HttpMethod.GET,
+                                "/api/v1/search/tutors",
+                                "/api/v1/search/tutors/snapshot")
                         .hasRole("LEARNER")
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/search/opportunities")
                         .hasRole("TUTOR")

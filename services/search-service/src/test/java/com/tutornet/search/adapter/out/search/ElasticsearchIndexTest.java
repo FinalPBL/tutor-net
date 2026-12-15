@@ -12,10 +12,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.tutornet.search.application.SearchFailure;
 import com.tutornet.search.domain.IndexType;
+import com.tutornet.search.domain.SearchCriteria;
 import com.tutornet.search.platform.httpclient.RemoteServiceException;
 import java.time.Clock;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -25,6 +28,109 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
 class ElasticsearchIndexTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void doesNotReturnCursorForDuplicateOrOmittedHits(boolean duplicate) {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var key = java.util.Base64.getEncoder().encodeToString(new byte[32]);
+        var index = new ElasticsearchIndex(
+                builder.build(),
+                new ObjectMapper(),
+                "http://localhost",
+                null,
+                Clock.systemUTC(),
+                UUID::randomUUID,
+                key);
+        var criteria = new SearchCriteria(null, null, null, null, null, null, null, null, null, null, null, null, 0, 1);
+        String id = "00000000-0000-4000-8000-000000000001";
+        server.expect(requestTo("http://localhost/tutors-read/_pit?keep_alive=60s&allow_partial_search_results=false"))
+                .andRespond(withSuccess("{\"id\":\"initial\",\"_shards\":{\"failed\":0}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/_search?allow_partial_search_results=false"))
+                .andRespond(withSuccess(
+                        duplicate ? snapshotResponse("latest", id, id) : snapshotResponse("latest", id),
+                        MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/_pit"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(content().json("{\"id\":\"latest\"}"))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> index.tutorSnapshot(criteria, UUID.randomUUID(), null))
+                .isInstanceOfSatisfying(SearchFailure.class, failure -> {
+                    assertThat(failure.code()).isEqualTo("SEARCH_INCOMPLETE");
+                    assertThat(failure.status()).isEqualTo(503);
+                });
+        server.verify();
+    }
+
+    @Test
+    void snapshotResumesFromLastReturnedHitAndBindsActorAndQuery() {
+        var builder = RestClient.builder();
+        var server = MockRestServiceServer.bindTo(builder).build();
+        var key = java.util.Base64.getEncoder().encodeToString(new byte[32]);
+        var index = new ElasticsearchIndex(
+                builder.build(),
+                new ObjectMapper(),
+                "http://localhost",
+                null,
+                Clock.systemUTC(),
+                UUID::randomUUID,
+                key);
+        var actor = UUID.randomUUID();
+        var criteria = new SearchCriteria(null, null, null, null, null, null, null, null, null, null, null, "id", 0, 1);
+        var changed =
+                new SearchCriteria(null, null, null, "ONLINE", null, null, null, null, null, null, null, "id", 0, 1);
+        String first = "00000000-0000-4000-8000-000000000001";
+        String second = "00000000-0000-4000-8000-000000000002";
+        server.expect(requestTo("http://localhost/tutors-read/_pit?keep_alive=60s&allow_partial_search_results=false"))
+                .andRespond(
+                        withSuccess("{\"id\":\"private-pit\",\"_shards\":{\"failed\":0}}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/_search?allow_partial_search_results=false"))
+                .andExpect(
+                        content().json("{\"size\":2,\"track_total_hits\":true," + "\"pit\":{\"id\":\"private-pit\"}}"))
+                .andRespond(withSuccess(snapshotResponse("latest-pit", first, second), MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://localhost/_search?allow_partial_search_results=false"))
+                .andExpect(
+                        content().json("{\"search_after\":[\"" + first + "\",1]," + "\"pit\":{\"id\":\"latest-pit\"}}"))
+                .andRespond(withSuccess(snapshotResponse("last-pit", second), MediaType.APPLICATION_JSON));
+        var page = index.tutorSnapshot(criteria, actor, null);
+        assertThat(page.items()).containsExactly(java.util.Map.of("id", first));
+        assertThat(page.total()).isEqualTo(2);
+        assertThat(page.nextCursor()).isNotBlank().doesNotContain("latest-pit");
+        assertThatThrownBy(() -> index.tutorSnapshot(criteria, UUID.randomUUID(), page.nextCursor()))
+                .isInstanceOf(SearchFailure.class)
+                .hasMessageContaining("cursor");
+        assertThatThrownBy(() -> index.tutorSnapshot(changed, actor, page.nextCursor()))
+                .isInstanceOf(SearchFailure.class)
+                .hasMessageContaining("cursor");
+
+        var later = new ElasticsearchIndex(
+                builder.build(),
+                new ObjectMapper(),
+                "http://localhost",
+                null,
+                Clock.offset(Clock.systemUTC(), java.time.Duration.ofSeconds(61)),
+                UUID::randomUUID,
+                key);
+        assertThatThrownBy(() -> later.tutorSnapshot(criteria, actor, page.nextCursor()))
+                .isInstanceOfSatisfying(SearchFailure.class, failure -> assertThat(failure.status())
+                        .isEqualTo(410));
+        var terminal = index.tutorSnapshot(criteria, actor, page.nextCursor());
+        assertThat(terminal.items()).containsExactly(java.util.Map.of("id", second));
+        assertThat(terminal.nextCursor()).isNull();
+        assertThat(terminal.total()).isEqualTo(2);
+        server.verify();
+    }
+
+    private static String snapshotResponse(String pit, String... ids) {
+        var hits = new java.util.ArrayList<String>();
+        for (int i = 0; i < ids.length; i++) {
+            hits.add("{\"_source\":{\"id\":\"" + ids[i] + "\"},\"sort\":[\"" + ids[i] + "\"," + (i + 1) + "]}");
+        }
+        return "{\"pit_id\":\"" + pit + "\",\"timed_out\":false,\"_shards\":{\"failed\":0},"
+                + "\"hits\":{\"total\":{\"relation\":\"eq\",\"value\":2},\"hits\":["
+                + String.join(",", hits) + "]}}";
+    }
+
     private static final String V1_MAPPING = """
         {
           "tutors-v1-existing": {

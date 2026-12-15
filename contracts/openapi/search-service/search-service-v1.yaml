@@ -186,6 +186,62 @@ paths:
       tags:
       - Tutor search
       x-implementation-status: IMPLEMENTED_SEARCH_ONLY; OWNER_E2E_NOT_VERIFIED
+  /api/v1/search/tutors/snapshot:
+    get:
+      operationId: searchTutorSnapshot
+      summary: Traverse a frozen tutor Search view
+      description: >-
+        Requires a validated LEARNER JWT with a canonical UUID subject. Omit cursor to
+        start a point-in-time view of the tutor Search index. Every continuation must
+        use the same learner, filters, filter-value order and size. Sort is fixed to
+        tutor ID ascending, with no duplicates or omissions within one successful
+        traversal. The cursor expires 60 seconds after the first request and must be
+        treated as opaque. Replay of a cursor while the PIT is available returns the
+        same logical page. An expired or lost PIT requires a new traversal. The frozen
+        index view does not establish freshness of upstream owner data.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/subjectId'
+      - $ref: '#/components/parameters/gradeId'
+      - $ref: '#/components/parameters/areaId'
+      - $ref: '#/components/parameters/minPrice'
+      - $ref: '#/components/parameters/maxPrice'
+      - $ref: '#/components/parameters/mode'
+      - $ref: '#/components/parameters/currency'
+      - $ref: '#/components/parameters/billingUnit'
+      - $ref: '#/components/parameters/availableFrom'
+      - $ref: '#/components/parameters/availableTo'
+      - $ref: '#/components/parameters/minRating'
+      - $ref: '#/components/parameters/size'
+      - name: sort
+        in: query
+        schema:
+          type: string
+          const: id
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 6000
+      responses:
+        '200':
+          description: A complete slice with the exact frozen total and next cursor, or a null cursor on the last slice.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorSnapshot'
+        '400':
+          description: Invalid filters, offset, cursor, actor binding or query binding.
+        '401':
+          description: Missing or invalid authentication.
+        '403':
+          description: Caller is not a learner.
+        '410':
+          description: SEARCH_SNAPSHOT_EXPIRED. Restart the traversal.
+        '503':
+          description: Snapshot disabled, unavailable, or incomplete. No partial results returned.
   /api/v1/search/opportunities:
     get:
       operationId: searchOpportunities
@@ -702,7 +758,7 @@ components:
         minimum: 0
         default: 0
       description: Zero based live offset pagination. (page + 1) * size <= 10000.
-        No frozen cross-page snapshot.
+        Offset pagination has no frozen cross-page snapshot.
     size:
       name: size
       in: query
@@ -715,6 +771,22 @@ components:
       description: Page length; hasNext uses one additional hit within the 10000 result
         window.
   schemas:
+    TutorSnapshot:
+      type: object
+      additionalProperties: false
+      required: [items, total, nextCursor]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/TutorCard'
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        nextCursor:
+          type: [string, 'null']
     Rate:
       type: object
       additionalProperties: false
