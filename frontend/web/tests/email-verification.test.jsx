@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { VerifyPage } from '@/pages/verify'
 import { VerificationStatus } from '@/features/auth-verify/ui/VerificationStatus'
 import { RegisterForm } from '@/features/auth-register'
+import { LoginForm } from '@/features/auth-login'
 
 beforeEach(() => { vi.stubGlobal('React', React); vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs() })
@@ -80,4 +81,8 @@ test('registration requests only credentials and retains terms without preview d
   for (const text of ['Confirm password', 'Terms of Service', 'type="email"', 'At least 15 characters']) expect(markup).toContain(text)
   expect(markup).not.toMatch(/no account is created|no email is sent|UI preview|preview account/)
   expect(markup).not.toMatch(/verification code|Email or phone|Full name|learner|tutor-profile|onboarding-role/)
+})
+test('login Identity errors are exposed through an assertive live region', () => {
+  const markup = render(<LoginForm />)
+  expect(markup).toContain('aria-live="assertive"')
 })
