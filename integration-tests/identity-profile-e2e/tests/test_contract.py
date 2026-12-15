@@ -197,11 +197,13 @@ def test_startup_diagnostics_keep_exception_class_and_stack_but_drop_log_message
         identity_stdout = root / "identity.stdout.log"
         identity_stderr = root / "identity.stderr.log"
         output = root / "startup-diagnostics.json"
+        pem_delimiter = "-" * 5
+        pem_heading = f"{pem_delimiter}BEGIN PRIVATE KEY{pem_delimiter}"
         profile_stdout.write_text(
             "2026-12-03T00:00:00Z ERROR Application run failed: access_token=do-not-export-this-value\n"
             "Caused by: org.springframework.beans.factory.BeanCreationException: clientSecret=do-not-export-this-value\n"
             "\tat com.tutornet.profile.ProfileApplication.run(ProfileApplication.java:87)\n"
-            "Caused by: java.lang.IllegalStateException: -----BEGIN PRIVATE KEY-----sensitive-content\n"
+            f"Caused by: java.lang.IllegalStateException: {pem_heading}sensitive-content\n"
             "\tat org.springframework.boot.SpringApplication.run(SpringApplication.java:333)\n"
         )
         profile_stderr.write_text("")

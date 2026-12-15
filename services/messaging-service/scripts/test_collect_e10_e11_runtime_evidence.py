@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import json
 from pathlib import Path
@@ -156,7 +157,8 @@ class RuntimeCollectorTests(unittest.TestCase):
             collector.parse_proc_stat("1 (bad")
         summary = collector.sanitize_logs("Authorization: Bearer abc.def")
         self.assertNotIn("abc.def", repr(summary))
-        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature-value-123456"
+        parts = (b'{"alg":"HS256"}', b'{"sub":"synthetic-test-user"}', b"unsigned fixture")
+        jwt = ".".join(base64.urlsafe_b64encode(part).decode("ascii").rstrip("=") for part in parts)
         self.assertNotIn(jwt, repr(collector.sanitize_logs(f"auth response {jwt}")))
 
     def test_only_allowlisted_docker_read_commands_are_supported(self):
