@@ -60,6 +60,43 @@ class IdentityTokenSecurityTest {
     }
 
     @Test
+    void assistantScopeRequiresLearnerRoleInNewSignedAccessTokens() {
+        var issuer = new IdentityTokenIssuer(
+                encoder,
+                new RandomUuidGenerator(),
+                properties.issuer(),
+                properties.audience(),
+                "test",
+                properties.accessTtl());
+        for (List<String> roles : List.of(
+                List.of("LEARNER"), List.of("TUTOR", "LEARNER"), List.of("TUTOR"), List.of("ADMIN"), List.<String>of())) {
+            var account = new IdentityAccount(
+                    USER, UUID.randomUUID(), "user@example.test", "unused", true, "ACTIVE", 1, roles);
+            var jwt = decoder.decode(issuer.access(account, FAMILY, NOW));
+            assertThat(jwt.getHeaders()).containsEntry("typ", "at+jwt").containsEntry("alg", "RS256");
+            assertThat(jwt.getIssuer()).hasToString(properties.issuer());
+            assertThat(jwt.getAudience()).containsExactly(properties.audience());
+            assertThat(jwt.getClaimAsStringList("roles")).containsExactlyElementsOf(roles);
+            if (roles.contains("LEARNER")) {
+                assertThat(jwt.getClaims()).containsEntry("scope", "ai.assistant.recommend");
+            } else {
+                assertThat(jwt.getClaims()).doesNotContainKey("scope");
+            }
+        }
+    }
+
+    @Test
+    void decodingPreviouslyIssuedLearnerTokenDoesNotAddAssistantScope() {
+        var oldClaims = claims();
+        oldClaims.put("roles", List.of("LEARNER"));
+
+        var jwt = decoder.decode(sign(oldClaims, "at+jwt", encoder));
+
+        assertThat(jwt.getClaimAsStringList("roles")).containsExactly("LEARNER");
+        assertThat(jwt.getClaims()).doesNotContainKey("scope");
+    }
+
+    @Test
     void rejectsWrongIssuerAudienceMissingClaimsWrongTypeAndInvalidSession() {
         Map<String, Object> valid = claims();
         for (String field : List.of("exp", "iat", "sid", "sub", "auth_version")) {
