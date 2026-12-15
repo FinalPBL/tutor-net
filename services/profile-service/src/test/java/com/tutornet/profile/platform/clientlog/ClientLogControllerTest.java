@@ -141,6 +141,18 @@ class ClientLogControllerTest {
     }
 
     @Test
+    void rejectsUnsupportedClientLogLevel() throws Exception {
+        String payload = """
+                {"events":[{"timestamp":"2026-09-08T10:00:00Z","level":"NOTICE","message":"event"}]}
+                """;
+
+        mockMvc.perform(post("/api/v1/client-logs/batch")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void returns429WithProblemDetailWhenRateLimited() throws Exception {
         when(rateLimiter.tryAcquire(anyString(), any())).thenReturn(false);
 

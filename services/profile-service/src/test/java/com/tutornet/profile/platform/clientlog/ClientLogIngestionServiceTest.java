@@ -61,6 +61,37 @@ class ClientLogIngestionServiceTest {
     }
 
     @Test
+    void redactsCredentialsAndTokensFromClientLogText() {
+        PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
+        Instant now = Instant.parse("2026-09-08T10:00:00Z");
+        ClientLogIngestionService service = new ClientLogIngestionService(
+                logger,
+                new LogSanitizer(),
+                Clock.fixed(now, ZoneId.of("UTC")),
+                new ObservabilityProperties(
+                        Duration.ofSeconds(1),
+                        Duration.ofMillis(500),
+                        new ObservabilityProperties.ClientLogging(true, 50, 524_288, 1024)),
+                null,
+                "profile-service",
+                "test");
+
+        service.ingest(List.of(new ClientLogEntryRequest(
+                now,
+                "info",
+                "Authorization: Bearer abc123 access_token=refresh456 token=plain789",
+                "password=secret789",
+                Map.of())));
+
+        ArgumentCaptor<PlatformLogEvent> captor = ArgumentCaptor.forClass(PlatformLogEvent.class);
+        verify(logger).log(captor.capture());
+        assertThat(captor.getValue().message())
+                .doesNotContain("abc123", "refresh456", "plain789")
+                .contains("***");
+        assertThat(captor.getValue().action()).doesNotContain("secret789").contains("***");
+    }
+
+    @Test
     void handlesTimestampSanityRange() {
         PlatformEventLogger logger = Mockito.mock(PlatformEventLogger.class);
         LogSanitizer sanitizer = new LogSanitizer();

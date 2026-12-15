@@ -48,11 +48,33 @@ management:
 logging:
   structured:
     format.console: logstash
-# Provisional authenticated-read precedent: 60 requests/minute per route, matching
-# existing authenticated GET routes. This is source-only policy; ops2 quota approval
-# and workload parity remain separate review gates.
 gateway:
   routes:
+    # Keep disabled until Identity scope and Matching Service readiness are verified.
+    # Timeout and quota remain proposals pending route-owner approval.
+    - id: ai-assistant-tutor-recommendations
+      path: /api/v1/ai/assistant/tutor-recommendations
+      methods: [POST]
+      target: http://ai-matching-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      role: LEARNER
+      scope: ai.assistant.recommend
+      enabled: false
+      max-body-bytes: 8192
+      response-timeout-ms: 30000
+      no-store: true
+      limit: 30
+      window-ms: 60000
+    # Require a validated bearer and cap client telemetry at 30 batches/minute per actor.
+    - id: profile-client-logs
+      path: /api/v1/client-logs/batch
+      methods: [POST]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      limit: 30
+      window-ms: 60000
+    # Authenticated reads use a 60 requests/minute per-route source policy.
+    # Ops2 quota approval and workload parity remain separate review gates.
     - id: scheduling-tutor-availability
       path: /api/v1/tutors/{tutorUserId}/availability
       methods: [GET]

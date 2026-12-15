@@ -2,7 +2,7 @@
   "schema": "tutornet.local-e2e.bindings.v1",
   "sourceSha": "32ecfa71870545a3b38cb26acbc697f44c46afdb",
   "gatewayCatalog": "https://github.com/FinalPBL/tutor-net/pull/178",
-  "plannedRouteCount": 32,
+  "plannedRouteCount": 33,
   "plannedDockerDnsBindingCount": 12,
   "profile": "local-test",
   "bindings": [

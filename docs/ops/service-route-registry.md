@@ -74,7 +74,7 @@ Provisional until Profile is included in Argo and Service/NetworkPolicy renderin
 | `profile-avatar-upload` | `PUT /api/v1/profiles/me/avatar` | `upload` | JWT; owner; multipart | Candidate |
 | `profile-avatar-delete` | `DELETE /api/v1/profiles/me/avatar` | `user-mutation` | JWT; owner | Candidate |
 | `profile-avatar-public` | `GET /api/v1/profiles/{userId}/avatar` | `public-read` | Public contract requires confirmation | Candidate |
-| `profile-client-logs` | `POST /api/v1/client-logs/batch` | `user-mutation` | Endpoint-specific actor/client policy | Candidate |
+| `profile-client-logs` | `POST /api/v1/client-logs/batch` | `user-mutation` | Canonical public ingress to Profile; validated bearer relay; 30 requests/minute edge quota plus Profile actor/IP limiter; direct service copies remain internal | Canonical |
 | `profile-admin-certificates` | `GET /api/v1/admin/certificates[/{id}]` | `admin` | JWT + ADMIN | Candidate |
 | `profile-admin-certificate-verify` | `POST /api/v1/admin/certificates/{id}/verification` | `admin` | JWT + ADMIN; JSON | Candidate |
 | `profile-admin-profiles` | `GET /api/v1/admin/profiles[/{userId}]` | `admin` | JWT + ADMIN | Candidate |
@@ -136,6 +136,7 @@ this gate.
 | Skill | `/api/v1/skills/**`, `/api/v1/subjects/**`, `/api/v1/grades/**` | JWT; mutating endpoints require ADMIN; reads are authenticated by service policy | Candidate; relay; ADMIN on mutations |
 | Marketplace | `/api/v1/opportunities/**`, `/api/v1/offers/**`, `/api/v1/learning-relationships/mine` | JWT; learner/tutor checks use Identity UUID `sub` and `roles` | Candidate; relay; LEARNER/TUTOR per operation |
 | Marketplace | `/internal/v1/chat-eligibility` | Private service call; not public | Explicit deny |
+| AI Matching | `POST /api/v1/ai/assistant/tutor-recommendations` | Validated JWT; LEARNER plus exact `ai.assistant.recommend` scope; validated bearer relay; no-store; 8 KiB body ceiling | Disabled until Identity scope and Matching Service readiness are verified; 30/min quota and 30s timeout are proposals pending route-owner approval |
 
 ### Frontend — disabled
 

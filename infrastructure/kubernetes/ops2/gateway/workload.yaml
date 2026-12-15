@@ -42,7 +42,6 @@ data:
         - {id: identity-email-change-confirm, path: /api/v1/users/me/email-changes/confirm, methods: [POST], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 20, window-ms: 60000}
         - {id: identity-auth-accounts, path: /api/v1/users/me/auth-accounts, methods: [GET], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: identity-link-google, path: /api/v1/users/me/auth-accounts/google, methods: [POST, DELETE], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
-        - {id: identity-client-logs, path: /api/v1/client-logs/batch, methods: [POST], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
         - {id: identity-admin-users, path: /api/v1/admin/users, methods: [GET], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: identity-admin-user, path: "/api/v1/admin/users/{userId}", methods: [GET], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: identity-admin-user-state, path: "/api/v1/admin/users/{userId}/lock", methods: [POST], target: http://identity-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 30, window-ms: 60000}
@@ -105,7 +104,6 @@ data:
         - {id: skill-tutor-capabilities, path: "/api/v1/tutors/{tutorUserId}/capabilities", methods: [GET, PUT], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: skill-tutor-skills, path: "/api/v1/tutors/{tutorUserId}/skills", methods: [PUT], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
         - {id: skill-tutor-capability, path: "/api/v1/tutors/{tutorUserId}/capability", methods: [GET], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
-        - {id: skill-client-logs, path: /api/v1/client-logs/batch, methods: [POST], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
         - {id: marketplace-opportunities-list, path: /api/v1/opportunities, methods: [GET], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: marketplace-opportunities-create, path: /api/v1/opportunities, methods: [POST], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, limit: 30, window-ms: 60000}
         - {id: marketplace-opportunities-mine, path: /api/v1/opportunities/mine, methods: [GET], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, limit: 60, window-ms: 60000}
@@ -117,7 +115,6 @@ data:
         - {id: marketplace-offer-accept, path: "/api/v1/offers/{offerId}/accept", methods: [POST], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, limit: 30, window-ms: 60000}
         - {id: marketplace-offer-reject, path: "/api/v1/offers/{offerId}/reject", methods: [POST], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, limit: 30, window-ms: 60000}
         - {id: marketplace-learning-relationships, path: /api/v1/learning-relationships/mine, methods: [GET], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
-        - {id: marketplace-client-logs, path: /api/v1/client-logs/batch, methods: [POST], target: http://marketplace-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
         - {id: social-posts-list, path: /api/v1/posts, methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
         - {id: social-post-read, path: "/api/v1/posts/{postId}", methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
         - {id: social-comments-list, path: "/api/v1/posts/{postId}/comments", methods: [GET], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, public-route: true, limit: 60, window-ms: 60000}
@@ -136,7 +133,7 @@ data:
         - {id: social-moderation-comment-restore, path: "/api/v1/comments/{commentId}/moderation/restore", methods: [POST], target: http://social-content-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: feed-list, path: /api/v1/feed, methods: [GET], target: http://feed-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: messaging-conversations, path: /api/v1/conversations, methods: [GET, POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
-        - {id: messaging-send-message, path: /api/v1/conversations/{conversationId}/messages, methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
+        - {id: messaging-send-message, path: "/api/v1/conversations/{conversationId}/messages", methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: messaging-token, path: /api/v1/chat-token, methods: [POST], target: http://messaging-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 20, window-ms: 60000}
         - {id: notification-list, path: /api/v1/notifications, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: notification-unread, path: /api/v1/notifications/unread-count, methods: [GET], target: http://notification-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
@@ -152,6 +149,8 @@ data:
         - {id: subscription-me, path: /api/v1/subscriptions/me, methods: [GET], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}
         - {id: subscription-me-plan, path: /api/v1/subscriptions/me/plan, methods: [PUT], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
         - {id: subscription-me-quota-consumption, path: /api/v1/subscriptions/me/quota-consumptions, methods: [POST], target: http://subscription-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        # Disabled pending issuer/service readiness; timeout and quota are proposals pending owner approval.
+        - {id: ai-assistant-tutor-recommendations, path: /api/v1/ai/assistant/tutor-recommendations, methods: [POST], target: http://ai-matching-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: LEARNER, scope: ai.assistant.recommend, enabled: false, max-body-bytes: 8192, response-timeout-ms: 30000, no-store: true, limit: 30, window-ms: 60000}
       origins: []
     spring:
       data:
