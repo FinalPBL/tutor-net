@@ -73,7 +73,7 @@ export function LoginForm({ onSuccess }) {
 
       <div aria-live="assertive" aria-atomic="true">
         {error && (
-          <p role="alert" className="mb-4 text-sm text-red-600">
+          <p className="mb-4 text-sm text-red-600">
             {getLoginErrorMessage(error)}
           </p>
         )}
