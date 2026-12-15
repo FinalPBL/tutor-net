@@ -1,15 +1,14 @@
-# Spring Backend Microservice Template
+# TutorNET AI Matching Service
 
-Business-free Spring Boot 4.1 / Java 21 foundation for a backend microservice. It supplies
-reusable technical infrastructure, not TutorNET or other business-domain code.
+TutorNET's Java 21 / Spring Boot 4.1.3 service evaluates tutor eligibility and serves
+tutor recommendations. HTTP controllers delegate to application use cases, which
+share the Java eligibility evaluator and obtain service data through outbound REST
+adapters. Marketplace supplies opportunity ownership, status, and criteria. Search
+supplies tutor candidates through a point-in-time snapshot. The optional Social Graph
+lookup supplies a following tie-break, and Identity issues the learner access JWT.
 
-## Start here
-
-1. Read [`AGENTS.md`](AGENTS.md) before making automated or AI-assisted changes.
-2. Read the [documentation entry point](docs/00-start-here/README.md),
-   [capability map](docs/00-start-here/template-capability-map.md), and
-   [anti-duplication index](docs/00-start-here/do-not-reimplement.md).
-3. Use the code-placement matrix before adding code.
+See the [AI authenticity matrix](../../docs/architecture/ai/ai-authenticity-matrix.md)
+for the source pin, local model evidence, and live acceptance status.
 
 ## Direct-following Matching decision (local candidate)
 
@@ -43,10 +42,6 @@ errors are logged or added to the response. This is a secondary preference only;
 it cannot restore an ineligible candidate. Existing hard eligibility limitations
 and Search freshness/coverage limitations remain unchanged.
 
-The later Assistant internal tool may reuse the outbound port and deterministic
-ranking semantics. Its owned-opportunity authorization, typed outcomes and shared
-validated criteria require their own implementation; this slice adds none of them.
-
 ## Opt-in local E5 ranking
 
 The existing recommendation endpoint can use the pinned local E5 graph to order
@@ -56,16 +51,16 @@ LangGraph environment. Set `MATCHING_LOCAL_E5_PORT` to that port on the Matching
 service in the same network namespace. Port 0, the default, disables model use.
 
 The service sends the opportunity title, eligible public bios and matching
-criteria only for an authenticated learner who owns the open opportunity. The
-Marketplace response must identify the requested opportunity and supply the
-matching criteria for an open opportunity. Matching requires a complete
-Search page 0 with explicit metadata and unique canonical tutor IDs. Search
-offset pagination has no frozen cross-page snapshot, so partial or malformed
-coverage returns HTTP 503 before eligibility or ranking. A complete empty
-page is a valid no-match result. Observed sources do not verify freshness.
+criteria only for an authenticated learner who owns the open opportunity.
+Marketplace detail must identify the requested opportunity and supply its observed
+`updatedAt` and matching criteria. Matching reads a complete Search PIT snapshot
+before evaluating eligibility or ranking. Partial, expired, oversized, or
+malformed traversals return HTTP 503. A complete empty snapshot is a valid
+no-match result. The snapshot fixes the Search index view for that traversal.
+Upstream owner-data freshness remains unknown.
 
 The model ranks two to one hundred eligible public bios from that complete
-page. The loopback worker runs bounded batches through the real E5 graph and
+snapshot. The loopback worker runs bounded batches through the real E5 graph and
 combines the cosine scores before applying the caller's result limit. It
 compares scores at six decimal places and returns only the pinned revision and
 groups of tied candidate ordinals. Following and tutor ID break semantic ties.
@@ -164,29 +159,23 @@ Docker is required for Testcontainers integration execution. The migration integ
 uses `postgres:18-alpine`; if Docker is unavailable, report that integration verification as
 `NOT_RUN`, never as a pass.
 
-## Technical baseline
+## Runtime packaging and acceptance
 
-- Java 21 source target; Spring Boot 4.1.1
-- PostgreSQL + Flyway + JPA/Hibernate validation
-- inbound JWT resource-server foundation; outbound service-to-service OAuth2 client credentials
-  are **FOUNDATION_ONLY** until an actual IdP registration, audience, and scopes exist
-- RFC 9457 `ProblemDetail`, request context/MDC, structured logs, metrics/tracing
-- CORE TEMPLATE: logging, exception handling, security foundation, request context, validation, configuration, observability, REST conventions, async/scheduling, ETags
-- OPTIONAL CAPABILITIES: Idempotency (`platform.idempotency.enabled=true`), Outbox (`platform.messaging.outbox.enabled=true`), Inbox (`platform.messaging.inbox.enabled=true`), Cache (`platform.cache.enabled=true`), Kafka (`platform.messaging.kafka.enabled=true`), Client Log Ingestion (`platform.observability.client-logging.enabled=true`). Core migration (`db/migration/core/V1__init_core.sql`) applies by default; optional database tables (`platform_idempotency_record`, `platform_outbox_event`, `platform_inbox_event`), Spring beans, and JPA entities are loaded and created ONLY when their respective capabilities are enabled (`db/migration/optional/*`).
+The [Dockerfile](Dockerfile) runs the prebuilt Matching JAR on a Java 21 runtime.
+E5 and Qwen use separately provisioned loopback workers, pinned runtimes, and
+model artifacts. The JAR image supplies the Java service only.
 
-## Important contracts
+`MARKETPLACE_BASE_URL` and `SEARCH_BASE_URL` default to empty. The optional
+`SOCIAL_GRAPH_BASE_URL` also defaults to empty. Search must have its shared
+cursor key and Elasticsearch PIT permissions to serve snapshot requests.
+An authenticated product journey additionally requires an authorized persisted
+candidate pool and verified Gateway and Identity configuration.
 
-- The template's transactional outbox is **at-least-once**, never exactly-once. Its publisher
-  preserves raw stored event JSON and fences claims with a token/lease.
-- REST idempotency is provisioned platform infrastructure but applies only to operations annotated
-  with `@IdempotentOperation`; an `Idempotency-Key` alone does not alter arbitrary mutations.
-  See [`docs/api/idempotency.md`](docs/api/idempotency.md).
-- Idempotency is not optimistic concurrency. `VersionEtag` is a reusable utility; services own
-  their resource/version wiring. See REST conventions.
-- Trust proxy forwarding only through deployment/server configuration; application code does not
-  trust raw `X-Forwarded-For` as client identity.
-
-- CQRS is a future-service convention, not template runtime infrastructure: where justified it is logical command/query separation using the same service-owned PostgreSQL database. It does not imply separate stores, Kafka, CDC, Event Sourcing, or Outbox. See [`docs/architecture/cqrs.md`](docs/architecture/cqrs.md).
+PR #261 recorded 83 focused tests for snapshot handling. PR #264 recorded three
+focused tests covering scoped learner access, bearer relay, and architecture.
+Local synthetic E5 graph and strict Qwen selector results are model-runtime
+evidence. Authenticated product retrieval and model-backed acceptance remain
+`NOT_RUN`.
 
 ## Local development
 
