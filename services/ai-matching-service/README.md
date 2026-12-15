@@ -144,9 +144,9 @@ freshness is `UNKNOWN`. Deterministic hard eligibility still runs over the compl
 pool. Legacy E5 ranking retains its existing 100-passage limit and uses the existing
 deterministic fallback when the eligible pool exceeds that limit.
 
-The local journey script's offset-page candidate check predates PIT consumption.
-Use it for model-backed acceptance only once the entire consumed candidate pool
-can be verified against authorized synthetic data.
+The [local journey runner](../../scripts/local-e2e/README.md) checks a complete
+fixture snapshot before Matching. Matching opens its own snapshot, so execution
+requires an authorized fixture pool that stays isolated and fixed across both reads.
 
 ## Verify
 

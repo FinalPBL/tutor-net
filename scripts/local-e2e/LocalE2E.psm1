@@ -78,11 +78,14 @@ function Assert-LocalMatchingProjection {
         [Parameter(Mandatory)][string[]]$TutorOrder,
         [Parameter(Mandatory)][object[]]$Profiles
     )
-    if ($Page.hasNext -isnot [bool] -or $Page.hasNext -or $Page.items.Count -ne $TutorOrder.Count -or
-        $Profiles.Count -ne $TutorOrder.Count) { throw 'AI_FIXTURE_SEARCH_PAGE_MISMATCH' }
+    if (-not $Page.PSObject.Properties['total'] -or -not $Page.PSObject.Properties['nextCursor'] -or
+        -not $Page.PSObject.Properties['items'] -or
+        ($Page.total -isnot [int] -and $Page.total -isnot [long]) -or $Page.total -ne $TutorOrder.Count -or
+        $null -ne $Page.nextCursor -or $Page.items -isnot [array] -or $Page.items.Count -ne $TutorOrder.Count -or
+        $Profiles.Count -ne $TutorOrder.Count) { throw 'AI_FIXTURE_SEARCH_SNAPSHOT_MISMATCH' }
     for ($index = 0; $index -lt $TutorOrder.Count; $index++) {
         $matches = @($Page.items | Where-Object { $_.id -ceq $TutorOrder[$index] })
-        if ($matches.Count -ne 1) { throw 'AI_FIXTURE_SEARCH_PAGE_MISMATCH' }
+        if ($matches.Count -ne 1) { throw 'AI_FIXTURE_SEARCH_SNAPSHOT_MISMATCH' }
         $profile = $matches[0].profile
         if ($profile.fullName -cne $Profiles[$index].fullName -or $profile.bio -cne $Profiles[$index].bio) {
             throw 'AI_FIXTURE_SYNTHETIC_PUBLIC_PROJECTION_REQUIRED'

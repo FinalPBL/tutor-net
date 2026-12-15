@@ -31,11 +31,38 @@ Describe 'local AI matching acceptance runner' {
         { & $runner @invalid } | Should Throw 'AI_FIXTURE_INVALID_TUTOR_IDS'
     }
 
+    It 'requires isolated candidate pool confirmation before execute' {
+        Mock Invoke-WebRequest { throw 'NETWORK_NOT_ALLOWED_IN_UNIT_TEST' }
+        { & $runner @parameters -Execute } | Should Throw 'AI_FIXTURE_ISOLATED_CANDIDATE_POOL_REQUIRED'
+    }
+
+    It 'rejects a PIT continuation or mismatched frozen total' {
+        $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../ai-matching-fixture.json') -Raw |
+            ConvertFrom-Json
+        $profiles = $fixture.matching.expectedProfiles
+        $snapshot = [pscustomobject]@{ total = 2; nextCursor = 'continuation'; items = @(
+            [pscustomobject]@{ id = $earlier; profile = $profiles[1] },
+            [pscustomobject]@{ id = $later; profile = $profiles[0] }
+        ) }
+        { Assert-LocalMatchingProjection -Page $snapshot -TutorOrder @($later, $earlier) -Profiles $profiles } |
+            Should Throw 'AI_FIXTURE_SEARCH_SNAPSHOT_MISMATCH'
+        $snapshot.nextCursor = $null
+        $snapshot.total = 3
+        { Assert-LocalMatchingProjection -Page $snapshot -TutorOrder @($later, $earlier) -Profiles $profiles } |
+            Should Throw 'AI_FIXTURE_SEARCH_SNAPSHOT_MISMATCH'
+        $snapshot.total = 2
+        { Assert-LocalMatchingProjection -Page $snapshot -TutorOrder @($later, $earlier) -Profiles $profiles } |
+            Should Not Throw
+        $snapshot.PSObject.Properties.Remove('nextCursor')
+        { Assert-LocalMatchingProjection -Page $snapshot -TutorOrder @($later, $earlier) -Profiles $profiles } |
+            Should Throw 'AI_FIXTURE_SEARCH_SNAPSHOT_MISMATCH'
+    }
+
     It 'rejects a different biography even for the correct ID and synthetic name' {
         $fixture = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../ai-matching-fixture.json') -Raw |
             ConvertFrom-Json
         $profile = $fixture.matching.expectedProfiles
-        $page = [pscustomobject]@{ hasNext = $false; items = @(
+        $page = [pscustomobject]@{ total = 2; nextCursor = $null; items = @(
             [pscustomobject]@{ id = $earlier; profile = $profile[1] },
             [pscustomobject]@{ id = $later; profile = $profile[0] }
         ) }
