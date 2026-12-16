@@ -117,8 +117,9 @@ gateway:
       path: "/api/v1/profiles/{userId}/avatar"
       methods: [GET]
       target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      public-route: false
       relay-token: true
-      enabled: false
+      enabled: true
       limit: 60
       window-ms: 60000
     - id: profile-tutor

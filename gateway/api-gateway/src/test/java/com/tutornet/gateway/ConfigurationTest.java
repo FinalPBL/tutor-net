@@ -110,7 +110,8 @@ class ConfigurationTest {
   }
 
   @Test
-  void c01P0ProfileAndSkillRoutesAreDisabledAndPreserveBearerOwnerPolicy() throws Exception {
+  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled()
+      throws Exception {
     var packaged =
         settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
     var manifest =
@@ -237,12 +238,14 @@ class ConfigurationTest {
         assertFalse(route.publicRoute(), policy.id());
         assertTrue(route.relayToken(), policy.id());
         assertEquals(policy.role(), route.role(), policy.id());
-        assertFalse(route.enabled(), policy.id());
-        assertFalse(
+        var avatarEnabled = "profile-public-avatar".equals(policy.id());
+        assertEquals(avatarEnabled, route.enabled(), policy.id());
+        assertEquals(
+            avatarEnabled,
             configuration.routes().stream()
                 .filter(candidate -> Boolean.TRUE.equals(candidate.enabled()))
                 .anyMatch(candidate -> candidate.id().equals(policy.id())),
-            policy.id() + " must not be registered by GatewayConfiguration");
+            policy.id() + " registration must match its explicit enabled policy");
         assertEquals(policy.limit(), route.limit(), policy.id());
         assertEquals(60000, route.windowMs(), policy.id());
       }
