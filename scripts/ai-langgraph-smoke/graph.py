@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from threading import Lock
@@ -632,7 +631,12 @@ def _verify_ranked(
         if not isinstance(row, dict) or set(row) != {"candidate_id", "score"}:
             return None
         candidate_id, score = row["candidate_id"], row["score"]
-        if candidate_id not in ids or candidate_id in seen or type(score) not in (int, float) or not math.isfinite(score) or not -1 <= score <= 1:
+        if (
+            candidate_id not in ids
+            or candidate_id in seen
+            or type(score) not in (int, float)
+            or not -1 <= score <= 1
+        ):
             return None
         seen.add(candidate_id)
         verified.append({"candidate_id": candidate_id, "score": float(score)})

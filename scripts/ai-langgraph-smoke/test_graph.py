@@ -600,6 +600,28 @@ class LangGraphSmokeTests(unittest.TestCase):
         self.assertEqual(result["score_receipt"]["method"], "rule_fallback")
         self.assertEqual(result["score_receipt"]["fallback_reason"], "INVALID_OUTPUT")
 
+    def test_oversized_rank_score_uses_deterministic_fallback_for_all_candidates(self) -> None:
+        adapter = CandidateAdapterDouble(["candidate-z", "candidate-a"])
+        ranker = RankingAdapterDouble()
+        ranker.rank = lambda **_kwargs: {
+            "engine": "test-double",
+            "ranked": [
+                {"candidate_id": "candidate-z", "score": 0.9},
+                {"candidate_id": "candidate-a", "score": 10**400},
+            ],
+        }
+
+        result, _ = self.start(adapter, context_fields={"ranker": ranker})
+
+        self.assertEqual(result["ranked_candidate_ids"], ["candidate-a", "candidate-z"])
+        self.assertEqual(result["scores"], [
+            {"candidate_id": "candidate-a", "score": None},
+            {"candidate_id": "candidate-z", "score": None},
+        ])
+        self.assertEqual(result["score_receipt"], {
+            "method": "rule_fallback", "engine": "rule-v1", "fallback_reason": "INVALID_OUTPUT",
+        })
+
     def test_stale_decision_is_rejected_before_checkpoint_read(self) -> None:
         adapter = CandidateAdapterDouble(["candidate-1"])
         _, context = self.start(adapter)
