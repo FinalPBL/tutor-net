@@ -45,11 +45,13 @@ class MatchingRankerHttpFramingTest {
                     new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_LEARNER"))));
             SecurityContextHolder.setContext(context);
 
-            var factory = new JdkClientHttpRequestFactory(
-                    HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
+            var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .build());
             factory.setReadTimeout(Duration.ofSeconds(5));
             var client = RestClient.builder().requestFactory(factory).build();
-            var properties = new MatchingProperties("", "", false, "", ranker.getAddress().getPort());
+            var properties = new MatchingProperties(
+                    "", "", false, "", ranker.getAddress().getPort());
             var inputs = new HttpMatchingInputs(client, properties, bearer -> Optional.empty());
             var opportunity = JsonMapper.builder().build().createObjectNode();
             opportunity.put("learnerUserId", LEARNER);
@@ -67,15 +69,16 @@ class MatchingRankerHttpFramingTest {
                     .as("wire framing %s", framing)
                     .isEmpty();
             assertThat(framing.contentLengths()).containsExactly(Integer.toString(framing.bodyBytes()));
-            assertThat(result).hasValueSatisfying(order -> assertThat(order.revision()).isEqualTo(REVISION));
+            assertThat(result)
+                    .hasValueSatisfying(order -> assertThat(order.revision()).isEqualTo(REVISION));
         } finally {
             SecurityContextHolder.setContext(previousContext);
             ranker.stop(0);
         }
     }
 
-    private static void replyUsingRankerFramingContract(
-            HttpExchange exchange, AtomicReference<RequestFraming> observed) throws IOException {
+    private static void replyUsingRankerFramingContract(HttpExchange exchange, AtomicReference<RequestFraming> observed)
+            throws IOException {
         try (exchange) {
             var headers = exchange.getRequestHeaders();
             var body = exchange.getRequestBody().readNBytes(MAX_BODY_BYTES + 1);
