@@ -90,37 +90,27 @@ services/<service-name>/
 Environment overlays can then compose the required services and infrastructure
 for a particular environment.
 
-## GitOps
+## Staging delivery ownership
 
-Kubernetes manifests are maintained in Git as the desired state.
+Git manifests are the authoritative desired state. Staging changes must be
+reviewed through pull requests and deployed only by an owner-approved GitHub
+Actions deployment workflow. Unmanaged direct `kubectl` changes are not the
+release path.
 
-The intended deployment flow is:
+The repository currently has source-validation and build workflows, but no
+AWS/K3s staging deployment workflow or configured short-lived AWS deployment
+authentication. The deployment path, protected environment approval, exact
+resource allowlist, and rollback receipt must be implemented and reviewed
+before a workflow can mutate the cluster. Do not add long-lived AWS keys.
 
-Developer
-   |
-   v
-Git commit / Pull Request
-   |
-   v
-GitHub Actions
-   |
-   v
-Build + Test + Security Scan
-   |
-   v
-GHCR image
-   |
-   v
-GitOps Kubernetes manifests
-   |
-   v
-Argo CD
-   |
-   v
-Kubernetes cluster
+Argo CD is not installed on the staging cluster. The `awsr-demo/gitops`
+Application manifests are inactive source artifacts and do not establish live
+ownership. Do not install Argo CD or Flux as part of this delivery path.
 
-Argo CD is responsible for synchronizing the desired state stored in Git with
-the Kubernetes cluster.
+The `awsr-demo/activation` root is a migration composition and includes
+stateful and shared resources. A deployment workflow must use an explicit
+stateless release composition and must not apply or prune databases, PVCs,
+quotas, namespaces, or other protected resources as a side effect.
 
 The repository must not contain actual credentials or other sensitive secrets.
 
@@ -135,15 +125,20 @@ The repository must not contain actual credentials or other sensitive secrets.
 
 ## Current state
 
-The Kubernetes foundation currently provides:
+The checked-in Kubernetes foundation currently provides:
 
 - tutornet-infra namespace.
 - tutornet-staging namespace.
 - Staging LimitRange.
 - Staging ResourceQuota.
-- Kustomize composition for the namespace and staging resources.
+- Kustomize compositions for staging workloads, Gateway/Web, stateful services,
+  edge resources, and activation overlays.
 
-Application service deployments have not yet been added.
+The `awsr-demo/activation` overlay renders application Deployment resources,
+but several services remain disabled or blocked by image, configuration,
+dependency, quota, and ownership gates. The overlay is intentionally not wired
+to a live reconciler or deployment workflow.
 
-The next stage is to establish a reusable Kubernetes base for individual
-microservices before adding service-specific deployments.
+Before production-like staging releases, reconcile live resource ownership and
+quota, then enable only reviewed immutable image/configuration revisions via
+the protected deployment workflow.
