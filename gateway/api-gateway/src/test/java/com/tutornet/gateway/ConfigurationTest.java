@@ -42,7 +42,8 @@ import reactor.core.publisher.Mono;
 class ConfigurationTest {
   @Test
   void c01IdentityLifecycleRoutesAreDisabledAndPreservePublicContractSecurity() throws Exception {
-    var packaged = settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
+    var packaged =
+        settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
     var manifest =
         new Yaml()
             .loadAll(
