@@ -112,6 +112,27 @@ stateful and shared resources. A deployment workflow must use an explicit
 stateless release composition and must not apply or prune databases, PVCs,
 quotas, namespaces, or other protected resources as a side effect.
 
+### Worker-placement rollout gate
+
+The activation overlay is not rollout-ready until an owner-approved deployment
+operator has verified quota headroom and selected a rollout sequence. In the
+read-only staging capture at 2026-12-17 05:40 ICT, `tutornet-staging` was at
+8/8 pods, with memory requests and limits and ephemeral-storage limits also at
+their hard quotas. Review uses `maxSurge: 1` and `maxUnavailable: 0`, so even
+that single Deployment needs a ninth pod. The other enabled single-replica
+staging Deployments use the Kubernetes rolling-update default and may surge as
+well; syncing all changed Deployments together can require up to 16 staging
+pods. Do not sync this overlay while the measured quota remains saturated.
+
+For a strictly serialized, one-Deployment-at-a-time rollout, the source
+requests and live LimitRange imply a lower bound of 9 pods, 900m CPU requests,
+6.75 CPU limits, 3456Mi memory requests, 6912Mi memory limits, 1152Mi
+ephemeral-storage requests, and 9Gi ephemeral-storage limits. This lower bound
+does not cover overlapping rollouts or extra sidecars. Confirm live usage and
+owner-approved quota before each rollout. A no-surge strategy would trade
+availability for quota headroom and requires a separate reviewed change and
+explicit outage approval; this composition does not implement that alternative.
+
 The repository must not contain actual credentials or other sensitive secrets.
 
 ## Security rules
