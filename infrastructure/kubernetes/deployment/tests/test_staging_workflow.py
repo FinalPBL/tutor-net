@@ -77,6 +77,16 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         self.assertIn("316658061951.dkr.ecr.ap-southeast-2.amazonaws.com", self.source)
         self.assertIn("sha256:[0-9a-f]{64}", self.source)
         self.assertIn("docker pull", self.source)
+        readme = (
+            ROOT / "infrastructure" / "kubernetes" / "deployment" / "README.md"
+        ).read_text(encoding="utf-8")
+        for permission in (
+            "ecr:GetAuthorizationToken",
+            "ecr:BatchCheckLayerAvailability",
+            "ecr:BatchGetImage",
+            "ecr:GetDownloadUrlForLayer",
+        ):
+            self.assertIn(permission, readme)
 
     def test_kubernetes_api_is_accessed_only_over_ssm_loopback_tunnel(self):
         self.assertIn("AWS-StartPortForwardingSession", self.source)

@@ -51,9 +51,9 @@ are created by this source change.
    A dispatch must provide the same digest; missing or different values fail
    before AWS credentials are requested. The OIDC role also needs read-only
    ECR access: `ecr:GetAuthorizationToken` on `*` and
-   `ecr:BatchGetImage` plus `ecr:GetDownloadUrlForLayer` only on the three
-   selected repository ARNs. Do not grant ECR push or repository-management
-   permissions.
+   `ecr:BatchCheckLayerAvailability`, `ecr:BatchGetImage`, and
+   `ecr:GetDownloadUrlForLayer` only on the three selected repository ARNs.
+   Do not grant ECR push or repository-management permissions.
 4. Create secret `STAGING_KUBECONFIG_B64` containing base64 of a kubeconfig
    whose current context points only to `https://127.0.0.1:16443` and whose
    CA validates the K3s API server certificate (use `tls-server-name` if the
