@@ -17,6 +17,7 @@ import { LearnerProfilePage } from '@/pages/learner-profile'
 import { FindRequestsPage } from '@/pages/find-requests'
 import { OpportunityDetailPage, OpportunityDetailSkeleton } from '@/pages/opportunity-detail'
 import { NotificationsPage } from '@/pages/notifications'
+import { AssistantPage } from '@/pages/assistant'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
@@ -73,6 +74,7 @@ export const routeConfig = [
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
+  { path: ROUTES.assistant, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><AssistantPage /></RequestRoleGuard>) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },

@@ -6,6 +6,7 @@ export const ROUTES = Object.freeze({
   verificationResult: '/verify/result',
   learnerCompletion: '/learn/complete-profile',
   findTutors: '/learn/find-tutors',
+  assistant: '/assistant',
   createLearningRequest: '/learn/create-request',
   becomeTutor: '/become-a-tutor',
   tutorProfile: '/tutor-profile',
