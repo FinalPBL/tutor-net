@@ -174,6 +174,7 @@ class GatewayTest {
     app =
         new SpringApplicationBuilder(GatewayApplication.class)
             .profiles("local-test")
+            .properties("spring.config.location=classpath:/gateway-test.yaml")
             .initializers(
                 context ->
                     context

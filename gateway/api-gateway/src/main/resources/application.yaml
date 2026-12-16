@@ -96,6 +96,139 @@ gateway:
       enabled: false
       limit: 60
       window-ms: 60000
+    # Keep the Profile learner journey disabled until service, Identity/JWKS, and Redis readiness pass.
+    - id: profile-me
+      path: /api/v1/profiles/me
+      methods: [GET, PATCH]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: profile-avatar
+      path: /api/v1/profiles/me/avatar
+      methods: [PUT, DELETE]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 30
+      window-ms: 60000
+    - id: profile-public-avatar
+      path: "/api/v1/profiles/{userId}/avatar"
+      methods: [GET]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: profile-tutor
+      path: "/api/v1/tutors/{userId}"
+      methods: [GET]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: profile-learner
+      path: "/api/v1/learners/{userId}"
+      methods: [GET]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: profile-locations
+      path: /api/v1/locations
+      methods: [GET]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: profile-location
+      path: "/api/v1/locations/{id}"
+      methods: [GET]
+      target: http://profile-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    # Keep the Skill profile-setup journey disabled until service, Identity/JWKS, and Redis readiness pass.
+    - id: skill-grades-list
+      path: /api/v1/grades
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: skill-skills-list
+      path: /api/v1/skills
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: skill-relationship-list
+      path: "/api/v1/skills/{skillId}/relationships"
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: skill-subjects-list
+      path: /api/v1/subjects
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: skill-tutor-teaching-pairs
+      path: "/api/v1/tutors/{tutorUserId}/teaching-pairs"
+      methods: [PUT]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      role: TUTOR
+      enabled: false
+      limit: 30
+      window-ms: 60000
+    - id: skill-tutor-capabilities-read
+      path: "/api/v1/tutors/{tutorUserId}/capabilities"
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: skill-tutor-capabilities-write
+      path: "/api/v1/tutors/{tutorUserId}/capabilities"
+      methods: [PUT]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      role: TUTOR
+      enabled: false
+      limit: 30
+      window-ms: 60000
+    - id: skill-tutor-skills
+      path: "/api/v1/tutors/{tutorUserId}/skills"
+      methods: [PUT]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      role: TUTOR
+      enabled: false
+      limit: 30
+      window-ms: 60000
+    - id: skill-tutor-capability
+      path: "/api/v1/tutors/{tutorUserId}/capability"
+      methods: [GET]
+      target: http://skill-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
     # Keep disabled until Identity scope and Matching Service readiness are verified.
     # Timeout and quota remain proposals pending route-owner approval.
     - id: ai-assistant-tutor-recommendations
