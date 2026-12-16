@@ -8,6 +8,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.tutornet.aimatching.application.MatchingDependencyUnavailableException;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -52,6 +53,30 @@ class SearchCandidatePageTest {
         assertThatThrownBy(() -> SearchCandidatePage.fetch(client, firstPage, "Bearer redacted-test-token"))
                 .isInstanceOf(MatchingDependencyUnavailableException.class)
                 .hasMessage("search dependency is unavailable")
+                .hasNoCause();
+        server.verify();
+    }
+
+    @Test
+    void rejectsContinuationOneByteOverAggregateBudgetWithoutExposingCandidatesOrRequestingAnotherPage() {
+        int aggregateLimit = 4 * 1024 * 1024;
+        byte[] firstBody = paddedPage(page(201, "second", 0, 100), aggregateLimit / 2);
+        byte[] secondBody = paddedPage(page(201, "third", 100, 200), aggregateLimit / 2 + 1);
+        assertThat(firstBody.length).isLessThan(aggregateLimit);
+        assertThat(secondBody.length).isLessThan(aggregateLimit);
+        assertThat(firstBody.length + secondBody.length).isEqualTo(aggregateLimit + 1);
+
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient client = builder.build();
+        URI firstPage = SearchCandidatePage.firstPageUri("http://search.test", "math", "1", "ONLINE");
+        server.expect(requestTo(firstPage)).andRespond(withSuccess(firstBody, MediaType.APPLICATION_JSON));
+        server.expect(requestTo(firstPage + "&cursor=second"))
+                .andRespond(withSuccess(secondBody, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> SearchCandidatePage.fetch(client, firstPage, "Bearer redacted-test-token"))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("complete search candidate page dependency is unavailable")
                 .hasNoCause();
         server.verify();
     }
@@ -107,6 +132,12 @@ class SearchCandidatePageTest {
         snapshot.append(page(201, "next", 0, 100));
         assertThatThrownBy(() -> snapshot.append(page(201, "next", 100, 200)))
                 .isInstanceOf(MatchingDependencyUnavailableException.class);
+    }
+
+    private byte[] paddedPage(JsonNode page, int byteCount) {
+        String body = page.toString();
+        int padding = byteCount - body.getBytes(StandardCharsets.UTF_8).length;
+        return (body + " ".repeat(padding)).getBytes(StandardCharsets.UTF_8);
     }
 
     private JsonNode page(int total, String cursor, int start, int end) {
