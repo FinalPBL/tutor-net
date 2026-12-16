@@ -1,6 +1,6 @@
 // The test renderer uses the classic JSX runtime.
 // eslint-disable-next-line no-unused-vars
-import React, { useState } from 'react'
+import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import { Link } from 'react-router-dom'
 import { requestAssistantRecommendations } from '@/entities/assistant'
 import { useInboxActorId } from '@/entities/user'
@@ -25,6 +25,14 @@ export function AssistantPage() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const actorId = useInboxActorId()
+  const sessionEpoch = useSyncExternalStore(tokenStore.subscribe, () => tokenStore.epoch, () => 0)
+
+  useEffect(() => {
+    setForm(EMPTY_FORM)
+    setStatus('idle')
+    setResult(null)
+    setError(null)
+  }, [actorId, sessionEpoch])
 
   function update(field, value) {
     setForm(current => ({ ...current, [field]: value }))

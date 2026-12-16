@@ -84,3 +84,22 @@ test('keeps 403 ownership failures in request recovery instead of login expiry',
   expect(screen.getByRole('button', { name: 'Try again' })).not.toBeNull()
   expect(screen.queryByText('Sign in again')).toBeNull()
 })
+
+test('clears learner A form, result, and loading state after a session switch', async () => {
+  requestAssistantRecommendations.mockResolvedValue({
+    outcome: 'MATCHES',
+    items: [{ tutorUserId: 'learner-a-tutor' }],
+  })
+  renderPage()
+  fireEvent.change(screen.getByLabelText('Selected opportunity ID'), { target: { value: '11111111-1111-4111-8111-111111111111' } })
+  fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Find a tutor' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Get tutor recommendations' }))
+  await waitFor(() => expect(screen.getByText('Recommendations ready').textContent).toBe('Recommendations ready'))
+
+  tokenStore.set('learner-b-token')
+  await waitFor(() => expect(screen.queryByText('Recommendations ready')).toBeNull())
+  expect(screen.queryByText('learner-a-tutor')).toBeNull()
+  expect(screen.getByLabelText('Selected opportunity ID').value).toBe('')
+  expect(screen.queryByRole('status')).toBeNull()
+  tokenStore.clear()
+})
