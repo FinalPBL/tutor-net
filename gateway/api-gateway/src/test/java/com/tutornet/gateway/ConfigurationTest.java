@@ -167,12 +167,7 @@ class ConfigurationTest {
                 null,
                 60),
             new P0RoutePolicy(
-                "profile-locations",
-                "/api/v1/locations",
-                List.of("GET"),
-                profileTarget,
-                null,
-                60),
+                "profile-locations", "/api/v1/locations", List.of("GET"), profileTarget, null, 60),
             new P0RoutePolicy(
                 "profile-location",
                 "/api/v1/locations/{id}",
