@@ -73,6 +73,23 @@ gateway:
       relay-token: true
       limit: 30
       window-ms: 60000
+    # Keep disabled until Subscription health, Identity/JWKS, token relay, and Redis readiness pass.
+    - id: subscription-me
+      path: /api/v1/subscriptions/me
+      methods: [GET]
+      target: http://subscription-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: subscription-me-plan
+      path: /api/v1/subscriptions/me/plan
+      methods: [PUT]
+      target: http://subscription-service.tutornet-staging.svc.cluster.local:8080
+      relay-token: true
+      enabled: false
+      limit: 30
+      window-ms: 60000
     # Authenticated reads use a 60 requests/minute per-route source policy.
     # Ops2 quota approval and workload parity remain separate review gates.
     - id: scheduling-tutor-availability

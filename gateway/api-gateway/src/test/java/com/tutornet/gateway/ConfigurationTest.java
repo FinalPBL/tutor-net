@@ -132,12 +132,14 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
+            .filter(route -> !route.id().startsWith("subscription-me"))
             .map(GatewaySettings.Route::id)
             .collect(java.util.stream.Collectors.toSet()));
     for (var route :
         settings.routes().stream()
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
+            .filter(route -> !route.id().startsWith("subscription-me"))
             .toList()) {
       assertEquals(expected.get(route.id()).get(0), route.path());
       assertEquals(List.of("GET"), route.methods());
@@ -191,6 +193,56 @@ class ConfigurationTest {
     assertEquals(30, route.limit());
     assertEquals(60000, route.windowMs());
     assertDoesNotThrow(() -> settings.validate(false));
+  }
+
+  @Test
+  void subscriptionRoutesAreProtectedRelayedDisabledAndUseApprovedLimits() throws Exception {
+    var environment = new StandardEnvironment();
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-routes", yaml.getObject()));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var routes =
+        settings.routes().stream()
+            .filter(route -> route.path().startsWith("/api/v1/subscriptions/me"))
+            .toList();
+
+    assertEquals(2, routes.size());
+    var byId =
+        routes.stream()
+            .collect(java.util.stream.Collectors.toMap(GatewaySettings.Route::id, route -> route));
+    var read = byId.get("subscription-me");
+    assertNotNull(read);
+    assertEquals("/api/v1/subscriptions/me", read.path());
+    assertEquals(List.of("GET"), read.methods());
+    assertEquals(
+        "http://subscription-service.tutornet-staging.svc.cluster.local:8080",
+        read.target().toString());
+    assertFalse(read.publicRoute());
+    assertTrue(read.relayToken());
+    assertFalse(read.enabled());
+    assertEquals(60, read.limit());
+    assertEquals(60000, read.windowMs());
+    assertEquals(5000, read.responseTimeoutMs());
+
+    var update = byId.get("subscription-me-plan");
+    assertNotNull(update);
+    assertEquals("/api/v1/subscriptions/me/plan", update.path());
+    assertEquals(List.of("PUT"), update.methods());
+    assertEquals(read.target(), update.target());
+    assertFalse(update.publicRoute());
+    assertTrue(update.relayToken());
+    assertFalse(update.enabled());
+    assertEquals(30, update.limit());
+    assertEquals(60000, update.windowMs());
+    assertEquals(5000, update.responseTimeoutMs());
   }
 
   @Test
