@@ -41,6 +41,96 @@ import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
   @Test
+  void c01IdentityLifecycleRoutesAreDisabledAndPreservePublicContractSecurity() throws Exception {
+    var packaged =
+        settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
+    var manifest =
+        new Yaml()
+            .loadAll(
+                Files.readString(
+                    Path.of("../../infrastructure/kubernetes/ops2/gateway/workload.yaml")));
+    var configMap =
+        StreamSupport.stream(manifest.spliterator(), false)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(document -> "ConfigMap".equals(document.get("kind")))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    var data = (Map<?, ?>) configMap.get("data");
+    var deployed = settingsFromYaml((String) data.get("application.yaml"));
+
+    var policies =
+        List.of(
+            new RoutePolicy(
+                "identity-verification-confirm",
+                "/api/v1/auth/verification/confirm",
+                List.of("POST"),
+                true,
+                false,
+                20),
+            new RoutePolicy(
+                "identity-email-confirm",
+                "/api/v1/auth/email-verifications/confirm",
+                List.of("POST"),
+                true,
+                false,
+                20),
+            new RoutePolicy(
+                "identity-logout", "/api/v1/auth/logout", List.of("POST"), true, false, 60),
+            new RoutePolicy(
+                "identity-refresh", "/api/v1/auth/refresh", List.of("POST"), true, false, 60),
+            new RoutePolicy(
+                "identity-token-refresh",
+                "/api/v1/auth/token/refresh",
+                List.of("POST"),
+                true,
+                false,
+                60));
+
+    for (var configuration : List.of(packaged, deployed)) {
+      for (var policy : policies) {
+        var route =
+            configuration.routes().stream()
+                .filter(candidate -> candidate.id().equals(policy.id()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing route " + policy.id()));
+        assertEquals(policy.path(), route.path(), policy.id());
+        assertEquals(policy.methods(), route.methods(), policy.id());
+        assertEquals(policy.publicRoute(), route.publicRoute(), policy.id());
+        assertEquals(policy.relayToken(), route.relayToken(), policy.id());
+        assertFalse(route.enabled(), policy.id());
+        assertEquals(policy.limit(), route.limit(), policy.id());
+        assertEquals(60000, route.windowMs(), policy.id());
+        assertEquals(
+            "http://identity-service.tutornet-staging.svc.cluster.local:8080",
+            route.target().toString(),
+            policy.id());
+      }
+    }
+  }
+
+  private static GatewaySettings settingsFromYaml(String yamlText) {
+    var source = new YamlPropertiesFactoryBean();
+    source.setResources(new ByteArrayResource(yamlText.getBytes(StandardCharsets.UTF_8)));
+    var environment = new StandardEnvironment();
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-yaml", source.getObject()));
+    ConfigurationPropertySources.attach(environment);
+    return Binder.get(environment)
+        .bind("gateway", GatewaySettings.class)
+        .orElseThrow(AssertionError::new);
+  }
+
+  private record RoutePolicy(
+      String id,
+      String path,
+      List<String> methods,
+      boolean publicRoute,
+      boolean relayToken,
+      int limit) {}
+
+  @Test
   void corsExposesPaginationHeadersToConfiguredOriginsWithoutApplicationContext() {
     var settings =
         new GatewaySettings(
@@ -136,6 +226,7 @@ class ConfigurationTest {
     assertEquals(
         expected.keySet(),
         settings.routes().stream()
+            .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
@@ -143,6 +234,7 @@ class ConfigurationTest {
             .collect(java.util.stream.Collectors.toSet()));
     for (var route :
         settings.routes().stream()
+            .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
