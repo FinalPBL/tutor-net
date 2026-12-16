@@ -235,9 +235,14 @@ class ConfigurationTest {
         assertEquals(policy.methods(), route.methods(), policy.id());
         assertEquals(policy.target(), route.target().toString(), policy.id());
         assertFalse(route.publicRoute(), policy.id());
-        assertTrue(route.relayToken(), policy.id());
+        assertEquals(!policy.id().equals("profile-public-avatar"), route.relayToken(), policy.id());
         assertEquals(policy.role(), route.role(), policy.id());
         assertFalse(route.enabled(), policy.id());
+        assertFalse(
+            configuration.routes().stream()
+                .filter(candidate -> Boolean.TRUE.equals(candidate.enabled()))
+                .anyMatch(candidate -> candidate.id().equals(policy.id())),
+            policy.id() + " must not be registered by GatewayConfiguration");
         assertEquals(policy.limit(), route.limit(), policy.id());
         assertEquals(60000, route.windowMs(), policy.id());
       }
