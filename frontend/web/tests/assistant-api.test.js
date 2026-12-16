@@ -28,4 +28,14 @@ describe('Assistant API contract client', () => {
       limit: 5,
     })
   })
+
+  test('passes the initiating session epoch to the shared client boundary', async () => {
+    api.post.mockResolvedValue({ data: { outcome: 'NO_MATCHES' } })
+
+    await requestAssistantRecommendations({ mode: 'CRITERIA', criteria: { subjectId: 's', gradeId: 'g', deliveryMode: 'ONLINE' } }, api.post, { expectedSessionEpoch: 7 })
+
+    expect(api.post).toHaveBeenCalledWith('/api/v1/ai/assistant/tutor-recommendations', {
+      mode: 'CRITERIA', criteria: { subjectId: 's', gradeId: 'g', deliveryMode: 'ONLINE' },
+    }, { __expectedSessionEpoch: 7 })
+  })
 })

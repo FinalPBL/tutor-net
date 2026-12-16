@@ -3,6 +3,9 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestAssistantRecommendations } from '@/entities/assistant'
+import { useInboxActorId } from '@/entities/user'
+import { getSessionUserId } from '@/entities/profile'
+import { tokenStore } from '@/shared/api'
 import { getHttpStatus } from '@/shared/api/authErrors'
 import { ROUTES } from '@/shared/config'
 
@@ -21,6 +24,7 @@ export function AssistantPage() {
   const [status, setStatus] = useState('idle')
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
+  const actorId = useInboxActorId()
 
   function update(field, value) {
     setForm(current => ({ ...current, [field]: value }))
@@ -31,21 +35,27 @@ export function AssistantPage() {
     setStatus('loading')
     setError(null)
     setResult(null)
+    const requestEpoch = tokenStore.epoch
+    const requestActorId = actorId
     const request = form.mode === 'QUESTION'
       ? { mode: 'QUESTION', selectedOpportunityId: form.selectedOpportunityId.trim(), question: form.question.trim() }
       : { mode: 'CRITERIA', criteria: { subjectId: form.subjectId.trim(), gradeId: form.gradeId.trim(), deliveryMode: form.deliveryMode } }
     try {
-      const next = await requestAssistantRecommendations(request)
+      const next = await requestAssistantRecommendations(request, undefined, { expectedSessionEpoch: requestEpoch })
+      const currentActorId = getSessionUserId()
+      if (tokenStore.epoch !== requestEpoch || (requestActorId && currentActorId && currentActorId !== requestActorId)) return
       setResult(next)
       setStatus('ready')
     } catch (cause) {
+      const currentActorId = getSessionUserId()
+      if (tokenStore.epoch !== requestEpoch || (requestActorId && currentActorId && currentActorId !== requestActorId)) return
       setError(cause)
       setStatus('error')
     }
   }
 
   const statusCode = getHttpStatus(error)
-  const authRequired = statusCode === 401 || statusCode === 403
+  const authRequired = statusCode === 401
   const unavailable = statusCode === 503 || !error?.response
 
   return <main className="mx-auto min-h-screen max-w-3xl px-5 py-10">
