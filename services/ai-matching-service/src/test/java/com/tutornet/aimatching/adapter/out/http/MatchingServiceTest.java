@@ -7,18 +7,28 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import com.tutornet.aimatching.application.MatchingDependencyUnavailableException;
 import com.tutornet.aimatching.application.MatchingService;
+import com.tutornet.aimatching.infrastructure.MatchingProperties;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -97,6 +107,63 @@ class MatchingServiceTest {
                         "e5Revision",
                         "fd1525a9fd15316a2d503bf26ab031a61d056e98"));
         server.verify();
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "TUTORNET_REAL_E5_PORT", matches = "[1-9][0-9]{0,4}")
+    void realLoopbackE5RanksSyntheticSnapshotThroughMatching() throws IOException {
+        int modelPort = Integer.parseInt(System.getenv("TUTORNET_REAL_E5_PORT"));
+        var upstream = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String ownedOpportunity =
+                opportunity(LEARNER).replace("\"status\"", "\"title\":\"Toán lớp 10 ôn thi đại học\",\"status\"");
+        String relevantTutor = tutor(TUTOR_B, "ONLINE", "1")
+                .replace("\"modes\"", "\"bio\":\"Gia sư Toán THPT chuyên luyện thi đại học và giải tích\",\"modes\"");
+        String unrelatedTutor = tutor(TUTOR_A, "ONLINE", "1")
+                .replace("\"modes\"", "\"bio\":\"Dạy đàn piano cơ bản cho thiếu nhi cuối tuần\",\"modes\"");
+        String snapshot = searchPage(unrelatedTutor, relevantTutor, tutor(TUTOR_Z, "OFFLINE", "1"));
+        upstream.createContext(
+                "/api/v1/opportunities/" + OPPORTUNITY,
+                exchange -> syntheticUpstreamResponse(exchange, ownedOpportunity));
+        upstream.createContext(
+                "/api/v1/search/tutors/snapshot", exchange -> syntheticUpstreamResponse(exchange, snapshot));
+        upstream.start();
+        try {
+            var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .build());
+            factory.setReadTimeout(Duration.ofSeconds(5));
+            var client = RestClient.builder().requestFactory(factory).build();
+            String origin = "http://127.0.0.1:" + upstream.getAddress().getPort();
+            var properties = new MatchingProperties(origin, origin, false, "", modelPort);
+            var realMatching = new MatchingService(
+                    new HttpMatchingInputs(client, properties, bearer -> java.util.Optional.empty()));
+
+            var result = realMatching.recommend(OPPORTUNITY, 10);
+            assertThat(result.get("sourceRevisions"))
+                    .isEqualTo(Map.of(
+                            "observedSources", "marketplace,search",
+                            "e5Revision", "fd1525a9fd15316a2d503bf26ab031a61d056e98"));
+            assertThat(tutorIds(result)).containsExactly(TUTOR_B, TUTOR_A);
+            assertThat(rankKey(result, TUTOR_B)).contains("e5-position-00");
+            assertThat(rankKey(result, TUTOR_A)).contains("e5-position-01");
+        } finally {
+            upstream.stop(0);
+        }
+    }
+
+    private static void syntheticUpstreamResponse(HttpExchange exchange, String json) throws IOException {
+        try (exchange) {
+            if (!"GET".equals(exchange.getRequestMethod())
+                    || !"Bearer redacted-test-token"
+                            .equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                exchange.sendResponseHeaders(403, -1);
+                return;
+            }
+            byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.getResponseBody().write(bytes);
+        }
     }
 
     @Test
