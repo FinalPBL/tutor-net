@@ -71,11 +71,13 @@ export function LoginForm({ onSuccess }) {
         </Link>
       </div>
 
-      {error && (
-        <p className="mb-4 text-sm text-red-600">
-          {getLoginErrorMessage(error)}
-        </p>
-      )}
+      <div aria-live="assertive" aria-atomic="true">
+        {error && (
+          <p className="mb-4 text-sm text-red-600">
+            {getLoginErrorMessage(error)}
+          </p>
+        )}
+      </div>
 
       <button type="submit" disabled={isPending}
         className="h-12 cursor-pointer rounded-full bg-primary text-base font-medium text-white
