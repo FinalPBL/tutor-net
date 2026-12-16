@@ -193,6 +193,28 @@ class MatchingServiceTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"modes", "gradeIds", "capabilities"})
+    void rejectsSnapshotWithObjectValuedEligibilityArray(String field) {
+        configure(8765);
+        String malformed = tutor(TUTOR_B, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Example tutor\",\"modes\"");
+        malformed = switch (field) {
+            case "modes" -> malformed.replace("\"modes\":[\"ONLINE\"]", "\"modes\":{\"value\":\"ONLINE\"}");
+            case "gradeIds" -> malformed.replace("\"gradeIds\":[\"1\"]", "\"gradeIds\":{\"value\":\"1\"}");
+            default ->
+                malformed
+                        .replace("\"capabilities\":[{", "\"capabilities\":{\"value\":{")
+                        .replace("}]},\"profile\"", "}}},\"profile\"");
+        };
+        String valid = tutor(TUTOR_A, "ONLINE", "1").replace("\"modes\"", "\"bio\":\"Another tutor\",\"modes\"");
+        expectSearchPage(searchPage(valid, malformed));
+
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("complete search candidate page dependency is unavailable");
+        server.verify();
+    }
+
+    @ParameterizedTest
     @ValueSource(
             strings = {
                 "http://user@marketplace.test",

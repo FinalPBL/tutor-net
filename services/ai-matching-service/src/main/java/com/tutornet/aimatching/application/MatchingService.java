@@ -82,25 +82,40 @@ public class MatchingService implements MatchingRecommendations {
         List<MatchingCandidate> candidates = new ArrayList<>();
         for (JsonNode candidate : items) {
             String tutorId = text(candidate, "id");
+            JsonNode skills = candidate.path("skills");
+            JsonNode capabilityNodes = skills.path("capabilities");
+            if ((!skills.isMissingNode() && !skills.isObject())
+                    || (!capabilityNodes.isMissingNode() && !capabilityNodes.isArray())) {
+                throw invalidCandidateEvidence();
+            }
             List<TutorCapability> capabilities = new ArrayList<>();
-            for (JsonNode item : candidate.path("skills").path("capabilities")) {
-                List<String> gradeIds = new ArrayList<>();
-                for (JsonNode gradeId : item.path("gradeIds")) {
-                    if (gradeId.isValueNode()) {
-                        gradeIds.add(gradeId.asText());
-                    }
+            for (JsonNode item : capabilityNodes) {
+                JsonNode subjectId = item.path("subjectId");
+                if (!subjectId.isTextual()) {
+                    throw invalidCandidateEvidence();
                 }
-                capabilities.add(new TutorCapability(text(item, "subjectId"), gradeIds));
+                capabilities.add(new TutorCapability(subjectId.asText(), eligibilityValues(item.path("gradeIds"))));
             }
-            List<String> modes = new ArrayList<>();
-            for (JsonNode mode : candidate.path("profile").path("modes")) {
-                if (mode.isValueNode()) {
-                    modes.add(mode.asText());
-                }
-            }
-            candidates.add(new MatchingCandidate(tutorId, capabilities, modes));
+            candidates.add(new MatchingCandidate(
+                    tutorId,
+                    capabilities,
+                    eligibilityValues(candidate.path("profile").path("modes"))));
         }
         return candidates;
+    }
+
+    private static List<String> eligibilityValues(JsonNode array) {
+        if (!array.isArray()) throw invalidCandidateEvidence();
+        List<String> values = new ArrayList<>();
+        for (JsonNode item : array) {
+            if (!item.isTextual()) throw invalidCandidateEvidence();
+            values.add(item.asText());
+        }
+        return values;
+    }
+
+    private static MatchingDependencyUnavailableException invalidCandidateEvidence() {
+        return new MatchingDependencyUnavailableException("complete search candidate page", null);
     }
 
     private static Map<String, Object> toItem(EligibleMatch match) {
