@@ -21,6 +21,7 @@ import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
+import { SubscriptionPage } from '@/pages/subscription'
 import { getOpportunity } from '@/entities/opportunity'
 import { isLoggedIn } from '@/entities/session'
 import { toRemoteOpportunityDetail } from '@/features/feed/model/feedItemMapper'
@@ -74,7 +75,7 @@ export const routeConfig = [
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
-  { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
+  { path: ROUTES.upgrade, element: protectedPage(<SubscriptionPage />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
   { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
   { path: ROUTES.terms, element: <PlaceholderPage title="Terms of Service" /> },
