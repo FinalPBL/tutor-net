@@ -137,20 +137,22 @@ public class HttpMatchingInputs implements MatchingInputs {
             return Optional.empty();
         }
         try {
+            byte[] payload = STRICT_JSON.writeValueAsBytes(Map.of(
+                    "query",
+                    title,
+                    "passages",
+                    passages,
+                    "subject",
+                    text(opportunity, "subjectId"),
+                    "grade",
+                    text(opportunity, "gradeId"),
+                    "deliveryMode",
+                    text(opportunity, "teachingMode")));
             JsonNode result = client.post()
                     .uri("http://127.0.0.1:" + properties.localE5Port() + "/rank")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of(
-                            "query",
-                            title,
-                            "passages",
-                            passages,
-                            "subject",
-                            text(opportunity, "subjectId"),
-                            "grade",
-                            text(opportunity, "gradeId"),
-                            "deliveryMode",
-                            text(opportunity, "teachingMode")))
+                    .contentLength(payload.length)
+                    .body(payload)
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() != 200) return null;
                         byte[] body = response.getBody().readNBytes(MAX_MODEL_RESPONSE_BYTES + 1);
