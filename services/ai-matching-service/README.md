@@ -90,7 +90,9 @@ require normal login or refresh.
   `GET /api/v1/opportunities/{id}` and enforces `learnerUserId == jwt.sub` (`403`) and
   `status == OPEN` (`409`) before any parser, Search, or Social Graph access.
   `GET /api/v1/opportunities/mine` is isolated to the read-only chooser method
-  (`listSelectableOpportunities`) and never invokes Search or Social Graph.
+  (`listSelectableOpportunities`). It lists caller-owned OPEN opportunities with
+  canonical subject and grade UUIDs and a supported delivery mode, without
+  invoking Search or Social Graph.
 - **Shared eligibility & ranking:** both `MatchingService` and
   `AssistantTutorRecommendationUseCase` delegate hard eligibility, reason construction,
   and deterministic optional following tie-break ranking to `domain.MatchingEvaluator`.

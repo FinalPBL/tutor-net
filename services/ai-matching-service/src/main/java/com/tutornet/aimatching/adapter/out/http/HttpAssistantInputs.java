@@ -188,8 +188,8 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                         && ownerId.isPresent()
                         && ownerId.get().equals(session.userId())
                         && "OPEN".equals(status)
-                        && !subjectId.isBlank()
-                        && !gradeId.isBlank()
+                        && MatchingEvaluator.canonicalUuid(subjectId).isPresent()
+                        && MatchingEvaluator.canonicalUuid(gradeId).isPresent()
                         && mode.isPresent()) {
                     choices.add(new AssistantOpportunityChoice(
                             id.get(), text(item, "title"), subjectId, gradeId, mode.get(), status));
