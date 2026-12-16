@@ -1,8 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { getFeed } from '@/features/feed/api/feedApi'
 import { searchOpportunities, searchTutors } from '@/features/opportunity-search/api/searchApi'
+import { buildOpportunitySearchFilters } from '@/features/opportunity-search/model/useRemoteOpportunitySearch'
 
 describe('Feed and Search controller contracts', () => {
+  it('maps selected subject, grade, and single mode to exact Search contract fields', () => {
+    const subjectId = '4f7c1d13-6f80-4c1d-9a7f-5f768b9f1d31'
+    const gradeId = '9c8d2a0e-46b5-4e9e-8f6b-2b8742a5dc2f'
+
+    const query = buildOpportunitySearchFilters({
+      subjects: ['math'],
+      grade: ['8'],
+      teachingModes: ['ONLINE'],
+      budgetMin: '100000',
+      location: 'Hai Chau',
+      scheduleDays: ['MONDAY'],
+    }, 'algebra', 0, 5, {
+      subjects: [{ id: subjectId, code: 'MATH', name: 'Mathematics' }],
+      grades: [{ id: gradeId, code: 'GRADE_8', name: 'Grade 8' }],
+    })
+
+    expect(query.filters).toEqual({ subjectId: [subjectId], gradeId: [gradeId], mode: 'ONLINE', page: 0, size: 5 })
+    expect(query.unsupportedFilters).toEqual(['free-text', 'location', 'price', 'schedule'])
+  })
+
+  it('does not serialize multiple selected modes as an invalid scalar', () => {
+    const query = buildOpportunitySearchFilters({ subjects: [], grade: [], teachingModes: ['ONLINE', 'OFFLINE'] }, '', 0, 5, null)
+
+    expect(query.filters).toEqual({ page: 0, size: 5 })
+    expect(query.unsupportedFilters).toEqual(['teaching-mode'])
+  })
+
   it('requests Feed with bounded limit and optional cursor/type', async () => {
     const request = async (path, config) => {
       expect(path).toBe('/api/v1/feed')

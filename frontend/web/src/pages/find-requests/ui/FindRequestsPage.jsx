@@ -59,7 +59,18 @@ function MessageLearnerAction({ opportunityId, navigate }) {
 function RemoteSearchResults({ result, canMessage, navigate }) {
   if (result.status === 'loading') return <Card><p role="status" className="text-sm text-stone-500">Loading opportunities…</p></Card>
   if (result.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Opportunity search is unavailable right now. Please try again later.</p></Card>
-  return <div className="space-y-3">{!result.items.length
+  const unsupportedLabels = {
+    'free-text': 'free-text search',
+    location: 'text location',
+    price: 'price range without currency and billing unit',
+    schedule: 'day and time filters',
+    'teaching-mode': 'multiple or unsupported teaching modes',
+    subject: 'unrecognized subject selection',
+    grade: 'unrecognized grade selection',
+  }
+  return <div className="space-y-3">
+    {result.unsupportedFilters?.length > 0 && <Card><p role="status" className="text-sm text-amber-800">Search applied only the supported filters. These selections were not sent: {result.unsupportedFilters.map(key => unsupportedLabels[key] ?? key).join(', ')}.</p></Card>}
+    {!result.items.length
     ? <Card><p role="status" className="text-sm text-stone-500">No opportunities matched the supported filters.</p></Card>
     : result.items.map(item => <Card as="article" key={item.id ?? item.opportunityId}>
     <h2 className="font-semibold text-stone-900">{item.title || 'Untitled opportunity'}</h2>
