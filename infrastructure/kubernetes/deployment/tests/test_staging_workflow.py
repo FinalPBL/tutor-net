@@ -76,6 +76,11 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         self.assertIn("STAGING_KUBECONFIG_B64", self.source)
         self.assertIn("kubectl config view --minify", self.source)
 
+    def test_tunnel_opened_on_final_poll_is_accepted(self):
+        self.assertIn("tunnel_open=0", self.source)
+        self.assertIn("tunnel_open=1", self.source)
+        self.assertIn("(( tunnel_open == 1 ))", self.source)
+
     def test_rollout_and_rollback_are_bounded_and_recorded(self):
         self.assertIn("--timeout=180s", self.source)
         self.assertIn('rollout undo "deployment/$DEPLOYMENT"', self.source)

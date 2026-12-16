@@ -153,15 +153,16 @@ deploy() {
   printf '%s\n' "$SSM_PID" > "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/staging-ssm.pid"
   printf 'ssm_target=%s\nlocal_api=%s\n' "$STAGING_SSM_TARGET" "$LOCAL_API" >> "$EVIDENCE_DIR/deployment.txt"
 
-  local attempt
+  local attempt tunnel_open=0
   for attempt in $(seq 1 60); do
     kill -0 "$SSM_PID" 2>/dev/null || fail 'SSM port-forward process exited before opening the tunnel'
-    if timeout 2s bash -c '</dev/tcp/127.0.0.1/16443' 2>/dev/null; then
+    if timeout 1s bash -c '</dev/tcp/127.0.0.1/16443' 2>/dev/null; then
+      tunnel_open=1
       break
     fi
     sleep 1
   done
-  (( attempt < 60 )) || fail 'SSM tunnel did not open within 60 seconds'
+  (( tunnel_open == 1 )) || fail 'SSM tunnel did not open within 60 seconds'
 
   PREVIOUS_IMAGE="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$CONTAINER\")].image}")"
   [[ -n "$PREVIOUS_IMAGE" ]] || fail 'deployment or expected container is missing'
