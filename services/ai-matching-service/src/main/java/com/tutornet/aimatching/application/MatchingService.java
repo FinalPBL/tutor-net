@@ -97,7 +97,9 @@ public class MatchingService implements MatchingRecommendations {
                 capabilities.add(new TutorCapability(subjectId.asText(), eligibilityValues(item.path("gradeIds"))));
             }
             candidates.add(new MatchingCandidate(
-                    tutorId, capabilities, eligibilityValues(candidate.path("profile").path("modes"))));
+                    tutorId,
+                    capabilities,
+                    eligibilityValues(candidate.path("profile").path("modes"))));
         }
         return candidates;
     }
