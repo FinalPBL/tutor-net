@@ -238,6 +238,11 @@ class ConfigurationTest {
         assertTrue(route.relayToken(), policy.id());
         assertEquals(policy.role(), route.role(), policy.id());
         assertFalse(route.enabled(), policy.id());
+        assertFalse(
+            configuration.routes().stream()
+                .filter(candidate -> Boolean.TRUE.equals(candidate.enabled()))
+                .anyMatch(candidate -> candidate.id().equals(policy.id())),
+            policy.id() + " must not be registered by GatewayConfiguration");
         assertEquals(policy.limit(), route.limit(), policy.id());
         assertEquals(60000, route.windowMs(), policy.id());
       }
