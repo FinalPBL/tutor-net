@@ -710,7 +710,11 @@ def _verify_explanation(result: object, evidence: list[EligibleCandidate]) -> bo
         if not isinstance(claim, dict) or set(claim) != {"candidate_id", "field", "value", "evidence_ref"}:
             return False
         candidate_id, field = claim["candidate_id"], claim["field"]
-        if candidate_id not in by_id or field not in ("subject", "grade", "delivery_mode"):
+        if (
+            not isinstance(candidate_id, str)
+            or candidate_id not in by_id
+            or field not in ("subject", "grade", "delivery_mode")
+        ):
             return False
         if claim["value"] != by_id[candidate_id][field] or claim["evidence_ref"] != f"{candidate_id}:{field}":
             return False

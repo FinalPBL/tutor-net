@@ -571,6 +571,23 @@ class LangGraphSmokeTests(unittest.TestCase):
         self.assertTrue(result["explanation"]["fallback"]["used"])
         self.assertEqual(result["explanation"]["fallback"]["reason"], "INVALID_OUTPUT")
 
+    def test_non_string_explanation_candidate_id_uses_grounded_fallback(self) -> None:
+        class MalformedExplanationAdapter(ExplanationAdapterDouble):
+            def explain(self, **kwargs):
+                result = super().explain(**kwargs)
+                result["claims"][0]["candidate_id"] = ["candidate-1"]
+                return result
+
+        adapter = CandidateAdapterDouble(["candidate-1"])
+        result, _ = self.start(adapter, context_fields={"explainer": MalformedExplanationAdapter()})
+
+        self.assertEqual(result["explanation_receipt"]["method"], "rule_fallback")
+        self.assertEqual(result["explanation"]["fallback"]["reason"], "INVALID_OUTPUT")
+        self.assertEqual(
+            [(claim["candidate_id"], claim["field"]) for claim in result["explanation"]["claims"]],
+            [("candidate-1", field) for field in ("subject", "grade", "delivery_mode")],
+        )
+
     def test_unverified_scores_use_labeled_rule_fallback(self) -> None:
         adapter = CandidateAdapterDouble(["candidate-1"])
         ranker = RankingAdapterDouble()
