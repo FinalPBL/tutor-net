@@ -8,6 +8,7 @@ param(
     [uri]$GatewayUrl = 'http://127.0.0.1:48589',
     [uri]$MailpitUrl = 'http://127.0.0.1:41025',
     [switch]$Execute,
+    [switch]$ConfirmIsolatedCandidatePool,
     [switch]$ReuseSeed
 )
 
@@ -35,6 +36,7 @@ if (-not $Execute) {
         ConvertTo-Json -Compress
     return
 }
+if (-not $ConfirmIsolatedCandidatePool) { throw 'AI_FIXTURE_ISOLATED_CANDIDATE_POOL_REQUIRED' }
 
 function Invoke-JourneyApi {
     param([string]$Step, [string]$Method, [uri]$Uri, [int]$Status, [string]$Token, [object]$Body)
@@ -82,7 +84,7 @@ $identity = Invoke-JourneyApi 'identity-login' POST ([uri]::new($GatewayUrl, '/a
 $token = [string]$identity.accessToken
 if (-not $token) { throw 'AI_JOURNEY_IDENTITY_TOKEN_MISSING' }
 
-$searchPath = "/api/v1/search/tutors?subjectId=$SubjectId&gradeId=$GradeId&mode=ONLINE&size=100&sort=id"
+$searchPath = "/api/v1/search/tutors/snapshot?subjectId=$SubjectId&gradeId=$GradeId&mode=ONLINE&size=100&sort=id"
 $page = Invoke-JourneyApi 'fixture-search' GET ([uri]::new($GatewayUrl, $searchPath)) 200 $token
 Assert-LocalMatchingProjection -Page $page -TutorOrder $expected -Profiles $seed.matching.expectedProfiles
 

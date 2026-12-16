@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 
 final class SearchCandidatePage {
-    static final int SIZE = 100;
+    private static final int SIZE = 100;
     private static final int MAX_PAGES = 4;
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final int MAX_CURSOR_LENGTH = 6_000;
@@ -34,6 +35,20 @@ final class SearchCandidatePage {
     private int total = -1;
     private String previousId = "";
     private boolean complete;
+
+    static URI firstPageUri(String searchBaseUrl, String subjectId, String gradeId, String mode) {
+        URI origin = MatchingDependencyOrigin.parse(searchBaseUrl, "search");
+        UriComponentsBuilder uri = UriComponentsBuilder.fromUri(origin)
+                .path("/api/v1/search/tutors/snapshot")
+                .queryParam("subjectId", subjectId)
+                .queryParam("gradeId", gradeId)
+                .queryParam("size", SIZE)
+                .queryParam("sort", "id");
+        if (!mode.isBlank() && !"BOTH".equals(mode)) {
+            uri.queryParam("mode", mode);
+        }
+        return uri.build().encode().toUri();
+    }
 
     static ArrayNode fetch(RestClient client, URI firstPage, String bearer) {
         SearchCandidatePage snapshot = new SearchCandidatePage();

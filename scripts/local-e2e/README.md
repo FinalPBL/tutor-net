@@ -57,12 +57,19 @@ expose the reviewed auth, JWKS, Search, Marketplace create/read/cancel, and
 Matching routes. Set the synthetic learner password in
 `TUTORNET_LOCAL_LEARNER_PASSWORD` and use a dedicated local seed state file.
 
-Prepare the actual Search projection for an isolated synthetic subject and grade.
+Authorize and isolate the fixture's Search projection for a synthetic subject and
+grade. Keep that candidate pool fixed from preflight through Matching. The
+preflight and Matching open separate Search snapshots, so a successful preflight
+alone does not establish which candidates Matching saw. Pass
+`-ConfirmIsolatedCandidatePool` only after verifying that isolation.
 The two visible tutors must have the exact names and bios in
 `ai-matching-fixture.json`. Pass their UUIDs in the manifest's expected semantic
 order, Mathematics then Piano, which must differ from tutor-ID order. The
-runner rejects partial pages, extra tutors, and any changed name or bio before
-calling Matching. Disable optional follow priority for this fixture.
+runner requires an exact frozen total of two and a terminal null cursor on the
+first Search snapshot response. It rejects extra tutors and any changed name
+or bio before calling Matching. Search must have the cursor key and PIT
+permissions, and the local Gateway must expose the reviewed authenticated
+snapshot route. Disable optional follow priority for this fixture.
 
 ```powershell
 $journey = @{
@@ -72,7 +79,7 @@ $journey = @{
     StateFile = $isolatedSeedStateFile
 }
 .\scripts\local-e2e\run-ai-matching-local.ps1 @journey
-.\scripts\local-e2e\run-ai-matching-local.ps1 @journey -Execute
+.\scripts\local-e2e\run-ai-matching-local.ps1 @journey -Execute -ConfirmIsolatedCandidatePool
 ```
 
 The first command checks inputs without making requests or writing seed state.

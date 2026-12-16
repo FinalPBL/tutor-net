@@ -2,12 +2,19 @@ package com.tutornet.aimatching.adapter.out.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.tutornet.aimatching.application.MatchingDependencyUnavailableException;
+import java.io.IOException;
+import java.net.URI;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -28,6 +35,25 @@ class SearchCandidatePageTest {
     void acceptsAnExactEmptySnapshot() {
         assertThat(snapshot.append(page(0, null, 0, 0))).isNull();
         assertThat(snapshot.items()).isEmpty();
+    }
+
+    @Test
+    void continuationTransportFailureExposesNeitherPartialCandidatesNorCursor() {
+        RestClient.Builder builder = RestClient.builder();
+        MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+        RestClient client = builder.build();
+        URI firstPage = SearchCandidatePage.firstPageUri("http://search.test", "math", "1", "ONLINE");
+        server.expect(requestTo(firstPage))
+                .andRespond(withSuccess(page(101, "opaque+&=%", 0, 100).toString(), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(firstPage + "&cursor=opaque%2B%26%3D%25")).andRespond(request -> {
+            throw new IOException("Transport failed for " + request.getURI());
+        });
+
+        assertThatThrownBy(() -> SearchCandidatePage.fetch(client, firstPage, "Bearer redacted-test-token"))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("search dependency is unavailable")
+                .hasNoCause();
+        server.verify();
     }
 
     @Test

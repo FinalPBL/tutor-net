@@ -22,7 +22,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -79,20 +78,14 @@ public class HttpMatchingInputs implements MatchingInputs {
     @Override
     public JsonNode tutors(JsonNode opportunity) {
         String bearer = bearerToken();
-        requireConfigured(properties.searchBaseUrl(), "search");
-        UriComponentsBuilder uri = UriComponentsBuilder.fromUriString(
-                        properties.searchBaseUrl() + "/api/v1/search/tutors/snapshot")
-                .queryParam("subjectId", text(opportunity, "subjectId"))
-                .queryParam("gradeId", text(opportunity, "gradeId"))
-                .queryParam("size", SearchCandidatePage.SIZE)
-                .queryParam("sort", "id");
-        String mode = text(opportunity, "teachingMode");
-        if (!mode.isBlank() && !"BOTH".equals(mode)) uri.queryParam("mode", mode);
+        var firstPage = SearchCandidatePage.firstPageUri(
+                properties.searchBaseUrl(),
+                text(opportunity, "subjectId"),
+                text(opportunity, "gradeId"),
+                text(opportunity, "teachingMode"));
         try {
             var result = STRICT_JSON.createObjectNode();
-            result.set(
-                    "items",
-                    SearchCandidatePage.fetch(client, uri.build().encode().toUri(), bearer));
+            result.set("items", SearchCandidatePage.fetch(client, firstPage, bearer));
             return result;
         } catch (AssistantAuthenticationRequiredException | AssistantAccessDeniedException failure) {
             throw new MatchingDependencyUnavailableException("search", failure);
