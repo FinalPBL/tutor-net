@@ -440,6 +440,87 @@ class ConfigurationTest {
   }
 
   @Test
+  void profileClientLogsCatalogBindingAndGatewayConfigStayDisabledUntilHealth() throws Exception {
+    var yaml = new Yaml();
+    var catalog =
+        (Map<?, ?>)
+            yaml.load(Files.readString(Path.of("src/test/resources/local-e2e-route-catalog.json")));
+    var bindingCatalog =
+        (Map<?, ?>)
+            yaml.load(Files.readString(Path.of("../../scripts/local-e2e/local-binding-catalog.json")));
+    var packaged =
+        settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
+    var manifest =
+        yaml.loadAll(
+            Files.readString(Path.of("../../infrastructure/kubernetes/ops2/gateway/workload.yaml")));
+    var configMap =
+        StreamSupport.stream(manifest.spliterator(), false)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(document -> "ConfigMap".equals(document.get("kind")))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    var data = (Map<?, ?>) configMap.get("data");
+    var deployed = settingsFromYaml((String) data.get("application.yaml"));
+
+    for (var settings : List.of(packaged, deployed)) {
+      var gatewayRoutes =
+          settings.routes().stream()
+              .filter(route -> "/api/v1/client-logs/batch".equals(route.path()))
+              .toList();
+      assertEquals(1, gatewayRoutes.size());
+      var gatewayRoute = gatewayRoutes.getFirst();
+      assertEquals(List.of("POST"), gatewayRoute.methods());
+      assertFalse(gatewayRoute.publicRoute());
+      assertTrue(gatewayRoute.relayToken());
+      assertFalse(gatewayRoute.enabled(), gatewayRoute.id());
+      assertEquals(30, gatewayRoute.limit());
+      assertEquals(60000, gatewayRoute.windowMs());
+    }
+
+    var plannedClientLogRoutes =
+        ((List<?>) catalog.get("plannedRoutes")).stream()
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(route -> "/api/v1/client-logs/batch".equals(route.get("path")))
+            .toList();
+    assertEquals(1, plannedClientLogRoutes.size());
+    var plannedRoute = plannedClientLogRoutes.getFirst();
+    assertEquals("profile", plannedRoute.get("service"));
+    assertEquals(List.of("POST"), plannedRoute.get("methods"));
+    assertEquals("validated-bearer", plannedRoute.get("auth"));
+    assertEquals(Boolean.TRUE, plannedRoute.get("relayToken"));
+    assertEquals("disabled-until-health", plannedRoute.get("state"));
+
+    var clientLogRoutes =
+        ((List<?>) catalog.get("routes")).stream()
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(route -> "/api/v1/client-logs/batch".equals(route.get("path")))
+            .toList();
+    assertEquals(1, clientLogRoutes.size());
+    var route = clientLogRoutes.getFirst();
+    assertEquals("profile-client-logs", route.get("id"));
+    assertEquals(List.of("POST"), route.get("methods"));
+    assertEquals(Boolean.FALSE, route.get("publicRoute"));
+    assertEquals(Boolean.TRUE, route.get("relayToken"));
+    assertEquals(Boolean.FALSE, route.get("enabled"));
+    assertEquals("disabled-until-health", route.get("state"));
+
+    var profileBindings =
+        ((List<?>) bindingCatalog.get("bindings")).stream()
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(binding -> "profile".equals(binding.get("service")))
+            .toList();
+    assertEquals(1, profileBindings.size());
+    var profileBinding = profileBindings.getFirst();
+    assertEquals(
+        "http://" + profileBinding.get("host") + ":" + profileBinding.get("port"),
+        route.get("target"));
+  }
+
+  @Test
   void subscriptionRoutesAreProtectedRelayedDisabledAndUseApprovedLimits() throws Exception {
     var environment = new StandardEnvironment();
     var yaml = new YamlPropertiesFactoryBean();

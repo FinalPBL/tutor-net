@@ -83,7 +83,7 @@ data:
         - {id: profile-admin-certificates, path: /api/v1/admin/certificates, methods: [GET], target: http://profile-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: profile-admin-certificate, path: "/api/v1/admin/certificates/{id}", methods: [GET], target: http://profile-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 60, window-ms: 60000}
         - {id: profile-admin-certificate-verification, path: "/api/v1/admin/certificates/{id}/verification", methods: [POST], target: http://profile-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 30, window-ms: 60000}
-        - {id: profile-client-logs, path: /api/v1/client-logs/batch, methods: [POST], target: http://profile-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 30, window-ms: 60000}
+        - {id: profile-client-logs, path: /api/v1/client-logs/batch, methods: [POST], target: http://profile-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, enabled: false, limit: 30, window-ms: 60000}
         - {id: skill-grades-list, path: /api/v1/grades, methods: [GET], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, enabled: false, limit: 60, window-ms: 60000}
         - {id: skill-grade-create, path: /api/v1/grades, methods: [POST], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, role: ADMIN, limit: 30, window-ms: 60000}
         - {id: skill-grade-read, path: "/api/v1/grades/{id}", methods: [GET], target: http://skill-service.tutornet-staging.svc.cluster.local:8080, relay-token: true, limit: 60, window-ms: 60000}

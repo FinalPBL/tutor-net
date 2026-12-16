@@ -86,7 +86,8 @@
     {"id":"profile-certificates","path":"/api/v1/profiles/me/tutor/certificates","methods":["GET","POST"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true},
     {"id":"profile-certificate-item","path":"/api/v1/profiles/me/tutor/certificates/{id}","methods":["GET","PATCH","DELETE"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true},
     {"id":"profile-certificate-file","path":"/api/v1/profiles/me/tutor/certificates/{id}/file","methods":["PUT"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true},
-    {"id":"profile-teaching-verification","path":"/api/v1/profiles/me/tutor/verification-requests","methods":["POST"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true}
+    {"id":"profile-teaching-verification","path":"/api/v1/profiles/me/tutor/verification-requests","methods":["POST"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true},
+    {"id":"profile-client-logs","path":"/api/v1/client-logs/batch","methods":["POST"],"target":"http://127.0.0.1:48083","publicRoute":false,"relayToken":true,"enabled":false,"state":"disabled-until-health"}
   ],
   "disabledServiceFamilies": [
     {"service":"skill","reason":"Planned Docker DNS binding exists; disabled-until-health"},

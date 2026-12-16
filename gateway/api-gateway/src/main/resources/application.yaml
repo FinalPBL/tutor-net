@@ -246,11 +246,13 @@ gateway:
       limit: 30
       window-ms: 60000
     # Require a validated bearer and cap client telemetry at 30 batches/minute per actor.
+    # Keep disabled until Profile health and runtime auth/Redis readiness are verified.
     - id: profile-client-logs
       path: /api/v1/client-logs/batch
       methods: [POST]
       target: http://profile-service.tutornet-staging.svc.cluster.local:8080
       relay-token: true
+      enabled: false
       limit: 30
       window-ms: 60000
     # Keep disabled until Subscription health, Identity/JWKS, token relay, and Redis readiness pass.
