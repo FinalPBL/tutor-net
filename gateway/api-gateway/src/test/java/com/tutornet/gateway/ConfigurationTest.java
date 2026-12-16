@@ -68,7 +68,16 @@ class ConfigurationTest {
                 false,
                 20),
             new RoutePolicy(
+                "identity-email-confirm",
+                "/api/v1/auth/email-verifications/confirm",
+                List.of("POST"),
+                true,
+                false,
+                20),
+            new RoutePolicy(
                 "identity-logout", "/api/v1/auth/logout", List.of("POST"), true, false, 60),
+            new RoutePolicy(
+                "identity-refresh", "/api/v1/auth/refresh", List.of("POST"), true, false, 60),
             new RoutePolicy(
                 "identity-token-refresh",
                 "/api/v1/auth/token/refresh",

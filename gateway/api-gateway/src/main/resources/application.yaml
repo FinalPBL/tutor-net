@@ -60,8 +60,26 @@ gateway:
       enabled: false
       limit: 20
       window-ms: 60000
+    - id: identity-email-confirm
+      path: /api/v1/auth/email-verifications/confirm
+      methods: [POST]
+      target: http://identity-service.tutornet-staging.svc.cluster.local:8080
+      public-route: true
+      relay-token: false
+      enabled: false
+      limit: 20
+      window-ms: 60000
     - id: identity-logout
       path: /api/v1/auth/logout
+      methods: [POST]
+      target: http://identity-service.tutornet-staging.svc.cluster.local:8080
+      public-route: true
+      relay-token: false
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: identity-refresh
+      path: /api/v1/auth/refresh
       methods: [POST]
       target: http://identity-service.tutornet-staging.svc.cluster.local:8080
       public-route: true
