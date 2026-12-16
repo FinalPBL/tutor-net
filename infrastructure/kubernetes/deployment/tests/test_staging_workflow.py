@@ -30,7 +30,7 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
 
     def test_deployment_is_restricted_to_dev_and_fixed_service_map(self):
         self.assertIn("refs/heads/dev", self.source)
-        for service in ("identity-service", "profile-service", "skill-service", "marketplace-service"):
+        for service in ("scheduling-service", "subscription-service", "social-graph-service"):
             self.assertIn(service, self.source)
         self.assertIn("case \"${STAGING_SERVICE:-}\"", self.source)
         self.assertIn("tutornet-staging", self.source)
@@ -39,12 +39,15 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         for permission in ("auth can-i get", "auth can-i patch", "auth can-i watch"):
             self.assertIn(permission, self.source)
 
-    def test_digest_and_source_checks_precede_aws_credentials(self):
+    def test_digest_approval_precedes_oidc_and_ecr_pull_precedes_ssm(self):
         preflight = self.workflow.index("deploy-staging.sh preflight")
-        pull = self.workflow.index("Verify approved GHCR image is available by digest")
         oidc = self.workflow.index("Configure temporary AWS credentials with OIDC")
-        self.assertLess(preflight, pull)
-        self.assertLess(pull, oidc)
+        pull = self.workflow.index("Verify approved ECR image is available by digest")
+        deploy = self.workflow.index("Deploy over the private SSM tunnel and verify rollout")
+        self.assertLess(preflight, oidc)
+        self.assertLess(oidc, pull)
+        self.assertLess(pull, deploy)
+        self.assertIn("aws ecr get-login-password", self.workflow)
         self.assertIn('grep -Fx "Digest: $STAGING_IMAGE_DIGEST"', self.workflow)
 
     def test_offline_source_tests_run_on_related_pull_requests(self):
@@ -60,12 +63,18 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
             "STAGING_AWS_ACCOUNT_ID",
             "STAGING_SSM_TARGET",
             "STAGING_KUBECONFIG_B64",
-            "STAGING_APPROVED_IDENTITY_DIGEST",
-            "STAGING_APPROVED_PROFILE_DIGEST",
-            "STAGING_APPROVED_SKILL_DIGEST",
-            "STAGING_APPROVED_MARKETPLACE_DIGEST",
+            "STAGING_APPROVED_SCHEDULING_DIGEST",
+            "STAGING_APPROVED_SUBSCRIPTION_DIGEST",
+            "STAGING_APPROVED_SOCIAL_GRAPH_DIGEST",
         ):
             self.assertIn(setting, self.source)
+        for repository in (
+            "tutornet/aws-demo/scheduling",
+            "tutornet/aws-demo/subscription",
+            "tutornet/aws-demo/social-graph",
+        ):
+            self.assertIn(repository, self.source)
+        self.assertIn("316658061951.dkr.ecr.ap-southeast-2.amazonaws.com", self.source)
         self.assertIn("sha256:[0-9a-f]{64}", self.source)
         self.assertIn("docker pull", self.source)
 
@@ -109,14 +118,14 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         values = {
             "GITHUB_REF": "refs/heads/dev",
             "STAGING_DEPLOYMENT_ENABLED": "enable-staging-deploy",
-            "STAGING_AWS_ROLE_ARN": "arn:aws:iam::123456789012:role/staging-deploy",
+            "STAGING_AWS_ROLE_ARN": "arn:aws:iam::316658061951:role/staging-deploy",
             "STAGING_AWS_REGION": "ap-southeast-2",
-            "STAGING_AWS_ACCOUNT_ID": "123456789012",
+            "STAGING_AWS_ACCOUNT_ID": "316658061951",
             "STAGING_SSM_TARGET": "i-0123456789abcdef0",
             "STAGING_KUBECONFIG_B64": "YQ==",
-            "STAGING_SERVICE": "profile-service",
+            "STAGING_SERVICE": "scheduling-service",
             "STAGING_IMAGE_DIGEST": digest,
-            "STAGING_APPROVED_PROFILE_DIGEST": "sha256:" + "b" * 64,
+            "STAGING_APPROVED_SCHEDULING_DIGEST": "sha256:" + "b" * 64,
         }
         result = self.run_preflight(values)
         self.assertNotEqual(result.returncode, 0)

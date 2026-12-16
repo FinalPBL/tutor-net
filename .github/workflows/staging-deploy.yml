@@ -8,12 +8,11 @@ on:
         required: true
         type: choice
         options:
-          - identity-service
-          - profile-service
-          - skill-service
-          - marketplace-service
+          - scheduling-service
+          - subscription-service
+          - social-graph-service
       image_digest:
-        description: Approved immutable sha256 digest for the selected GHCR image
+        description: Approved immutable sha256 digest for the selected ECR image
         required: true
         type: string
 
@@ -33,7 +32,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      packages: read
     env:
       STAGING_SERVICE: ${{ inputs.service }}
       STAGING_IMAGE_DIGEST: ${{ inputs.image_digest }}
@@ -41,10 +39,9 @@ jobs:
       STAGING_AWS_REGION: ${{ vars.STAGING_AWS_REGION }}
       STAGING_AWS_ACCOUNT_ID: ${{ vars.STAGING_AWS_ACCOUNT_ID }}
       STAGING_SSM_TARGET: ${{ vars.STAGING_SSM_TARGET }}
-      STAGING_APPROVED_IDENTITY_DIGEST: ${{ vars.STAGING_APPROVED_IDENTITY_DIGEST }}
-      STAGING_APPROVED_PROFILE_DIGEST: ${{ vars.STAGING_APPROVED_PROFILE_DIGEST }}
-      STAGING_APPROVED_SKILL_DIGEST: ${{ vars.STAGING_APPROVED_SKILL_DIGEST }}
-      STAGING_APPROVED_MARKETPLACE_DIGEST: ${{ vars.STAGING_APPROVED_MARKETPLACE_DIGEST }}
+      STAGING_APPROVED_SCHEDULING_DIGEST: ${{ vars.STAGING_APPROVED_SCHEDULING_DIGEST }}
+      STAGING_APPROVED_SUBSCRIPTION_DIGEST: ${{ vars.STAGING_APPROVED_SUBSCRIPTION_DIGEST }}
+      STAGING_APPROVED_SOCIAL_GRAPH_DIGEST: ${{ vars.STAGING_APPROVED_SOCIAL_GRAPH_DIGEST }}
 
     steps:
       - name: Checkout reviewed deployment source
@@ -106,19 +103,6 @@ jobs:
           STAGING_KUBECONFIG_B64: ${{ secrets.STAGING_KUBECONFIG_B64 }}
         run: bash infrastructure/kubernetes/deployment/deploy-staging.sh preflight
 
-      - name: Verify approved GHCR image is available by digest
-        shell: bash
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-          IMAGE_REF: ${{ steps.preflight.outputs.image_ref }}
-          STAGING_IMAGE_DIGEST: ${{ inputs.image_digest }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker pull "$IMAGE_REF" 2>&1 | tee "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
-          grep -Fx "Digest: $STAGING_IMAGE_DIGEST" "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
-          docker image inspect "$IMAGE_REF" --format='{{json .RepoDigests}}' > "$RUNNER_TEMP/staging-deploy-evidence/image-digests.json"
-
       - name: Configure temporary AWS credentials with OIDC
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
@@ -127,6 +111,20 @@ jobs:
           allowed-account-ids: ${{ env.STAGING_AWS_ACCOUNT_ID }}
           role-session-name: staging-${{ github.run_id }}
           role-duration-seconds: 1800
+
+      - name: Verify approved ECR image is available by digest
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.preflight.outputs.image_ref }}
+          STAGING_IMAGE_DIGEST: ${{ inputs.image_digest }}
+        run: |
+          set -euo pipefail
+          registry='316658061951.dkr.ecr.ap-southeast-2.amazonaws.com'
+          aws ecr get-login-password --region "$STAGING_AWS_REGION" \
+            | docker login "$registry" --username AWS --password-stdin
+          docker pull "$IMAGE_REF" 2>&1 | tee "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
+          grep -Fx "Digest: $STAGING_IMAGE_DIGEST" "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
+          docker image inspect "$IMAGE_REF" --format='{{json .RepoDigests}}' > "$RUNNER_TEMP/staging-deploy-evidence/image-digests.json"
 
       - name: Deploy over the private SSM tunnel and verify rollout
         shell: bash

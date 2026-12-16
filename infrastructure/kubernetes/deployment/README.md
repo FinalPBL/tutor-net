@@ -2,24 +2,28 @@
 
 `.github/workflows/staging-deploy.yml` is the only supported entry point. It is
 manual, accepts dispatches from `dev` only, and updates exactly one existing
-Deployment in `tutornet-staging`: Identity, Profile, Skill, or Marketplace.
+Deployment in `tutornet-staging`: Scheduling, Subscription, or Social Graph.
 The workflow does not apply manifests, change replica counts, touch data
 resources, or deploy the prepared Gateway. It changes only the selected
-Deployment's container image to an owner-approved GHCR digest.
+Deployment's container image to an owner-approved ECR digest. The repository
+and registry account are fixed in the allowlist and are not dispatch inputs.
 
-The current committed `awsr-demo/apps/workloads.yaml` keeps all four candidate
-Deployments at `replicas: 0` with `IMAGE_NOT_BUILT` markers. This workflow
-intentionally refuses zero-replica targets and does not activate or scale them.
-A separately reviewed and authorized workload activation, including a real
-published image and ready runtime configuration, is required before dispatch
-can succeed.
+The current committed `awsr-demo/apps/scheduling-subscription-delivery.yaml`
+and `awsr-demo/apps/social-graph-delivery.yaml` keep all three candidate
+Deployments at `replicas: 0` with `IMAGE_READY_CONFIG_PENDING` markers. Their
+images are pinned to existing ECR digests. This workflow intentionally refuses
+zero-replica targets and does not activate or scale them. Separately reviewed
+and authorized workload activation, runtime configuration, and capacity
+approval are required before dispatch can succeed. The GHCR `IMAGE_NOT_BUILT`
+placeholders in other manifests are not deployment targets.
 
 The workflow obtains temporary AWS credentials through GitHub OIDC. It opens
 the private K3s API only on runner loopback port `16443`, forwarded through
 `AWS-StartPortForwardingSession` to port `6443` on the approved managed EC2
 instance. No Kubernetes API address is made public. The staging kubeconfig must
-name `https://127.0.0.1:16443` as the selected cluster endpoint. The GHCR image
-is pulled by digest before AWS credentials are requested. A failed or unhealthy
+name `https://127.0.0.1:16443` as the selected cluster endpoint. The ECR image
+is pulled by digest using the short-lived OIDC role before any SSM session is
+opened. A failed or unhealthy
 rollout triggers a bounded `kubectl rollout undo`; run logs and rollback
 results are uploaded as a 30-day workflow artifact.
 
@@ -34,24 +38,27 @@ are created by this source change.
    protection rules are active. The job cannot access Environment secrets until
    GitHub's protection rules pass.
 2. In that Environment, create variable `STAGING_AWS_ROLE_ARN` with the full
-   role ARN, `STAGING_AWS_ACCOUNT_ID` with its 12-digit account ID,
-   `STAGING_AWS_REGION`, and `STAGING_SSM_TARGET` with the approved EC2 managed
-   instance ID. Create secret `STAGING_DEPLOYMENT_ENABLED` with the exact value
+   role ARN, `STAGING_AWS_ACCOUNT_ID` as `316658061951`, and
+   `STAGING_AWS_REGION` as `ap-southeast-2`. Set `STAGING_SSM_TARGET` to the
+   approved EC2 managed instance ID. Create secret `STAGING_DEPLOYMENT_ENABLED`
+   with the exact value
    `enable-staging-deploy` only after step 1 is verified.
-3. Create the four Environment variables
-   `STAGING_APPROVED_IDENTITY_DIGEST`, `STAGING_APPROVED_PROFILE_DIGEST`,
-   `STAGING_APPROVED_SKILL_DIGEST`, and
-   `STAGING_APPROVED_MARKETPLACE_DIGEST`. Set each to the reviewed
-   `sha256:<64 lowercase hex>` manifest digest for the matching package at
-   `ghcr.io/finalpbl/tutor-net/<service>`. A dispatch must provide the same
-   digest; a missing or different value fails before AWS credentials are
-   requested. Grant this repository's `GITHUB_TOKEN` read access to those GHCR
-   packages if they are private.
+3. Create the Environment variables `STAGING_APPROVED_SCHEDULING_DIGEST`,
+   `STAGING_APPROVED_SUBSCRIPTION_DIGEST`, and
+   `STAGING_APPROVED_SOCIAL_GRAPH_DIGEST`. Set each to the separately reviewed
+   `sha256:<64 lowercase hex>` digest for the corresponding ECR image in
+   `316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/`.
+   A dispatch must provide the same digest; missing or different values fail
+   before AWS credentials are requested. The OIDC role also needs read-only
+   ECR access: `ecr:GetAuthorizationToken` on `*` and
+   `ecr:BatchGetImage` plus `ecr:GetDownloadUrlForLayer` only on the three
+   selected repository ARNs. Do not grant ECR push or repository-management
+   permissions.
 4. Create secret `STAGING_KUBECONFIG_B64` containing base64 of a kubeconfig
    whose current context points only to `https://127.0.0.1:16443` and whose
    CA validates the K3s API server certificate (use `tls-server-name` if the
    server certificate identifies the private host name). Its identity must be
-   restricted by Kubernetes RBAC to `get`, `patch`, and `watch` on the four
+   restricted by Kubernetes RBAC to `get`, `patch`, and `watch` on the three
    named Deployments only in `tutornet-staging`, and no other namespace or
    resource. Use a short-lived client credential whose lifetime covers
    Environment approval and the rollout, and rotate this secret for each
@@ -76,7 +83,7 @@ are created by this source change.
    existing SSM Agent and network access to the K3s loopback API. Do not add
    public inbound access to port `6443`. Confirm the target uses SSM Agent
    2.3.672.0 or later and that the caller can establish port-forward sessions.
-6. Confirm GHCR pull access from the K3s node is already configured for the
+6. Confirm ECR pull access from the K3s node is already configured for the
    selected package. This workflow does not create image pull secrets or change
    node credentials.
 

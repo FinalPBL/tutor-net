@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 readonly NAMESPACE='tutornet-staging'
 readonly LOCAL_API='https://127.0.0.1:16443'
-readonly REGISTRY='ghcr.io/finalpbl/tutor-net'
+readonly ECR_REGISTRY='316658061951.dkr.ecr.ap-southeast-2.amazonaws.com'
 readonly EVIDENCE_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/staging-deploy-evidence"
 readonly KUBECONFIG_PATH="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/staging-kubeconfig"
 
@@ -22,30 +22,28 @@ fail() {
 
 configure_service() {
   case "${STAGING_SERVICE:-}" in
-    identity-service)
-      DEPLOYMENT='identity-service'
-      CONTAINER='identity-service'
-      APPROVED_DIGEST="${STAGING_APPROVED_IDENTITY_DIGEST:-}"
+    scheduling-service)
+      DEPLOYMENT='scheduling-service'
+      CONTAINER='scheduling-service'
+      ECR_REPOSITORY='tutornet/aws-demo/scheduling'
+      APPROVED_DIGEST="${STAGING_APPROVED_SCHEDULING_DIGEST:-}"
       ;;
-    profile-service)
-      DEPLOYMENT='profile-service'
-      CONTAINER='profile-service'
-      APPROVED_DIGEST="${STAGING_APPROVED_PROFILE_DIGEST:-}"
+    subscription-service)
+      DEPLOYMENT='subscription-service'
+      CONTAINER='subscription-service'
+      ECR_REPOSITORY='tutornet/aws-demo/subscription'
+      APPROVED_DIGEST="${STAGING_APPROVED_SUBSCRIPTION_DIGEST:-}"
       ;;
-    skill-service)
-      DEPLOYMENT='skill-service'
-      CONTAINER='skill-service'
-      APPROVED_DIGEST="${STAGING_APPROVED_SKILL_DIGEST:-}"
-      ;;
-    marketplace-service)
-      DEPLOYMENT='marketplace-service'
-      CONTAINER='marketplace-service'
-      APPROVED_DIGEST="${STAGING_APPROVED_MARKETPLACE_DIGEST:-}"
+    social-graph-service)
+      DEPLOYMENT='social-graph-service'
+      CONTAINER='social-graph-service'
+      ECR_REPOSITORY='tutornet/aws-demo/social-graph'
+      APPROVED_DIGEST="${STAGING_APPROVED_SOCIAL_GRAPH_DIGEST:-}"
       ;;
     *) fail 'service is outside the fixed staging allowlist' ;;
   esac
 
-  IMAGE_REF="${REGISTRY}/${STAGING_SERVICE}@${STAGING_IMAGE_DIGEST:-}"
+  IMAGE_REF="${ECR_REGISTRY}/${ECR_REPOSITORY}@${STAGING_IMAGE_DIGEST:-}"
 }
 
 validate_inputs() {
@@ -54,6 +52,8 @@ validate_inputs() {
   [[ "${STAGING_AWS_ROLE_ARN:-}" =~ ^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$ ]] || fail 'STAGING_AWS_ROLE_ARN is missing or malformed'
   [[ "${STAGING_AWS_REGION:-}" =~ ^[a-z]{2}(-gov)?-[a-z]+-[0-9]+$ ]] || fail 'STAGING_AWS_REGION is missing or malformed'
   [[ "${STAGING_AWS_ACCOUNT_ID:-}" =~ ^[0-9]{12}$ ]] || fail 'STAGING_AWS_ACCOUNT_ID must be a 12-digit account ID'
+  [[ "$STAGING_AWS_ACCOUNT_ID" == '316658061951' ]] || fail 'STAGING_AWS_ACCOUNT_ID does not match the reviewed staging ECR registry'
+  [[ "$STAGING_AWS_REGION" == 'ap-southeast-2' ]] || fail 'STAGING_AWS_REGION does not match the reviewed staging ECR registry'
   [[ "${STAGING_AWS_ROLE_ARN}" == "arn:aws:iam::${STAGING_AWS_ACCOUNT_ID}:role/"* ]] || fail 'AWS role account does not match the allowed account ID'
   [[ "${STAGING_SSM_TARGET:-}" =~ ^i-[0-9a-f]{8,17}$ ]] || fail 'STAGING_SSM_TARGET must be an EC2 instance ID'
   [[ "${STAGING_IMAGE_DIGEST:-}" =~ ^sha256:[0-9a-f]{64}$ ]] || fail 'image_digest must be a sha256 digest'
