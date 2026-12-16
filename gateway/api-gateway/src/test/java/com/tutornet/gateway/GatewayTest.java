@@ -70,6 +70,7 @@ class GatewayTest {
   static AtomicReference<String> relayedAuthorization;
   static AtomicInteger backendInvocations;
   static AtomicInteger failedPostInvocations;
+  static AtomicInteger profileAvatarInvocations;
   static HttpClient client =
       HttpClient.newBuilder()
           .version(HttpClient.Version.HTTP_1_1)
@@ -124,6 +125,12 @@ class GatewayTest {
                                     .sendString(Mono.just("{\"code\":\"UPSTREAM_504\"}")))
                         .get("/api/relay", (q, s) -> relayAndCapture(q, s))
                         .get(
+                            "/api/v1/profiles/{userId}/avatar",
+                            (q, s) -> {
+                              profileAvatarInvocations.incrementAndGet();
+                              return relayAndCapture(q, s);
+                            })
+                        .get(
                             "/api/test",
                             (q, s) -> {
                               backendInvocations.incrementAndGet();
@@ -171,6 +178,7 @@ class GatewayTest {
     relayedAuthorization = new AtomicReference<>();
     backendInvocations = new AtomicInteger();
     failedPostInvocations = new AtomicInteger();
+    profileAvatarInvocations = new AtomicInteger();
     app =
         new SpringApplicationBuilder(GatewayApplication.class)
             .profiles("local-test")
@@ -263,6 +271,19 @@ class GatewayTest {
                                     Map.entry("gateway.routes[14].relay-token", "true"),
                                     Map.entry("gateway.routes[14].limit", "10"),
                                     Map.entry("gateway.routes[14].window-ms", "1000"),
+                                    Map.entry("gateway.routes[15].id", "profile-public-avatar"),
+                                    Map.entry(
+                                        "gateway.routes[15].path",
+                                        "/api/v1/profiles/{userId}/avatar"),
+                                    Map.entry("gateway.routes[15].methods[0]", "GET"),
+                                    Map.entry(
+                                        "gateway.routes[15].target",
+                                        "http://127.0.0.1:" + backend.port()),
+                                    Map.entry("gateway.routes[15].public-route", "false"),
+                                    Map.entry("gateway.routes[15].relay-token", "true"),
+                                    Map.entry("gateway.routes[15].enabled", "true"),
+                                    Map.entry("gateway.routes[15].limit", "10"),
+                                    Map.entry("gateway.routes[15].window-ms", "1000"),
                                     Map.entry("gateway.routes[2].id", "relay"),
                                     Map.entry("gateway.routes[2].path", "/api/relay"),
                                     Map.entry("gateway.routes[2].methods[0]", "GET"),
@@ -585,6 +606,29 @@ class GatewayTest {
     var bearer = token("relay", "gateway-test");
     var r = get("/api/relay", bearer);
     assertEquals(200, r.statusCode());
+    assertEquals("Bearer " + bearer, relayedAuthorization.get());
+  }
+
+  @Test
+  void publicAvatarRequiresJwtAndRelaysItForProfileAuthorization() throws Exception {
+    var actor = "profile-avatar-owner";
+    var target =
+        UUID.nameUUIDFromBytes(actor.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    var path = "/api/v1/profiles/" + target + "/avatar";
+    relayedAuthorization.set(null);
+
+    var missing = get(path, null);
+    assertEquals(401, missing.statusCode());
+    assertEquals(0, profileAvatarInvocations.get());
+
+    var invalid = get(path, "not-a-jwt");
+    assertEquals(401, invalid.statusCode());
+    assertEquals(0, profileAvatarInvocations.get());
+
+    var bearer = token(actor, "gateway-test");
+    var authorized = get(path, bearer);
+    assertEquals(200, authorized.statusCode());
+    assertEquals(1, profileAvatarInvocations.get());
     assertEquals("Bearer " + bearer, relayedAuthorization.get());
   }
 
