@@ -109,6 +109,146 @@ class ConfigurationTest {
     }
   }
 
+  @Test
+  void c01P0ProfileAndSkillRoutesAreDisabledAndPreserveBearerOwnerPolicy() throws Exception {
+    var packaged =
+        settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
+    var manifest =
+        new Yaml()
+            .loadAll(
+                Files.readString(
+                    Path.of("../../infrastructure/kubernetes/ops2/gateway/workload.yaml")));
+    var configMap =
+        StreamSupport.stream(manifest.spliterator(), false)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(document -> "ConfigMap".equals(document.get("kind")))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    var data = (Map<?, ?>) configMap.get("data");
+    var deployed = settingsFromYaml((String) data.get("application.yaml"));
+    var profileTarget = "http://profile-service.tutornet-staging.svc.cluster.local:8080";
+    var skillTarget = "http://skill-service.tutornet-staging.svc.cluster.local:8080";
+    var policies =
+        List.of(
+            new P0RoutePolicy(
+                "profile-me",
+                "/api/v1/profiles/me",
+                List.of("GET", "PATCH"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "profile-avatar",
+                "/api/v1/profiles/me/avatar",
+                List.of("PUT", "DELETE"),
+                profileTarget,
+                null,
+                30),
+            new P0RoutePolicy(
+                "profile-public-avatar",
+                "/api/v1/profiles/{userId}/avatar",
+                List.of("GET"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "profile-tutor",
+                "/api/v1/tutors/{userId}",
+                List.of("GET"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "profile-learner",
+                "/api/v1/learners/{userId}",
+                List.of("GET"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "profile-locations",
+                "/api/v1/locations",
+                List.of("GET"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "profile-location",
+                "/api/v1/locations/{id}",
+                List.of("GET"),
+                profileTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "skill-grades-list", "/api/v1/grades", List.of("GET"), skillTarget, null, 60),
+            new P0RoutePolicy(
+                "skill-skills-list", "/api/v1/skills", List.of("GET"), skillTarget, null, 60),
+            new P0RoutePolicy(
+                "skill-relationship-list",
+                "/api/v1/skills/{skillId}/relationships",
+                List.of("GET"),
+                skillTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "skill-subjects-list", "/api/v1/subjects", List.of("GET"), skillTarget, null, 60),
+            new P0RoutePolicy(
+                "skill-tutor-teaching-pairs",
+                "/api/v1/tutors/{tutorUserId}/teaching-pairs",
+                List.of("PUT"),
+                skillTarget,
+                "TUTOR",
+                30),
+            new P0RoutePolicy(
+                "skill-tutor-capabilities-read",
+                "/api/v1/tutors/{tutorUserId}/capabilities",
+                List.of("GET"),
+                skillTarget,
+                null,
+                60),
+            new P0RoutePolicy(
+                "skill-tutor-capabilities-write",
+                "/api/v1/tutors/{tutorUserId}/capabilities",
+                List.of("PUT"),
+                skillTarget,
+                "TUTOR",
+                30),
+            new P0RoutePolicy(
+                "skill-tutor-skills",
+                "/api/v1/tutors/{tutorUserId}/skills",
+                List.of("PUT"),
+                skillTarget,
+                "TUTOR",
+                30),
+            new P0RoutePolicy(
+                "skill-tutor-capability",
+                "/api/v1/tutors/{tutorUserId}/capability",
+                List.of("GET"),
+                skillTarget,
+                null,
+                60));
+
+    for (var configuration : List.of(packaged, deployed)) {
+      for (var policy : policies) {
+        var route =
+            configuration.routes().stream()
+                .filter(candidate -> candidate.id().equals(policy.id()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Missing route " + policy.id()));
+        assertEquals(policy.path(), route.path(), policy.id());
+        assertEquals(policy.methods(), route.methods(), policy.id());
+        assertEquals(policy.target(), route.target().toString(), policy.id());
+        assertFalse(route.publicRoute(), policy.id());
+        assertTrue(route.relayToken(), policy.id());
+        assertEquals(policy.role(), route.role(), policy.id());
+        assertFalse(route.enabled(), policy.id());
+        assertEquals(policy.limit(), route.limit(), policy.id());
+        assertEquals(60000, route.windowMs(), policy.id());
+      }
+    }
+  }
+
   private static GatewaySettings settingsFromYaml(String yamlText) {
     var source = new YamlPropertiesFactoryBean();
     source.setResources(new ByteArrayResource(yamlText.getBytes(StandardCharsets.UTF_8)));
@@ -129,6 +269,9 @@ class ConfigurationTest {
       boolean publicRoute,
       boolean relayToken,
       int limit) {}
+
+  private record P0RoutePolicy(
+      String id, String path, List<String> methods, String target, String role, int limit) {}
 
   @Test
   void corsExposesPaginationHeadersToConfiguredOriginsWithoutApplicationContext() {
