@@ -235,7 +235,7 @@ class ConfigurationTest {
         assertEquals(policy.methods(), route.methods(), policy.id());
         assertEquals(policy.target(), route.target().toString(), policy.id());
         assertFalse(route.publicRoute(), policy.id());
-        assertEquals(!policy.id().equals("profile-public-avatar"), route.relayToken(), policy.id());
+        assertTrue(route.relayToken(), policy.id());
         assertEquals(policy.role(), route.role(), policy.id());
         assertFalse(route.enabled(), policy.id());
         assertFalse(
