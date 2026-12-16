@@ -5,13 +5,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -23,6 +27,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.PropertiesPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
@@ -31,6 +36,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.yaml.snakeyaml.Yaml;
 import reactor.core.publisher.Mono;
 
 class ConfigurationTest {
@@ -132,12 +138,14 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
+            .filter(route -> !route.id().startsWith("subscription-me"))
             .map(GatewaySettings.Route::id)
             .collect(java.util.stream.Collectors.toSet()));
     for (var route :
         settings.routes().stream()
             .filter(route -> !route.id().equals("profile-client-logs"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
+            .filter(route -> !route.id().startsWith("subscription-me"))
             .toList()) {
       assertEquals(expected.get(route.id()).get(0), route.path());
       assertEquals(List.of("GET"), route.methods());
@@ -191,6 +199,95 @@ class ConfigurationTest {
     assertEquals(30, route.limit());
     assertEquals(60000, route.windowMs());
     assertDoesNotThrow(() -> settings.validate(false));
+  }
+
+  @Test
+  void subscriptionRoutesAreProtectedRelayedDisabledAndUseApprovedLimits() throws Exception {
+    var environment = new StandardEnvironment();
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-routes", yaml.getObject()));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var routes =
+        settings.routes().stream()
+            .filter(route -> route.path().startsWith("/api/v1/subscriptions/me"))
+            .toList();
+
+    assertEquals(2, routes.size());
+    var byId =
+        routes.stream()
+            .collect(java.util.stream.Collectors.toMap(GatewaySettings.Route::id, route -> route));
+    var read = byId.get("subscription-me");
+    assertNotNull(read);
+    assertEquals("/api/v1/subscriptions/me", read.path());
+    assertEquals(List.of("GET"), read.methods());
+    assertEquals(
+        "http://subscription-service.tutornet-staging.svc.cluster.local:8080",
+        read.target().toString());
+    assertFalse(read.publicRoute());
+    assertTrue(read.relayToken());
+    assertFalse(read.enabled());
+    assertEquals(60, read.limit());
+    assertEquals(60000, read.windowMs());
+    assertEquals(5000, read.responseTimeoutMs());
+
+    var update = byId.get("subscription-me-plan");
+    assertNotNull(update);
+    assertEquals("/api/v1/subscriptions/me/plan", update.path());
+    assertEquals(List.of("PUT"), update.methods());
+    assertEquals(read.target(), update.target());
+    assertFalse(update.publicRoute());
+    assertTrue(update.relayToken());
+    assertFalse(update.enabled());
+    assertEquals(30, update.limit());
+    assertEquals(60000, update.windowMs());
+    assertEquals(5000, update.responseTimeoutMs());
+  }
+
+  @Test
+  void preparedConfigMapKeepsSubscriptionRoutesDisabled() throws Exception {
+    var manifest =
+        new Yaml()
+            .loadAll(
+                Files.readString(
+                    Path.of("../../infrastructure/kubernetes/ops2/gateway/workload.yaml")));
+    var configMap =
+        StreamSupport.stream(manifest.spliterator(), false)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(document -> "ConfigMap".equals(document.get("kind")))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    var data = (Map<?, ?>) configMap.get("data");
+    var applicationYaml = (String) data.get("application.yaml");
+    var yaml = new YamlPropertiesFactoryBean();
+    yaml.setResources(new ByteArrayResource(applicationYaml.getBytes(StandardCharsets.UTF_8)));
+    var environment = new StandardEnvironment();
+    environment
+        .getPropertySources()
+        .addFirst(new PropertiesPropertySource("gateway-config-map", yaml.getObject()));
+    ConfigurationPropertySources.attach(environment);
+
+    var settings =
+        Binder.get(environment)
+            .bind("gateway", GatewaySettings.class)
+            .orElseThrow(AssertionError::new);
+    var routes =
+        settings.routes().stream()
+            .filter(route -> Set.of("subscription-me", "subscription-me-plan").contains(route.id()))
+            .toList();
+
+    assertEquals(2, routes.size());
+    assertTrue(routes.stream().noneMatch(GatewaySettings.Route::enabled));
+    assertTrue(routes.stream().allMatch(GatewaySettings.Route::relayToken));
+    assertTrue(routes.stream().noneMatch(GatewaySettings.Route::publicRoute));
   }
 
   @Test
