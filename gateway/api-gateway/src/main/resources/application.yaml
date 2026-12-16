@@ -50,6 +50,34 @@ logging:
     format.console: logstash
 gateway:
   routes:
+    # Keep these P0 Identity lifecycle routes disabled until Identity/JWKS and Redis readiness pass.
+    - id: identity-verification-confirm
+      path: /api/v1/auth/verification/confirm
+      methods: [POST]
+      target: http://identity-service.tutornet-staging.svc.cluster.local:8080
+      public-route: true
+      relay-token: false
+      enabled: false
+      limit: 20
+      window-ms: 60000
+    - id: identity-logout
+      path: /api/v1/auth/logout
+      methods: [POST]
+      target: http://identity-service.tutornet-staging.svc.cluster.local:8080
+      public-route: true
+      relay-token: false
+      enabled: false
+      limit: 60
+      window-ms: 60000
+    - id: identity-token-refresh
+      path: /api/v1/auth/token/refresh
+      methods: [POST]
+      target: http://identity-service.tutornet-staging.svc.cluster.local:8080
+      public-route: true
+      relay-token: false
+      enabled: false
+      limit: 60
+      window-ms: 60000
     # Keep disabled until Identity scope and Matching Service readiness are verified.
     # Timeout and quota remain proposals pending route-owner approval.
     - id: ai-assistant-tutor-recommendations
