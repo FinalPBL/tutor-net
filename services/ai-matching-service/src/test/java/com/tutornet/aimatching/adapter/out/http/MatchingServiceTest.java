@@ -49,12 +49,16 @@ class MatchingServiceTest {
     }
 
     private void configure(int modelPort, String searchOrigin) {
+        configure(modelPort, MARKETPLACE, searchOrigin);
+    }
+
+    private void configure(int modelPort, String marketplaceOrigin, String searchOrigin) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         service = new MatchingService(new HttpMatchingInputs(
                 builder.build(),
                 new com.tutornet.aimatching.infrastructure.MatchingProperties(
-                        MARKETPLACE, searchOrigin, modelPort == 0, SOCIAL_GRAPH, modelPort),
+                        marketplaceOrigin, searchOrigin, modelPort == 0, SOCIAL_GRAPH, modelPort),
                 new SocialGraphFollowingAdapter(
                         builder.build(),
                         new com.tutornet.aimatching.infrastructure.MatchingProperties(
@@ -185,6 +189,24 @@ class MatchingServiceTest {
     void completeEmptySearchPageReturnsNoMatches() {
         expectSearchPage(searchPage());
         assertThat(tutorIds(service.recommend(OPPORTUNITY, 10))).isEmpty();
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "http://user@marketplace.test",
+                "http://marketplace.test/prefix",
+                "http://marketplace.test?existing=value",
+                "http://marketplace.test#fragment"
+            })
+    void rejectsNonOriginMarketplaceConfigurationBeforeSendingBearer(String marketplaceOrigin) {
+        configure(0, marketplaceOrigin, SEARCH);
+
+        assertThatThrownBy(() -> service.recommend(OPPORTUNITY, 10))
+                .isInstanceOf(MatchingDependencyUnavailableException.class)
+                .hasMessage("marketplace dependency is not configured")
+                .hasNoCause();
         server.verify();
     }
 

@@ -7,6 +7,7 @@ import com.tutornet.aimatching.application.port.out.FollowingLookup;
 import com.tutornet.aimatching.application.port.out.MatchingInputs;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.io.IOException;
+import java.net.URI;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,11 +52,11 @@ public class HttpMatchingInputs implements MatchingInputs {
     @Override
     public JsonNode opportunity(UUID opportunityId) {
         String bearer = bearerToken();
-        requireConfigured(properties.marketplaceBaseUrl(), "marketplace");
+        URI origin = MatchingDependencyOrigin.parse(properties.marketplaceBaseUrl(), "marketplace");
         JsonNode opportunity;
         try {
             opportunity = client.get()
-                    .uri(properties.marketplaceBaseUrl() + "/api/v1/opportunities/{id}", opportunityId)
+                    .uri(origin.resolve("/api/v1/opportunities/" + opportunityId))
                     .header(HttpHeaders.AUTHORIZATION, bearer)
                     .exchange((request, response) -> boundedJson(response, MAX_OPPORTUNITY_RESPONSE_BYTES));
             if (opportunity == null
@@ -219,10 +220,6 @@ public class HttpMatchingInputs implements MatchingInputs {
         return authentication.getAuthorities().stream()
                 .anyMatch(authority ->
                         "ROLE_LEARNER".equals(authority.getAuthority()) || "LEARNER".equals(authority.getAuthority()));
-    }
-
-    private static void requireConfigured(String value, String dependency) {
-        if (value == null || value.isBlank()) throw new MatchingDependencyUnavailableException(dependency);
     }
 
     private static String text(JsonNode node, String field) {
