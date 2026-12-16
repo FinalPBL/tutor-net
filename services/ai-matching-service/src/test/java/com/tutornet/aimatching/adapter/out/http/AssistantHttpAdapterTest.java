@@ -556,12 +556,10 @@ class AssistantHttpAdapterTest {
                 + opportunityJson(
                         UUID.fromString("00000000-0000-0000-0000-000000000011"), OTHER_LEARNER, "OPEN", "ONLINE")
                 + ","
-                + opportunityJson(
-                                UUID.fromString("00000000-0000-0000-0000-000000000012"), LEARNER, "OPEN", "ONLINE")
+                + opportunityJson(UUID.fromString("00000000-0000-0000-0000-000000000012"), LEARNER, "OPEN", "ONLINE")
                         .replace(SUBJECT_ID, "invalid-subject")
                 + ","
-                + opportunityJson(
-                                UUID.fromString("00000000-0000-0000-0000-000000000013"), LEARNER, "OPEN", "ONLINE")
+                + opportunityJson(UUID.fromString("00000000-0000-0000-0000-000000000013"), LEARNER, "OPEN", "ONLINE")
                         .replace(GRADE_ID, "invalid-grade")
                 + "]";
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/mine"))
