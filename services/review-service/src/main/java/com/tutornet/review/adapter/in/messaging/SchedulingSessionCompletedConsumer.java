@@ -24,36 +24,49 @@ public class SchedulingSessionCompletedConsumer {
     private final CompletedSessionProjection projection;
     private final InboxService inbox;
 
-    public SchedulingSessionCompletedConsumer(ObjectMapper json, CompletedSessionProjection projection,
-            InboxService inbox) {
+    public SchedulingSessionCompletedConsumer(
+            ObjectMapper json, CompletedSessionProjection projection, InboxService inbox) {
         this.json = json;
         this.projection = projection;
         this.inbox = inbox;
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Envelope(UUID eventId, String eventType, Integer eventVersion, String occurredAt,
-            String producer, Map<String, Object> payload) {}
+    record Envelope(
+            UUID eventId,
+            String eventType,
+            Integer eventVersion,
+            String occurredAt,
+            String producer,
+            Map<String, Object> payload) {}
 
-    @KafkaListener(topics = "${review.scheduling-topic:scheduling.events.v1}",
+    @KafkaListener(
+            topics = "${review.scheduling-topic:scheduling.events.v1}",
             groupId = "${review.consumer-group:review-service}")
     public void consume(ConsumerRecord<String, String> record) {
         try {
             Envelope event = json.readValue(record.value(), Envelope.class);
             validate(event);
-            inbox.executeOnce(CONSUMER, event.eventId(), () -> projection.recordCompletedSession(
-                    uuid(event.payload(), "sessionId"), uuid(event.payload(), "relationshipId"),
-                    uuid(event.payload(), "learnerUserId"), uuid(event.payload(), "tutorUserId"),
-                    Instant.parse(event.occurredAt()), event.eventVersion()));
+            inbox.executeOnce(
+                    CONSUMER,
+                    event.eventId(),
+                    () -> projection.recordCompletedSession(
+                            uuid(event.payload(), "sessionId"), uuid(event.payload(), "relationshipId"),
+                            uuid(event.payload(), "learnerUserId"), uuid(event.payload(), "tutorUserId"),
+                            Instant.parse(event.occurredAt()), event.eventVersion()));
         } catch (Exception e) {
             throw new IllegalArgumentException("Invalid scheduling session completion event", e);
         }
     }
 
     private static void validate(Envelope e) {
-        if (e == null || e.eventId() == null || !"scheduling.session.completed.v1".equals(e.eventType())
-                || e.eventVersion() == null || e.eventVersion() != 1
-                || !"scheduling-service".equals(e.producer()) || e.payload() == null
+        if (e == null
+                || e.eventId() == null
+                || !"scheduling.session.completed.v1".equals(e.eventType())
+                || e.eventVersion() == null
+                || e.eventVersion() != 1
+                || !"scheduling-service".equals(e.producer())
+                || e.payload() == null
                 || !"COMPLETED".equals(e.payload().get("status"))) {
             throw new IllegalArgumentException("Unsupported scheduling event");
         }

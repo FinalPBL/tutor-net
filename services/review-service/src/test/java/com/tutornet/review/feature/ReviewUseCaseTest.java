@@ -118,8 +118,16 @@ class ReviewUseCaseTest {
     @Test
     void secondReviewPageKeepsRequestedOffsetAndDetectsContinuation() {
         var ordered = java.util.stream.IntStream.range(0, 5)
-                .mapToObj(i -> new Review(UUID.randomUUID(), UUID.randomUUID(), learner, tutor, 5 - i, null,
-                        Review.Status.VISIBLE, now.minusSeconds(i), now.minusSeconds(i)))
+                .mapToObj(i -> new Review(
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        learner,
+                        tutor,
+                        5 - i,
+                        null,
+                        Review.Status.VISIBLE,
+                        now.minusSeconds(i),
+                        now.minusSeconds(i)))
                 .toList();
         when(store.listPage(tutor, 1, 2)).thenReturn(ordered.subList(2, 5));
 

@@ -24,24 +24,32 @@ class SchedulingSessionCompletedConsumerTest {
 
     @Test
     void consumerStaysInactiveWhenInboxCapabilityIsDisabled() {
-        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=false").run(context ->
-                assertThat(context).doesNotHaveBean(SchedulingSessionCompletedConsumer.class));
+        contextRunner
+                .withPropertyValues("platform.messaging.inbox.enabled=false")
+                .run(context -> assertThat(context).doesNotHaveBean(SchedulingSessionCompletedConsumer.class));
     }
 
     @Test
     void consumerActivatesOnlyWhenInboxCapabilityIsEnabled() {
-        contextRunner.withPropertyValues("platform.messaging.inbox.enabled=true").run(context ->
-                assertThat(context).hasSingleBean(SchedulingSessionCompletedConsumer.class));
+        contextRunner
+                .withPropertyValues("platform.messaging.inbox.enabled=true")
+                .run(context -> assertThat(context).hasSingleBean(SchedulingSessionCompletedConsumer.class));
     }
 
     @Test
     void acceptsContractEnvelopeAndDelegatesThroughInbox() {
         InboxService inbox = mock(InboxService.class);
         CompletedSessionProjection projection = mock(CompletedSessionProjection.class);
-        doAnswer(invocation -> { ((Runnable) invocation.getArgument(2)).run(); return true; })
-                .when(inbox).executeOnce(any(), any(), any());
+        doAnswer(invocation -> {
+                    ((Runnable) invocation.getArgument(2)).run();
+                    return true;
+                })
+                .when(inbox)
+                .executeOnce(any(), any(), any());
         var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), projection, inbox);
-        UUID session = UUID.randomUUID(), relationship = UUID.randomUUID(), learner = UUID.randomUUID(),
+        UUID session = UUID.randomUUID(),
+                relationship = UUID.randomUUID(),
+                learner = UUID.randomUUID(),
                 tutor = UUID.randomUUID();
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":1,"
@@ -51,14 +59,16 @@ class SchedulingSessionCompletedConsumerTest {
                 + "\",\"learnerUserId\":\"" + learner + "\",\"tutorUserId\":\"" + tutor
                 + "\",\"status\":\"COMPLETED\",\"startsAt\":\"2026-12-03T00:00:00Z\",\"endsAt\":\"2026-12-03T01:00:00Z\"}}";
         consumer.consume(new ConsumerRecord<>("scheduling.events.v1", 0, 0L, session.toString(), json));
-        verify(projection).recordCompletedSession(session, relationship, learner, tutor,
-                java.time.Instant.parse("2026-12-04T00:00:00Z"), 1);
+        verify(projection)
+                .recordCompletedSession(
+                        session, relationship, learner, tutor, java.time.Instant.parse("2026-12-04T00:00:00Z"), 1);
     }
 
     @Test
     void rejectsWrongProducerOrVersionBeforeProjection() {
         InboxService inbox = mock(InboxService.class);
-        var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), mock(CompletedSessionProjection.class), inbox);
+        var consumer = new SchedulingSessionCompletedConsumer(
+                new ObjectMapper(), mock(CompletedSessionProjection.class), inbox);
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":2,"
                 + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"wrong-service\",\"payload\":{}}";
@@ -72,7 +82,10 @@ class SchedulingSessionCompletedConsumerTest {
         InboxService inbox = mock(InboxService.class);
         CompletedSessionProjection projection = mock(CompletedSessionProjection.class);
         var consumer = new SchedulingSessionCompletedConsumer(new ObjectMapper(), projection, inbox);
-        UUID session = UUID.randomUUID(), relationship = UUID.randomUUID(), learner = UUID.randomUUID(), tutor = UUID.randomUUID();
+        UUID session = UUID.randomUUID(),
+                relationship = UUID.randomUUID(),
+                learner = UUID.randomUUID(),
+                tutor = UUID.randomUUID();
         String json = "{\"eventId\":\"" + UUID.randomUUID()
                 + "\",\"eventType\":\"scheduling.session.completed.v1\",\"eventVersion\":1,"
                 + "\"occurredAt\":\"2026-12-04T00:00:00Z\",\"producer\":\"scheduling-service\",\"payload\":{"
@@ -80,8 +93,8 @@ class SchedulingSessionCompletedConsumerTest {
                 + "\",\"learnerUserId\":\"" + learner + "\",\"tutorUserId\":\"" + tutor
                 + "\",\"status\":\"CONFIRMED\"}}";
 
-        assertThatThrownBy(() -> consumer.consume(new ConsumerRecord<>(
-                        "scheduling.events.v1", 0, 0L, session.toString(), json)))
+        assertThatThrownBy(() ->
+                        consumer.consume(new ConsumerRecord<>("scheduling.events.v1", 0, 0L, session.toString(), json)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Invalid scheduling session completion event");
         verifyNoInteractions(inbox, projection);

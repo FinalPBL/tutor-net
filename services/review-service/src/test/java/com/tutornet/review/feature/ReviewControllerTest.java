@@ -19,8 +19,16 @@ class ReviewControllerTest {
         ReviewOperations operations = mock(ReviewOperations.class);
         ReviewController controller = new ReviewController(operations);
         UUID tutorId = UUID.randomUUID();
-        var review = new Review(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), tutorId, 5, null,
-                Review.Status.VISIBLE, Instant.EPOCH, Instant.EPOCH);
+        var review = new Review(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                tutorId,
+                5,
+                null,
+                Review.Status.VISIBLE,
+                Instant.EPOCH,
+                Instant.EPOCH);
         when(operations.listPage(tutorId, 1, 2)).thenReturn(new ReviewPage(List.of(review), 1, 2, true));
 
         var response = controller.list(tutorId, 1, 2);
