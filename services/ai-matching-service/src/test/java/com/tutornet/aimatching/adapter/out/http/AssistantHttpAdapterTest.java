@@ -42,8 +42,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.json.JsonCompareMode;
+import org.springframework.test.web.client.ExpectedCount;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -594,15 +594,17 @@ class AssistantHttpAdapterTest {
                 });
 
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
-                .andRespond(withSuccess(
-                        opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "BOTH"), MediaType.APPLICATION_JSON));
-        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID
-                        + "&gradeId=" + GRADE_ID + "&size=100&sort=id&mode=OFFLINE"))
+                .andRespond(
+                        withSuccess(opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "BOTH"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
+                        + GRADE_ID + "&size=100&sort=id&mode=OFFLINE"))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
                 .andRespond(withSuccess(
                         searchPage(
-                                tutor(TUTOR_A, "OFFLINE", GRADE_ID).replace("\"modes\"", "\"bio\":\"General\",\"modes\""),
-                                tutor(TUTOR_B, "OFFLINE", GRADE_ID).replace("\"modes\"", "\"bio\":\"Algebra\",\"modes\""),
+                                tutor(TUTOR_A, "OFFLINE", GRADE_ID)
+                                        .replace("\"modes\"", "\"bio\":\"General\",\"modes\""),
+                                tutor(TUTOR_B, "OFFLINE", GRADE_ID)
+                                        .replace("\"modes\"", "\"bio\":\"Algebra\",\"modes\""),
                                 tutor("10000000-0000-0000-0000-000000000003", "ONLINE", GRADE_ID)
                                         .replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\"")),
                         MediaType.APPLICATION_JSON));
@@ -611,10 +613,11 @@ class AssistantHttpAdapterTest {
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
                 .andExpect(headerDoesNotExist(HttpHeaders.COOKIE))
-                .andExpect(content().json(
-                        "{\"query\":\"Math Help\",\"subject\":\"" + SUBJECT_ID + "\",\"grade\":\"" + GRADE_ID
-                                + "\",\"deliveryMode\":\"OFFLINE\",\"passages\":[\"General\",\"Algebra\"]}",
-                        JsonCompareMode.STRICT))
+                .andExpect(content()
+                        .json(
+                                "{\"query\":\"Math Help\",\"subject\":\"" + SUBJECT_ID + "\",\"grade\":\"" + GRADE_ID
+                                        + "\",\"deliveryMode\":\"OFFLINE\",\"passages\":[\"General\",\"Algebra\"]}",
+                                JsonCompareMode.STRICT))
                 .andRespond(withSuccess(
                         "{\"revision\":\"" + E5_REVISION + "\",\"groups\":" + groups + "}",
                         MediaType.APPLICATION_JSON));

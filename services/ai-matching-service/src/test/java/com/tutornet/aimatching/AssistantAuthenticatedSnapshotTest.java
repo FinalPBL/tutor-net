@@ -80,8 +80,8 @@ class AssistantAuthenticatedSnapshotTest {
             try (exchange) {
                 parserRequest.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 parserAuthorization.set(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION));
-                byte[] response = "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}"
-                        .getBytes(StandardCharsets.UTF_8);
+                byte[] response =
+                        "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
                 exchange.sendResponseHeaders(200, response.length);
                 exchange.getResponseBody().write(response);
@@ -89,8 +89,8 @@ class AssistantAuthenticatedSnapshotTest {
         });
         parserServer.start();
         try {
-            var properties =
-                    new AssistantProperties(AUDIENCE, true, false, parserServer.getAddress().getPort());
+            var properties = new AssistantProperties(
+                    AUDIENCE, true, false, parserServer.getAddress().getPort());
             assertScopedSnapshot(
                     properties,
                     new LocalQwenQuestionConstraintParser(properties),
@@ -140,7 +140,9 @@ class AssistantAuthenticatedSnapshotTest {
                 .claim("roles", List.of("LEARNER"));
         var oldToken = new JwtAuthenticationToken(claims.build(), List.of(new SimpleGrantedAuthority("ROLE_LEARNER")));
         SecurityContextHolder.getContext().setAuthentication(oldToken);
-        assertThat(controller.recommend(ownedQuestionRequest(questionFields), oldToken).getStatusCode())
+        assertThat(controller
+                        .recommend(ownedQuestionRequest(questionFields), oldToken)
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         server.verify();
 
@@ -171,8 +173,8 @@ class AssistantAuthenticatedSnapshotTest {
 
     private static MockHttpServletRequest ownedQuestionRequest(String questionFields) {
         var request = new MockHttpServletRequest("POST", "/api/v1/ai/assistant/tutor-recommendations");
-        String body = "{\"mode\":\"QUESTION\",\"selectedOpportunityId\":\"" + OPPORTUNITY
-                + "\"," + questionFields + "}";
+        String body =
+                "{\"mode\":\"QUESTION\",\"selectedOpportunityId\":\"" + OPPORTUNITY + "\"," + questionFields + "}";
         request.setContent(body.getBytes(StandardCharsets.UTF_8));
         return request;
     }

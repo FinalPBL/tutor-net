@@ -47,8 +47,14 @@ public interface AssistantMatchingInputs {
             boolean hasFeeAmount,
             String title) {
         public OpportunitySnapshot(
-                UUID id, String learnerUserId, String status, String subjectId, String gradeId,
-                String teachingMode, boolean hasTimePreferences, boolean hasFeeAmount) {
+                UUID id,
+                String learnerUserId,
+                String status,
+                String subjectId,
+                String gradeId,
+                String teachingMode,
+                boolean hasTimePreferences,
+                boolean hasFeeAmount) {
             this(id, learnerUserId, status, subjectId, gradeId, teachingMode, hasTimePreferences, hasFeeAmount, "");
         }
 

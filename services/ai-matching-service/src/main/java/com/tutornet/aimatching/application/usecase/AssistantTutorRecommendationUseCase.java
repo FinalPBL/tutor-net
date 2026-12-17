@@ -176,7 +176,8 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
                 effectiveCriteria,
                 request.limit(),
                 unavailableReasons,
-                "marketplace,search", opportunity.title());
+                "marketplace,search",
+                opportunity.title());
     }
 
     private AssistantTutorResult recommendForCriteria(AssistantTutorRequest.CriteriaRequest request) {
@@ -350,7 +351,11 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
             }
         }
         List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
-                criteria, eligible, following, modelOrder.map(ModelOrder::positions).orElseGet(Map::of), limit);
+                criteria,
+                eligible,
+                following,
+                modelOrder.map(ModelOrder::positions).orElseGet(Map::of),
+                limit);
         Map<String, String> revisions = modelOrder
                 .map(order -> Map.of("observedSources", observedSources, "e5Revision", order.revision()))
                 .orElseGet(() -> Map.of("observedSources", observedSources));

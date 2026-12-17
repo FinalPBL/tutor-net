@@ -62,13 +62,15 @@ class LocalQwenQuestionConstraintParserTest {
                         List.copyOf(headers.getOrDefault("Transfer-Encoding", List.of())),
                         length);
                 observed.set(framing);
-                if (length == 0 || length > 6_100 || !framing.transferEncodings().isEmpty()
+                if (length == 0
+                        || length > 6_100
+                        || !framing.transferEncodings().isEmpty()
                         || !framing.contentLengths().equals(List.of(Integer.toString(length)))) {
                     exchange.sendResponseHeaders(400, -1);
                     return;
                 }
-                byte[] response = "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}"
-                        .getBytes(StandardCharsets.UTF_8);
+                byte[] response =
+                        "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}".getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
                 exchange.sendResponseHeaders(200, response.length);
                 exchange.getResponseBody().write(response);
@@ -81,7 +83,9 @@ class LocalQwenQuestionConstraintParserTest {
             var result = parser.parse("ưu tiên trực tiếp", CRITERIA, false);
             var framing = observed.get();
             assertThat(framing).as("request reached the loopback parser").isNotNull();
-            assertThat(framing.transferEncodings()).as("wire framing %s", framing).isEmpty();
+            assertThat(framing.transferEncodings())
+                    .as("wire framing %s", framing)
+                    .isEmpty();
             assertThat(framing.contentLengths()).containsExactly(Integer.toString(framing.bodyBytes()));
             assertThat(result.status()).isEqualTo(Status.PARSED);
             assertThat(result.requestedDeliveryMode()).contains("OFFLINE");
