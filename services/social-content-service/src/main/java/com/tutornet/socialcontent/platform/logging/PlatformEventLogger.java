@@ -3,6 +3,7 @@ package com.tutornet.socialcontent.platform.logging;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.stereotype.Component;
 
@@ -22,7 +23,6 @@ public class PlatformEventLogger {
         builder.addKeyValue("source", event.source())
                 .addKeyValue("eventType", event.eventType())
                 .addKeyValue("action", event.action())
-                .addKeyValue("requestId", event.requestId())
                 .addKeyValue("correlationId", event.correlationId())
                 .addKeyValue("traceId", event.traceId())
                 .addKeyValue("spanId", event.spanId())
@@ -34,6 +34,7 @@ public class PlatformEventLogger {
                 .addKeyValue("exceptionType", event.exceptionType());
         Map<String, Object> metadata = event.metadata();
         if (metadata != null) metadata.forEach(builder::addKeyValue);
+        if (MDC.get("requestId") == null) builder.addKeyValue("requestId", event.requestId());
         builder.log(event.message());
     }
 }
