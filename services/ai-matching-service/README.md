@@ -96,6 +96,12 @@ require normal login or refresh.
 - **Shared eligibility & ranking:** both `MatchingService` and
   `AssistantTutorRecommendationUseCase` delegate hard eligibility, reason construction,
   and deterministic optional following tie-break ranking to `domain.MatchingEvaluator`.
+  With the local E5 port configured, the owned-opportunity QUESTION path sends the
+  owned title, applied criteria, and only the full eligible set of public bios to
+  the existing loopback LangGraph ranker. It reports the verified revision on
+  success and `E5_RANKING_UNAVAILABLE` with deterministic ordering when ranking
+  cannot cover the full set. CRITERIA mode keeps its deterministic ordering.
+  Explanations remain the Java eligibility reasons derived from Search evidence.
 - **Parser default off & narrowing only:** `matching.assistant.question-parser-enabled`
   and `matching.assistant.external-parser-egress-approved` default to `false`. Free-text
   questions are never silently ignored; disabled/unsupported/loosening/incompatible

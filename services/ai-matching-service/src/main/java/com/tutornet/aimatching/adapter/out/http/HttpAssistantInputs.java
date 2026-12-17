@@ -7,6 +7,7 @@ import com.tutornet.aimatching.application.MatchingDependencyUnavailableExceptio
 import com.tutornet.aimatching.application.port.in.AssistantOpportunityChoice;
 import com.tutornet.aimatching.application.port.out.AssistantMatchingInputs;
 import com.tutornet.aimatching.application.port.out.FollowingLookup;
+import com.tutornet.aimatching.application.port.out.MatchingInputs.ModelOrder;
 import com.tutornet.aimatching.domain.DeliveryMode;
 import com.tutornet.aimatching.domain.MatchingCandidate;
 import com.tutornet.aimatching.domain.MatchingCriteria;
@@ -17,7 +18,9 @@ import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -124,7 +127,8 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                     text(root, "gradeId"),
                     text(root, "teachingMode"),
                     hasTimePreferences,
-                    hasFeeAmount);
+                    hasFeeAmount,
+                    root.path("title").isTextual() ? root.path("title").asText() : "");
         } catch (AssistantAuthenticationRequiredException
                 | AssistantAccessDeniedException
                 | AssistantOpportunityConflictException
@@ -215,7 +219,36 @@ public class HttpAssistantInputs implements AssistantMatchingInputs {
                 criteria.gradeId(),
                 criteria.deliveryMode().name());
         JsonNode items = SearchCandidatePage.fetch(client, firstPage, session.bearerHeader());
-        return new SearchTutorPage(toCandidates(items), false);
+        List<MatchingCandidate> candidates = toCandidates(items);
+        if (!modelRankingEnabled()) {
+            return new SearchTutorPage(candidates, false);
+        }
+        Map<String, String> bios = new HashMap<>();
+        for (JsonNode item : items) {
+            JsonNode bio = item.path("profile").path("bio");
+            if (bio.isTextual()) {
+                bios.put(item.path("id").asText(), bio.asText().strip());
+            }
+        }
+        return new SearchTutorPage(candidates, false, bios);
+    }
+
+    @Override
+    public boolean modelRankingEnabled() {
+        return matchingProperties.localE5Port() != 0;
+    }
+
+    @Override
+    public Optional<ModelOrder> rankEligibleBios(
+            String opportunityTitle, MatchingCriteria criteria, Map<String, String> eligibleBios) {
+        return HttpMatchingInputs.rankEligibleBios(
+                client,
+                matchingProperties.localE5Port(),
+                opportunityTitle,
+                criteria.subjectId(),
+                criteria.gradeId(),
+                criteria.deliveryMode().name(),
+                eligibleBios);
     }
 
     @Override

@@ -2,7 +2,9 @@ package com.tutornet.aimatching.adapter.out.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -24,6 +26,7 @@ import com.tutornet.aimatching.domain.EligibleMatch;
 import com.tutornet.aimatching.infrastructure.AssistantProperties;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +43,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.client.ExpectedCount;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -56,6 +60,7 @@ class AssistantHttpAdapterTest {
     private static final String GRADE_ID = "00000000-0000-4000-8000-000000000011";
     private static final String TUTOR_A = "10000000-0000-0000-0000-000000000001";
     private static final String TUTOR_B = "10000000-0000-0000-0000-000000000002";
+    private static final String E5_REVISION = "fd1525a9fd15316a2d503bf26ab031a61d056e98";
 
     private MockRestServiceServer server;
     private AssistantTutorRecommendationUseCase useCase;
@@ -572,6 +577,66 @@ class AssistantHttpAdapterTest {
         assertThat(choices).hasSize(1);
         assertThat(choices.get(0).opportunityId()).isEqualTo(OPPORTUNITY);
         assertThat(choices.get(0).teachingMode()).isEqualTo(DeliveryMode.BOTH);
+        server.verify();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void narrowedQuestionRanksOnlyEligibleCandidatesAndFallsBackOnIncompleteOrder(boolean exactCoverage) {
+        useCase = buildUseCase(
+                new MatchingProperties(MARKETPLACE, SEARCH, false, "", 49174),
+                new AssistantProperties(AUDIENCE, true, false),
+                (question, criteria, consent) -> {
+                    assertThat(question).isEqualTo("prefer offline");
+                    assertThat(criteria.deliveryMode()).isEqualTo(DeliveryMode.BOTH);
+                    return QuestionConstraintParser.ParsedQuestionConstraints.parsed(
+                            Optional.empty(), Optional.empty(), Optional.of("OFFLINE"), List.of(), false);
+                });
+
+        server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
+                .andRespond(withSuccess(
+                        opportunityJson(OPPORTUNITY, LEARNER, "OPEN", "BOTH"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID
+                        + "&gradeId=" + GRADE_ID + "&size=100&sort=id&mode=OFFLINE"))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
+                .andRespond(withSuccess(
+                        searchPage(
+                                tutor(TUTOR_A, "OFFLINE", GRADE_ID).replace("\"modes\"", "\"bio\":\"General\",\"modes\""),
+                                tutor(TUTOR_B, "OFFLINE", GRADE_ID).replace("\"modes\"", "\"bio\":\"Algebra\",\"modes\""),
+                                tutor("10000000-0000-0000-0000-000000000003", "ONLINE", GRADE_ID)
+                                        .replace("\"modes\"", "\"bio\":\"Ineligible\",\"modes\"")),
+                        MediaType.APPLICATION_JSON));
+        String groups = exactCoverage ? "[[1],[0]]" : "[[1]]";
+        server.expect(requestTo("http://127.0.0.1:49174/rank"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(headerDoesNotExist(HttpHeaders.AUTHORIZATION))
+                .andExpect(headerDoesNotExist(HttpHeaders.COOKIE))
+                .andExpect(content().json(
+                        "{\"query\":\"Math Help\",\"subject\":\"" + SUBJECT_ID + "\",\"grade\":\"" + GRADE_ID
+                                + "\",\"deliveryMode\":\"OFFLINE\",\"passages\":[\"General\",\"Algebra\"]}",
+                        JsonCompareMode.STRICT))
+                .andRespond(withSuccess(
+                        "{\"revision\":\"" + E5_REVISION + "\",\"groups\":" + groups + "}",
+                        MediaType.APPLICATION_JSON));
+
+        var result = useCase.recommend(
+                new AssistantTutorRequest.QuestionRequest(OPPORTUNITY, "prefer offline", false, false, 10));
+
+        assertThat(result.outcome()).isEqualTo(AssistantOutcome.MATCHES);
+        assertThat(result.complete()).isTrue();
+        assertThat(result.items())
+                .extracting(EligibleMatch::tutorId)
+                .containsExactlyElementsOf(exactCoverage ? List.of(TUTOR_B, TUTOR_A) : List.of(TUTOR_A, TUTOR_B));
+        assertThat(result.items()).allSatisfy(match -> assertThat(match.reasons())
+                .extracting(com.tutornet.aimatching.domain.MatchingReason::code)
+                .containsExactly("PUBLIC_PROFILE", "SUBJECT_GRADE", "DELIVERY_MODE"));
+        if (exactCoverage) {
+            assertThat(result.sourceRevisions()).containsEntry("e5Revision", E5_REVISION);
+            assertThat(result.unavailableReasons()).doesNotContain("E5_RANKING_UNAVAILABLE");
+        } else {
+            assertThat(result.sourceRevisions()).doesNotContainKey("e5Revision");
+            assertThat(result.unavailableReasons()).contains("E5_RANKING_UNAVAILABLE");
+        }
         server.verify();
     }
 

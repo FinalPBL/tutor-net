@@ -6,10 +6,16 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.sun.net.httpserver.HttpServer;
 import com.tutornet.aimatching.application.port.out.QuestionConstraintParser.Status;
 import com.tutornet.aimatching.domain.DeliveryMode;
 import com.tutornet.aimatching.domain.MatchingCriteria;
 import com.tutornet.aimatching.infrastructure.AssistantProperties;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -42,6 +48,49 @@ class LocalQwenQuestionConstraintParserTest {
         assertThat(parsed.requiresExternalProvider()).isFalse();
         server.verify();
     }
+
+    @Test
+    void sendsFixedLengthQuestionToLoopbackParser() throws IOException {
+        var observed = new AtomicReference<Framing>();
+        var worker = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        worker.createContext("/parse", exchange -> {
+            try (exchange) {
+                var headers = exchange.getRequestHeaders();
+                int length = exchange.getRequestBody().readNBytes(6_101).length;
+                var framing = new Framing(
+                        List.copyOf(headers.getOrDefault("Content-Length", List.of())),
+                        List.copyOf(headers.getOrDefault("Transfer-Encoding", List.of())),
+                        length);
+                observed.set(framing);
+                if (length == 0 || length > 6_100 || !framing.transferEncodings().isEmpty()
+                        || !framing.contentLengths().equals(List.of(Integer.toString(length)))) {
+                    exchange.sendResponseHeaders(400, -1);
+                    return;
+                }
+                byte[] response = "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}"
+                        .getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        worker.start();
+        try {
+            var parser = new LocalQwenQuestionConstraintParser(
+                    new AssistantProperties("", true, false, worker.getAddress().getPort()));
+            var result = parser.parse("ưu tiên trực tiếp", CRITERIA, false);
+            var framing = observed.get();
+            assertThat(framing).as("request reached the loopback parser").isNotNull();
+            assertThat(framing.transferEncodings()).as("wire framing %s", framing).isEmpty();
+            assertThat(framing.contentLengths()).containsExactly(Integer.toString(framing.bodyBytes()));
+            assertThat(result.status()).isEqualTo(Status.PARSED);
+            assertThat(result.requestedDeliveryMode()).contains("OFFLINE");
+        } finally {
+            worker.stop(0);
+        }
+    }
+
+    private record Framing(List<String> contentLengths, List<String> transferEncodings, int bodyBytes) {}
 
     @Test
     void disabledParserNeverInvokesConfiguredWorker() {

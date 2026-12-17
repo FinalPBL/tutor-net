@@ -60,10 +60,12 @@ public class LocalQwenQuestionConstraintParser implements QuestionConstraintPars
         if (!slot.tryAcquire()) return unavailable();
         DeliveryMode opportunityMode = opportunityCriteria.deliveryMode();
         try {
+            byte[] payload = JSON.writeValueAsBytes(Map.of("question", question, "opportunityMode", opportunityMode.name()));
             return client.post()
                     .uri("http://127.0.0.1:" + properties.localQwenPort() + "/parse")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("question", question, "opportunityMode", opportunityMode.name()))
+                    .contentLength(payload.length)
+                    .body(payload)
                     .exchange((request, response) -> {
                         if (response.getStatusCode().value() == 422) {
                             return ParsedQuestionConstraints.unsupported(List.of("UNSUPPORTED_QUESTION_CONSTRAINTS"));

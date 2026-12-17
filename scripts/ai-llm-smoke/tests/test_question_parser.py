@@ -1,6 +1,8 @@
+import json
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -30,6 +32,32 @@ class QuestionParserTest(unittest.TestCase):
             canonical_mode,
         )
         self.assertEqual(response, "ONLINE")
+
+    def test_generation_schema_pins_evidence_to_the_matched_source_phrase(self):
+        phrase, evidence, opportunity_mode = parser.parse_request(
+            b'{"question":"prefer offline","opportunityMode":"BOTH"}'
+        )
+        self.assertEqual(evidence, "offline")
+        self.assertIn(evidence, phrase)
+        canonical = {
+            "deliveryMode": "OFFLINE", "evidence": evidence, "opportunityMode": opportunity_mode,
+            "opportunityEvidence": parser.OPPORTUNITY_EVIDENCE,
+        }
+        with patch.object(parser.runtime, "run_bounded_process", return_value={
+            "failureCode": None, "stdout": json.dumps(canonical).encode(),
+        }) as invoke:
+            self.assertEqual(
+                parser.ask_model(Path("llama-completion.exe"), Path("pinned.gguf"), phrase, evidence, opportunity_mode),
+                "OFFLINE",
+            )
+        command = invoke.call_args.args[0]
+        schema = json.loads(command[command.index("--json-schema") + 1])
+        for substitute in ("in person", "online", "face to face"):
+            with self.subTest(substitute=substitute), self.assertRaises(ValueError):
+                parser.validate_completion(
+                    json.dumps({**canonical, "evidence": substitute}).encode(), evidence, opportunity_mode,
+                )
+        self.assertEqual(schema["properties"]["evidence"]["enum"], [evidence])
 
     def test_unknown_and_sensitive_questions_are_rejected_before_inference(self):
         for question in (
