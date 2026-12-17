@@ -23,9 +23,29 @@ the private K3s API only on runner loopback port `16443`, forwarded through
 instance. No Kubernetes API address is made public. The staging kubeconfig must
 name `https://127.0.0.1:16443` as the selected cluster endpoint. The ECR image
 is pulled by digest using the short-lived OIDC role before any SSM session is
-opened. A failed or unhealthy
-rollout triggers a bounded `kubectl rollout undo`; run logs and rollback
-results are uploaded as a 30-day workflow artifact.
+opened.
+
+## Image update and recovery
+
+The runner reads one Deployment snapshot. It refuses paused, deleting or
+zero-replica workloads, an unchanged image, or a previous image without a
+digest in the selected ECR repository. A JSON Patch tests the Deployment UID,
+generation, replica count, container name at its index and current image
+before replacing only that image. The response must confirm the expected
+image and exactly one generation increment.
+
+The runner polls the named Deployment for up to 180 seconds per rollout.
+The controller must observe the exact generation and the total, updated,
+ready and available replica counts must all match the desired count. This
+checks Deployment state only. Pod image IDs and application health remain
+separate live verification gates.
+
+On timeout or a reported progress deadline failure, the runner attempts one
+image-only reverse patch guarded by the confirmed update response. It never
+adopts a newer generation or restores a whole revision. Drift, an unreadable
+Deployment or an ambiguous write stops automation and requires owner
+reconciliation. A rollback counts as completed only after the previous
+image passes the same checks. The original deployment job still fails.
 
 ## One-time owner configuration
 
@@ -58,7 +78,7 @@ are created by this source change.
    whose current context points only to `https://127.0.0.1:16443` and whose
    CA validates the K3s API server certificate (use `tls-server-name` if the
    server certificate identifies the private host name). Its identity must be
-   restricted by Kubernetes RBAC to `get`, `patch`, and `watch` on the three
+   restricted by Kubernetes RBAC to `get` and `patch` on the three
    named Deployments only in `tutornet-staging`, and no other namespace or
    resource. Use a short-lived client credential whose lifetime covers
    Environment approval and the rollout, and rotate this secret for each
@@ -98,6 +118,8 @@ After the source is reviewed and present on `dev`, use Actions → **AWS staging
 deployment**, select one service, and enter the already approved package digest.
 GitHub Environment approval is required before the job can read its deployment
 configuration. Evidence includes the selected source SHA, approved image,
-previous image, SSM session log, rollout result, and rollback command/status
-when rollback is needed. This workflow has not been run against AWS or a live
-cluster by adding this source.
+previous image, Deployment UID and generations, SSM session log, rollout
+result and any rollback outcome. The workflow retains these artifacts for
+30 days. An unconfirmed patch may have taken effect. Check the current state
+before any further action. This source has not been run against AWS or a
+live cluster.

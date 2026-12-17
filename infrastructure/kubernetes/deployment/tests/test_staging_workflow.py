@@ -16,7 +16,8 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         workflow = WORKFLOW.read_text(encoding="utf-8") if WORKFLOW.exists() else ""
         deploy_script = DEPLOY_SCRIPT.read_text(encoding="utf-8") if DEPLOY_SCRIPT.exists() else ""
         cls.workflow = workflow
-        cls.source = workflow + "\n" + deploy_script
+        helper = DEPLOY_SCRIPT.with_name("guarded_rollout.py").read_text(encoding="utf-8")
+        cls.source = "\n".join((workflow, deploy_script, helper))
 
     def test_dispatch_is_manual_and_environment_protected(self):
         self.assertIn("workflow_dispatch:", self.workflow)
@@ -34,9 +35,10 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
             self.assertIn(service, self.source)
         self.assertIn("case \"${STAGING_SERVICE:-}\"", self.source)
         self.assertIn("tutornet-staging", self.source)
-        self.assertIn('set image "deployment/$DEPLOYMENT"', self.source)
+        self.assertIn("from guarded_rollout import deploy", self.source)
+        self.assertIn('"$NAMESPACE" "$DEPLOYMENT" "$CONTAINER" "$IMAGE_REF"', self.source)
         self.assertIn("target deployment must have at least one desired replica", self.source)
-        for permission in ("auth can-i get", "auth can-i patch", "auth can-i watch"):
+        for permission in ("auth can-i get", "auth can-i patch"):
             self.assertIn(permission, self.source)
 
     def test_digest_approval_precedes_oidc_and_ecr_pull_precedes_ssm(self):
@@ -101,9 +103,10 @@ class StagingDeploymentWorkflowTests(unittest.TestCase):
         self.assertIn("(( tunnel_open == 1 ))", self.source)
 
     def test_rollout_and_rollback_are_bounded_and_recorded(self):
-        self.assertIn("--timeout=180s", self.source)
-        self.assertIn('rollout undo "deployment/$DEPLOYMENT"', self.source)
-        self.assertIn("rollback", self.source.lower())
+        self.assertIn("ROLLOUT_SECONDS = 180", self.source)
+        self.assertNotIn("rollout undo", self.source)
+        self.assertNotIn("set image", self.source)
+        self.assertIn("rollback_status", self.source)
         self.assertIn("actions/upload-artifact", self.source)
         self.assertIn("if: always()", self.source)
 

@@ -11,9 +11,7 @@ DEPLOYMENT=''
 CONTAINER=''
 APPROVED_DIGEST=''
 IMAGE_REF=''
-PREVIOUS_IMAGE=''
 SSM_PID=''
-DEPLOYMENT_CHANGED=0
 
 fail() {
   printf 'ERROR: %s\n' "$1" >&2
@@ -90,28 +88,6 @@ finish_deployment() {
   local status=$?
   trap - EXIT
 
-  if (( status != 0 && DEPLOYMENT_CHANGED == 1 )); then
-    printf 'rollout_status=failed; rollback_started_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$EVIDENCE_DIR/deployment.txt"
-    if timeout 30s kubectl --request-timeout=15s -n "$NAMESPACE" rollout undo "deployment/$DEPLOYMENT" > "$EVIDENCE_DIR/rollback-undo.log" 2>&1; then
-      if kubectl --request-timeout=15s -n "$NAMESPACE" rollout status "deployment/$DEPLOYMENT" --timeout=180s > "$EVIDENCE_DIR/rollback-rollout.log" 2>&1; then
-        local restored_image
-        restored_image="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$CONTAINER\")].image}" 2>> "$EVIDENCE_DIR/rollback-rollout.log" || true)"
-        printf 'rollback_image=%s\n' "$restored_image" >> "$EVIDENCE_DIR/deployment.txt"
-        if [[ "$restored_image" != "$PREVIOUS_IMAGE" ]]; then
-          printf 'rollback_status=failed_previous_image_not_restored\n' >> "$EVIDENCE_DIR/deployment.txt"
-        else
-          printf 'rollback_status=completed\n' >> "$EVIDENCE_DIR/deployment.txt"
-        fi
-      else
-        printf 'rollback_status=failed_rollout_timeout\n' >> "$EVIDENCE_DIR/deployment.txt"
-      fi
-    else
-      printf 'rollback_status=failed_undo_command\n' >> "$EVIDENCE_DIR/deployment.txt"
-    fi
-  elif (( status == 0 )); then
-    printf 'rollout_status=completed\ncompleted_utc=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$EVIDENCE_DIR/deployment.txt"
-  fi
-
   if [[ -n "$SSM_PID" ]]; then
     kill "$SSM_PID" 2>/dev/null || true
     wait "$SSM_PID" 2>/dev/null || true
@@ -124,6 +100,7 @@ finish_deployment() {
 preflight() {
   configure_service
   validate_inputs
+  command -v python3 >/dev/null || fail 'Python 3 is not installed'
   command -v kubectl >/dev/null || fail 'kubectl is not installed'
   command -v aws >/dev/null || fail 'AWS CLI is not installed'
   command -v session-manager-plugin >/dev/null || fail 'Session Manager plugin is not installed'
@@ -164,32 +141,18 @@ deploy() {
   done
   (( tunnel_open == 1 )) || fail 'SSM tunnel did not open within 60 seconds'
 
-  PREVIOUS_IMAGE="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$CONTAINER\")].image}")"
-  [[ -n "$PREVIOUS_IMAGE" ]] || fail 'deployment or expected container is missing'
-  printf 'previous_image=%s\n' "$PREVIOUS_IMAGE" >> "$EVIDENCE_DIR/deployment.txt"
-
-  local desired_replicas
-  desired_replicas="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o 'jsonpath={.spec.replicas}')"
-  [[ "$desired_replicas" =~ ^[1-9][0-9]*$ ]] || fail 'target deployment must have at least one desired replica'
-
   kubectl --request-timeout=15s auth can-i get "deployment/$DEPLOYMENT" -n "$NAMESPACE" | grep -qx yes || fail 'Kubernetes identity lacks get permission on the selected staging Deployment'
   kubectl --request-timeout=15s auth can-i patch "deployment/$DEPLOYMENT" -n "$NAMESPACE" | grep -qx yes || fail 'Kubernetes identity lacks patch permission on the selected staging Deployment'
-  kubectl --request-timeout=15s auth can-i watch "deployment/$DEPLOYMENT" -n "$NAMESPACE" | grep -qx yes || fail 'Kubernetes identity lacks watch permission on the selected staging Deployment'
 
-  DEPLOYMENT_CHANGED=1
-  kubectl --request-timeout=15s -n "$NAMESPACE" set image "deployment/$DEPLOYMENT" "$CONTAINER=$IMAGE_REF"
-  kubectl --request-timeout=15s -n "$NAMESPACE" rollout status "deployment/$DEPLOYMENT" --timeout=180s
+  PYTHONPATH="$(dirname "${BASH_SOURCE[0]}")" python3 -B - \
+    "$NAMESPACE" "$DEPLOYMENT" "$CONTAINER" "$IMAGE_REF" "$EVIDENCE_DIR/deployment.txt" <<'PY'
+import sys
+from guarded_rollout import deploy
 
-  local deployed_image available_replicas ready_replicas
-  deployed_image="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o "jsonpath={.spec.template.spec.containers[?(@.name==\"$CONTAINER\")].image}")"
-  available_replicas="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o 'jsonpath={.status.availableReplicas}')"
-  ready_replicas="$(kubectl --request-timeout=15s -n "$NAMESPACE" get deployment "$DEPLOYMENT" -o 'jsonpath={.status.readyReplicas}')"
-  [[ "$deployed_image" == "$IMAGE_REF" ]] || fail 'live Deployment image does not match the approved digest'
-  [[ "$available_replicas" == "$desired_replicas" && "$ready_replicas" == "$desired_replicas" ]] || fail 'not all desired replicas became ready and available'
-
-  printf 'deployed_image=%s\nreplicas_desired=%s\nreplicas_ready=%s\nreplicas_available=%s\n' \
-    "$deployed_image" "$desired_replicas" "$ready_replicas" "$available_replicas" >> "$EVIDENCE_DIR/deployment.txt"
-  DEPLOYMENT_CHANGED=0
+namespace, deployment, container, image, receipt = sys.argv[1:]
+with open(receipt, "a", encoding="utf-8") as evidence:
+    sys.exit(deploy(namespace, deployment, container, image, evidence))
+PY
 }
 
 case "${1:-}" in
