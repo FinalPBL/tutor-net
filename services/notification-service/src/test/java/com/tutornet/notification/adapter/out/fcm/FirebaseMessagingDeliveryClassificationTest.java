@@ -177,6 +177,41 @@ class FirebaseMessagingDeliveryClassificationTest {
     }
 
     @Test
+    void onlyFcmInvalidArgumentDetailsIdentifyAnInvalidRegistrationToken() {
+        ProblemDetail invalidToken = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        invalidToken.setProperty(
+                "error",
+                java.util.Map.of(
+                        "details",
+                        List.of(java.util.Map.of(
+                                "@type",
+                                "type.googleapis.com/google.firebase.fcm.v1.FcmError",
+                                "errorCode",
+                                "INVALID_ARGUMENT"))));
+        var stale =
+                FirebaseMessagingDelivery.classify(new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidToken));
+
+        ProblemDetail invalidPayload = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        invalidPayload.setProperty(
+                "error",
+                java.util.Map.of(
+                        "details",
+                        List.of(java.util.Map.of(
+                                "@type",
+                                "type.googleapis.com/google.rpc.BadRequest",
+                                "fieldViolations",
+                                List.of(java.util.Map.of("field", "message.data", "description", "invalid"))))));
+        var payloadFailure =
+                FirebaseMessagingDelivery.classify(new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidPayload));
+
+        assertThat(stale).isInstanceOf(FcmPermanentDeliveryFailure.class);
+        assertThat(((FcmPermanentDeliveryFailure) stale).tokenSpecific()).isTrue();
+        assertThat(payloadFailure).isInstanceOf(FcmPermanentDeliveryFailure.class);
+        assertThat(((FcmPermanentDeliveryFailure) payloadFailure).tokenSpecific())
+                .isFalse();
+    }
+
+    @Test
     void removesConfirmedUnregisteredTokenAndContinuesToOtherDevices() {
         var store = mock(PushTokenStore.class);
         var stale = registration(UUID.randomUUID(), UUID.randomUUID(), "stale");
