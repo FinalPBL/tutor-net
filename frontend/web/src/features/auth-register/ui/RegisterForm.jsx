@@ -12,7 +12,7 @@ export function RegisterForm({ onSuccess }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [acceptedTerms, setAcceptedTerms] = useState(false)
+  const [acknowledgedDraftLegalNotice, setAcknowledgedDraftLegalNotice] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const submitting = useRef(false)
 
@@ -45,9 +45,9 @@ export function RegisterForm({ onSuccess }) {
       return
     }
 
-    if (!acceptedTerms) {
+    if (!acknowledgedDraftLegalNotice) {
       setSubmitError(
-        'Please accept the Terms of Service and Privacy Policy'
+        'Please acknowledge that the Terms of Service and Privacy Policy are draft pages.'
       )
       return
     }
@@ -123,13 +123,13 @@ export function RegisterForm({ onSuccess }) {
         >
           <input
             type="checkbox"
-            checked={acceptedTerms}
-            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            checked={acknowledgedDraftLegalNotice}
+            onChange={(e) => setAcknowledgedDraftLegalNotice(e.target.checked)}
             className="mt-0.5 size-4 accent-primary"
           />
 
           <span>
-            I agree to TutorNET's{' '}
+            I understand these are draft pages, not final legal terms. Read the{' '}
             <Link
               to={ROUTES.terms}
               className="font-medium text-primary hover:underline"
@@ -142,7 +142,7 @@ export function RegisterForm({ onSuccess }) {
               className="font-medium text-primary hover:underline"
             >
               Privacy Policy
-            </Link>
+            </Link>.
           </span>
         </label>
 

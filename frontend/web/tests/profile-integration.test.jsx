@@ -7,7 +7,7 @@ import { AxiosError } from 'axios'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { MutationObserver, QueryClient } from '@tanstack/react-query'
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const listeners = vi.hoisted(() => new Set())
 vi.hoisted(() => {
@@ -297,7 +297,7 @@ describe('user-scoped cache and session isolation', () => {
 })
 
 describe('pages render the real profile, never a local fallback', () => {
-  const renderPage = element => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+  const renderPage = element => renderToStaticMarkup(<QueryClientProvider client={appQueryClient}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>)
   test('loading, provisioning and error states', () => {
     expect(renderToStaticMarkup(<ProfileStatus query={{ profile: null, isPending: true }} />)).toContain('Loading your profile')
     expect(renderToStaticMarkup(<ProfileStatus query={{ profile: null, provisioning: true }} />)).toContain('Setting up your profile')
@@ -339,7 +339,7 @@ describe('pages render the real profile, never a local fallback', () => {
 })
 
 describe('account email, avatar expiry and educations', () => {
-  const renderPage = element => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+  const renderPage = element => renderToStaticMarkup(<QueryClientProvider client={appQueryClient}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>)
   const signedA = () => { tokenStore.set(jwtFor(USER_A), 'r'); return USER_A }
   test('the email comes from Identity GET /api/v1/users/me with the bearer token', async () => {
     signedA()
