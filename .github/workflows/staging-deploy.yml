@@ -87,6 +87,7 @@ jobs:
             --output "$ssm_dir/session-manager-plugin.deb.sig"
           gpg --batch --homedir "$ssm_dir/gnupg" --import <<'AWS_SSM_SIGNING_KEY'
           -----BEGIN PGP PUBLIC KEY BLOCK-----
+
           mFIEZ5ERQxMIKoZIzj0DAQcCAwQjuZy+IjFoYg57sLTGhF3aZLBaGpzB+gY6j7Ix
           P7NqbpXyjVj8a+dy79gSd64OEaMxUb7vw/jug+CfRXwVGRMNtIBBV1MgU1NNIFNl
           c3Npb24gTWFuYWdlciA8c2Vzc2lvbi1tYW5hZ2VyLXBsdWdpbi1zaWduZXJAYW1h
