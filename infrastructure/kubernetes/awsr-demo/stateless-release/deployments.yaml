@@ -1,0 +1,2090 @@
+# Deployment-only candidate extracted from the reviewed activation sources.
+# Review input only; execute guarded field patches, never apply this complete root.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/status: ACTIVE
+  name: api-gateway
+  namespace: tutornet-gateway
+spec:
+  progressDeadlineSeconds: 180
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api-gateway
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: api-gateway
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: SPRING_CONFIG_ADDITIONAL_LOCATION
+          value: file:/config/
+        - name: GATEWAY_ISSUER
+          valueFrom:
+            secretKeyRef:
+              key: issuer
+              name: api-gateway-runtime
+        - name: GATEWAY_JWKS
+          valueFrom:
+            secretKeyRef:
+              key: jwks
+              name: api-gateway-runtime
+        - name: GATEWAY_AUDIENCE
+          valueFrom:
+            secretKeyRef:
+              key: audience
+              name: api-gateway-runtime
+        - name: GATEWAY_KEY_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: limiter-hmac-key
+              name: api-gateway-runtime
+        - name: SPRING_DATA_REDIS_HOST
+          valueFrom:
+            secretKeyRef:
+              key: redis-host
+              name: api-gateway-runtime
+        - name: SPRING_DATA_REDIS_PORT
+          valueFrom:
+            secretKeyRef:
+              key: redis-port
+              name: api-gateway-runtime
+        - name: SPRING_DATA_REDIS_USERNAME
+          valueFrom:
+            secretKeyRef:
+              key: redis-username
+              name: api-gateway-runtime
+        - name: SPRING_DATA_REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: redis-password
+              name: api-gateway-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/api-gateway@sha256:e3a7b28d272ddae53731515abc921c348c3ab40de54343905802fa7096315079
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: gateway
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 5
+        resources:
+          limits:
+            cpu: '1'
+            memory: 768Mi
+          requests:
+            cpu: 200m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /config
+          name: config
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      nodeSelector:
+        kubernetes.io/os: linux
+      securityContext:
+        fsGroup: 10001
+        runAsGroup: 10001
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: api-gateway
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: api-gateway
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - configMap:
+          name: api-gateway
+        name: config
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-and-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: feed-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: feed-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: feed-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: feed-service-config
+        - secretRef:
+            name: feed-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/feed@sha256:b7197ce9497c225439c816ca1b4fd8baf713af82ef5e1c5f42ca74711a94ed29
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: feed-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: feed-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: feed-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: identity-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: identity-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: identity-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: identity-service-config
+        - secretRef:
+            name: identity-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/identity@sha256:547f791bc644b0833e48938dec2a26a9fc8f450c8ac0288e9ac57cc7efc50cbe
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: identity-service
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: grpc
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/tls
+          name: grpc-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: identity-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: identity-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: grpc-tls
+        secret:
+          optional: false
+          secretName: identity-grpc-tls
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: marketplace-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: marketplace-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: marketplace-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: marketplace-service-config
+        - secretRef:
+            name: marketplace-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/marketplace@sha256:235bf0b67f5dd9fcce7b0f414b20fa18fe76f271e7e4b8b9d63669c989f94b03
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: marketplace-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/tls
+          name: grpc-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/skill-grpc
+          name: skill-grpc-client-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: marketplace-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: marketplace-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: skill-grpc-client-tls
+        secret:
+          optional: false
+          secretName: marketplace-skill-grpc-client-tls
+      - name: grpc-tls
+        secret:
+          optional: false
+          secretName: marketplace-grpc-tls
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-firebase-owner-review-required
+    tutornet.io/status: IMAGE_PUBLISHED_CONFIG_PENDING
+  name: messaging-service
+  namespace: tutornet-staging
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: messaging-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: messaging-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: messaging-service-config
+        - secretRef:
+            name: messaging-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/messaging@sha256:b53020e4304bddca72f61510166b84303ba5a001dd8265541ba08c05ec3455e6
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: messaging-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/firebase
+          name: firebase
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: messaging-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: messaging-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: firebase
+        secret:
+          optional: true
+          secretName: messaging-firebase
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-and-tls-owner-review-required
+    tutornet.io/firebase-config: NOT_WIRED
+    tutornet.io/status: ACTIVE
+  name: notification-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: notification-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: notification-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: notification-service-config
+        - secretRef:
+            name: notification-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/notification@sha256:154b4697081bd4f13a742a28d85bed13bc2dccf3e59cfa90bad08a5ad4a018bb
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: notification-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/firebase
+          name: firebase
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: notification-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: notification-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - name: firebase
+        secret:
+          items:
+          - key: service-account.json
+            path: service-account.json
+          optional: true
+          secretName: notification-firebase
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: profile-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: profile-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: profile-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: profile-service-config
+        - secretRef:
+            name: profile-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/profile@sha256:84a801ea53b51ed6ffa14789addce58cd293884352686361f5734fa3b73daca4
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: profile-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/tls
+          name: grpc-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: profile-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: profile-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: grpc-tls
+        secret:
+          optional: false
+          secretName: profile-grpc-tls
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: review-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: review-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: review-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: LOG_FILE
+          value: /app/logs/application.log
+        - name: LOG_FILE_PATTERN
+          value: /app/logs/application-%d{yyyy-MM-dd}.%i.log.gz
+        - name: LOG_MAX_FILE_SIZE
+          value: 8MB
+        - name: LOG_MAX_HISTORY
+          value: '3'
+        - name: LOG_TOTAL_SIZE_CAP
+          value: 32MB
+        envFrom:
+        - configMapRef:
+            name: review-service-config
+        - secretRef:
+            name: review-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/review@sha256:341bd659de08d6bb03609cbce634143d3b6c5ed18751343707df5023065ec671
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: review-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /app/logs
+          name: app-logs
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: review-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: review-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: app-logs
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: owner-review-db-jwt-kafka-capacity-required
+    tutornet.io/status: IMAGE_READY_CONFIG_PENDING
+  name: scheduling-service
+  namespace: tutornet-staging
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: scheduling-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: scheduling-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: scheduling-service-config
+        - secretRef:
+            name: scheduling-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/scheduling@sha256:ffe73a9b2f665689471857c1d15c154ec98900ab36f7a622481aa9b007630b12
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: scheduling-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: scheduling-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: scheduling-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-search-owner-review-required
+    tutornet.io/status: IMAGE_NOT_BUILT
+  name: search-service
+  namespace: tutornet-staging
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: search-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: search-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: search-service-config
+        - secretRef:
+            name: search-service-runtime
+        image: ghcr.io/finalpbl/tutor-net/search-service:IMAGE_NOT_BUILT
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: search-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: search-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: search-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: skill-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: skill-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: skill-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: skill-service-config
+        - secretRef:
+            name: skill-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/skill@sha256:c7e7b4cd69206261fada686f6f503ccbf2cec52b854a5fee472848cff76b3e8a
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: skill-service
+        ports:
+        - containerPort: 8080
+          name: http
+        - containerPort: 9090
+          name: grpc
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/tls
+          name: grpc-tls
+          readOnly: true
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: skill-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: skill-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: grpc-tls
+        secret:
+          optional: false
+          secretName: skill-grpc-tls
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: image-secret-s3-and-tls-owner-review-required
+    tutornet.io/status: ACTIVE
+  name: social-content-service
+  namespace: tutornet-staging
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: social-content-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: social-content-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: social-content-service-config
+        - secretRef:
+            name: social-content-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/social-content@sha256:c3211ff08ec60e69017c662a715ae0f569d3cf03a36ede1f49a4326e3e71d60b
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: social-content-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: social-content-service
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: social-content-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: owner-review-db-jwt-kafka-capacity-required
+    tutornet.io/status: IMAGE_READY_CONFIG_PENDING
+  name: social-graph-service
+  namespace: tutornet-staging
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: social-graph-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: social-graph-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: social-graph-service-config
+        - secretRef:
+            name: social-graph-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/social-graph@sha256:743b9212d490739143e10d5802511efd2f932f9c15dfff8e2661457f18e85e8c
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: social-graph-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/kafka-tls
+          name: kafka-client-tls
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: social-graph-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: social-graph-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: kafka-client-tls
+        secret:
+          optional: false
+          secretName: kafka-client-tls
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: owner-review-db-jwt-capacity-required
+    tutornet.io/status: IMAGE_READY_CONFIG_PENDING
+  name: subscription-service
+  namespace: tutornet-staging
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: subscription-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/component: microservice
+        app.kubernetes.io/name: subscription-service
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: JWT_ISSUER_URI
+          valueFrom:
+            secretKeyRef:
+              key: JWT_ISSUER_URI
+              name: identity-service-runtime
+        envFrom:
+        - configMapRef:
+            name: subscription-service-config
+        - secretRef:
+            name: subscription-service-runtime
+        image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/subscription@sha256:17f012b8117d134ac00a22d8d9d9719df6f4b9debc45412abe34a84ab01b3821
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 10
+        name: subscription-service
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 750m
+            memory: 768Mi
+          requests:
+            cpu: 100m
+            memory: 384Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 30
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /etc/tutornet/postgres-ca
+          name: postgres-ca
+          readOnly: true
+        - mountPath: /app/logs
+          name: logs
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: subscription-service
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: subscription-service
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - name: postgres-ca
+        secret:
+          optional: false
+          secretName: postgres-ca
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: logs
+      - emptyDir:
+          sizeLimit: 64Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    tutornet.io/activation: prompt1c-owner-approved-release
+    tutornet.io/status: IMAGE_PUBLISHED_AND_DIGEST_PINNED
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: tutornet
+  name: web
+  namespace: tutornet-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: tutornet
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: kubernetes.io/hostname
+                operator: In
+                values:
+                - tutornet-k3s-worker-1
+                - tutornet-k3s-worker-2
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                  - identity-service
+                  - profile-service
+                  - skill-service
+                  - marketplace-service
+                  - subscription-service
+                  - scheduling-service
+                  - review-service
+                  - feed-service
+                  - social-content-service
+                  - social-graph-service
+                  - messaging-service
+                  - notification-service
+                  - search-service
+                  - api-gateway
+                  - web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      containers:
+      - image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/web@sha256:d09f60a718f22150a12d810dcd356e03b3802b4646195d05342dde1b0a728a8a
+        imagePullPolicy: IfNotPresent
+        livenessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 10
+          periodSeconds: 20
+        name: web
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          httpGet:
+            path: /
+            port: http
+          initialDelaySeconds: 3
+          periodSeconds: 10
+        resources:
+          limits:
+            cpu: 200m
+            memory: 128Mi
+          requests:
+            cpu: 25m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 12
+          httpGet:
+            path: /
+            port: http
+          periodSeconds: 5
+        volumeMounts:
+        - mountPath: /var/cache/nginx
+          name: nginx-cache
+        - mountPath: /tmp
+          name: tmp
+      imagePullSecrets:
+      - name: ecr-registry
+      securityContext:
+        runAsGroup: 101
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      topologySpreadConstraints:
+      - labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: web
+        maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+      volumes:
+      - emptyDir:
+          sizeLimit: 32Mi
+        name: nginx-cache
+      - emptyDir:
+          sizeLimit: 32Mi
+        name: tmp
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
