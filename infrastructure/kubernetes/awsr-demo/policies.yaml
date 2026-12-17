@@ -256,7 +256,7 @@ metadata:
   name: tutornet-staging-awsr-jwks-canonical-egress
   namespace: tutornet-staging
   annotations:
-    tutornet.io/approval: NETPOL-JWKS-OPTION-A-2026-12-18-0408-ICT
+    tutornet.io/owner-decision: NETPOL-JWKS-OPTION-A-2026-12-18-0408-ICT
 spec:
   podSelector:
     matchExpressions:
