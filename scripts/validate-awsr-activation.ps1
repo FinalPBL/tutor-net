@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [string]$OverlayPath
+    [string]$OverlayPath,
+    [switch]$MarketplaceSkillGrpcOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -8,6 +9,12 @@ if ([string]::IsNullOrWhiteSpace($OverlayPath)) {
     $OverlayPath = Join-Path $PSScriptRoot '..\infrastructure\kubernetes\awsr-demo\activation'
 }
 $resolvedOverlay = (Resolve-Path $OverlayPath).Path
+$basePath = Join-Path (Split-Path $resolvedOverlay -Parent) 'apps'
+$baseRendered = & kubectl kustomize $basePath --load-restrictor LoadRestrictionsNone 2>&1
+if ($LASTEXITCODE -ne 0) {
+    throw "Base workload render failed: $baseRendered"
+}
+$baseDocuments = ($baseRendered -join "`n") -split '(?m)^---\s*$'
 $rendered = & kubectl kustomize $resolvedOverlay --load-restrictor LoadRestrictionsNone 2>&1
 if ($LASTEXITCODE -ne 0) {
     throw "Kustomize render failed: $rendered"
@@ -15,6 +22,36 @@ if ($LASTEXITCODE -ne 0) {
 
 $text = $rendered -join "`n"
 $documents = $text -split '(?m)^---\s*$'
+$baseMarketplaceConfig = ($baseDocuments | Where-Object { $_ -match '(?m)\bname:\s*marketplace-service-config\b' }) -join "`n"
+if ($baseMarketplaceConfig -notmatch '(?m)^\s*SKILL_GRPC_ENABLED:\s*"?false') {
+    throw 'Marketplace Skill gRPC must remain disabled in the base workloads.'
+}
+$marketplaceConfig = ($documents | Where-Object { $_ -match '(?m)\bname:\s*marketplace-service-config\b' }) -join "`n"
+if ($marketplaceConfig -notmatch '(?m)^\s*SKILL_GRPC_ENABLED:\s*"?true') {
+    throw 'Marketplace Skill gRPC mTLS is not enabled in the activation overlay.'
+}
+foreach ($entry in @{
+        SKILL_GRPC_CERTIFICATE_CHAIN = '/etc/tutornet/skill-grpc/client.crt'
+        SKILL_GRPC_PRIVATE_KEY = '/etc/tutornet/skill-grpc/client.key'
+        SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION = '/etc/tutornet/skill-grpc/ca.crt'
+    }.GetEnumerator()) {
+    if ($marketplaceConfig -notmatch "(?m)^\s*$([regex]::Escape($entry.Key)):\s*$([regex]::Escape($entry.Value))\s*$") {
+        throw "Enabled Marketplace Skill gRPC is missing the expected activation setting: $($entry.Key)"
+    }
+}
+$marketplaceDeployment = ($documents | Where-Object {
+        $_ -match '(?m)^kind:\s*Deployment\s*$' -and $_ -match '(?m)^\s{2}name:\s*marketplace-service\s*$'
+    }) -join "`n"
+if ($marketplaceDeployment -notmatch '(?ms)-\s+mountPath:\s*/etc/tutornet/skill-grpc\s+name:\s*skill-grpc-client-tls\s+readOnly:\s*true') {
+    throw 'Enabled Marketplace Skill gRPC is missing its read-only TLS Secret volume mount.'
+}
+if ($marketplaceDeployment -notmatch '(?ms)volumes:\s*-\s*name:\s*skill-grpc-client-tls\s+secret:\s*optional:\s*false\s+secretName:\s*marketplace-skill-grpc-client-tls') {
+    throw 'Enabled Marketplace Skill gRPC is missing its required TLS Secret volume.'
+}
+if ($MarketplaceSkillGrpcOnly) {
+    Write-Output 'Marketplace Skill gRPC activation renders with its required TLS configuration and mount.'
+    return
+}
 $activeNames = @('identity-service', 'profile-service', 'skill-service', 'marketplace-service', 'social-content-service', 'feed-service', 'notification-service', 'review-service', 'api-gateway', 'postgres', 'pgbouncer', 'redis', 'kafka', 'kafka-acl-provisioner')
 $activeDocuments = foreach ($name in $activeNames) {
     $escaped = [regex]::Escape($name)
@@ -74,10 +111,6 @@ foreach ($required in @(
     }
 }
 
-$marketplaceConfig = ($documents | Where-Object { $_ -match '(?m)\bname:\s*marketplace-service-config\b' }) -join "`n"
-if ($marketplaceConfig -notmatch '(?m)^\s*SKILL_GRPC_ENABLED:\s*"?true') {
-    throw 'Marketplace Skill gRPC mTLS is not enabled in the activation overlay.'
-}
 $skillConfig = ($documents | Where-Object { $_ -match '(?m)\bname:\s*skill-service-config\b' }) -join "`n"
 if ($skillConfig -notmatch '(?m)^\s*GRPC_SERVER_ENABLED:\s*"?true') {
     throw 'Skill gRPC TLS server is not enabled in the activation overlay.'
