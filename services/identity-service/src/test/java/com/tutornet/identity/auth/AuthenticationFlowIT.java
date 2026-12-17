@@ -907,6 +907,20 @@ class AuthenticationFlowIT {
         assertThat(get("/actuator/health", null).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    void onlyExactHealthProbeEndpointsPermitUnauthenticatedAccess() throws Exception {
+        assertThat(get("/actuator/health", null).statusCode()).isEqualTo(200);
+        assertThat(get("/actuator/health/liveness", null).statusCode()).isEqualTo(200);
+        assertThat(get("/actuator/health/readiness", null).statusCode()).isEqualTo(200);
+
+        assertThat(get("/api/v1/auth/me", null).statusCode()).isEqualTo(401);
+        assertThat(get("/actuator/env", null).statusCode()).isIn(401, 403, 404);
+
+        String email = verifiedUser();
+        String token = auth.login(email, PASSWORD).accessToken();
+        assertThat(get("/api/v1/auth/me", token).statusCode()).isEqualTo(200);
+    }
+
     private HttpResponse<String> internal(String path, String secret) throws Exception {
         String basic = Base64.getEncoder()
                 .encodeToString(("profile-service:" + secret).getBytes(java.nio.charset.StandardCharsets.UTF_8));
