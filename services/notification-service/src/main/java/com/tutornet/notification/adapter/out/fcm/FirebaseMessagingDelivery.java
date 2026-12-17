@@ -209,13 +209,15 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
     }
 
     static RuntimeException classify(RemoteServiceException failure) {
-        if (failure.status().value() == 404 && isUnregisteredToken(failure.problem())) {
-            return new FcmPermanentDeliveryFailure("Firebase rejected an unregistered device token", true);
+        int status = failure.status().value();
+        if ((status == 404 && hasFcmError(failure.problem(), "UNREGISTERED"))
+                || (status == 400 && hasFcmError(failure.problem(), "INVALID_ARGUMENT"))) {
+            return new FcmPermanentDeliveryFailure("Firebase rejected an invalid device token", true);
         }
         return classify(failure.status());
     }
 
-    private static boolean isUnregisteredToken(org.springframework.http.ProblemDetail problem) {
+    private static boolean hasFcmError(org.springframework.http.ProblemDetail problem, String errorCode) {
         if (problem == null || problem.getProperties() == null) return false;
         Object error = problem.getProperties().get("error");
         if (!(error instanceof Map<?, ?> errorMap)) return false;
@@ -224,7 +226,7 @@ public class FirebaseMessagingDelivery implements PushDeliveryPort {
         for (Object entry : entries) {
             if (!(entry instanceof Map<?, ?> detail)) continue;
             if ("type.googleapis.com/google.firebase.fcm.v1.FcmError".equals(detail.get("@type"))
-                    && "UNREGISTERED".equals(detail.get("errorCode"))) return true;
+                    && errorCode.equals(detail.get("errorCode"))) return true;
         }
         return false;
     }
