@@ -34,6 +34,12 @@ def test_runner_restores_every_environment_variable_it_overrides():
     assert assigned <= restored
 
 
+def test_profile_negative_startup_explicitly_uses_nonlocal_profile_and_insecure_kafka():
+    runner = (ROOT / "run.ps1").read_text()
+    assert "--spring.profiles.active=ci-negative" in runner
+    assert "--spring.kafka.properties.security.protocol=PLAINTEXT" in runner
+
+
 def test_profile_startup_regression_receipt_records_real_negative_and_positive_processes():
     evidence = Path(os.environ["A04_EVIDENCE_DIR"])
     receipt = json.loads((evidence / "profile-startup-regression.json").read_text())

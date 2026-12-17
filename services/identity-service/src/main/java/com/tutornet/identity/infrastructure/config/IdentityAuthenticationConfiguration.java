@@ -300,10 +300,7 @@ public class IdentityAuthenticationConfiguration {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a.requestMatchers(HttpMethod.GET, "/actuator/health")
                         .permitAll()
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/actuator/health/liveness",
-                                "/actuator/health/readiness")
+                        .requestMatchers(HttpMethod.GET, "/actuator/health/liveness", "/actuator/health/readiness")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json")
                         .permitAll()

@@ -271,7 +271,12 @@ try {
     $negativeErr = Join-Path $artifacts 'profile-startup-negative.stderr.log'
     Remove-Item $negativeOut, $negativeErr -Force -ErrorAction SilentlyContinue
     Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
-    $profileNegativeProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $negativeOut -RedirectStandardError $negativeErr -PassThru
+    $profileNegativeProcess = Start-Process java -ArgumentList @(
+        '-jar',
+        $profileJar,
+        '--spring.profiles.active=ci-negative',
+        '--spring.kafka.properties.security.protocol=PLAINTEXT'
+    ) -RedirectStandardOutput $negativeOut -RedirectStandardError $negativeErr -PassThru
     if (-not $profileNegativeProcess.WaitForExit(120000)) {
         Stop-TrackedProcess $profileNegativeProcess
         throw 'A04 Profile negative startup control did not exit within 120 seconds'
