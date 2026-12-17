@@ -25,6 +25,12 @@ def test_runner_has_bounded_cleanup_and_no_production_flags():
     assert "SPRING_PROFILES_ACTIVE=prod" not in runner
 
 
+def test_runner_allows_a_separate_artifact_directory_for_local_replays():
+    runner = (ROOT / "run.ps1").read_text()
+    assert "$env:A04_ARTIFACTS_DIR" in runner
+    assert "Join-Path $here 'artifacts'" in runner
+
+
 def test_runner_restores_every_environment_variable_it_overrides():
     runner = (ROOT / "run.ps1").read_text()
     assigned = set(re.findall(r"\$env:([A-Z0-9_]+)\s*=", runner))
@@ -32,6 +38,32 @@ def test_runner_restores_every_environment_variable_it_overrides():
     assert match is not None
     restored = set(re.findall(r"'([A-Z0-9_]+)'", match.group(1)))
     assert assigned <= restored
+
+
+def test_profile_negative_startup_explicitly_uses_nonlocal_profile_and_insecure_kafka():
+    runner = (ROOT / "run.ps1").read_text()
+    assert "--spring.profiles.active=ci-negative" in runner
+    assert "--spring.kafka.properties.security.protocol=PLAINTEXT" in runner
+
+
+def test_profile_runner_supplies_the_configured_profile_storage_bucket():
+    runner = (ROOT / "run.ps1").read_text()
+    assert "$env:PROFILE_STORAGE_BUCKET = 'a04-profile'" in runner
+
+
+def test_profile_runner_points_sdk_storage_at_loopback_silo():
+    runner = (ROOT / "run.ps1").read_text()
+    assert "$env:AWS_ENDPOINT_URL_S3 = \"http://127.0.0.1:$minioPort\"" in runner
+    assert "$env:AWS_ACCESS_KEY_ID = 'a04_minio'" in runner
+    assert "$env:AWS_SECRET_ACCESS_KEY = 'a04_minio_only_password'" in runner
+
+
+def test_profile_runner_creates_silo_bucket_before_starting_profile():
+    runner = (ROOT / "run.ps1").read_text()
+    create_bucket = runner.index("mcli mb --ignore-existing local/a04-profile")
+    start_profile = runner.index("$profileProcess = Start-Process java")
+    assert "mcli alias set local http://127.0.0.1:9000" in runner
+    assert create_bucket < start_profile
 
 
 def test_profile_startup_regression_receipt_records_real_negative_and_positive_processes():

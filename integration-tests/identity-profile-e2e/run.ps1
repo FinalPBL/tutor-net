@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $here = $PSScriptRoot
-$artifacts = Join-Path $here 'artifacts'
+$artifacts = if ([string]::IsNullOrWhiteSpace($env:A04_ARTIFACTS_DIR)) { Join-Path $here 'artifacts' } else { [IO.Path]::GetFullPath($env:A04_ARTIFACTS_DIR) }
 $ciSafe = Join-Path $artifacts 'ci-safe'
 $startupDiagnostic = Join-Path $artifacts 'evidence/startup-diagnostics.json'
 $validator = Join-Path $here 'validate.ps1'
@@ -39,9 +39,10 @@ $profileNegativeProcess = $null
 $composeStarted = $false
 $testLocationPushed = $false
 $environmentNames = @(
-    'A04_COMPOSE_FILE', 'A04_COMPOSE_PROJECT', 'A04_EVIDENCE_DIR', 'A04_IDENTITY_URL', 'A04_ISSUER',
+    'A04_ARTIFACTS_DIR', 'A04_COMPOSE_FILE', 'A04_COMPOSE_PROJECT', 'A04_EVIDENCE_DIR', 'A04_IDENTITY_URL', 'A04_ISSUER',
     'A04_KAFKA', 'A04_MAILPIT_URL', 'A04_PROFILE_JAR', 'A04_PROFILE_PID', 'A04_PROFILE_STDERR',
-    'A04_PROFILE_STDOUT', 'A04_PROFILE_URL', 'APP_PORT', 'COMPOSE_PROJECT_NAME', 'DB_PASSWORD',
+    'A04_PROFILE_STDOUT', 'A04_PROFILE_URL', 'APP_PORT', 'AWS_ACCESS_KEY_ID', 'AWS_ENDPOINT_URL_S3',
+    'AWS_SECRET_ACCESS_KEY', 'COMPOSE_PROJECT_NAME', 'DB_PASSWORD',
     'DB_URL', 'DB_USERNAME', 'IDENTITY_AUDIENCE', 'IDENTITY_AUTH_ENABLED', 'IDENTITY_AUTH_ISSUER',
     'IDENTITY_AUTH_MAIL_FROM', 'IDENTITY_BASE_URL', 'IDENTITY_CLIENT_ID', 'IDENTITY_CLIENT_SECRET',
     'IDENTITY_INTEGRATION_CLIENT_ID', 'IDENTITY_INTEGRATION_ENABLED', 'IDENTITY_INTEGRATION_SECRET_HASH',
@@ -50,7 +51,7 @@ $environmentNames = @(
     'IDENTITY_VERIFICATION_URL', 'JWT_ISSUER_URI', 'KAFKA_BOOTSTRAP_SERVERS', 'KAFKA_SECURITY_PROTOCOL',
     'MINIO_ACCESS_KEY', 'MINIO_BUCKET', 'MINIO_ENDPOINT', 'MINIO_PUBLIC_ENDPOINT', 'MINIO_SECRET_KEY',
     'PLATFORM_MESSAGING_KAFKA_ENABLED', 'PLATFORM_MESSAGING_OUTBOX_ENABLED', 'PLATFORM_SECURITY_MODE',
-    'PROFILE_READER_CLIENT_ID', 'SMTP_HOST', 'SMTP_PORT', 'SPRING_PROFILES_ACTIVE'
+    'PROFILE_READER_CLIENT_ID', 'PROFILE_STORAGE_BUCKET', 'SMTP_HOST', 'SMTP_PORT', 'SPRING_PROFILES_ACTIVE'
 )
 $environmentBefore = @{}
 foreach ($name in $environmentNames) {
@@ -260,18 +261,29 @@ try {
         $composeStarted = $true
     }
 
+    $siloContainerId = & docker compose @composeArgs ps -q silo | Select-Object -First 1
+    $siloContainer = if ($null -eq $siloContainerId) { '' } else { $siloContainerId.Trim() }
+    if ([string]::IsNullOrWhiteSpace($siloContainer)) { throw 'A04 Silo container is unavailable for bucket setup' }
+    $null = & docker exec $siloContainer sh -c 'mcli alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mcli mb --ignore-existing local/a04-profile'
+    if ($LASTEXITCODE -ne 0) { throw 'A04 Profile storage bucket setup failed' }
+
     $env:DB_URL = "jdbc:postgresql://127.0.0.1:$identityDbPort/identity_e2e"; $env:DB_USERNAME = 'identity_e2e'; $env:DB_PASSWORD = 'identity_e2e_only'
     $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:SMTP_HOST = '127.0.0.1'; $env:SMTP_PORT = $smtpPort; $env:APP_PORT = $identityAppPort
     $env:IDENTITY_AUTH_ENABLED = 'true'; $env:IDENTITY_AUTH_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_KEY_ID = 'a04-key'; $env:IDENTITY_AUTH_MAIL_FROM = 'identity@example.test'; $env:IDENTITY_VERIFICATION_URL = "http://127.0.0.1:$identityAppPort/test"; $env:IDENTITY_RESET_URL = "http://127.0.0.1:$identityAppPort/test"; $env:IDENTITY_PRIVATE_KEY = (Join-Path $keys 'private.pem'); $env:IDENTITY_PUBLIC_KEY = (Join-Path $keys 'public.pem'); $env:IDENTITY_MAIL_ENCRYPTION_KEY = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='; $env:IDENTITY_PROVISIONING_ENABLED = 'true'; $env:IDENTITY_INTEGRATION_ENABLED = 'true'; $env:IDENTITY_INTEGRATION_CLIENT_ID = 'profile-service'; $env:IDENTITY_INTEGRATION_SECRET_HASH = "{sha256}$hash"; $env:PLATFORM_SECURITY_MODE = 'PERMIT_ALL'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:SPRING_PROFILES_ACTIVE = 'test'
     $identityProcess = Start-Process java -ArgumentList '-jar', $identityJar -RedirectStandardOutput $identityOut -RedirectStandardError $identityErr -PassThru
 
-    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:JWT_ISSUER_URI = "http://127.0.0.1:$identityAppPort"; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject; $env:KAFKA_SECURITY_PROTOCOL = 'PLAINTEXT'
+    $env:DB_URL = "jdbc:postgresql://127.0.0.1:$profileDbPort/profile_e2e"; $env:DB_USERNAME = 'profile_e2e'; $env:DB_PASSWORD = 'profile_e2e_only'; $env:APP_PORT = $profileAppPort; $env:KAFKA_BOOTSTRAP_SERVERS = "127.0.0.1:$kafkaPort"; $env:IDENTITY_BASE_URL = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_JWKS_URI = "http://127.0.0.1:$identityAppPort/.well-known/jwks.json"; $env:IDENTITY_ISSUER = "http://127.0.0.1:$identityAppPort"; $env:IDENTITY_AUDIENCE = 'tutornet-api'; $env:IDENTITY_CLIENT_ID = 'profile-service'; $env:IDENTITY_CLIENT_SECRET = $serviceSecret; $env:JWT_ISSUER_URI = "http://127.0.0.1:$identityAppPort"; $env:MINIO_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_PUBLIC_ENDPOINT = "http://127.0.0.1:$minioPort"; $env:MINIO_ACCESS_KEY = 'a04_minio'; $env:MINIO_SECRET_KEY = 'a04_minio_only_password'; $env:MINIO_BUCKET = 'a04-profile'; $env:PROFILE_STORAGE_BUCKET = 'a04-profile'; $env:AWS_ENDPOINT_URL_S3 = "http://127.0.0.1:$minioPort"; $env:AWS_ACCESS_KEY_ID = 'a04_minio'; $env:AWS_SECRET_ACCESS_KEY = 'a04_minio_only_password'; $env:PROFILE_READER_CLIENT_ID = 'profile-service'; $env:PLATFORM_SECURITY_MODE = 'JWT'; $env:PLATFORM_MESSAGING_KAFKA_ENABLED = 'true'; $env:PLATFORM_MESSAGING_OUTBOX_ENABLED = 'true'; $env:COMPOSE_PROJECT_NAME = $composeProject; $env:KAFKA_SECURITY_PROTOCOL = 'PLAINTEXT'
     if (-not (Test-LoopbackPortAvailable $profileAppPort)) { throw "A04 Profile loopback port $profileAppPort is already in use" }
     $negativeOut = Join-Path $artifacts 'profile-startup-negative.stdout.log'
     $negativeErr = Join-Path $artifacts 'profile-startup-negative.stderr.log'
     Remove-Item $negativeOut, $negativeErr -Force -ErrorAction SilentlyContinue
     Remove-Item Env:SPRING_PROFILES_ACTIVE -ErrorAction SilentlyContinue
-    $profileNegativeProcess = Start-Process java -ArgumentList '-jar', $profileJar -RedirectStandardOutput $negativeOut -RedirectStandardError $negativeErr -PassThru
+    $profileNegativeProcess = Start-Process java -ArgumentList @(
+        '-jar',
+        $profileJar,
+        '--spring.profiles.active=ci-negative',
+        '--spring.kafka.properties.security.protocol=PLAINTEXT'
+    ) -RedirectStandardOutput $negativeOut -RedirectStandardError $negativeErr -PassThru
     if (-not $profileNegativeProcess.WaitForExit(120000)) {
         Stop-TrackedProcess $profileNegativeProcess
         throw 'A04 Profile negative startup control did not exit within 120 seconds'
@@ -313,7 +325,7 @@ try {
         $pytestError = $_.Exception.Message
     }
     $sanitizerSecrets = @(
-        $serviceSecret, 'identity_e2e_only', 'profile_e2e_only', 'a04_minio_only_password',
+        $serviceSecret, 'identity_e2e_only', 'profile_e2e_only', 'a04_minio', 'a04_minio_only_password',
         'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=', $env:IDENTITY_PRIVATE_KEY, $env:IDENTITY_PUBLIC_KEY
     )
     $secretsJson = $sanitizerSecrets | ConvertTo-Json -Compress
