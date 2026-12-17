@@ -10,10 +10,11 @@ import { TutorMyProfile } from '@/pages/my-profile/ui/TutorMyProfile'
 beforeEach(() => vi.stubGlobal('React', React))
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-function render(profile) {
-  const account = { mode: 'tutor', source: 'authenticated', applicationStatus: 'Approved', user: getCurrentUser() }
+function render(profile, userOverrides = {}) {
+  vi.stubGlobal('localStorage', { getItem: key => key === 'access_token' ? `header.${btoa(JSON.stringify({ sub: '11111111-1111-4111-8111-111111111111' }))}.signature` : null, setItem() {}, removeItem() {} })
+  const account = { mode: 'tutor', source: 'authenticated', applicationStatus: 'Approved', user: { ...getCurrentUser(), ...userOverrides } }
   vi.spyOn(accountMode, 'useAccountMode').mockReturnValue(account)
-  vi.spyOn(profileEntity, 'useMyProfile').mockReturnValue({ profile })
+  vi.spyOn(profileEntity, 'useMyProfile').mockReturnValue({ profile, isSuccess: true, isPending: false, provisioning: false })
   return renderToStaticMarkup(<MemoryRouter><TutorMyProfile account={account} /></MemoryRouter>)
 }
 
@@ -33,11 +34,20 @@ test('Tutor profile displays qualifications and teaching details saved by Profil
 })
 
 test('missing qualifications remain empty and structured availability uses existing formatting', () => {
-  const markup = render(null)
+  const markup = render(null, { preferredTimes: [{ dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '21:00' }] })
   expect(markup).toContain('Not added yet')
   expect(markup).toContain('Mon')
   expect(markup).toContain('17:00–21:00')
   expect(markup).not.toContain('Edit Profile')
   expect(markup).not.toContain('undefined')
   expect(markup).toContain('Skills are not available in the current profile.')
+})
+
+test('tutor profile editing stays hidden when a stale profile is supplied without an authenticated actor', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} })
+  const account = { mode: 'tutor', source: 'authenticated', applicationStatus: 'Approved', user: getCurrentUser() }
+  vi.spyOn(accountMode, 'useAccountMode').mockReturnValue(account)
+  vi.spyOn(profileEntity, 'useMyProfile').mockReturnValue({ profile: { fullName: 'Stale profile' } })
+  const markup = renderToStaticMarkup(<MemoryRouter><TutorMyProfile account={account} /></MemoryRouter>)
+  expect(markup).not.toContain('Edit Profile')
 })

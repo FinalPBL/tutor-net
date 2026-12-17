@@ -133,6 +133,7 @@ async function flushHookUpdates() {
 
 describe('useRemoteFeed viewer isolation and retry', () => {
   let hook
+  let storedAccessToken
 
   beforeEach(() => {
     hookRuntime.cursor = 0
@@ -140,12 +141,29 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     hookRuntime.pendingEffects = []
     hookRuntime.scheduleRender = null
     vi.resetAllMocks()
+    storedAccessToken = jwtFor(ACTOR_A)
+    vi.stubGlobal('localStorage', {
+      getItem: key => key === 'access_token' ? storedAccessToken : null,
+      setItem: (key, value) => { if (key === 'access_token') storedAccessToken = value },
+      removeItem: key => { if (key === 'access_token') storedAccessToken = null },
+    })
+    tokenStore.set(jwtFor(ACTOR_A), null)
   })
 
   afterEach(() => {
     hook?.unmount()
     hook = null
     tokenStore.clear()
+    vi.unstubAllGlobals()
+  })
+
+  test('does not fetch a feed for a viewer different from the bearer subject', () => {
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: ACTOR_B })
+
+    expect(hook.current.status).toBe('ready')
+    expect(hook.current.items).toEqual([])
+    expect(getFeed).not.toHaveBeenCalled()
+    expect(getHiddenPostIds).not.toHaveBeenCalled()
   })
 
   test('clears the prior viewer and ignores an aborted page reply after account switch and logout', async () => {
@@ -156,7 +174,7 @@ describe('useRemoteFeed viewer isolation and retry', () => {
       return request.promise
     })
 
-    hook = renderHook({ itemType: 'SOCIAL_POST', limit: 20, viewerId: 'actor-a' })
+    hook = renderHook({ itemType: 'SOCIAL_POST', limit: 20, viewerId: ACTOR_A })
     requests[0].resolve({ items: [{ itemId: 'a-1' }], nextCursor: 'a-next', hasMore: true })
     await flushHookUpdates()
     expect(hook.current.items).toEqual([{ itemId: 'a-1' }])
@@ -165,7 +183,8 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     await flushHookUpdates()
     expect(requests[1].args.cursor).toBe('a-next')
 
-    hook.rerender({ itemType: 'SOCIAL_POST', limit: 20, viewerId: 'actor-b' }, { commit: false })
+    tokenStore.set(jwtFor(ACTOR_B), null)
+    hook.rerender({ itemType: 'SOCIAL_POST', limit: 20, viewerId: ACTOR_B }, { commit: false })
     expect(hook.current.items).toEqual([])
     expect(hook.current.status).toBe('loading')
     hook.commitEffects()
@@ -181,6 +200,7 @@ describe('useRemoteFeed viewer isolation and retry', () => {
 
     hook.current.loadMore()
     await flushHookUpdates()
+    tokenStore.clear()
     hook.rerender({ itemType: 'SOCIAL_POST', limit: 20, viewerId: null }, { commit: false })
     expect(hook.current.items).toEqual([])
     hook.commitEffects()
@@ -198,7 +218,7 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     const retry = deferred()
     getFeed.mockReturnValueOnce(first.promise).mockReturnValueOnce(retry.promise)
 
-    hook = renderHook({ itemType: 'SOCIAL_POST', limit: 20, viewerId: 'actor-a' })
+    hook = renderHook({ itemType: 'SOCIAL_POST', limit: 20, viewerId: ACTOR_A })
     first.reject(new Error('offline'))
     await flushHookUpdates()
     expect(hook.current.status).toBe('error')
@@ -218,7 +238,7 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     const second = deferred()
     getHiddenPostIds.mockReturnValue(hidden.promise)
     getFeed.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: ACTOR_A })
 
     first.resolve({ items: [{ itemId: 'feed-visible-1', sourceId: 'post-visible-1' }, { itemId: 'feed-hidden-1', sourceId: 'post-hidden-1' }], nextCursor: 'next', hasMore: true })
     await flushHookUpdates()
@@ -240,8 +260,9 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     const hiddenB = deferred()
     getHiddenPostIds.mockReturnValueOnce(hiddenA.promise).mockReturnValueOnce(hiddenB.promise)
     getFeed.mockResolvedValue({ items: [{ itemId: 'shared-post' }], nextCursor: null, hasMore: false })
-    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
-    hook.rerender({ itemType: 'SOCIAL_POST', viewerId: 'actor-b' }, { commit: false })
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: ACTOR_A })
+    tokenStore.set(jwtFor(ACTOR_B), null)
+    hook.rerender({ itemType: 'SOCIAL_POST', viewerId: ACTOR_B }, { commit: false })
     hook.commitEffects()
 
     hiddenA.resolve(['shared-post'])
@@ -282,11 +303,11 @@ describe('useRemoteFeed viewer isolation and retry', () => {
     const first = deferred()
     const second = deferred()
     getFeed.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
-    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: 'actor-a' })
+    hook = renderHook({ itemType: 'SOCIAL_POST', viewerId: ACTOR_A })
     first.resolve({ items: [{ itemId: 'post' }], nextCursor: 'next', hasMore: true })
     await flushHookUpdates()
 
-    hook.rerender({ itemType: 'TUTORING_OPPORTUNITY', viewerId: 'actor-a' }, { commit: false })
+    hook.rerender({ itemType: 'TUTORING_OPPORTUNITY', viewerId: ACTOR_A }, { commit: false })
     expect(hook.current.status).toBe('loading')
     expect(hook.current.items).toEqual([])
     hook.current.loadMore()

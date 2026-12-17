@@ -1,7 +1,10 @@
 import { api } from '@/shared/api'
 
-export async function getHiddenPostIds({ signal } = {}, request = api.get) {
-  const { data } = await request('/api/v1/posts/hidden', signal ? { signal } : undefined)
+export async function getHiddenPostIds({ signal, expectedEpoch } = {}, request = api.get) {
+  const { data } = await request('/api/v1/posts/hidden', {
+    ...(signal ? { signal } : {}),
+    ...(Number.isSafeInteger(expectedEpoch) ? { __expectedSessionEpoch: expectedEpoch } : {}),
+  })
   return Array.isArray(data?.postIds) ? data.postIds.filter(id => typeof id === 'string') : []
 }
 

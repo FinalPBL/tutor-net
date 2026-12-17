@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom'
-import { useNetwork, selectRecommendations } from '@/entities/user'
+import { useInboxActorId, useNetwork, selectRecommendations } from '@/entities/user'
 import { FollowButton } from '@/features/follow-user'
 import { ROUTES } from '@/shared/config'
 import { APPLICATION_TOKENS, Avatar, Card, HOME_STYLES } from '@/shared/ui'
 
 export function PeopleYouMayKnow({ people, title = 'People you may know' }) {
   const network = useNetwork()
-  const recommendations = selectRecommendations(people, network)
+  const actorId = useInboxActorId()
+  const recommendations = selectRecommendations(people, network).filter(person => person.id !== actorId)
 
   return (
     <div className={`${APPLICATION_TOKENS.sideCard} w-full min-w-0`}><Card padding="compact">

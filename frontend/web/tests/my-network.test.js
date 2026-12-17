@@ -62,19 +62,19 @@ test('contacts are unique even when accept is repeated', () => {
   const markup = page().split('Your Connections')[1]
   expect(markup.match(/Mai Tran/g)).toHaveLength(1)
 })
-test('follow and unfollow propagate to Home sidebar and Network', () => {
+test('fixture people never expose remote Follow controls without an authenticated Social Graph identity', () => {
   const person = NETWORK_PEOPLE[0]
   toggleFollow(person.id)
-  expect(page()).toContain(`Unfollow ${person.name}`)
-  expect(render(React.createElement(PeopleYouMayKnow, { people: [person] }), '/')).toContain(`Unfollow ${person.name}`)
+  expect(page()).not.toContain(`Unfollow ${person.name}`)
+  expect(render(React.createElement(PeopleYouMayKnow, { people: [person] }), '/')).not.toContain(`Unfollow ${person.name}`)
   toggleFollow(person.id)
-  expect(page()).toContain(`Follow ${person.name}`)
+  expect(page()).not.toContain(`Follow ${person.name}`)
 })
-test('feed author follow shares the same identity as Network', () => {
+test('fixture feed authors never expose a remote Follow control', () => {
   const post = getFeedPosts().find(item => item.author.id === 'vinh-tan')
   toggleFollow(post.author.id)
-  expect(render(React.createElement(PostCard, { post } ), '/')).toContain('Following')
-  expect(page()).toContain('Unfollow Vinh Tan Huynh')
+  expect(render(React.createElement(PostCard, { post } ), '/')).not.toContain('Following')
+  expect(page()).not.toContain('Unfollow Vinh Tan Huynh')
 })
 test('dismiss hides recommendations in both surfaces without unfollowing or deleting users', () => {
   const person = NETWORK_PEOPLE[0]
@@ -104,7 +104,7 @@ test('actions expose keyboard button semantics and specific accessible names', (
   expect(markup).toContain('aria-label="Accept invitation from Mai Tran"')
   expect(markup).toContain('aria-label="Ignore invitation from Mai Tran"')
   expect(markup).toContain('aria-label="Dismiss recommendation for Ba Khang Huynh"')
-  expect(markup).toContain('aria-pressed="false"')
+  expect(markup).not.toContain('aria-pressed="false"')
   expect(markup).toContain('focus-visible:outline')
 })
 test('invitation See all is an expandable button and Home See all has a real destination', () => {
