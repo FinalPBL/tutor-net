@@ -124,12 +124,31 @@ public class HttpMatchingInputs implements MatchingInputs {
 
     @Override
     public Optional<ModelOrder> modelOrderForOwner(JsonNode opportunity, Map<String, String> eligibleBios) {
-        if (!modelRankingEnabledForOwner(opportunity)
-                || eligibleBios.size() < 2
-                || eligibleBios.size() > MAX_MODEL_PASSAGES) {
+        if (!modelRankingEnabledForOwner(opportunity)) {
             return Optional.empty();
         }
-        String title = opportunity.path("title").asText("").strip();
+        return rankEligibleBios(
+                client,
+                properties.localE5Port(),
+                opportunity.path("title").asText(""),
+                text(opportunity, "subjectId"),
+                text(opportunity, "gradeId"),
+                text(opportunity, "teachingMode"),
+                eligibleBios);
+    }
+
+    static Optional<ModelOrder> rankEligibleBios(
+            RestClient client,
+            int port,
+            String title,
+            String subject,
+            String grade,
+            String deliveryMode,
+            Map<String, String> eligibleBios) {
+        if (port == 0 || eligibleBios.size() < 2 || eligibleBios.size() > MAX_MODEL_PASSAGES) {
+            return Optional.empty();
+        }
+        title = title.strip();
         if (title.isBlank() || title.codePointCount(0, title.length()) > 255) return Optional.empty();
         List<String> ids = eligibleBios.keySet().stream().sorted().toList();
         List<String> passages = ids.stream().map(eligibleBios::get).toList();
@@ -143,13 +162,13 @@ public class HttpMatchingInputs implements MatchingInputs {
                     "passages",
                     passages,
                     "subject",
-                    text(opportunity, "subjectId"),
+                    subject,
                     "grade",
-                    text(opportunity, "gradeId"),
+                    grade,
                     "deliveryMode",
-                    text(opportunity, "teachingMode")));
+                    deliveryMode));
             JsonNode result = client.post()
-                    .uri("http://127.0.0.1:" + properties.localE5Port() + "/rank")
+                    .uri("http://127.0.0.1:" + port + "/rank")
                     .contentType(MediaType.APPLICATION_JSON)
                     .contentLength(payload.length)
                     .body(payload)

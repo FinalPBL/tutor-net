@@ -6,24 +6,30 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.sun.net.httpserver.HttpServer;
 import com.tutornet.aimatching.adapter.in.web.AssistantController;
 import com.tutornet.aimatching.adapter.out.http.HttpAssistantInputs;
 import com.tutornet.aimatching.adapter.out.http.SocialGraphFollowingAdapter;
 import com.tutornet.aimatching.adapter.out.parser.DisabledQuestionConstraintParser;
+import com.tutornet.aimatching.adapter.out.parser.LocalQwenQuestionConstraintParser;
 import com.tutornet.aimatching.application.port.in.AssistantOutcome;
 import com.tutornet.aimatching.application.port.in.AssistantTutorResult;
+import com.tutornet.aimatching.application.port.out.QuestionConstraintParser;
 import com.tutornet.aimatching.application.usecase.AssistantTutorRecommendationUseCase;
 import com.tutornet.aimatching.domain.EligibleMatch;
 import com.tutornet.aimatching.infrastructure.AssistantProperties;
 import com.tutornet.aimatching.infrastructure.MatchingProperties;
 import com.tutornet.aimatching.platform.configuration.SecurityProperties;
 import com.tutornet.aimatching.platform.web.error.ApiProblemFactory;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -37,6 +43,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
+import tools.jackson.databind.json.JsonMapper;
 
 class AssistantAuthenticatedSnapshotTest {
     private static final UUID OPPORTUNITY = UUID.fromString("00000000-0000-0000-0000-000000000001");
@@ -55,9 +62,58 @@ class AssistantAuthenticatedSnapshotTest {
 
     @Test
     void identityLearnerScopeGatesOwnedOpportunityAndRelaysSameBearerToSnapshot() {
+        var properties = new AssistantProperties(AUDIENCE, false, false);
+        assertScopedSnapshot(
+                properties,
+                new DisabledQuestionConstraintParser(properties),
+                "\"useSelectedCriteriaOnly\":true",
+                "ONLINE",
+                "ONLINE");
+    }
+
+    @Test
+    void groundedQuestionNarrowsOwnedOpportunityBeforeAuthenticatedSnapshot() throws IOException {
+        var parserRequest = new AtomicReference<String>();
+        var parserAuthorization = new AtomicReference<String>();
+        var parserServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        parserServer.createContext("/parse", exchange -> {
+            try (exchange) {
+                parserRequest.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+                parserAuthorization.set(exchange.getRequestHeaders().getFirst(HttpHeaders.AUTHORIZATION));
+                byte[] response =
+                        "{\"deliveryMode\":\"OFFLINE\",\"opportunityMode\":\"BOTH\"}".getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+                exchange.sendResponseHeaders(200, response.length);
+                exchange.getResponseBody().write(response);
+            }
+        });
+        parserServer.start();
+        try {
+            var properties = new AssistantProperties(
+                    AUDIENCE, true, false, parserServer.getAddress().getPort());
+            assertScopedSnapshot(
+                    properties,
+                    new LocalQwenQuestionConstraintParser(properties),
+                    "\"question\":\"prefer offline\"",
+                    "BOTH",
+                    "OFFLINE");
+            var json = JsonMapper.builder().build();
+            assertThat(json.readTree(parserRequest.get()))
+                    .isEqualTo(json.readTree("{\"question\":\"prefer offline\",\"opportunityMode\":\"BOTH\"}"));
+            assertThat(parserAuthorization.get()).isNull();
+        } finally {
+            parserServer.stop(0);
+        }
+    }
+
+    private void assertScopedSnapshot(
+            AssistantProperties assistantProperties,
+            QuestionConstraintParser parser,
+            String questionFields,
+            String opportunityMode,
+            String snapshotMode) {
         String issuer = "https://identity.example.test";
         Instant now = Instant.parse("2026-12-15T00:00:00Z");
-        var assistantProperties = new AssistantProperties(AUDIENCE, false, false);
         var matchingProperties = new MatchingProperties(MARKETPLACE, SEARCH, false, "");
         var builder = RestClient.builder();
         var server = MockRestServiceServer.bindTo(builder).build();
@@ -67,8 +123,7 @@ class AssistantAuthenticatedSnapshotTest {
                 matchingProperties,
                 assistantProperties,
                 new SocialGraphFollowingAdapter(client, matchingProperties));
-        var useCase = new AssistantTutorRecommendationUseCase(
-                inputs, new DisabledQuestionConstraintParser(assistantProperties));
+        var useCase = new AssistantTutorRecommendationUseCase(inputs, parser);
         var controller = new AssistantController(
                 useCase,
                 assistantProperties,
@@ -85,7 +140,9 @@ class AssistantAuthenticatedSnapshotTest {
                 .claim("roles", List.of("LEARNER"));
         var oldToken = new JwtAuthenticationToken(claims.build(), List.of(new SimpleGrantedAuthority("ROLE_LEARNER")));
         SecurityContextHolder.getContext().setAuthentication(oldToken);
-        assertThat(controller.recommend(ownedCriteriaRequest(), oldToken).getStatusCode())
+        assertThat(controller
+                        .recommend(ownedQuestionRequest(questionFields), oldToken)
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         server.verify();
 
@@ -96,14 +153,14 @@ class AssistantAuthenticatedSnapshotTest {
         server.expect(requestTo(MARKETPLACE + "/api/v1/opportunities/" + OPPORTUNITY))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
-                .andRespond(withSuccess(opportunityJson(), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(opportunityJson(opportunityMode), MediaType.APPLICATION_JSON));
         server.expect(requestTo(SEARCH + "/api/v1/search/tutors/snapshot?subjectId=" + SUBJECT_ID + "&gradeId="
-                        + GRADE_ID + "&size=100&sort=id&mode=ONLINE"))
+                        + GRADE_ID + "&size=100&sort=id&mode=" + snapshotMode))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer redacted-test-token"))
-                .andRespond(withSuccess(searchSnapshotJson(), MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess(searchSnapshotJson(snapshotMode), MediaType.APPLICATION_JSON));
 
-        var response = controller.recommend(ownedCriteriaRequest(), scopedToken);
+        var response = controller.recommend(ownedQuestionRequest(questionFields), scopedToken);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
         assertThat(response.getBody()).isInstanceOfSatisfying(AssistantTutorResult.class, result -> {
@@ -114,24 +171,24 @@ class AssistantAuthenticatedSnapshotTest {
         server.verify();
     }
 
-    private static MockHttpServletRequest ownedCriteriaRequest() {
+    private static MockHttpServletRequest ownedQuestionRequest(String questionFields) {
         var request = new MockHttpServletRequest("POST", "/api/v1/ai/assistant/tutor-recommendations");
-        String body = "{\"mode\":\"QUESTION\",\"selectedOpportunityId\":\"" + OPPORTUNITY
-                + "\",\"useSelectedCriteriaOnly\":true}";
+        String body =
+                "{\"mode\":\"QUESTION\",\"selectedOpportunityId\":\"" + OPPORTUNITY + "\"," + questionFields + "}";
         request.setContent(body.getBytes(StandardCharsets.UTF_8));
         return request;
     }
 
-    private static String opportunityJson() {
+    private static String opportunityJson(String mode) {
         return "{\"id\":\"" + OPPORTUNITY + "\",\"learnerUserId\":\"" + LEARNER
                 + "\",\"status\":\"OPEN\",\"subjectId\":\"" + SUBJECT_ID + "\",\"gradeId\":\"" + GRADE_ID
-                + "\",\"teachingMode\":\"ONLINE\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}";
+                + "\",\"teachingMode\":\"" + mode + "\",\"updatedAt\":\"2026-01-01T00:00:00Z\"}";
     }
 
-    private static String searchSnapshotJson() {
+    private static String searchSnapshotJson(String mode) {
         return "{\"items\":[{\"id\":\"" + TUTOR_A + "\",\"skills\":{\"capabilities\":[{\"subjectId\":\"" + SUBJECT_ID
                 + "\",\"gradeIds\":[\"" + GRADE_ID + "\"],\"skillIds\":[]}]},"
-                + "\"profile\":{\"fullName\":\"Tutor\",\"areaIds\":[],\"modes\":[\"ONLINE\"],"
+                + "\"profile\":{\"fullName\":\"Tutor\",\"areaIds\":[],\"modes\":[\"" + mode + "\"],"
                 + "\"rates\":[{\"amount\":10.00,\"currency\":\"USD\",\"billingUnit\":\"HOUR\"}]}}],"
                 + "\"total\":1,\"nextCursor\":null}";
     }

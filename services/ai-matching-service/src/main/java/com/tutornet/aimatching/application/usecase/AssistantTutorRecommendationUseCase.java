@@ -13,6 +13,7 @@ import com.tutornet.aimatching.application.port.out.AssistantMatchingInputs;
 import com.tutornet.aimatching.application.port.out.AssistantMatchingInputs.AuthenticatedLearner;
 import com.tutornet.aimatching.application.port.out.AssistantMatchingInputs.OpportunitySnapshot;
 import com.tutornet.aimatching.application.port.out.AssistantMatchingInputs.SearchTutorPage;
+import com.tutornet.aimatching.application.port.out.MatchingInputs.ModelOrder;
 import com.tutornet.aimatching.application.port.out.QuestionConstraintParser;
 import com.tutornet.aimatching.application.port.out.QuestionConstraintParser.ParsedQuestionConstraints;
 import com.tutornet.aimatching.domain.DeliveryMode;
@@ -21,7 +22,9 @@ import com.tutornet.aimatching.domain.MatchingCandidate;
 import com.tutornet.aimatching.domain.MatchingCriteria;
 import com.tutornet.aimatching.domain.MatchingEvaluator;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -173,7 +176,8 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
                 effectiveCriteria,
                 request.limit(),
                 unavailableReasons,
-                "marketplace,search");
+                "marketplace,search",
+                opportunity.title());
     }
 
     private AssistantTutorResult recommendForCriteria(AssistantTutorRequest.CriteriaRequest request) {
@@ -201,7 +205,7 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
                 DeliveryMode.tryParse(raw.deliveryMode()).orElseThrow());
 
         return executeSearchAndRank(
-                AssistantMode.CRITERIA, null, effectiveCriteria, request.limit(), List.of(), "search");
+                AssistantMode.CRITERIA, null, effectiveCriteria, request.limit(), List.of(), "search", "");
     }
 
     private Optional<AssistantTutorResult> validateAndClarifyParsed(
@@ -302,7 +306,8 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
             MatchingCriteria criteria,
             int limit,
             List<String> baseUnavailableReasons,
-            String observedSources) {
+            String observedSources,
+            String opportunityTitle) {
         SearchTutorPage page;
         try {
             page = inputs.searchTutors(criteria);
@@ -328,9 +333,34 @@ public class AssistantTutorRecommendationUseCase implements AssistantTutorRecomm
         }
 
         Optional<Set<UUID>> following = inputs.followingForAuthenticatedLearner();
-        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(criteria, eligible, following, limit);
+        Optional<ModelOrder> modelOrder = Optional.empty();
+        if (mode == AssistantMode.QUESTION && inputs.modelRankingEnabled() && eligible.size() > 1) {
+            Map<String, String> eligibleBios = new HashMap<>();
+            for (MatchingCandidate candidate : eligible) {
+                String bio = page.publicBios().get(candidate.tutorId());
+                if (bio != null) {
+                    eligibleBios.put(candidate.tutorId(), bio);
+                }
+            }
+            if (eligibleBios.size() == eligible.size()) {
+                modelOrder = inputs.rankEligibleBios(opportunityTitle, criteria, eligibleBios)
+                        .filter(order -> order.positions().keySet().equals(eligibleBios.keySet()));
+            }
+            if (modelOrder.isEmpty()) {
+                unavailableReasons.add("E5_RANKING_UNAVAILABLE");
+            }
+        }
+        List<EligibleMatch> ranked = MatchingEvaluator.rankAndLimit(
+                criteria,
+                eligible,
+                following,
+                modelOrder.map(ModelOrder::positions).orElseGet(Map::of),
+                limit);
+        Map<String, String> revisions = modelOrder
+                .map(order -> Map.of("observedSources", observedSources, "e5Revision", order.revision()))
+                .orElseGet(() -> Map.of("observedSources", observedSources));
         return AssistantTutorResult.matches(
-                mode, selectedOpportunityId, criteria, observedSources, true, ranked, unavailableReasons);
+                mode, selectedOpportunityId, criteria, revisions, true, ranked, unavailableReasons);
     }
 
     private static List<String> validateRawCriteria(String subjectId, String gradeId, String deliveryMode) {
