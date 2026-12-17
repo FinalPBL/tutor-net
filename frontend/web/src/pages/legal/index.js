@@ -1,2 +1,2 @@
-export { TermsPage } from './TermsPage'
+export { TermsOfServicePage } from './TermsOfServicePage'
 export { PrivacyPolicyPage } from './PrivacyPolicyPage'
