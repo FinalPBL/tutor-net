@@ -17,6 +17,7 @@ import logo from '@/shared/assets/logo.png'
 import './tutorMyProfile.css'
 
 const labels = (values, options) => values?.map(value => options.find(option => option.id === value)?.name ?? value).join(', ')
+const PROFILE_ACTOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function ProfileSection({ title, children }) {
   return <Card padding="compact"><h2 className="text-base font-semibold text-stone-900">{title}</h2><div className="mt-3">{children}</div></Card>
@@ -30,13 +31,14 @@ export function TutorMyProfile({ account }) {
   const user = account.user
   const query = useMyProfile()
   const profile = account.source === 'authenticated' ? query.profile : null
+  const profileSkillsUnavailable = account.source === 'authenticated' && !profile && (query.isSuccess || query.provisioning)
   const actorId = useSessionUserId()
   const tutorToken = useTutorToken()
   const draft = profile?.tutor ?? {}
   const avatar = useAvatarImage(profile)
   const personal = profile ? { ...toPersonalValues(profile), location: formatLocation(profile.location) }
     : { fullName: user.name, phone: '', location: user.location, bio: user.bio ?? '' }
-  const canEdit = Boolean(profile)
+  const canEdit = Boolean(profile && account.source === 'authenticated' && PROFILE_ACTOR_ID.test(actorId ?? ''))
   const applications = useOffers(getApplications())
   const [editing, setEditing] = useState(false)
   const [updated, setUpdated] = useState(false)
@@ -82,7 +84,9 @@ export function TutorMyProfile({ account }) {
         ]} />
       </ProfileSection>
       <ProfileSection title="Teaching capabilities">
-        {account.source === 'authenticated' && actorId && tutorToken
+        {profileSkillsUnavailable
+          ? <p role="status" className="text-sm text-stone-600">Skills are not available in the current profile.</p>
+          : account.source === 'authenticated' && PROFILE_ACTOR_ID.test(actorId ?? '') && tutorToken
           ? <TutorCapabilityEditor key={actorId} userId={actorId} />
           : <ProfileFields fields={[[ 'Subjects', subjects ], [ 'Grades', grades ]]} />}
       </ProfileSection>

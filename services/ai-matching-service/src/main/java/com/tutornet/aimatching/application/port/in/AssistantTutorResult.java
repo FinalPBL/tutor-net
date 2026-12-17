@@ -40,7 +40,7 @@ public record AssistantTutorResult(
             AssistantMode mode,
             UUID selectedOpportunityId,
             MatchingCriteria appliedCriteria,
-            String observedSources,
+            Map<String, String> sourceRevisions,
             boolean complete,
             List<EligibleMatch> items,
             List<String> unavailableReasons) {
@@ -50,7 +50,7 @@ public record AssistantTutorResult(
                 mode,
                 CONTRACT_VERSION,
                 ELIGIBILITY_POLICY_VERSION,
-                Map.of("observedSources", observedSources),
+                sourceRevisions,
                 complete,
                 items,
                 unavailableReasons,

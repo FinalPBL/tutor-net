@@ -23,12 +23,23 @@ class JdbcSocialGraphRepositoryTest {
 
     @Test
     void bindsLargePageOffsetAsLongWithoutIntegerOverflow() {
-        doReturn(List.of()).when(jdbc).query(
-                anyString(), org.mockito.ArgumentMatchers.<RowMapper<UUID>>any(), eq(ACTOR), eq(21), eq(2_147_483_660L));
+        doReturn(List.of())
+                .when(jdbc)
+                .query(
+                        anyString(),
+                        org.mockito.ArgumentMatchers.<RowMapper<UUID>>any(),
+                        eq(ACTOR),
+                        eq(21),
+                        eq(2_147_483_660L));
 
         new JdbcSocialGraphRepository(jdbc).findFollowing(ACTOR, 107_374_183, 20);
 
-        verify(jdbc).query(
-                anyString(), org.mockito.ArgumentMatchers.<RowMapper<UUID>>any(), eq(ACTOR), eq(21), eq(2_147_483_660L));
+        verify(jdbc)
+                .query(
+                        anyString(),
+                        org.mockito.ArgumentMatchers.<RowMapper<UUID>>any(),
+                        eq(ACTOR),
+                        eq(21),
+                        eq(2_147_483_660L));
     }
 }

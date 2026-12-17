@@ -98,10 +98,8 @@ class SchedulingUseCaseTest {
 
         useCase.listAvailability(TUTOR, 2, 20);
         useCase.listSessions(1, 50);
-        assertThatThrownBy(() -> useCase.listAvailability(TUTOR, -1, 20))
-                .isInstanceOf(SchedulingFailure.class);
-        assertThatThrownBy(() -> useCase.listSessions(0, 51))
-                .isInstanceOf(SchedulingFailure.class);
+        assertThatThrownBy(() -> useCase.listAvailability(TUTOR, -1, 20)).isInstanceOf(SchedulingFailure.class);
+        assertThatThrownBy(() -> useCase.listSessions(0, 51)).isInstanceOf(SchedulingFailure.class);
 
         org.mockito.Mockito.verify(store).listAvailability(TUTOR, 20, 40L);
         org.mockito.Mockito.verify(store).listSessions(LEARNER, 50, 50L);
@@ -146,7 +144,10 @@ class SchedulingUseCaseTest {
         }
 
         public List<Availability> listAvailability(UUID tutorUserId, int size, long offset) {
-            return listAvailability(tutorUserId).stream().skip(offset).limit(size).toList();
+            return listAvailability(tutorUserId).stream()
+                    .skip(offset)
+                    .limit(size)
+                    .toList();
         }
 
         public long advanceAvailabilityRevision(UUID tutorUserId) {

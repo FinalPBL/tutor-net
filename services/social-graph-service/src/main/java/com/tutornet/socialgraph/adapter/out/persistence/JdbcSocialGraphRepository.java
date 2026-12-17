@@ -3,8 +3,8 @@ package com.tutornet.socialgraph.adapter.out.persistence;
 import com.tutornet.socialgraph.application.port.out.SocialGraphRepository;
 import com.tutornet.socialgraph.domain.SocialPair;
 import java.sql.Timestamp;
-import java.util.List;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
@@ -100,9 +100,7 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
     @Override
     public boolean removeConnection(SocialPair pair) {
         boolean changed = jdbc.update(
-                        "DELETE FROM connections WHERE user_a_id = ? AND user_b_id = ?",
-                        pair.userAId(),
-                        pair.userBId())
+                        "DELETE FROM connections WHERE user_a_id = ? AND user_b_id = ?", pair.userAId(), pair.userBId())
                 == 1;
         if (changed) {
             advanceRevision("CONNECTION", pair.userAId(), pair.userBId(), false);
@@ -174,12 +172,7 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
 
     private UserPage page(String sql, UUID userId, int page, int size) {
         long offset = Math.multiplyExact((long) page, size);
-        List<UUID> items = jdbc.query(
-                sql,
-                (rs, rowNum) -> rs.getObject(1, UUID.class),
-                userId,
-                size + 1,
-                offset);
+        List<UUID> items = jdbc.query(sql, (rs, rowNum) -> rs.getObject(1, UUID.class), userId, size + 1, offset);
         boolean hasNext = items.size() > size;
         if (hasNext) items = items.subList(0, size);
         return new UserPage(items, page, size, hasNext);
@@ -188,31 +181,19 @@ public class JdbcSocialGraphRepository implements SocialGraphRepository {
     private UserPage page(String sql, UUID first, UUID second, UUID third, UUID fourth, int page, int size) {
         long offset = Math.multiplyExact((long) page, size);
         List<UUID> items = jdbc.query(
-                sql,
-                (rs, rowNum) -> rs.getObject(1, UUID.class),
-                first,
-                second,
-                third,
-                fourth,
-                size + 1,
-                offset);
+                sql, (rs, rowNum) -> rs.getObject(1, UUID.class), first, second, third, fourth, size + 1, offset);
         boolean hasNext = items.size() > size;
         if (hasNext) items = items.subList(0, size);
         return new UserPage(items, page, size, hasNext);
     }
 
     private void advanceRevision(String edgeType, UUID userAId, UUID userBId, boolean exists) {
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO social_graph_edge_revision (edge_type, user_a_id, user_b_id, revision, edge_exists)
                 VALUES (?, ?, ?, 1, ?)
                 ON CONFLICT (edge_type, user_a_id, user_b_id)
                 DO UPDATE SET revision = social_graph_edge_revision.revision + 1,
                               edge_exists = EXCLUDED.edge_exists
-                """,
-                edgeType,
-                userAId,
-                userBId,
-                exists);
+                """, edgeType, userAId, userBId, exists);
     }
 }

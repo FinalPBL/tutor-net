@@ -33,14 +33,19 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 @Testcontainers(disabledWithoutDocker = true)
+@Import(MarketplaceTestQuota.class)
 @SpringBootTest(properties = {"platform.messaging.kafka.enabled=true", "platform.messaging.outbox.poll-interval=200"})
 class MarketplaceKafkaSecurityIT {
+    @Autowired
+    private MarketplaceTestQuota quota;
+
     static final String TOPIC = "marketplace.events.v1";
     static final String GROUP = "marketplace-security-observer-" + UUID.randomUUID();
     static KafkaSecurityTestSupport.TlsMaterial TLS;
@@ -255,6 +260,9 @@ class MarketplaceKafkaSecurityIT {
         UUID learner = UUID.randomUUID(), tutor = UUID.randomUUID();
         UUID opportunity = opportunities.create(learner, details()).id();
         UUID offer = offers.submit(tutor, opportunity, "Hello").id();
+        assertThat(quota.consumedFor(learner, "MARKETPLACE_REQUEST", opportunity))
+                .isTrue();
+        assertThat(quota.consumedFor(tutor, "MARKETPLACE_OFFER", offer)).isTrue();
         var r = firstRecord(opportunity);
         assertThat(r.key()).isEqualTo(opportunity.toString());
         assertThat((String) JsonPath.read(r.value(), "$.eventType")).isEqualTo("marketplace.offer.created");

@@ -74,16 +74,29 @@ class ReviewServiceIT {
         return jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class);
     }
 
+    private void assertOutbox(int reviewsCreated, int visibilityChanges) {
+        List<String> expected = new ArrayList<>();
+        for (int i = 0; i < reviewsCreated; i++) {
+            expected.add("review.events.v1:review.created");
+            expected.add("review.events.v1:reputation.updated");
+            expected.add("search.reputation.v1:search.reputation.snapshot");
+        }
+        expected.addAll(Collections.nCopies(visibilityChanges, "review.events.v1:review.visibility-changed"));
+
+        assertThat(jdbc.queryForList("SELECT topic || ':' || event_type FROM platform_outbox_event", String.class))
+                .containsExactlyInAnyOrderElementsOf(expected);
+    }
+
     @Test
     void reviewSummaryAndEventsCommitTogetherAndDuplicateDoesNotChangeThem() {
         UUID relationship = UUID.randomUUID();
         var r = service.create(relationship, 5, "good");
         assertThat(count("reviews")).isEqualTo(1);
-        assertThat(count("platform_outbox_event")).isEqualTo(2);
+        assertOutbox(1, 0);
         assertThat(service.reputation(TUTOR).averageRating()).isEqualByComparingTo("5.00");
         assertThatThrownBy(() -> service.create(relationship, 1, "duplicate")).isInstanceOf(ReviewFailure.class);
         assertThat(count("reviews")).isEqualTo(1);
-        assertThat(count("platform_outbox_event")).isEqualTo(2);
+        assertOutbox(1, 0);
         assertThat(service.reputation(TUTOR).reviewCount()).isEqualTo(1);
     }
 
@@ -96,8 +109,9 @@ class ReviewServiceIT {
         assertThat(service.reputation(TUTOR).averageRating()).isEqualByComparingTo("4.00");
         assertThat(service.reputation(TUTOR).reviewCount()).isEqualTo(1);
         service.moderate(r.id(), Review.Status.HIDDEN);
-        assertThat(count("platform_outbox_event")).isEqualTo(3);
+        assertOutbox(1, 1);
         service.moderate(r.id(), Review.Status.VISIBLE);
+        assertOutbox(1, 2);
         assertThat(service.get(r.id()).comment()).isEqualTo("hidden content");
         assertThat(service.reputation(TUTOR).reviewCount()).isEqualTo(1);
     }
@@ -141,7 +155,7 @@ class ReviewServiceIT {
         }
         assertThat(service.reputation(TUTOR).averageRating()).isEqualByComparingTo("3.00");
         assertThat(service.reputation(TUTOR).reviewCount()).isEqualTo(2);
-        assertThat(count("platform_outbox_event")).isEqualTo(4);
+        assertOutbox(2, 0);
     }
 
     @Test
@@ -166,7 +180,7 @@ class ReviewServiceIT {
         }
         assertThat(count("reviews")).isEqualTo(1);
         assertThat(service.reputation(TUTOR).reviewCount()).isEqualTo(1);
-        assertThat(count("platform_outbox_event")).isEqualTo(2);
+        assertOutbox(1, 0);
     }
 
     @Test
@@ -205,7 +219,8 @@ class ReviewServiceIT {
     void listPageUsesStableIdOrderAndCompleteTutorScopedPages() {
         var at = java.sql.Timestamp.from(java.time.Instant.parse("2026-01-01T00:00:00Z"));
         var otherTutor = new UUID(TUTOR.getMostSignificantBits(), TUTOR.getLeastSignificantBits() ^ 1);
-        if (otherTutor.equals(LEARNER)) otherTutor = new UUID(TUTOR.getMostSignificantBits(), TUTOR.getLeastSignificantBits() ^ 2);
+        if (otherTutor.equals(LEARNER))
+            otherTutor = new UUID(TUTOR.getMostSignificantBits(), TUTOR.getLeastSignificantBits() ^ 2);
         var ids = List.of(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3), new UUID(0, 4), new UUID(0, 5));
         String insert = "INSERT INTO reviews "
                 + "(id, learning_relationship_id, learner_user_id, tutor_user_id, rating, comment, status, created_at, updated_at) "
@@ -234,7 +249,8 @@ class ReviewServiceIT {
                 .flatMap(page -> page.items().stream())
                 .map(Review::id)
                 .toList();
-        assertThat(allIds).containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1), ids.get(0))
+        assertThat(allIds)
+                .containsExactly(ids.get(4), ids.get(3), ids.get(2), ids.get(1), ids.get(0))
                 .doesNotHaveDuplicates();
         assertThat(allIds).doesNotContain(new UUID(0, 9));
     }

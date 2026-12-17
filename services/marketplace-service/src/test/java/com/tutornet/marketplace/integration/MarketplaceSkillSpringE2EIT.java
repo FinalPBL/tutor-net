@@ -12,6 +12,9 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.sun.net.httpserver.HttpServer;
 import com.tutornet.contracts.skill.v1.SkillValidationServiceGrpc;
 import com.tutornet.contracts.skill.v1.ValidateActiveSubjectGradeRequest;
+import com.tutornet.marketplace.MarketplaceTestQuota;
+import com.tutornet.marketplace.application.port.out.ActiveSubjectGradeValidationPort;
+import com.tutornet.marketplace.platform.web.error.InfrastructureException;
 import io.grpc.ManagedChannel;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
@@ -30,6 +33,7 @@ import java.security.cert.X509Certificate;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.sql.DriverManager;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -49,6 +53,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -71,6 +76,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Marketplace HTTP -> real mTLS Skill Spring process -> isolated Skill PostgreSQL. */
 @Testcontainers(disabledWithoutDocker = true)
 @TestMethodOrder(OrderAnnotation.class)
+@Import(MarketplaceTestQuota.class)
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
@@ -86,6 +92,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
             "tutornet.grpc.skill.max-retries=0"
         })
 class MarketplaceSkillSpringE2EIT {
+    @Autowired
+    private MarketplaceTestQuota quota;
+
+    // Independent Spring JVMs can take longer to boot than the Docker containers on a cold host.
+    private static final Duration PROCESS_STARTUP_TIMEOUT = Duration.ofMinutes(2);
     private static final String PASSWORD = "changeit";
     private static final String ALLOWED = "spiffe://tutornet/marketplace-service";
     private static final Path SKILL_JAR =
@@ -207,13 +218,38 @@ class MarketplaceSkillSpringE2EIT {
             }
     }
 
+    // A listening TCP port does not guarantee the mTLS channel and seeded Skill database are ready.
+    // Probe the real read-only RPC before issuing the single HTTP write, keeping its deadline intact.
+    private void awaitSkillReady(ActiveSubjectGradeValidationPort skill) throws InterruptedException {
+        Instant end = Instant.now().plusSeconds(15);
+        while (true) {
+            try {
+                skill.validate(activeSubject, activeGrade);
+                return;
+            } catch (InfrastructureException failure) {
+                Status.Code code = Status.fromThrowable(failure).getCode();
+                if ((code != Status.Code.UNAVAILABLE && code != Status.Code.DEADLINE_EXCEEDED)
+                        || !Instant.now().isBefore(end)) {
+                    throw failure;
+                }
+                Thread.sleep(250);
+            }
+        }
+    }
+
     @Test
     @Order(1)
-    void activeSubjectAndGradeValidateThroughRealSkillAndPersistOpportunity() {
+    void activeSubjectAndGradeValidateThroughRealSkillAndPersistOpportunity(
+            @Autowired ActiveSubjectGradeValidationPort skill) throws InterruptedException {
+        awaitSkillReady(skill);
         Counts before = counts();
         ResponseEntity<String> response = create(activeSubject, activeGrade);
-        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getStatusCode().value())
+                .as("Create opportunity response: %s", response.getBody())
+                .isEqualTo(201);
         opportunity = UUID.fromString(response.getBody().replaceAll(".*\"id\":\"([^\"]+)\".*", "$1"));
+        assertThat(quota.consumedFor(learnerUser, "MARKETPLACE_REQUEST", opportunity))
+                .isTrue();
         Counts after = counts();
         assertThat(after.opportunities).isEqualTo(before.opportunities + 1);
         assertThat(after.outbox).isEqualTo(before.outbox);
@@ -468,7 +504,7 @@ class MarketplaceSkillSpringE2EIT {
                 .redirectOutput(log.toFile())
                 .start();
         try {
-            awaitHttp(port);
+            awaitHttp(marketplace, port, log);
             Counts before = counts(negativeMarketplaceDb);
             ResponseEntity<String> response = RestClient.builder()
                     .baseUrl("http://127.0.0.1:" + port)
@@ -584,9 +620,12 @@ class MarketplaceSkillSpringE2EIT {
                 : tlsDirectory.resolve("untrusted-key.pem");
     }
 
-    private static void awaitHttp(int port) throws Exception {
-        Instant end = Instant.now().plusSeconds(45);
+    private static void awaitHttp(Process process, int port, Path log) throws Exception {
+        Instant end = Instant.now().plus(PROCESS_STARTUP_TIMEOUT);
         while (Instant.now().isBefore(end)) {
+            if (!process.isAlive()) {
+                throw new IllegalStateException("Marketplace exited with code " + process.exitValue() + ". See " + log);
+            }
             try {
                 ResponseEntity<String> response = RestClient.builder()
                         .baseUrl("http://127.0.0.1:" + port)
@@ -600,7 +639,8 @@ class MarketplaceSkillSpringE2EIT {
             }
             Thread.sleep(250);
         }
-        throw new IllegalStateException("Marketplace HTTP process did not become ready on port " + port);
+        throw new IllegalStateException(
+                "Marketplace HTTP process did not become ready on port " + port + ". See " + log);
     }
 
     private static void seedSkill() throws Exception {
@@ -632,13 +672,17 @@ class MarketplaceSkillSpringE2EIT {
     private record Counts(int opportunities, int outbox) {}
 
     private static void awaitPort(int port) throws Exception {
-        Instant end = Instant.now().plusSeconds(45);
-        while (Instant.now().isBefore(end))
+        Instant end = Instant.now().plus(PROCESS_STARTUP_TIMEOUT);
+        while (Instant.now().isBefore(end)) {
+            if (!skillProcess.isAlive()) {
+                throw new IllegalStateException("Skill exited with code " + skillProcess.exitValue());
+            }
             try (var socket = new java.net.Socket("127.0.0.1", port)) {
                 return;
             } catch (IOException ignored) {
                 Thread.sleep(250);
             }
+        }
         throw new IllegalStateException("Skill gRPC process did not open port " + port);
     }
 

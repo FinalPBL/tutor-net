@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useInboxActorId, useNetwork, toggleFollow, toggleFollowRemote } from '@/entities/user'
+import { useInboxActorId, useNetwork, toggleFollowRemote } from '@/entities/user'
 import { refreshFollowStatusRemote } from '@/entities/user/model/networkStore'
 import { tokenStore } from '@/shared/api'
 import { getSessionUserId } from '@/entities/profile/model/profileQueries'
 import { PillButton } from '@/shared/ui'
+
+const SOCIAL_GRAPH_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 export function FollowButton({ person }) {
   const actorId = useInboxActorId()
@@ -20,7 +22,6 @@ export function FollowButton({ person }) {
   }, [actorId, epoch])
   const onToggle = async () => {
     if (pending || unknown) return
-    if (import.meta.env?.MODE === 'test') { toggleFollow(person.id); return }
     setPending(true)
     setError('')
     setFeedback('')
@@ -41,6 +42,8 @@ export function FollowButton({ person }) {
     catch { if (tokenStore.epoch === epoch && getSessionUserId() === actorId) setError('Could not confirm this follow status. Retry the status check.') }
     finally { if (tokenStore.epoch === epoch && getSessionUserId() === actorId) setPending(false) }
   }
+  if (!SOCIAL_GRAPH_USER_ID.test(actorId ?? '') || actorId !== getSessionUserId()
+    || !SOCIAL_GRAPH_USER_ID.test(person.id ?? '') || actorId === person.id) return null
   return <div className="flex flex-col items-start gap-1">
     <PillButton disabled={pending || unknown} aria-label={`${unknown ? 'Follow status unknown for' : followed ? 'Unfollow' : 'Follow'} ${person.name}`} aria-pressed={unknown ? undefined : followed} onClick={onToggle} className="min-h-11 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-safe:duration-200">{pending ? 'Saving…' : unknown ? 'Status unavailable' : followed ? 'Following' : '+ Follow'}</PillButton>
     {error && <p role="alert" className="max-w-48 text-xs text-red-700">{unknown ? 'Could not confirm this follow status.' : error}</p>}

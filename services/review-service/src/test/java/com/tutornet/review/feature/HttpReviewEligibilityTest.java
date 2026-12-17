@@ -8,11 +8,11 @@ import com.tutornet.review.domain.ReviewFailure;
 import java.net.InetSocketAddress;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.junit.jupiter.api.*;
 import org.springframework.web.client.RestClient;
 
 class HttpReviewEligibilityTest {
@@ -63,8 +63,7 @@ class HttpReviewEligibilityTest {
     @Test
     void upstreamFailureIsUnavailable() {
         response(503, "{}");
-        assertThatThrownBy(
-                        () -> new HttpReviewEligibility(RestClient.create(), url).verify(relation))
+        assertThatThrownBy(() -> new HttpReviewEligibility(RestClient.create(), url).verify(relation))
                 .isInstanceOf(ReviewFailure.class)
                 .hasMessageContaining("could not be verified");
     }
@@ -72,8 +71,7 @@ class HttpReviewEligibilityTest {
     @Test
     void malformedResponseIsUnavailable() {
         response(200, "not json");
-        assertThatThrownBy(
-                        () -> new HttpReviewEligibility(RestClient.create(), url).verify(relation))
+        assertThatThrownBy(() -> new HttpReviewEligibility(RestClient.create(), url).verify(relation))
                 .isInstanceOf(ReviewFailure.class);
     }
 
@@ -91,6 +89,9 @@ class HttpReviewEligibilityTest {
     }
 
     private static JwtAuthenticationToken authentication(String token) {
-        return new JwtAuthenticationToken(Jwt.withTokenValue(token).header("alg", "none").claim("sub", "learner").build());
+        return new JwtAuthenticationToken(Jwt.withTokenValue(token)
+                .header("alg", "none")
+                .claim("sub", "learner")
+                .build());
     }
 }

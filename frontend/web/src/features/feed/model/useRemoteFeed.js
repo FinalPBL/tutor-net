@@ -46,10 +46,14 @@ function emptyFeedState(viewerId) {
   }
 }
 
+const FEED_VIEWER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
 export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
-  const activeViewerId = viewerId ?? null
+  const requestedViewerId = viewerId ?? null
+  const sessionEpoch = tokenStore.epoch
+  const activeViewerId = FEED_VIEWER_ID.test(requestedViewerId ?? '') && requestedViewerId === getSessionUserId() ? requestedViewerId : null
   const [retryVersion, setRetryVersion] = useState(0)
-  const request = useMemo(() => ({ viewerId: activeViewerId, itemType, limit, retryVersion }), [activeViewerId, itemType, limit, retryVersion])
+  const request = useMemo(() => ({ viewerId: activeViewerId, itemType, limit, retryVersion, sessionEpoch }), [activeViewerId, itemType, limit, retryVersion, sessionEpoch])
   const [state, setState] = useState(null)
   const visibleState = state?.request === request ? state.feed : emptyFeedState(activeViewerId)
   const generationRef = useRef(0)
@@ -57,7 +61,7 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
   const requestsRef = useRef(new Set())
 
   useEffect(() => {
-    if (request.viewerId === null) return undefined
+    if (request.viewerId === null || tokenStore.epoch !== request.sessionEpoch || getSessionUserId() !== request.viewerId) return undefined
     const generation = ++generationRef.current
     let active = true
     loadingGenerationRef.current = null
@@ -65,8 +69,12 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
     const requests = requestsRef.current
     const controller = new AbortController()
     requests.add(controller)
-    Promise.all([getHiddenPostIds({ signal: controller.signal }), getFeed({ itemType: request.itemType, limit: request.limit, signal: controller.signal })])
-      .then(([hiddenPostIds, page]) => active && generation === generationRef.current && setState({ request, feed: {
+    Promise.all([
+      getHiddenPostIds({ signal: controller.signal, expectedEpoch: request.sessionEpoch }),
+      getFeed({ itemType: request.itemType, limit: request.limit, signal: controller.signal, expectedEpoch: request.sessionEpoch }),
+    ])
+      .then(([hiddenPostIds, page]) => active && generation === generationRef.current
+        && tokenStore.epoch === request.sessionEpoch && getSessionUserId() === request.viewerId && setState({ request, feed: {
         ...emptyFeedState(request.viewerId),
         status: 'ready',
         items: filterHidden(page.items, hiddenPostIds),
@@ -74,7 +82,8 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
         hasMore: Boolean(page.hasMore && page.nextCursor),
         hiddenPostIds,
       } }))
-      .catch(error => active && generation === generationRef.current && setState({ request, feed: {
+      .catch(error => active && generation === generationRef.current && tokenStore.epoch === request.sessionEpoch
+        && getSessionUserId() === request.viewerId && setState({ request, feed: {
         ...emptyFeedState(request.viewerId),
         status: 'error',
         error,
@@ -90,7 +99,8 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
   }, [request])
 
   const loadMore = useCallback(() => {
-    if (state?.request !== request || state.feed.status !== 'ready' || !state.feed.hasMore || !state.feed.nextCursor || loadingGenerationRef.current === generationRef.current) return
+    if (state?.request !== request || tokenStore.epoch !== request.sessionEpoch || getSessionUserId() !== request.viewerId
+      || state.feed.status !== 'ready' || !state.feed.hasMore || !state.feed.nextCursor || loadingGenerationRef.current === generationRef.current) return
     const generation = generationRef.current
     const cursor = state.feed.nextCursor
     const controller = new AbortController()
@@ -98,13 +108,13 @@ export function useRemoteFeed({ itemType, limit = 20, viewerId } = {}) {
     loadingGenerationRef.current = generation
     const updateFeed = update => setState(current => current?.request === request ? { request, feed: update(current.feed) } : current)
     updateFeed(current => ({ ...current, isLoadingMore: true, loadMoreError: null }))
-    getFeed({ itemType: request.itemType, limit: request.limit, cursor, signal: controller.signal })
+    getFeed({ itemType: request.itemType, limit: request.limit, cursor, signal: controller.signal, expectedEpoch: request.sessionEpoch })
       .then(page => {
-        if (generation !== generationRef.current) return
+        if (generation !== generationRef.current || tokenStore.epoch !== request.sessionEpoch || getSessionUserId() !== request.viewerId) return
         updateFeed(current => appendFeedPage(current, page, current.hiddenPostIds))
       })
       .catch(error => {
-        if (generation === generationRef.current) updateFeed(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
+        if (generation === generationRef.current && tokenStore.epoch === request.sessionEpoch && getSessionUserId() === request.viewerId) updateFeed(current => ({ ...current, isLoadingMore: false, loadMoreError: error }))
       })
       .finally(() => {
         requestsRef.current.delete(controller)

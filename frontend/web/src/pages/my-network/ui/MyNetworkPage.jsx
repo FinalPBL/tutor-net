@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { getSessionUserId } from '@/entities/profile/model/profileQueries'
 import { getCurrentUser, NETWORK_PEOPLE, useInboxActorId, useNetwork, useRemoteNetwork, resolveInvitation, dismissRecommendation, getConnectionsCount, selectRecommendations } from '@/entities/user'
 import { getApplications, useOffers } from '@/entities/opportunity'
 import { FollowButton } from '@/features/follow-user'
@@ -80,7 +81,8 @@ export function RemoteNetworkView({ network, actorId, onRetry }) {
   if (network.status === 'error') return <Card><p role="alert" className="text-sm text-red-700">Your network is unavailable right now.</p><button type="button" className="network-link mt-3" onClick={onRetry}>Try again</button></Card>
   const groups = [['Followers', network.followers, true], ['Following', network.following, true], ['Connections', network.connections, false]]
   return <div className="space-y-4">{groups.map(([label, ids, followable]) => <Card key={label}><h2 className={HOME_STYLES.cardTitle}>{label}</h2>{ids.length ? <ul className="mt-3 space-y-2">{ids.map(id => {
-    const canFollow = followable && SOCIAL_GRAPH_USER_ID.test(id) && id !== actorId
+    const canFollow = followable && SOCIAL_GRAPH_USER_ID.test(actorId ?? '') && actorId === getSessionUserId()
+      && SOCIAL_GRAPH_USER_ID.test(id) && id !== actorId
     return <li key={id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700"><span>User {id}</span>{canFollow && <FollowButton person={{ id, name: `User ${id}` }} />}</li>
   })}</ul> : <p role="status" className="mt-3 text-sm text-stone-600">No {label.toLowerCase()} yet.</p>}</Card>)}</div>
 }

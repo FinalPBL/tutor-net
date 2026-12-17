@@ -54,7 +54,8 @@ class Boot4ClientAndJackson2ConfigurationTest {
 
             ObjectMapper mapper = context.getBean(ObjectMapper.class);
             assertThat(mapper.getSerializationConfig().getTimeZone().getID()).isEqualTo("UTC");
-            assertThat(mapper.isEnabled(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)).isFalse();
+            assertThat(mapper.isEnabled(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS))
+                    .isFalse();
             assertThat(mapper.writeValueAsString(Instant.EPOCH)).isEqualTo("\"1970-01-01T00:00:00Z\"");
         });
     }

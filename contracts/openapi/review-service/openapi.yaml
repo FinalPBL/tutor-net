@@ -1,0 +1,345 @@
+openapi: 3.1.0
+info:
+  title: TutorNET Review & Reputation
+  version: 1.0.0
+  description: Authenticated review and reputation API. A learner may review a learning relationship once after
+    a completed session.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/reviews:
+    post:
+      summary: Create a review for the authenticated learner's relationship
+      operationId: createReview
+      responses:
+        '201':
+          description: Review created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          headers:
+            Location:
+              description: Created review URL
+              schema:
+                type: string
+                format: uri-reference
+              required: true
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/DuplicateReview'
+        '503':
+          $ref: '#/components/responses/EligibilityUnavailable'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReview'
+  /api/v1/reviews/{id}:
+    get:
+      summary: Get a review with hidden comments redacted
+      operationId: getReview
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/tutors/{tutorId}/reviews:
+    get:
+      summary: List tutor reviews, newest first
+      operationId: listTutorReviews
+      parameters:
+        - name: tutorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000000
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Review'
+          headers:
+            X-Page:
+              description: Zero-based page number requested
+              schema:
+                type: integer
+                minimum: 0
+              required: true
+            X-Size:
+              description: Requested page size
+              schema:
+                type: integer
+                minimum: 1
+                maximum: 100
+              required: true
+            X-Has-Next:
+              description: Whether another page is available
+              schema:
+                type: boolean
+              required: true
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/tutors/{tutorId}/reputation:
+    get:
+      summary: Get the tutor's average rating and review count, including hidden ratings
+      operationId: getTutorReputation
+      parameters:
+        - name: tutorId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reputation'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /api/v1/admin/reviews/{id}/visibility:
+    patch:
+      summary: Hide or restore a review (admin only)
+      operationId: moderateReview
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Visibility'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    CreateReview:
+      type: object
+      required:
+        - learningRelationshipId
+        - rating
+      properties:
+        learningRelationshipId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type:
+            - string
+            - 'null'
+          maxLength: 10000
+    Visibility:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - VISIBLE
+            - HIDDEN
+    Review:
+      type: object
+      required:
+        - id
+        - learningRelationshipId
+        - learnerUserId
+        - tutorUserId
+        - rating
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        learningRelationshipId:
+          type: string
+          format: uuid
+        learnerUserId:
+          type: string
+          format: uuid
+        tutorUserId:
+          type: string
+          format: uuid
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        comment:
+          type:
+            - string
+            - 'null'
+          description: Always null when HIDDEN
+        status:
+          type: string
+          enum:
+            - VISIBLE
+            - HIDDEN
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Reputation:
+      type: object
+      required:
+        - tutorUserId
+        - averageRating
+        - reviewCount
+        - updatedAt
+      properties:
+        tutorUserId:
+          type: string
+          format: uuid
+        averageRating:
+          type:
+            - number
+            - 'null'
+          minimum: 1
+          maximum: 5
+          description: HALF_UP 2 decimal places; null when unrated
+        reviewCount:
+          type: integer
+          minimum: 0
+        updatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+    ProblemDetail:
+      type: object
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        timestamp:
+          type: string
+          format: date-time
+        requestId:
+          type: string
+        correlationId:
+          type: string
+        traceId:
+          type: string
+  responses:
+    InvalidRequest:
+      description: Invalid request
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthenticated:
+      description: Unauthenticated
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    DuplicateReview:
+      description: Duplicate relationship review
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    EligibilityUnavailable:
+      description: Eligibility unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: Not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'

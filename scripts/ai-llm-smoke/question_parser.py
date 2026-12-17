@@ -64,7 +64,9 @@ def ask_model(executable: Path, model: Path, phrase: str, evidence: str, opportu
     with tempfile.TemporaryDirectory(prefix="tutornet-question-") as directory:
         prompt_path = Path(directory) / "prompt.txt"
         prompt_path.write_text(prompt, encoding="utf-8")
-        command = runtime.build_command(executable, model, prompt_path, output_schema=OUTPUT_SCHEMA)
+        schema = json.loads(OUTPUT_SCHEMA)
+        schema["properties"]["evidence"]["enum"] = [evidence]
+        command = runtime.build_command(executable, model, prompt_path, output_schema=json.dumps(schema))
         report = runtime.run_bounded_process(command, runtime._safe_environment(executable),
                                              executable.parent, timeout_seconds=18)
         if report["failureCode"] is not None:

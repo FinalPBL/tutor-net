@@ -5,10 +5,5 @@ import java.util.UUID;
 
 public interface CompletedSessionProjection {
     void recordCompletedSession(
-            UUID sessionId,
-            UUID relationshipId,
-            UUID learnerId,
-            UUID tutorId,
-            Instant completedAt,
-            int eventVersion);
+            UUID sessionId, UUID relationshipId, UUID learnerId, UUID tutorId, Instant completedAt, int eventVersion);
 }

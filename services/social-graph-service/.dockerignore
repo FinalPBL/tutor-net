@@ -1,10 +1,5 @@
-target/
-.git/
-.idea/
-.vscode/
-*.iml
-.env
-logs/
-*.log
-*.log.gz
-Backend Microservice Template - Usage Guide.docx
+# Keep the runtime build context limited to the verified executable JAR.
+**
+!Dockerfile
+!target/
+!target/social-graph-service-0.1.0-SNAPSHOT.jar

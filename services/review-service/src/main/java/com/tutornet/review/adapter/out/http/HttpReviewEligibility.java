@@ -18,9 +18,7 @@ public class HttpReviewEligibility implements ReviewEligibility {
     private final RestClient client;
     private final String endpoint;
 
-    public HttpReviewEligibility(
-            RestClient platformRestClient,
-            @Value("${review.eligibility.url:}") String endpoint) {
+    public HttpReviewEligibility(RestClient platformRestClient, @Value("${review.eligibility.url:}") String endpoint) {
         this.client = platformRestClient;
         this.endpoint = endpoint;
     }
