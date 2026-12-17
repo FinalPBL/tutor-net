@@ -33,9 +33,8 @@ class PlatformEventLoggerTest {
         new PlatformEventLogger().log(event("req-123"));
 
         ILoggingEvent logged = appender.list.getFirst();
-        List<String> structuredKeys = logged.getKeyValuePairs().stream()
-                .map(pair -> pair.key)
-                .toList();
+        List<String> structuredKeys =
+                logged.getKeyValuePairs().stream().map(pair -> pair.key).toList();
         assertThat(logged.getMDCPropertyMap()).containsEntry("requestId", "req-123");
         assertThat(structuredKeys).doesNotContain("requestId");
     }
