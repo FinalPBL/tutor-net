@@ -262,7 +262,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [skill-service, marketplace-service, review-service]
+        values: [skill-service, marketplace-service, review-service, notification-service]
   policyTypes: [Egress]
   egress:
     - to:
