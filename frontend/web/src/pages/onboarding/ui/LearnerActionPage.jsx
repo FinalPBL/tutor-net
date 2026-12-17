@@ -67,7 +67,7 @@ export function LearnerActionPage({ action }) {
         {tutorSearch.isFetching && tutorSearch.isSuccess && <p role="status">Updating tutor results…</p>}
       </> : <>
         <h1 className="text-3xl font-medium">Post Learning Request</h1>
-        <p className="mt-3 text-sm text-neutral-600">Request creation is unavailable until the published Marketplace contract is mapped.</p>
+        <p className="mt-3 text-sm text-neutral-600">Request submission uses the Marketplace API and requires an available API Gateway route.</p>
         {created ? <p role="status" className="mt-5 text-primary">Learning request created.</p>
           : <CreateTutorRequestModal user={account.user} onSuccess={() => { succeeded.current = true; setCreated(true) }} onClose={() => { if (!succeeded.current) navigate(ROUTES.home) }} />}
       </>}
