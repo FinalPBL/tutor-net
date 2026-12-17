@@ -13,6 +13,8 @@ import java.nio.file.Path;
 import java.security.KeyStore;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,6 +55,53 @@ class SkillGrpcClientConfigurationTest {
     }
 
     @Test
+    void awsDemoActivationComposesEnabledSkillGrpcWithItsTlsSecretMount() throws Exception {
+        Path repository = repositoryRoot();
+        Map<?, ?> baseConfig = configMapData(
+                repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml"));
+        Map<?, ?> activationConfig = configMapData(
+                repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml"));
+
+        assertThat(baseConfig.get("SKILL_GRPC_ENABLED")).isEqualTo("false");
+
+        Map<Object, Object> effectiveConfig = new LinkedHashMap<>();
+        effectiveConfig.putAll(baseConfig);
+        effectiveConfig.putAll(activationConfig);
+        assertThat(effectiveConfig)
+                .containsEntry("SKILL_GRPC_ENABLED", "true")
+                .containsEntry("SKILL_GRPC_CERTIFICATE_CHAIN", "/etc/tutornet/skill-grpc/client.crt")
+                .containsEntry("SKILL_GRPC_PRIVATE_KEY", "/etc/tutornet/skill-grpc/client.key")
+                .containsEntry(
+                        "SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION", "/etc/tutornet/skill-grpc/ca.crt");
+
+        Map<?, ?> deployment = resource(
+                repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml"),
+                "Deployment",
+                "marketplace-service");
+        Map<?, ?> podSpec = nestedMap(nestedMap(nestedMap(deployment, "spec"), "template"), "spec");
+        Map<?, ?> container = ((List<?>) podSpec.get("containers")).stream()
+                .map(Map.class::cast)
+                .filter(candidate -> "marketplace-service".equals(candidate.get("name")))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat((List<?>) container.get("volumeMounts"))
+                .anySatisfy(value -> {
+                    Map<?, ?> mount = (Map<?, ?>) value;
+                    assertThat(mount.get("name")).isEqualTo("skill-grpc-client-tls");
+                    assertThat(mount.get("mountPath")).isEqualTo("/etc/tutornet/skill-grpc");
+                    assertThat(mount.get("readOnly")).isEqualTo(true);
+                });
+        assertThat((List<?>) podSpec.get("volumes")).anySatisfy(value -> {
+            Map<?, ?> volume = (Map<?, ?>) value;
+            assertThat(volume.get("name")).isEqualTo("skill-grpc-client-tls");
+            Map<?, ?> secret = (Map<?, ?>) volume.get("secret");
+            assertThat(secret.get("secretName")).isEqualTo("marketplace-skill-grpc-client-tls");
+            assertThat(secret.get("optional")).isEqualTo(false);
+        });
+    }
+
+    @Test
     void enabledClientRejectsPlaintextTargetBeforeOpeningAChannel() {
         var properties = new SkillGrpcClientProperties(
                 true,
@@ -87,30 +136,49 @@ class SkillGrpcClientConfigurationTest {
     }
 
     private static Map<?, ?> marketplaceConfigMap() throws Exception {
+        Path repository = repositoryRoot();
+        Map<Object, Object> effectiveConfig = new LinkedHashMap<>();
+        effectiveConfig.putAll(configMapData(
+                repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml")));
+        effectiveConfig.putAll(configMapData(
+                repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml")));
+        return effectiveConfig;
+    }
+
+    private static Path repositoryRoot() {
         Path directory = Path.of("").toAbsolutePath();
-        Path workloads = null;
         while (directory != null) {
-            Path candidate = directory.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml");
-            if (Files.isRegularFile(candidate)) {
-                workloads = candidate;
-                break;
+            if (Files.isRegularFile(directory.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml"))) {
+                return directory;
             }
             directory = directory.getParent();
         }
-        if (workloads == null) throw new IllegalStateException("awsr-demo workloads.yaml was not found");
+        throw new IllegalStateException("awsr-demo workloads.yaml was not found");
+    }
 
-        try (var reader = Files.newBufferedReader(workloads)) {
+    private static Map<?, ?> configMapData(Path manifest) throws Exception {
+        Map<?, ?> configMap = resource(manifest, "ConfigMap", "marketplace-service-config");
+        return (Map<?, ?>) configMap.get("data");
+    }
+
+    private static Map<?, ?> resource(Path manifest, String kind, String name) throws Exception {
+        try (var reader = Files.newBufferedReader(manifest)) {
             for (Object document : new Yaml().loadAll(reader)) {
                 if (document instanceof Map<?, ?> resource
-                        && "ConfigMap".equals(resource.get("kind"))
+                        && kind.equals(resource.get("kind"))
                         && resource.get("metadata") instanceof Map<?, ?> metadata
-                        && "marketplace-service-config".equals(metadata.get("name"))
-                        && resource.get("data") instanceof Map<?, ?> data) {
-                    return data;
+                        && name.equals(metadata.get("name"))) {
+                    return resource;
                 }
             }
         }
-        throw new IllegalStateException("marketplace-service-config ConfigMap was not found");
+        throw new IllegalStateException(kind + " " + name + " was not found in " + manifest);
+    }
+
+    private static Map<?, ?> nestedMap(Map<?, ?> source, String key) {
+        Object value = source.get(key);
+        if (value instanceof Map<?, ?> map) return map;
+        throw new IllegalStateException("Expected a map at " + key);
     }
 
     private record TestTlsMaterial(Path certificate, Path privateKey) {
