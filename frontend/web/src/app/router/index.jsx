@@ -6,6 +6,7 @@ import { createBrowserRouter, Navigate, redirect } from 'react-router-dom'
 import { OnboardingGuard, LearnerCompletionPage, BecomeTutorPage } from '@/pages/onboarding/ui/OnboardingPages'
 import { LearnerActionPage } from '@/pages/onboarding/ui/LearnerActionPage'
 import { MyProfilePage } from '@/pages/my-profile/ui/MyProfilePage'
+import { PrivacyPolicyPage, TermsPage } from '@/pages/legal'
 import { HomeEntry } from '@/pages/home/ui/HomeEntry'
 import { Protected } from '@/app/router/Protected.jsx'
 import { LoginPage } from '@/pages/login'
@@ -79,8 +80,8 @@ export const routeConfig = [
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
   { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
-  { path: ROUTES.terms, element: <PlaceholderPage title="Terms of Service" /> },
-  { path: ROUTES.privacy, element: <PlaceholderPage title="Privacy Policy" /> },
+  { path: ROUTES.terms, element: <TermsPage /> },
+  { path: ROUTES.privacy, element: <PrivacyPolicyPage /> },
   { path: '*', element: <NotFoundPage /> },
 ]
 
