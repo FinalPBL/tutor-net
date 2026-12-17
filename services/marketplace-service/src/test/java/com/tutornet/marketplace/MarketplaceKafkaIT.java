@@ -23,6 +23,7 @@ import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -32,6 +33,7 @@ import org.testcontainers.kafka.KafkaContainer;
 
 /** With Kafka enabled the service starts and the outbox delivers events to marketplace.events.v1. */
 @Testcontainers(disabledWithoutDocker = true)
+@Import(MarketplaceTestQuota.class)
 @SpringBootTest(
         properties = {
             "platform.messaging.kafka.enabled=true",
@@ -39,6 +41,8 @@ import org.testcontainers.kafka.KafkaContainer;
             "spring.kafka.properties.security.protocol=PLAINTEXT"
         })
 class MarketplaceKafkaIT {
+    @Autowired
+    private MarketplaceTestQuota quota;
 
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:18-alpine");
@@ -82,6 +86,9 @@ class MarketplaceKafkaIT {
                 Set.of(new TimePreference(DayOfWeek.MONDAY, LocalTime.of(18, 0), LocalTime.of(20, 0))));
         UUID opportunityId = opportunities.create(learner, details).id();
         UUID offerId = offers.submit(tutor, opportunityId, "Hello").id();
+        assertThat(quota.consumedFor(learner, "MARKETPLACE_REQUEST", opportunityId))
+                .isTrue();
+        assertThat(quota.consumedFor(tutor, "MARKETPLACE_OFFER", offerId)).isTrue();
 
         ConsumerRecord<String, String> record = firstRecord("marketplace.events.v1", opportunityId);
         assertThat(record.key()).isEqualTo(opportunityId.toString());
