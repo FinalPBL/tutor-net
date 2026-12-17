@@ -428,10 +428,11 @@ def services_ready():
 
 def test_real_identity_outbox_kafka_profile_pending_and_onboarding():
     user_id, token, _, _ = register_and_verify()
+    wait_for_outbox(user_id, "PUBLISHED")
     with db("identity") as connection, connection.cursor() as cur:
         cur.execute("select count(*), min(status), min(id::text), min(payload::text) from platform_outbox_event where message_key=%s", (user_id,))
         count, status, event_id, payload = cur.fetchone()
-        assert count == 1 and status in ("PENDING", "PUBLISHED")
+        assert count == 1 and status == "PUBLISHED"
         assert user_id in payload and "email" not in payload and "password" not in payload
     wait_profile(user_id)
     with db("profile") as connection, connection.cursor() as cur:
