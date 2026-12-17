@@ -23,7 +23,8 @@ import org.springframework.kafka.support.SendResult;
 class KafkaEventPublisherTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(KafkaAutoConfiguration.class, KafkaErrorHandlingConfiguration.class))
+            .withConfiguration(
+                    AutoConfigurations.of(KafkaAutoConfiguration.class, KafkaErrorHandlingConfiguration.class))
             .withUserConfiguration(KafkaEventPublisher.class)
             .withBean(ObjectMapper.class, () -> new ObjectMapper().registerModule(new JavaTimeModule()));
 
