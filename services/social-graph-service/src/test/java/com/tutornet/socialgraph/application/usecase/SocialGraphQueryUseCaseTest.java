@@ -17,8 +17,8 @@ class SocialGraphQueryUseCaseTest {
     @Test
     void returnsAuthenticatedActorFollowingPageWithStablePagination() {
         SocialGraphRepository repository = org.mockito.Mockito.mock(SocialGraphRepository.class);
-        when(repository.findFollowing(ACTOR, 0, 2)).thenReturn(new SocialGraphRepository.UserPage(
-                List.of(FOLLOWED), 0, 2, true));
+        when(repository.findFollowing(ACTOR, 0, 2))
+                .thenReturn(new SocialGraphRepository.UserPage(List.of(FOLLOWED), 0, 2, true));
 
         var result = new SocialGraphQueryUseCase(repository).following(ACTOR, 0, 2);
 
@@ -31,10 +31,10 @@ class SocialGraphQueryUseCaseTest {
     @Test
     void exposesFollowersAndConnectionsThroughTheSameOwnedReadPort() {
         SocialGraphRepository repository = org.mockito.Mockito.mock(SocialGraphRepository.class);
-        when(repository.findFollowers(ACTOR, 1, 25)).thenReturn(new SocialGraphRepository.UserPage(
-                List.of(FOLLOWER), 1, 25, false));
-        when(repository.findConnections(ACTOR, 1, 25)).thenReturn(new SocialGraphRepository.UserPage(
-                List.of(FOLLOWED), 1, 25, false));
+        when(repository.findFollowers(ACTOR, 1, 25))
+                .thenReturn(new SocialGraphRepository.UserPage(List.of(FOLLOWER), 1, 25, false));
+        when(repository.findConnections(ACTOR, 1, 25))
+                .thenReturn(new SocialGraphRepository.UserPage(List.of(FOLLOWED), 1, 25, false));
 
         var query = new SocialGraphQueryUseCase(repository);
 
@@ -47,9 +47,7 @@ class SocialGraphQueryUseCaseTest {
         SocialGraphRepository repository = org.mockito.Mockito.mock(SocialGraphRepository.class);
         var query = new SocialGraphQueryUseCase(repository);
 
-        assertThatThrownBy(() -> query.following(ACTOR, -1, 20))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> query.following(ACTOR, 0, 101))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> query.following(ACTOR, -1, 20)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> query.following(ACTOR, 0, 101)).isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -61,8 +60,7 @@ class SocialGraphProjectionConsumerTest {
         var consumer = new SocialGraphProjectionConsumer(new ObjectMapper(), inbox, projection);
         String event = """
                 {"eventId":"%s","eventType":"social-graph.follow.created.v1","eventVersion":1,"payload":{"followerUserId":"%s","followedUserId":"%s"}}
-                """
-                .formatted(EVENT_ID, FOLLOWER, FOLLOWED);
+                """.formatted(EVENT_ID, FOLLOWER, FOLLOWED);
 
         assertThatThrownBy(() -> consumer.consume(event)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(inbox);

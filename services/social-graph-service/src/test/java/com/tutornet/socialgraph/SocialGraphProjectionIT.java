@@ -106,8 +106,7 @@ class SocialGraphProjectionIT {
         registry.add("spring.datasource.password", postgres::getPassword);
         registry.add("spring.kafka.bootstrap-servers", kafka::getBootstrapServers);
         registry.add(
-                "social-graph.neo4j.endpoint",
-                () -> "http://" + neo4j.getHost() + ":" + neo4j.getMappedPort(7474));
+                "social-graph.neo4j.endpoint", () -> "http://" + neo4j.getHost() + ":" + neo4j.getMappedPort(7474));
         registry.add("social-graph.neo4j.database", () -> "neo4j");
         registry.add("social-graph.neo4j.username", () -> "neo4j");
         registry.add("social-graph.neo4j.password", () -> PASSWORD);
@@ -116,15 +115,15 @@ class SocialGraphProjectionIT {
     @BeforeAll
     static void createNeo4jConstraints() throws Exception {
         neo4jQuery("CREATE CONSTRAINT social_graph_user_id IF NOT EXISTS FOR (u:User) REQUIRE u.userId IS UNIQUE");
-        neo4jQuery(
-                "CREATE CONSTRAINT social_graph_projection_fence_key IF NOT EXISTS "
-                        + "FOR (f:SocialGraphProjectionFence) REQUIRE f.edgeKey IS UNIQUE");
+        neo4jQuery("CREATE CONSTRAINT social_graph_projection_fence_key IF NOT EXISTS "
+                + "FOR (f:SocialGraphProjectionFence) REQUIRE f.edgeKey IS UNIQUE");
         awaitNeo4jConstraints();
     }
 
     @BeforeEach
     void reset() throws Exception {
-        jdbc.execute("TRUNCATE follows, connections, social_graph_edge_revision, platform_outbox_event, platform_inbox_event");
+        jdbc.execute(
+                "TRUNCATE follows, connections, social_graph_edge_revision, platform_outbox_event, platform_inbox_event");
         neo4jQuery("MATCH (n) DETACH DELETE n");
         blockingProjection.reset();
     }
@@ -137,7 +136,8 @@ class SocialGraphProjectionIT {
 
         UUID replayId = UUID.fromString("00000000-0000-0000-0000-000000000010");
         blockingProjection.delayNextFollow();
-        kafkaTemplate.send(TOPIC, A + ":" + B, legacyFollowEvent(replayId, "social-graph.follow.deleted.v1"))
+        kafkaTemplate
+                .send(TOPIC, A + ":" + B, legacyFollowEvent(replayId, "social-graph.follow.deleted.v1"))
                 .get(10, TimeUnit.SECONDS);
 
         try {
@@ -165,8 +165,7 @@ class SocialGraphProjectionIT {
     private static String legacyFollowEvent(UUID eventId, String eventType) {
         return """
                 {"eventId":"%s","eventType":"%s","eventVersion":1,"payload":{"followerUserId":"%s","followedUserId":"%s"}}
-                """
-                .formatted(eventId, eventType, A, B);
+                """.formatted(eventId, eventType, A, B);
     }
 
     private static String neo4jQuery(String statement) throws Exception {
@@ -175,8 +174,7 @@ class SocialGraphProjectionIT {
 
     private static String neo4jQuery(String statement, Map<String, String> parameters) throws Exception {
         String body = JSON.writeValueAsString(Map.of("statement", statement, "parameters", parameters));
-        String credentials = Base64.getEncoder()
-                .encodeToString(("neo4j:" + PASSWORD).getBytes(StandardCharsets.UTF_8));
+        String credentials = Base64.getEncoder().encodeToString(("neo4j:" + PASSWORD).getBytes(StandardCharsets.UTF_8));
         HttpRequest request = HttpRequest.newBuilder(queryUri())
                 .header("Authorization", "Basic " + credentials)
                 .header("Content-Type", "application/json")
@@ -224,8 +222,8 @@ class SocialGraphProjectionIT {
     }
 
     private int followCount() throws Exception {
-        String body = query("MATCH (a:User {userId: $first})-[r:FOLLOWS]->(b:User {userId: $second}) "
-                        + "RETURN count(r) AS count",
+        String body = query(
+                "MATCH (a:User {userId: $first})-[r:FOLLOWS]->(b:User {userId: $second}) " + "RETURN count(r) AS count",
                 Map.of("first", A.toString(), "second", B.toString()));
         return firstResultValues(body).path(0).path(0).asInt(-1);
     }
