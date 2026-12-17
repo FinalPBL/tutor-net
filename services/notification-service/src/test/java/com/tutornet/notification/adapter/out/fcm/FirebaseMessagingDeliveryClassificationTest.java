@@ -188,8 +188,8 @@ class FirebaseMessagingDeliveryClassificationTest {
                                 "type.googleapis.com/google.firebase.fcm.v1.FcmError",
                                 "errorCode",
                                 "INVALID_ARGUMENT"))));
-        var stale = FirebaseMessagingDelivery.classify(
-                new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidToken));
+        var stale =
+                FirebaseMessagingDelivery.classify(new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidToken));
 
         ProblemDetail invalidPayload = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
         invalidPayload.setProperty(
@@ -201,13 +201,14 @@ class FirebaseMessagingDeliveryClassificationTest {
                                 "type.googleapis.com/google.rpc.BadRequest",
                                 "fieldViolations",
                                 List.of(java.util.Map.of("field", "message.data", "description", "invalid"))))));
-        var payloadFailure = FirebaseMessagingDelivery.classify(
-                new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidPayload));
+        var payloadFailure =
+                FirebaseMessagingDelivery.classify(new RemoteServiceException(HttpStatus.BAD_REQUEST, invalidPayload));
 
         assertThat(stale).isInstanceOf(FcmPermanentDeliveryFailure.class);
         assertThat(((FcmPermanentDeliveryFailure) stale).tokenSpecific()).isTrue();
         assertThat(payloadFailure).isInstanceOf(FcmPermanentDeliveryFailure.class);
-        assertThat(((FcmPermanentDeliveryFailure) payloadFailure).tokenSpecific()).isFalse();
+        assertThat(((FcmPermanentDeliveryFailure) payloadFailure).tokenSpecific())
+                .isFalse();
     }
 
     @Test
