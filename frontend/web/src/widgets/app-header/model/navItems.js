@@ -1,4 +1,4 @@
-import { BellIcon, BriefcaseIcon, FileIcon, HomeIcon, MessageIcon, UsersIcon } from '@/shared/ui'
+import { BellIcon, BriefcaseIcon, ClockIcon, FileIcon, HomeIcon, MessageIcon, UsersIcon } from '@/shared/ui'
 
 export const NAV_IDS = {
   HOME: 'home',
@@ -10,6 +10,7 @@ export const NAV_IDS = {
   MY_REQUESTS: 'my-requests',
   MESSAGING: 'messaging',
   NOTIFICATIONS: 'notifications',
+  SESSIONS: 'sessions',
   ME: 'me',
 }
 
@@ -31,6 +32,7 @@ export const LEARNER_PRIMARY_NAV = [
 export const PRIMARY_NAV = TUTOR_PRIMARY_NAV
 
 export const SECONDARY_NAV = [
+  { id: NAV_IDS.SESSIONS,       label: 'Sessions',       Icon: ClockIcon },
   { id: NAV_IDS.MESSAGING,     label: 'Messaging',      Icon: MessageIcon },
   { id: NAV_IDS.NOTIFICATIONS, label: 'Notifications',  Icon: BellIcon },
 ]

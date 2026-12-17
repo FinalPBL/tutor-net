@@ -59,6 +59,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
     [ROUTES.myRequests]:     NAV_IDS.MY_REQUESTS,
     [ROUTES.messaging]:      NAV_IDS.MESSAGING,
     [ROUTES.notifications]:  NAV_IDS.NOTIFICATIONS,
+    [ROUTES.sessions]:       NAV_IDS.SESSIONS,
     [ROUTES.me]:             NAV_IDS.ME,
   }[pathname] ?? activeId
   const actorId = useInboxActorId()
@@ -124,6 +125,7 @@ export function AppHeader({ logoSrc, activeId, badgeCounts, userInitials }) {
               onClick={() => navigate({
                 [NAV_IDS.MESSAGING]: ROUTES.messaging,
                 [NAV_IDS.NOTIFICATIONS]: ROUTES.notifications,
+                [NAV_IDS.SESSIONS]: ROUTES.sessions,
               }[item.id])}
             />
           ))}
