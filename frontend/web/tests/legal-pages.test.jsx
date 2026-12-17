@@ -37,5 +37,8 @@ describe('Terms and Privacy routes', () => {
     const termsLink = await screen.findByRole('link', { name: 'Terms of Service' })
     expect(termsLink.getAttribute('href')).toBe(ROUTES.terms)
     expect(screen.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')).toBe(ROUTES.privacy)
+    const consent = screen.getByRole('checkbox')
+    expect(consent.parentElement.textContent).toContain('I understand these are draft pages, not final legal terms.')
+    expect(consent.parentElement.textContent).not.toContain('I agree')
   })
 })
