@@ -32,6 +32,7 @@ class GuardedRolloutTests(unittest.TestCase):
         self.before_patch = {}
         self.after_patch = {}
         self.before_read = {}
+        self.read_timeouts = set()
         self.reads = 0
         self.now = 0
         self.log = io.StringIO()
@@ -50,6 +51,9 @@ class GuardedRolloutTests(unittest.TestCase):
             self.reads += 1
             if self.reads in self.before_read:
                 self.before_read[self.reads]()
+            if self.reads in self.read_timeouts:
+                self.now += timeout
+                raise subprocess.TimeoutExpired(args, timeout)
         else:
             self.assertEqual(args[4], "patch")
             self.assertEqual(args[7:9], ["--type=json", "-p"])
@@ -129,12 +133,34 @@ class GuardedRolloutTests(unittest.TestCase):
         self.assertEqual(len(self.attempts), 1)
         self.assertIn("rollback_status=skipped", self.log.getvalue())
 
-    def test_unreadable_status_does_not_start_rollback(self):
-        self.before_read[2] = self.lose_response
+    def test_independent_get_timeout_does_not_start_rollback(self):
+        self.read_timeouts.add(2)
         self.assertNotEqual(self.execute(), 0)
+        self.assertEqual(self.now, 30)
+        self.assertEqual(self.app["image"], NEW)
         self.assertEqual(len(self.attempts), 1)
         self.assertIn("rollout_status=unverified", self.log.getvalue())
         self.assertIn("rollback_status=skipped", self.log.getvalue())
+
+    def test_get_cut_short_by_rollout_deadline_allows_guarded_rollback(self):
+        # The first rollout read completes with one second left after the poll sleep.
+        self.before_read[2] = lambda: setattr(self, "now", rollout.ROLLOUT_SECONDS - 6)
+        self.read_timeouts.add(3)
+        self.after_patch[2] = self.ready
+        self.assertNotEqual(self.execute(), 0)
+        self.assertEqual(self.now, rollout.ROLLOUT_SECONDS)
+        self.assertIn("rollout_status=timeout", self.log.getvalue())
+        self.assertEqual(len(self.attempts), 2)
+        self.assertEqual(self.attempts[1], [
+            {"op": "test", "path": "/metadata/uid", "value": "original"},
+            {"op": "test", "path": "/metadata/generation", "value": 8},
+            {"op": "test", "path": "/spec/replicas", "value": 2},
+            {"op": "test", "path": BASE + "/name", "value": NAME},
+            {"op": "test", "path": BASE + "/image", "value": NEW},
+            {"op": "replace", "path": BASE + "/image", "value": OLD},
+        ])
+        self.assertEqual(self.app["image"], OLD)
+        self.assertIn("rollback_status=completed", self.log.getvalue())
 
     def test_replacement_during_reverse_rollout_is_not_reported_as_restored(self):
         self.doc["status"] = dict(observedGeneration=8, conditions=[

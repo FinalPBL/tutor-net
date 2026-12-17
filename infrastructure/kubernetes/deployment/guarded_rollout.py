@@ -8,6 +8,7 @@ import time
 
 
 ROLLOUT_SECONDS = 180
+REQUEST_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,7 @@ def deploy(namespace, deployment, container, image, evidence):
         for key, value in fields.items():
             print(f"{key}={value}", file=evidence, flush=True)
 
-    def request(verb, *args, timeout=30):
+    def request(verb, *args, timeout=REQUEST_SECONDS):
         command = ["kubectl", "--request-timeout=15s", "-n", namespace,
                    verb, "deployment", deployment, *args, "-o", "json"]
         result = subprocess.run(command, check=True, capture_output=True, timeout=timeout)
@@ -68,7 +69,13 @@ def deploy(namespace, deployment, container, image, evidence):
     def wait_for(expected):
         deadline = time.monotonic() + ROLLOUT_SECONDS
         while (remaining := deadline - time.monotonic()) > 0:
-            current, status = request("get", timeout=min(30, remaining))
+            try:
+                current, status = request("get", timeout=min(REQUEST_SECONDS, remaining))
+            except subprocess.TimeoutExpired:
+                # The rollout deadline shortened this read's normal process timeout.
+                if remaining < REQUEST_SECONDS:
+                    return "timeout"
+                raise
             if current != expected:
                 return "drift"
             observed = status.get("observedGeneration", 0)
