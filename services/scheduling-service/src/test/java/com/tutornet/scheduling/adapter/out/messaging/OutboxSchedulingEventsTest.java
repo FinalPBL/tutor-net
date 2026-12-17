@@ -44,24 +44,25 @@ class OutboxSchedulingEventsTest {
         events.availabilitySnapshot(tutorId, 18L, List.of(availability));
 
         ArgumentCaptor<EventEnvelope> eventCaptor = ArgumentCaptor.forClass(EventEnvelope.class);
-        verify(outbox, org.mockito.Mockito.times(2)).enqueue(
-                org.mockito.ArgumentMatchers.eq("search.availability.v1"),
-                org.mockito.ArgumentMatchers.eq(tutorId.toString()),
-                eventCaptor.capture());
+        verify(outbox, org.mockito.Mockito.times(2))
+                .enqueue(
+                        org.mockito.ArgumentMatchers.eq("search.availability.v1"),
+                        org.mockito.ArgumentMatchers.eq(tutorId.toString()),
+                        eventCaptor.capture());
         assertThat(eventCaptor.getAllValues()).allSatisfy(event -> {
             assertThat(event.eventType()).isEqualTo("search.availability.snapshot");
             assertThat(event.eventVersion()).isEqualTo(1);
         });
         assertThat(eventCaptor.getAllValues().get(0).payload())
-                .isEqualTo(Map.of(
-                        "id", tutorId,
-                        "revision", 17L,
-                        "snapshot", Map.of("windows", List.of())));
+                .isEqualTo(Map.of("id", tutorId, "revision", 17L, "snapshot", Map.of("windows", List.of())));
         assertThat(eventCaptor.getAllValues().get(1).payload())
                 .isEqualTo(Map.of(
-                        "id", tutorId,
-                        "revision", 18L,
-                        "snapshot", Map.of("windows", List.of(Map.of("start", startsAt, "end", endsAt)))));
+                        "id",
+                        tutorId,
+                        "revision",
+                        18L,
+                        "snapshot",
+                        Map.of("windows", List.of(Map.of("start", startsAt, "end", endsAt)))));
     }
 
     @Test
@@ -93,14 +94,16 @@ class OutboxSchedulingEventsTest {
         events.availabilityPublished(availability);
         events.sessionChanged(session);
 
-        verify(outbox).enqueue(
-                org.mockito.ArgumentMatchers.eq(SCHEDULING_TOPIC),
-                org.mockito.ArgumentMatchers.eq(availability.id().toString()),
-                org.mockito.ArgumentMatchers.any(EventEnvelope.class));
-        verify(outbox).enqueue(
-                org.mockito.ArgumentMatchers.eq(SCHEDULING_TOPIC),
-                org.mockito.ArgumentMatchers.eq(session.id().toString()),
-                org.mockito.ArgumentMatchers.any(EventEnvelope.class));
+        verify(outbox)
+                .enqueue(
+                        org.mockito.ArgumentMatchers.eq(SCHEDULING_TOPIC),
+                        org.mockito.ArgumentMatchers.eq(availability.id().toString()),
+                        org.mockito.ArgumentMatchers.any(EventEnvelope.class));
+        verify(outbox)
+                .enqueue(
+                        org.mockito.ArgumentMatchers.eq(SCHEDULING_TOPIC),
+                        org.mockito.ArgumentMatchers.eq(session.id().toString()),
+                        org.mockito.ArgumentMatchers.any(EventEnvelope.class));
     }
 
     private static OutboxSchedulingEvents eventsWith(OutboxService outbox) {
@@ -108,8 +111,8 @@ class OutboxSchedulingEventsTest {
         ObjectProvider<OutboxService> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(outbox);
         IdGenerator ids = () -> UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-        EventEnvelopeFactory envelopes = new EventEnvelopeFactory(
-                ids, Clock.fixed(NOW, ZoneId.of("UTC")), "scheduling-service");
+        EventEnvelopeFactory envelopes =
+                new EventEnvelopeFactory(ids, Clock.fixed(NOW, ZoneId.of("UTC")), "scheduling-service");
         return new OutboxSchedulingEvents(provider, envelopes, SCHEDULING_TOPIC);
     }
 }

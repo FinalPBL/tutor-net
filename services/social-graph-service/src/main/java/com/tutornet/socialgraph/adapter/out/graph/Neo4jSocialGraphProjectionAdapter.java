@@ -32,14 +32,13 @@ public class Neo4jSocialGraphProjectionAdapter implements SocialGraphProjectionR
     }
 
     @Override
-    public void applyFollow(java.util.UUID followerUserId, java.util.UUID followedUserId, boolean exists, long revision) {
-        String operation = exists
-                ? """
+    public void applyFollow(
+            java.util.UUID followerUserId, java.util.UUID followedUserId, boolean exists, long revision) {
+        String operation = exists ? """
                 MERGE (a:User {userId: $first})
                 MERGE (b:User {userId: $second})
                 MERGE (a)-[r:FOLLOWS]->(b)
-                """
-                : """
+                """ : """
                 OPTIONAL MATCH (a:User {userId: $first})-[r:FOLLOWS]->(b:User {userId: $second})
                 WITH f, collect(r) AS edges
                 FOREACH (edge IN edges | DELETE edge)
@@ -54,13 +53,11 @@ public class Neo4jSocialGraphProjectionAdapter implements SocialGraphProjectionR
 
     @Override
     public void applyConnection(java.util.UUID userAId, java.util.UUID userBId, boolean exists, long revision) {
-        String operation = exists
-                ? """
+        String operation = exists ? """
                 MERGE (a:User {userId: $first})
                 MERGE (b:User {userId: $second})
                 MERGE (a)-[r:CONNECTED]-(b)
-                """
-                : """
+                """ : """
                 OPTIONAL MATCH (a:User {userId: $first})-[r:CONNECTED]-(b:User {userId: $second})
                 WITH f, collect(r) AS edges
                 FOREACH (edge IN edges | DELETE edge)

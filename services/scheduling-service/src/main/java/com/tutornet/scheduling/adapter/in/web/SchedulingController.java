@@ -53,7 +53,8 @@ public class SchedulingController {
     @GetMapping("/tutors/{tutorUserId}/availability")
     public List<com.tutornet.scheduling.domain.Availability> listAvailability(
             @PathVariable UUID tutorUserId,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
         return operations.listAvailability(tutorUserId, page, size);
     }
 

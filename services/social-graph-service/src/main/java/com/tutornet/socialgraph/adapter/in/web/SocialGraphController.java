@@ -8,10 +8,10 @@ import java.util.UUID;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -21,8 +21,7 @@ public class SocialGraphController {
     private final SocialGraphQueryPort queries;
     private final CurrentActorProvider actors;
 
-    public SocialGraphController(
-            FollowServicePort follows, SocialGraphQueryPort queries, CurrentActorProvider actors) {
+    public SocialGraphController(FollowServicePort follows, SocialGraphQueryPort queries, CurrentActorProvider actors) {
         this.follows = follows;
         this.queries = queries;
         this.actors = actors;
@@ -39,7 +38,8 @@ public class SocialGraphController {
     }
 
     @GetMapping("/connections")
-    public UserPage connections(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
+    public UserPage connections(
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         return UserPage.from(queries.connections(actorId(), page, size));
     }
 

@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -68,7 +68,8 @@ class SocialGraphControllerTest {
     void followingQueryUsesAuthenticatedActorAndPagination() {
         when(actors.current()).thenReturn(new CurrentActor(ACTOR_ID.toString(), Set.of("ROLE_USER"), true));
         when(queries.following(ACTOR_ID, 1, 10))
-                .thenReturn(new SocialGraphQueryPort.UserPage(Set.of(TARGET_ID).stream().toList(), 1, 10, false));
+                .thenReturn(new SocialGraphQueryPort.UserPage(
+                        Set.of(TARGET_ID).stream().toList(), 1, 10, false));
         var controller = new SocialGraphController(follows, queries, actors);
 
         assertThat(controller.following(1, 10).items()).containsExactly(TARGET_ID);
@@ -100,10 +101,8 @@ class SocialGraphControllerTest {
         when(queries.followers(ACTOR_ID, 0, 20)).thenReturn(page);
         when(queries.following(ACTOR_ID, 0, 20)).thenReturn(page);
         when(queries.connections(ACTOR_ID, 0, 20)).thenReturn(page);
-        when(follows.follow(ACTOR_ID, TARGET_ID))
-                .thenReturn(new FollowServicePort.FollowResult(true, false));
-        when(follows.unfollow(ACTOR_ID, TARGET_ID))
-                .thenReturn(new FollowServicePort.FollowResult(true, false));
+        when(follows.follow(ACTOR_ID, TARGET_ID)).thenReturn(new FollowServicePort.FollowResult(true, false));
+        when(follows.unfollow(ACTOR_ID, TARGET_ID)).thenReturn(new FollowServicePort.FollowResult(true, false));
         var controller = new SocialGraphController(follows, queries, actors);
         MockMvc mvc = MockMvcBuilders.standaloneSetup(controller).build();
 
@@ -112,9 +111,7 @@ class SocialGraphControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[0]").value(TARGET_ID.toString()));
         }
-        mvc.perform(put("/api/v1/me/following/{userId}", TARGET_ID))
-                .andExpect(status().isOk());
-        mvc.perform(delete("/api/v1/me/following/{userId}", TARGET_ID))
-                .andExpect(status().isOk());
+        mvc.perform(put("/api/v1/me/following/{userId}", TARGET_ID)).andExpect(status().isOk());
+        mvc.perform(delete("/api/v1/me/following/{userId}", TARGET_ID)).andExpect(status().isOk());
     }
 }

@@ -72,8 +72,8 @@ class DatabaseMigrationIT {
                 .load();
         latest.migrate();
 
-        try (Connection connection = DriverManager.getConnection(
-                postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+        try (Connection connection =
+                DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
             assertProjectionRevision(connection, "FOLLOW", a, b);
             assertProjectionRevision(connection, "CONNECTION", a, b);
         }
@@ -200,10 +200,9 @@ class DatabaseMigrationIT {
         return names;
     }
 
-    private void assertProjectionRevision(Connection connection, String edgeType, UUID a, UUID b)
-            throws Exception {
-        try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT revision, edge_exists FROM social_graph_edge_revision "
+    private void assertProjectionRevision(Connection connection, String edgeType, UUID a, UUID b) throws Exception {
+        try (PreparedStatement statement =
+                connection.prepareStatement("SELECT revision, edge_exists FROM social_graph_edge_revision "
                         + "WHERE edge_type = ? AND user_a_id = ? AND user_b_id = ?")) {
             statement.setString(1, edgeType);
             statement.setObject(2, a);

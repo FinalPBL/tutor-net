@@ -17,11 +17,12 @@ class SocialGraphOpenApiContractTest {
         Map<String, Object> document = new Yaml().load(yaml);
         Map<String, Object> paths = (Map<String, Object>) document.get("paths");
 
-        assertThat(paths).containsKeys(
-                "/api/v1/me/followers",
-                "/api/v1/me/following",
-                "/api/v1/me/connections",
-                "/api/v1/me/following/{userId}");
+        assertThat(paths)
+                .containsKeys(
+                        "/api/v1/me/followers",
+                        "/api/v1/me/following",
+                        "/api/v1/me/connections",
+                        "/api/v1/me/following/{userId}");
         assertThat(paths.get("/api/v1/me/following/{userId}")).isInstanceOf(Map.class);
         Set<String> operations = ((Map<?, ?>) paths.get("/api/v1/me/following/{userId}"))
                 .keySet().stream().map(Object::toString).collect(Collectors.toSet());
