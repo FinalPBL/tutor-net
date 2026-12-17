@@ -59,7 +59,5 @@ export const getCurrentUser = () => {
 export const getSuggestedPeople = () => SUGGESTED_PEOPLE
 
 export function useInboxActorId() {
-  const userId = useSessionUserId()
-  if (import.meta.env?.MODE === 'test' && !isLoggedIn()) return CURRENT_USER.id
-  return userId
+  return useSessionUserId()
 }

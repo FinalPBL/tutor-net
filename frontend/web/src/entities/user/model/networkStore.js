@@ -13,6 +13,7 @@ const NETWORK_FIXTURES = [
   { id: 'thu-le', name: 'Thu Le', initials: 'TL', subtitle: 'Tutor · 3+ yrs exp', role: 'Tutor', subject: 'Mathematics', experience: '3+ yrs exp' },
   { id: 'minh-nguyen', name: 'Minh Nguyen', initials: 'MN', subtitle: 'Tutor · Teaching experience', role: 'Tutor' },
 ]
+const SOCIAL_GRAPH_USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 export const NETWORK_PEOPLE = import.meta.env?.MODE === 'test' ? NETWORK_FIXTURES : []
 const initialState = () => import.meta.env?.MODE === 'test'
   ? ({ pendingIds: ['mai-tran', 'lan-pham', 'minh-nguyen'], connectionIds: [], followedIds: [], dismissedIds: [] })
@@ -28,9 +29,11 @@ const listeners = new Set()
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener) }
 const sessionKey = (actorId, epoch) => actorId ? `${actorId}:${epoch}` : null
 const EMPTY_REMOTE_STATE = Object.freeze({ pendingIds: Object.freeze([]), connectionIds: Object.freeze([]), followedIds: Object.freeze([]), dismissedIds: Object.freeze([]), unknownFollowIds: Object.freeze([]) })
-export const getNetwork = (actorId = null, epoch = tokenStore.epoch) => import.meta.env?.MODE === 'test'
-  ? state
-  : (sessionKey(actorId, epoch) ? remoteStates.get(sessionKey(actorId, epoch)) ?? EMPTY_REMOTE_STATE : EMPTY_REMOTE_STATE)
+export const getNetwork = (actorId = null, epoch = tokenStore.epoch) => {
+  const key = sessionKey(actorId, epoch)
+  if (key) return remoteStates.get(key) ?? EMPTY_REMOTE_STATE
+  return import.meta.env?.MODE === 'test' ? state : EMPTY_REMOTE_STATE
+}
 export function useNetwork() {
   const actorId = useInboxActorId()
   const epoch = useNetworkSessionEpoch()
@@ -54,7 +57,7 @@ export function isCurrentNetworkSnapshotRequest(actorId, epoch, generation) {
 }
 function update(next) { state = next; listeners.forEach(listener => listener()) }
 function updateForSession(key, next) { if (!key) return; remoteStates.set(key, next); listeners.forEach(listener => listener()) }
-function currentSession(actorId, epoch) { return Boolean(actorId) && actorId === getSessionUserId() && epoch === tokenStore.epoch }
+function currentSession(actorId, epoch) { return SOCIAL_GRAPH_USER_ID.test(actorId ?? '') && actorId === getSessionUserId() && epoch === tokenStore.epoch }
 function setUnknownFollows(actorId, ids, epoch) {
   const key = sessionKey(actorId, epoch)
   if (!key || !currentSession(actorId, epoch) || ids.length === 0) return
@@ -90,6 +93,7 @@ export function hydrateFollowedIds(actorId, ids, epoch = tokenStore.epoch, gener
   return true
 }
 export async function refreshFollowStatusRemote(id, actorId = getSessionUserId(), epoch = tokenStore.epoch) {
+  if (!SOCIAL_GRAPH_USER_ID.test(id ?? '')) throw Object.assign(new Error('Social Graph target must be a UUID.'), { code: 'INVALID_USER_ID' })
   if (!currentSession(actorId, epoch)) throw new Error('Your session changed. Refresh the page and try again.')
   const key = sessionKey(actorId, epoch)
   const generation = beginNetworkSnapshotRequest(actorId, epoch)
@@ -124,8 +128,9 @@ export function toggleFollow(id) {
   update({ ...state, followedIds: state.followedIds.includes(id) ? state.followedIds.filter(item => item !== id) : [...state.followedIds, id] })
 }
 export async function toggleFollowRemote(id, actorId = getSessionUserId(), epoch = tokenStore.epoch) {
-  if (import.meta.env?.MODE === 'test') { toggleFollow(id); return { changed: true, connected: false } }
+  if (!SOCIAL_GRAPH_USER_ID.test(id ?? '')) throw Object.assign(new Error('Social Graph target must be a UUID.'), { code: 'INVALID_USER_ID' })
   if (!actorId || actorId !== getSessionUserId() || epoch !== tokenStore.epoch) throw new Error('Your session changed. Refresh the page and try again.')
+  if (id === actorId) throw Object.assign(new Error('You cannot follow yourself.'), { code: 'SELF_FOLLOW' })
   const mutationSessionGeneration = crossTabSessionGeneration
   if (getNetwork(actorId, epoch).unknownFollowIds?.includes(id)) {
     await refreshFollowStatusRemote(id, actorId, epoch)
@@ -144,7 +149,13 @@ export async function toggleFollowRemote(id, actorId = getSessionUserId(), epoch
     }
     throw error
   }
-  if (!currentSession(actorId, epoch)) return result
+  if (!currentSession(actorId, epoch)) {
+    // A mutation from an older session must never write into the new session's state.
+    // If the same actor has signed back in, however, reconcile the server's authoritative
+    // relationship state under the new epoch so the UI does not falsely show Follow.
+    if (getSessionUserId() === actorId) await refreshFollowStatusRemote(id, actorId, tokenStore.epoch)
+    return result
+  }
   if (crossTabSessionGeneration !== mutationSessionGeneration) {
     await refreshFollowStatusRemote(id, actorId, epoch)
     return result

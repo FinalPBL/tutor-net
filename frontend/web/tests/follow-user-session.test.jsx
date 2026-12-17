@@ -3,12 +3,15 @@
 import React from 'react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { api, tokenStore } from '@/shared/api'
 import { listAllNetwork } from '@/entities/user/api/socialGraphApi'
 import { getNetwork, hydrateFollowedIds, refreshFollowStatusRemote, resetNetwork, subscribeNetworkSessionEpoch, toggleFollowRemote } from '@/entities/user/model/networkStore'
 import { loadRemoteNetwork, useRemoteNetwork } from '@/entities/user/model/useRemoteNetwork'
 import { RemoteNetworkView } from '@/pages/my-network/ui/MyNetworkPage'
+import { FollowButton } from '@/features/follow-user'
+import { PeopleYouMayKnow } from '@/widgets/home-sidebar/ui/PeopleYouMayKnow'
 import { useInboxActorId, useNetwork } from '@/entities/user'
 
 const ACTOR_A = '11111111-1111-4111-8111-111111111111'
@@ -77,6 +80,35 @@ test('ambiguous follow failure reconciles membership from the authoritative pagi
   await expect(toggleFollowRemote(TARGET, ACTOR_A)).rejects.toThrow('response lost after commit')
   expect(getNetwork(ACTOR_A).followedIds).toContain(TARGET)
   expect(putRequest).toHaveBeenCalledTimes(1)
+})
+
+test('test mode still sends Follow through the authenticated Social Graph API', async () => {
+  vi.stubEnv('MODE', 'test')
+  render(<FollowButton person={{ id: TARGET, name: 'Learner' }} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Follow Learner' }))
+  await waitFor(() => expect(putRequest).toHaveBeenCalledTimes(1))
+  expect(putRequest.mock.calls[0][0]).toBe(`/api/v1/me/following/${TARGET}`)
+})
+
+test('remote Follow rejects self-targets before calling Social Graph', async () => {
+  await expect(toggleFollowRemote(ACTOR_A, ACTOR_A)).rejects.toMatchObject({ code: 'SELF_FOLLOW' })
+  expect(putRequest).not.toHaveBeenCalled()
+  expect(deleteRequest).not.toHaveBeenCalled()
+})
+
+test('People You May Know omits the authenticated actor from recommendations', () => {
+  const markup = renderToStaticMarkup(React.createElement(MemoryRouter, null, React.createElement(PeopleYouMayKnow, {
+    people: [{ id: ACTOR_A, name: 'Signed-in tutor', initials: 'ST' }, { id: TARGET, name: 'Other tutor', initials: 'OT' }],
+  })))
+  expect(markup).not.toContain('Signed-in tutor')
+  expect(markup).toContain('Other tutor')
+})
+
+test('Network does not expose Follow when the supplied actor differs from the bearer subject', () => {
+  const markup = renderToStaticMarkup(React.createElement(RemoteNetworkView, {
+    network: { status: 'ready', followers: [TARGET], following: [], connections: [], error: null }, actorId: ACTOR_B,
+  }))
+  expect(markup).not.toContain(`aria-label="Follow User ${TARGET}"`)
 })
 
 test('changed false still reconciles a committed follow and applies connected state', async () => {
