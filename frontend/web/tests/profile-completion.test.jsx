@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { tokenStore } from '@/shared/api'
 import { queryClient } from '@/shared/api/queryClient'
 import { getLearnerCompletion, profileKeys, LearnerCompletionDetails } from '@/entities/profile'
@@ -39,7 +40,7 @@ beforeEach(() => {
   queryClient.clear()
 })
 afterEach(() => { tokenStore.clear(); queryClient.clear(); vi.unstubAllGlobals() })
-const render = element => renderToStaticMarkup(<MemoryRouter>{element}</MemoryRouter>)
+const render = element => renderToStaticMarkup(<QueryClientProvider client={queryClient}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>)
 const withProfile = profile => queryClient.setQueryData(profileKeys.me(USER), profile)
 
 describe('completion model', () => {
