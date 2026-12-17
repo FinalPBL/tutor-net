@@ -57,10 +57,10 @@ class SkillGrpcClientConfigurationTest {
     @Test
     void awsDemoActivationComposesEnabledSkillGrpcWithItsTlsSecretMount() throws Exception {
         Path repository = repositoryRoot();
-        Map<?, ?> baseConfig = configMapData(
-                repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml"));
-        Map<?, ?> activationConfig = configMapData(
-                repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml"));
+        Map<?, ?> baseConfig =
+                configMapData(repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml"));
+        Map<?, ?> activationConfig =
+                configMapData(repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml"));
 
         assertThat(baseConfig.get("SKILL_GRPC_ENABLED")).isEqualTo("false");
 
@@ -71,27 +71,26 @@ class SkillGrpcClientConfigurationTest {
                 .containsEntry("SKILL_GRPC_ENABLED", "true")
                 .containsEntry("SKILL_GRPC_CERTIFICATE_CHAIN", "/etc/tutornet/skill-grpc/client.crt")
                 .containsEntry("SKILL_GRPC_PRIVATE_KEY", "/etc/tutornet/skill-grpc/client.key")
-                .containsEntry(
-                        "SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION", "/etc/tutornet/skill-grpc/ca.crt");
+                .containsEntry("SKILL_GRPC_TRUST_CERTIFICATE_COLLECTION", "/etc/tutornet/skill-grpc/ca.crt");
 
         Map<?, ?> deployment = resource(
                 repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml"),
                 "Deployment",
                 "marketplace-service");
         Map<?, ?> podSpec = nestedMap(nestedMap(nestedMap(deployment, "spec"), "template"), "spec");
-        Map<?, ?> container = ((List<?>) podSpec.get("containers")).stream()
-                .map(Map.class::cast)
-                .filter(candidate -> "marketplace-service".equals(candidate.get("name")))
-                .findFirst()
-                .orElseThrow();
+        Map<?, ?> container = ((List<?>) podSpec.get("containers"))
+                .stream()
+                        .map(Map.class::cast)
+                        .filter(candidate -> "marketplace-service".equals(candidate.get("name")))
+                        .findFirst()
+                        .orElseThrow();
 
-        assertThat((List<?>) container.get("volumeMounts"))
-                .anySatisfy(value -> {
-                    Map<?, ?> mount = (Map<?, ?>) value;
-                    assertThat(mount.get("name")).isEqualTo("skill-grpc-client-tls");
-                    assertThat(mount.get("mountPath")).isEqualTo("/etc/tutornet/skill-grpc");
-                    assertThat(mount.get("readOnly")).isEqualTo(true);
-                });
+        assertThat((List<?>) container.get("volumeMounts")).anySatisfy(value -> {
+            Map<?, ?> mount = (Map<?, ?>) value;
+            assertThat(mount.get("name")).isEqualTo("skill-grpc-client-tls");
+            assertThat(mount.get("mountPath")).isEqualTo("/etc/tutornet/skill-grpc");
+            assertThat(mount.get("readOnly")).isEqualTo(true);
+        });
         assertThat((List<?>) podSpec.get("volumes")).anySatisfy(value -> {
             Map<?, ?> volume = (Map<?, ?>) value;
             assertThat(volume.get("name")).isEqualTo("skill-grpc-client-tls");
@@ -138,10 +137,10 @@ class SkillGrpcClientConfigurationTest {
     private static Map<?, ?> marketplaceConfigMap() throws Exception {
         Path repository = repositoryRoot();
         Map<Object, Object> effectiveConfig = new LinkedHashMap<>();
-        effectiveConfig.putAll(configMapData(
-                repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml")));
-        effectiveConfig.putAll(configMapData(
-                repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml")));
+        effectiveConfig.putAll(
+                configMapData(repository.resolve("infrastructure/kubernetes/awsr-demo/apps/workloads.yaml")));
+        effectiveConfig.putAll(
+                configMapData(repository.resolve("infrastructure/kubernetes/awsr-demo/activation/patches.yaml")));
         return effectiveConfig;
     }
 
