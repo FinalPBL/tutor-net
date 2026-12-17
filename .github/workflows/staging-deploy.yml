@@ -11,6 +11,13 @@ on:
           - scheduling-service
           - subscription-service
           - social-graph-service
+          - identity-service
+          - feed-service
+          - social-content-service
+          - profile-service
+          - skill-service
+          - api-gateway
+          - web
       image_digest:
         description: Approved immutable sha256 digest for the selected ECR image
         required: true
@@ -42,6 +49,13 @@ jobs:
       STAGING_APPROVED_SCHEDULING_DIGEST: ${{ vars.STAGING_APPROVED_SCHEDULING_DIGEST }}
       STAGING_APPROVED_SUBSCRIPTION_DIGEST: ${{ vars.STAGING_APPROVED_SUBSCRIPTION_DIGEST }}
       STAGING_APPROVED_SOCIAL_GRAPH_DIGEST: ${{ vars.STAGING_APPROVED_SOCIAL_GRAPH_DIGEST }}
+      STAGING_APPROVED_IDENTITY_DIGEST: ${{ vars.STAGING_APPROVED_IDENTITY_DIGEST }}
+      STAGING_APPROVED_FEED_DIGEST: ${{ vars.STAGING_APPROVED_FEED_DIGEST }}
+      STAGING_APPROVED_SOCIAL_CONTENT_DIGEST: ${{ vars.STAGING_APPROVED_SOCIAL_CONTENT_DIGEST }}
+      STAGING_APPROVED_PROFILE_DIGEST: ${{ vars.STAGING_APPROVED_PROFILE_DIGEST }}
+      STAGING_APPROVED_SKILL_DIGEST: ${{ vars.STAGING_APPROVED_SKILL_DIGEST }}
+      STAGING_APPROVED_API_GATEWAY_DIGEST: ${{ vars.STAGING_APPROVED_API_GATEWAY_DIGEST }}
+      STAGING_APPROVED_WEB_DIGEST: ${{ vars.STAGING_APPROVED_WEB_DIGEST }}
 
     steps:
       - name: Checkout reviewed deployment source
@@ -52,15 +66,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          kubectl_version='v1.31.5'
+          kubectl_version='v1.35.10'
+          kubectl_sha256='c49a28f1f4efc4d475ed05f47f2ce8e563bf7bef69ed77fe1b924ea6d83b6327'
           kubectl_path="$RUNNER_TEMP/kubectl"
           curl --fail --silent --show-error --location \
             "https://dl.k8s.io/release/${kubectl_version}/bin/linux/amd64/kubectl" \
             --output "$kubectl_path"
-          curl --fail --silent --show-error --location \
-            "https://dl.k8s.io/release/${kubectl_version}/bin/linux/amd64/kubectl.sha256" \
-            --output "$RUNNER_TEMP/kubectl.sha256"
-          printf '%s  %s\n' "$(cat "$RUNNER_TEMP/kubectl.sha256")" "$kubectl_path" | sha256sum --check --status
+          printf '%s  %s\n' "$kubectl_sha256" "$kubectl_path" | sha256sum --check --status
           chmod 0755 "$kubectl_path"
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 

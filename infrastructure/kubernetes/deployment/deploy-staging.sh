@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-readonly NAMESPACE='tutornet-staging'
 readonly LOCAL_API='https://127.0.0.1:16443'
 readonly ECR_REGISTRY='316658061951.dkr.ecr.ap-southeast-2.amazonaws.com'
 readonly EVIDENCE_DIR="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/staging-deploy-evidence"
@@ -19,6 +18,7 @@ fail() {
 }
 
 configure_service() {
+  NAMESPACE='tutornet-staging'
   case "${STAGING_SERVICE:-}" in
     scheduling-service)
       DEPLOYMENT='scheduling-service'
@@ -37,6 +37,50 @@ configure_service() {
       CONTAINER='social-graph-service'
       ECR_REPOSITORY='tutornet/aws-demo/social-graph'
       APPROVED_DIGEST="${STAGING_APPROVED_SOCIAL_GRAPH_DIGEST:-}"
+      ;;
+    identity-service)
+      DEPLOYMENT='identity-service'
+      CONTAINER='identity-service'
+      ECR_REPOSITORY='tutornet/aws-demo/identity'
+      APPROVED_DIGEST="${STAGING_APPROVED_IDENTITY_DIGEST:-}"
+      ;;
+    feed-service)
+      DEPLOYMENT='feed-service'
+      CONTAINER='feed-service'
+      ECR_REPOSITORY='tutornet/aws-demo/feed'
+      APPROVED_DIGEST="${STAGING_APPROVED_FEED_DIGEST:-}"
+      ;;
+    social-content-service)
+      DEPLOYMENT='social-content-service'
+      CONTAINER='social-content-service'
+      ECR_REPOSITORY='tutornet/aws-demo/social-content'
+      APPROVED_DIGEST="${STAGING_APPROVED_SOCIAL_CONTENT_DIGEST:-}"
+      ;;
+    profile-service)
+      DEPLOYMENT='profile-service'
+      CONTAINER='profile-service'
+      ECR_REPOSITORY='tutornet/aws-demo/profile'
+      APPROVED_DIGEST="${STAGING_APPROVED_PROFILE_DIGEST:-}"
+      ;;
+    skill-service)
+      DEPLOYMENT='skill-service'
+      CONTAINER='skill-service'
+      ECR_REPOSITORY='tutornet/aws-demo/skill'
+      APPROVED_DIGEST="${STAGING_APPROVED_SKILL_DIGEST:-}"
+      ;;
+    api-gateway)
+      NAMESPACE='tutornet-gateway'
+      DEPLOYMENT='api-gateway'
+      CONTAINER='gateway'
+      ECR_REPOSITORY='tutornet/aws-demo/api-gateway'
+      APPROVED_DIGEST="${STAGING_APPROVED_API_GATEWAY_DIGEST:-}"
+      ;;
+    web)
+      NAMESPACE='tutornet-gateway'
+      DEPLOYMENT='web'
+      CONTAINER='web'
+      ECR_REPOSITORY='tutornet/aws-demo/web'
+      APPROVED_DIGEST="${STAGING_APPROVED_WEB_DIGEST:-}"
       ;;
     *) fail 'service is outside the fixed staging allowlist' ;;
   esac

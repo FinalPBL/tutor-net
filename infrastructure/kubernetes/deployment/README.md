@@ -2,20 +2,41 @@
 
 `.github/workflows/staging-deploy.yml` is the only supported entry point. It is
 manual, accepts dispatches from `dev` only, and updates exactly one existing
-Deployment in `tutornet-staging`: Scheduling, Subscription, or Social Graph.
-The workflow does not apply manifests, change replica counts, touch data
-resources, or deploy the prepared Gateway. It changes only the selected
-Deployment's container image to an owner-approved ECR digest. The repository
-and registry account are fixed in the allowlist and are not dispatch inputs.
+Deployment from this explicit allowlist:
 
-The current committed `awsr-demo/apps/scheduling-subscription-delivery.yaml`
-and `awsr-demo/apps/social-graph-delivery.yaml` keep all three candidate
-Deployments at `replicas: 0` with `IMAGE_READY_CONFIG_PENDING` markers. Their
-images are pinned to existing ECR digests. This workflow intentionally refuses
-zero-replica targets and does not activate or scale them. Separately reviewed
-and authorized workload activation, runtime configuration, and capacity
-approval are required before dispatch can succeed. The GHCR `IMAGE_NOT_BUILT`
-placeholders in other manifests are not deployment targets.
+| Dispatch choice | Namespace | Deployment/container | Fixed ECR repository suffix |
+| --- | --- | --- | --- |
+| `scheduling-service` | `tutornet-staging` | `scheduling-service` / `scheduling-service` | `scheduling` |
+| `subscription-service` | `tutornet-staging` | `subscription-service` / `subscription-service` | `subscription` |
+| `social-graph-service` | `tutornet-staging` | `social-graph-service` / `social-graph-service` | `social-graph` |
+| `identity-service` | `tutornet-staging` | `identity-service` / `identity-service` | `identity` |
+| `feed-service` | `tutornet-staging` | `feed-service` / `feed-service` | `feed` |
+| `social-content-service` | `tutornet-staging` | `social-content-service` / `social-content-service` | `social-content` |
+| `profile-service` | `tutornet-staging` | `profile-service` / `profile-service` | `profile` |
+| `skill-service` | `tutornet-staging` | `skill-service` / `skill-service` | `skill` |
+| `api-gateway` | `tutornet-gateway` | `api-gateway` / `gateway` | `api-gateway` |
+| `web` | `tutornet-gateway` | `web` / `web` | `web` |
+
+Every other dispatch value is rejected. The repository prefix and registry
+account (`316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/`)
+are fixed in source and are not dispatch inputs. The broader 13-service plus
+2-Gateway/Web staging inventory is not an authorization list; only the ten
+tuples above are eligible for this workflow. A target that is absent, deleting,
+paused, or has zero desired replicas fails closed. The workflow does not apply
+manifests, change replica counts, touch data resources, or reconcile a full
+release composition. It changes only the selected Deployment's container image
+to that target's owner-approved ECR digest.
+
+The committed scheduling/subscription and social-graph candidate Deployments
+remain at `replicas: 0` with `IMAGE_READY_CONFIG_PENDING` markers. This workflow
+intentionally refuses zero-replica targets and does not activate or scale them.
+Separately reviewed and authorized workload activation, runtime configuration,
+and capacity approval are required before dispatch can succeed. Allowlist
+membership alone does not authorize a write: the live Deployment must exist,
+have at least one desired replica, and use a digest-pinned image from the exact
+selected ECR repository. GHCR placeholders and other image references fail the
+initial image precondition. No manifests or inventory are changed by this
+workflow.
 
 The workflow obtains temporary AWS credentials through GitHub OIDC. It opens
 the private K3s API only on runner loopback port `16443`, forwarded through
@@ -63,27 +84,36 @@ are created by this source change.
    approved EC2 managed instance ID. Create secret `STAGING_DEPLOYMENT_ENABLED`
    with the exact value
    `enable-staging-deploy` only after step 1 is verified.
-3. Create the Environment variables `STAGING_APPROVED_SCHEDULING_DIGEST`,
-   `STAGING_APPROVED_SUBSCRIPTION_DIGEST`, and
-   `STAGING_APPROVED_SOCIAL_GRAPH_DIGEST`. Set each to the separately reviewed
-   `sha256:<64 lowercase hex>` digest for the corresponding ECR image in
-   `316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/`.
-   A dispatch must provide the same digest; missing or different values fail
-   before AWS credentials are requested. The OIDC role also needs read-only
-   ECR access: `ecr:GetAuthorizationToken` on `*` and
+3. Create one Environment variable per eligible tuple:
+   `STAGING_APPROVED_SCHEDULING_DIGEST`,
+   `STAGING_APPROVED_SUBSCRIPTION_DIGEST`,
+   `STAGING_APPROVED_SOCIAL_GRAPH_DIGEST`,
+   `STAGING_APPROVED_IDENTITY_DIGEST`, `STAGING_APPROVED_FEED_DIGEST`,
+   `STAGING_APPROVED_SOCIAL_CONTENT_DIGEST`, `STAGING_APPROVED_PROFILE_DIGEST`,
+   `STAGING_APPROVED_SKILL_DIGEST`, `STAGING_APPROVED_API_GATEWAY_DIGEST`, and
+   `STAGING_APPROVED_WEB_DIGEST`. Set each to the separately reviewed
+   `sha256:<64 lowercase hex>` digest for its exact tuple above. A dispatch must
+   provide the same digest; missing or different values fail before AWS
+   credentials are requested. The OIDC role needs read-only ECR access:
+   `ecr:GetAuthorizationToken` on `*` and
    `ecr:BatchCheckLayerAvailability`, `ecr:BatchGetImage`, and
-   `ecr:GetDownloadUrlForLayer` only on the three selected repository ARNs.
-   Do not grant ECR push or repository-management permissions.
+   `ecr:GetDownloadUrlForLayer` only on the ten eligible repository ARNs. Do
+   not grant ECR push or repository-management permissions.
 4. Create secret `STAGING_KUBECONFIG_B64` containing base64 of a kubeconfig
    whose current context points only to `https://127.0.0.1:16443` and whose
    CA validates the K3s API server certificate (use `tls-server-name` if the
    server certificate identifies the private host name). Its identity must be
-   restricted by Kubernetes RBAC to `get` and `patch` on the three
-   named Deployments only in `tutornet-staging`, and no other namespace or
-   resource. Use a short-lived client credential whose lifetime covers
-   Environment approval and the rollout, and rotate this secret for each
-   deployment; K3s does not exchange GitHub OIDC tokens for Kubernetes
-   credentials by default. Never store a cluster-admin kubeconfig here.
+   restricted by Kubernetes RBAC to `get` and `patch` on only the eight named
+   Deployments in `tutornet-staging` and `api-gateway` plus `web` in
+   `tutornet-gateway`, with exact `resourceNames` and no other namespace or
+   resource. The runner also checks `kubectl auth can-i` for the selected
+   Deployment and namespace before reading or patching it. Apply any required
+   RBAC or OIDC/ECR policy updates through their separately reviewed owner
+   process; this source change performs no such writes. Use a short-lived client
+   credential whose lifetime covers Environment approval and the rollout, and
+   rotate this secret for each deployment; K3s does not exchange GitHub OIDC
+   tokens for Kubernetes credentials by default. Never store a cluster-admin
+   kubeconfig here.
 5. In AWS, an administrator must configure the GitHub OIDC provider and the
    role trust for repository `FinalPBL/tutor-net`, audience
    `sts.amazonaws.com`, and the Environment subject
@@ -107,10 +137,11 @@ are created by this source change.
    selected package. This workflow does not create image pull secrets or change
    node credentials.
 
-The workflow uses a pinned AWS credentials action and `kubectl` v1.31.5 (the
-version aligned with the repository's K3s source configuration). The runner
-verifies the `kubectl` checksum and AWS signature for the Session Manager
-plugin before installing either client.
+The workflow uses a pinned AWS credentials action and `kubectl` v1.35.10,
+within one minor version of the staging cluster's Kubernetes v1.35.10 API
+server. The runner verifies the upstream release's pinned SHA-256 checksum and
+the AWS signature for the Session Manager plugin before installing either
+client.
 
 ## Dispatch and evidence
 
