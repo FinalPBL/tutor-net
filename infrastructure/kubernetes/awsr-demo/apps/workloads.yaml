@@ -107,7 +107,7 @@ data:
   OUTBOX_ENABLED: "true"
   SECURITY_MODE: DENY_ALL
   SKILL_GRPC_TARGET: skill-service.tutornet-staging.svc.cluster.local:9090
-  SKILL_GRPC_ENABLED: "false"
+  SKILL_GRPC_ENABLED: "true"
 ---
 apiVersion: apps/v1
 kind: Deployment
