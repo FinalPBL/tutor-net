@@ -40,6 +40,28 @@ class PlatformEventLoggerTest {
     }
 
     @Test
+    void doesNotDuplicateContextFieldsAlreadyPresentInMdc() {
+        appender.start();
+        backendLogger.addAppender(appender);
+        MDC.put("correlationId", "corr-123");
+        MDC.put("traceId", "trace-123");
+        MDC.put("spanId", "span-123");
+
+        PlatformLogEvent original = event("req-123");
+        PlatformLogEvent withContext = new PlatformLogEvent(
+                original.timestamp(), original.receivedAt(), original.source(), original.level(),
+                original.eventType(), original.action(), original.message(), original.requestId(),
+                "corr-123", "trace-123", "span-123", original.actorId(), original.className(),
+                original.methodName(), original.durationMs(), original.errorCode(),
+                original.exceptionType(), original.metadata());
+        new PlatformEventLogger().log(withContext);
+
+        List<String> structuredKeys = appender.list.getFirst().getKeyValuePairs().stream()
+                .map(pair -> pair.key).toList();
+        assertThat(structuredKeys).doesNotContain("correlationId", "traceId", "spanId");
+    }
+
+    @Test
     void keepsEventRequestIdWhenMdcDoesNotContainOne() {
         appender.start();
         backendLogger.addAppender(appender);

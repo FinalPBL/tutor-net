@@ -23,9 +23,6 @@ public class PlatformEventLogger {
         builder.addKeyValue("source", event.source())
                 .addKeyValue("eventType", event.eventType())
                 .addKeyValue("action", event.action())
-                .addKeyValue("correlationId", event.correlationId())
-                .addKeyValue("traceId", event.traceId())
-                .addKeyValue("spanId", event.spanId())
                 .addKeyValue("actorId", event.actorId())
                 .addKeyValue("class", event.className())
                 .addKeyValue("method", event.methodName())
@@ -35,6 +32,9 @@ public class PlatformEventLogger {
         Map<String, Object> metadata = event.metadata();
         if (metadata != null) metadata.forEach(builder::addKeyValue);
         if (MDC.get("requestId") == null) builder.addKeyValue("requestId", event.requestId());
+        if (MDC.get("correlationId") == null) builder.addKeyValue("correlationId", event.correlationId());
+        if (MDC.get("traceId") == null) builder.addKeyValue("traceId", event.traceId());
+        if (MDC.get("spanId") == null) builder.addKeyValue("spanId", event.spanId());
         builder.log(event.message());
     }
 }
