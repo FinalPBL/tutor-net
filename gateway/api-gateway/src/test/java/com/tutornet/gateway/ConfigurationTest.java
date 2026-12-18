@@ -110,8 +110,7 @@ class ConfigurationTest {
   }
 
   @Test
-  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled()
-      throws Exception {
+  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled() throws Exception {
     var packaged =
         settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
     var manifest =
