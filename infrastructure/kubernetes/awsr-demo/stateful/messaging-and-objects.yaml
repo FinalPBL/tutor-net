@@ -162,7 +162,7 @@ metadata:
   namespace: tutornet-infra
   annotations:
     tutornet.io/activation: owner-created-kafka-provisioning-secret-required
-    tutornet.io/required-provisioning-keys: admin-user,admin-password,truststore-password,IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD
+    tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"
 spec:
   suspend: true
   backoffLimit: 2
@@ -177,8 +177,8 @@ spec:
           image: bitnami/kafka:3.9.0
           command: [/bin/bash, /scripts/provision.sh]
           env:
-            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-user}}}
-            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-password}}}
+            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user, optional: false}}}
+            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password, optional: false}}}
             - {name: KAFKA_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password}}}
           envFrom: [{secretRef: {name: kafka-provisioning}}]
           volumeMounts:
@@ -187,6 +187,86 @@ spec:
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
       volumes:
         - {name: script, configMap: {name: kafka-acl-provisioner, defaultMode: 365}}
+        - {name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-scoped-principal-provisioner
+  namespace: tutornet-infra
+data:
+  provision-new-principals.sh: |
+    #!/bin/bash
+    set -euo pipefail
+    set +x
+    : "${KAFKA_ADMIN_USER:?missing Kafka admin user}"
+    : "${KAFKA_ADMIN_PASSWORD:?missing Kafka admin password}"
+    : "${KAFKA_TRUSTSTORE_PASSWORD:?missing Kafka truststore password}"
+    : "${SCHEDULING_PASSWORD:?missing Scheduling SCRAM password}"
+    : "${SOCIAL_GRAPH_PASSWORD:?missing Social Graph SCRAM password}"
+    bootstrap="kafka.tutornet-infra.svc.cluster.local:9092"
+    client_properties=/tmp/scoped-client.properties
+    trap 'rm -f "${client_properties}"' EXIT
+    cat > "${client_properties}" <<EOF
+    security.protocol=SASL_SSL
+    sasl.mechanism=SCRAM-SHA-256
+    sasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="${KAFKA_ADMIN_USER}" password="${KAFKA_ADMIN_PASSWORD}";
+    ssl.truststore.location=/opt/bitnami/kafka/tls/kafka.truststore.p12
+    ssl.truststore.password=${KAFKA_TRUSTSTORE_PASSWORD}
+    ssl.truststore.type=PKCS12
+    ssl.endpoint.identification.algorithm=HTTPS
+    EOF
+    for entry in scheduling-service:SCHEDULING_PASSWORD social-graph-service:SOCIAL_GRAPH_PASSWORD; do
+      username="${entry%%:*}"
+      password_key="${entry##*:}"
+      password="${!password_key:?missing scoped SCRAM password}"
+      if ! existing_config="$(kafka-configs.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --describe --entity-type users --entity-name "${username}")"; then
+        echo "Unable to verify existing SCRAM credentials for ${username}; refusing to create or alter credentials" >&2
+        exit 1
+      fi
+      if grep -q 'SCRAM-SHA-' <<<"${existing_config}"; then
+        echo "SCRAM credentials already exist for ${username}; leaving them unchanged"
+        continue
+      fi
+      kafka-configs.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --alter --add-config "SCRAM-SHA-256=[password=${password}]" --entity-type users --entity-name "${username}"
+    done
+    kafka-topics.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --create --if-not-exists --topic scheduling.events.v1 --partitions 3 --replication-factor 1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:scheduling-service --operation WRITE --topic scheduling.events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:social-graph-service --operation WRITE --topic social-graph.events.v1
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-scoped-principal-provisioner
+  namespace: tutornet-infra
+  annotations:
+    tutornet.io/activation: owner-approved-kafka-admin-auth-and-rollback-required
+    tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"
+spec:
+  suspend: true
+  backoffLimit: 0
+  template:
+    metadata: {labels: {app.kubernetes.io/name: kafka-scoped-principal-provisioner}}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: provision
+          image: bitnami/kafka:3.9.0
+          command: [/bin/bash, /scripts/provision-new-principals.sh]
+          env:
+            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user, optional: false}}}
+            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password, optional: false}}}
+            - {name: KAFKA_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password, optional: false}}}
+            - {name: SCHEDULING_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: SCHEDULING_PASSWORD, optional: false}}}
+            - {name: SOCIAL_GRAPH_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: SOCIAL_GRAPH_PASSWORD, optional: false}}}
+          volumeMounts:
+            - {name: script, mountPath: /scripts, readOnly: true}
+            - {name: kafka-tls, mountPath: /opt/bitnami/kafka/tls, readOnly: true}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+      volumes:
+        - {name: script, configMap: {name: kafka-scoped-principal-provisioner, defaultMode: 365}}
         - {name: kafka-tls, secret: {secretName: kafka-broker-tls, optional: false}}
 ---
 apiVersion: v1
