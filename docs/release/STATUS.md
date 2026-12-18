@@ -1,11 +1,19 @@
 # TutorNET release status
 
-**Updated:** 2026-12-14
+**Updated:** 2026-12-19
 **Application source baseline:** [`8676e5b2ded921841642a167c9fdcb815fbf3ca8`](https://github.com/FinalPBL/tutor-net/commit/8676e5b2ded921841642a167c9fdcb815fbf3ca8). The status document is included in current `dev` [`b557bc2efee7c2cfdb8e6140aed172ece8edb623`](https://github.com/FinalPBL/tutor-net/commit/b557bc2efee7c2cfdb8e6140aed172ece8edb623).
 
 The root README links source snapshot `9816c5302766b9db4e3f8a361da375c516b77ce4`, which predates Notification PR #234 (merged at `b0707076e16dc8151584d64ff960174ef36d4c73`) and AI integration PR #235 (application source baseline `8676e5b2ded921841642a167c9fdcb815fbf3ca8`). PR #236 merged this status page at `1eabd7f97adc1b3db3f2a6ea57ef849b6daa9c3e`. PR #238 later merged the local seed-harness correction at current `dev` `b557bc2efee7c2cfdb8e6140aed172ece8edb623`; it does not change runtime application behavior. Treat the README snapshot as historical; none of these source references implies staging deployment or runtime acceptance.
 
 This page is the single current release-status and blocker register. Source merge, local verification, image build, ECR publication, deployment, and live user acceptance are separate states. Historical receipts below are not evidence of current runtime behavior.
+
+## Current acceptance order (2026-12-19)
+
+Complete and accept the local Docker Compose demo before making **new ECR publications or AWS writes/deployments**. This order does not authorize changes to AWS, weaken existing IAM/SCP, cost, data-protection, backup, rollback, image-provenance or live-verification gates, or require changes to existing AWS resources. Previously published images and existing AWS state remain separate historical/runtime evidence and must be preserved.
+
+The latest local Compose receipt reports **26/26 containers healthy**. This is partial container-health evidence only, not end-to-end acceptance. The receipt is not yet tied to a source revision present in current `dev`; this `dev` snapshot contains only the Compose placeholder README and no Compose manifest, so the reported stack cannot be reproduced from this revision alone. The account check found **1 of 3** local test accounts verified. Full authenticated Gateway, API and FE journey acceptance remains pending; a bounded single-learner API smoke does not close that gate. Real E5/Qwen inference and embedding/vector behavior, Firebase delivery, and the applicable cross-service user journeys still require evidence from the local stack. Do not resend verification messages or bypass identity verification to close the account gap.
+
+Local acceptance requires an identified, reproducible Compose candidate and recorded source revision; intended service and dependency startup/readiness; real Gateway calls and FE journeys using those APIs; verified authentication/authorization and service-to-service flows; actual E5/Qwen inference and vector behavior (not mocks); real Firebase flows where configured; and API-created fixtures with verified cleanup. Record failures and unavailable capabilities explicitly. Container health alone, including 26/26, is never sufficient. Once these local criteria pass and genuine local blockers are resolved, re-check the existing AWS/IAM/SCP, budget, data-protection, backup, rollback, image-provenance and live-acceptance gates before any newly authorized publication or rollout.
 
 ## Delivery evidence
 
