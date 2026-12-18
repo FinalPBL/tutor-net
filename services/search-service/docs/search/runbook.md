@@ -7,8 +7,9 @@ quyền, credential và vận hành với owner trước khi nối hệ thống 
 
 ## Kích hoạt
 
-- PostgreSQL riêng của Search; không dùng database Identity/Profile. Flyway chạy
-  core và `db/migration/search/V10__search_index_rebuilds.sql` khi bật Search.
+- PostgreSQL riêng của Search; không dùng database Identity/Profile. Flyway luôn chạy
+  core và `db/migration/search/V10__search_index_rebuilds.sql`; migration optional chỉ chạy
+  khi capability tương ứng được bật.
 - Elasticsearch URL và API key được cấp ngoài repo. Mapping strict, generation
   `tutors-v1-*`, `opportunities-v1-*`; read/write alias `tutors-read`,
   `opportunities-read`. Khi thiếu alias, khởi động hoặc enqueue rebuild tạo generation rỗng mới

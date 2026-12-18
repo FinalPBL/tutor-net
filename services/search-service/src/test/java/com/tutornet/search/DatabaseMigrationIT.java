@@ -3,6 +3,7 @@ package com.tutornet.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.tutornet.search.platform.configuration.FlywayCapabilityConfiguration;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -38,6 +39,33 @@ class DatabaseMigrationIT {
         Set<String> tableNames = getTableNames();
         assertThat(tableNames)
                 .doesNotContain("platform_outbox_event", "platform_inbox_event", "platform_idempotency_record");
+    }
+
+    @Test
+    void normalMigrationAppliesSearchV10AfterCoreAndRetainsItsChecksum() {
+        var configuration = Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        new FlywayCapabilityConfiguration()
+                .flywayCapabilityCustomizer(false, false, false)
+                .customize(configuration);
+        Flyway flyway = configuration.cleanDisabled(false).load();
+
+        flyway.clean();
+        var pending = flyway.info().pending();
+        assertThat(pending)
+                .extracting(migration -> migration.getVersion().getVersion())
+                .containsExactly("1", "10");
+        Integer searchChecksum = pending[1].getChecksum();
+
+        flyway.migrate();
+
+        var applied = flyway.info().applied();
+        assertThat(applied)
+                .extracting(migration -> migration.getVersion().getVersion())
+                .containsExactly("1", "10");
+        assertThat(applied[1].getChecksum()).isEqualTo(searchChecksum);
+        assertThatCode(flyway::validate).doesNotThrowAnyException();
+        assertThat(getTableNames()).contains("search_index_rebuilds");
     }
 
     @Test
