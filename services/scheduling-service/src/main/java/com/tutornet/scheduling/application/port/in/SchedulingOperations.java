@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface SchedulingOperations {
+    ReviewEligibilityEvidence reviewEligibility(UUID learningRelationshipId);
+
     Availability publishAvailability(Instant startsAt, Instant endsAt, ZoneId timeZone);
 
     List<Availability> listAvailability(UUID tutorUserId, int page, int size);

@@ -79,6 +79,12 @@ public class SchedulingController {
         return operations.listSessions(page, size);
     }
 
+    @GetMapping("/internal/review-eligibility")
+    public com.tutornet.scheduling.application.port.in.ReviewEligibilityEvidence reviewEligibility(
+            @RequestParam UUID learningRelationshipId) {
+        return operations.reviewEligibility(learningRelationshipId);
+    }
+
     @GetMapping("/sessions/{sessionId}")
     public com.tutornet.scheduling.domain.Session get(@PathVariable UUID sessionId) {
         return operations.getSession(sessionId);

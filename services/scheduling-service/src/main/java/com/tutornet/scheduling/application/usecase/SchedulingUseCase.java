@@ -3,6 +3,7 @@ package com.tutornet.scheduling.application.usecase;
 import static com.tutornet.scheduling.domain.SchedulingFailure.Kind.*;
 
 import com.tutornet.scheduling.application.port.in.SchedulingOperations;
+import com.tutornet.scheduling.application.port.in.ReviewEligibilityEvidence;
 import com.tutornet.scheduling.application.port.out.LearningRelationshipVerifier;
 import com.tutornet.scheduling.application.port.out.SchedulingActor;
 import com.tutornet.scheduling.application.port.out.SchedulingEvents;
@@ -26,6 +27,25 @@ public class SchedulingUseCase implements SchedulingOperations {
     private final SchedulingEvents events;
     private final Supplier<UUID> ids;
     private final Clock clock;
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReviewEligibilityEvidence reviewEligibility(UUID learningRelationshipId) {
+        SchedulingActor.Actor actor = requireAuthenticated();
+        if (learningRelationshipId == null) throw new SchedulingFailure(INVALID, "Relationship id is required");
+        List<SchedulingStore.RelationshipSessionSummary> summaries =
+                store.summarizeRelationship(learningRelationshipId);
+        if (summaries.isEmpty()) throw new SchedulingFailure(NOT_FOUND, "Learning relationship not found");
+        if (summaries.size() != 1) throw new SchedulingFailure(CONFLICT, "Relationship participants are inconsistent");
+        var summary = summaries.getFirst();
+        if (!summary.learnerUserId().equals(actor.userId()))
+            throw new SchedulingFailure(FORBIDDEN, "Only the relationship learner can access review eligibility");
+        return new ReviewEligibilityEvidence(
+                learningRelationshipId,
+                summary.learnerUserId(),
+                summary.tutorUserId(),
+                summary.completedSessionCount());
+    }
 
     public SchedulingUseCase(
             SchedulingStore store,

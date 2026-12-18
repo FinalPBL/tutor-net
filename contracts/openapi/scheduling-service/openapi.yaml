@@ -82,6 +82,31 @@ paths:
                 items: { $ref: '#/components/schemas/Session' }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
+  /api/v1/internal/review-eligibility:
+    get:
+      operationId: getReviewEligibilityEvidence
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Internal authenticated query for review eligibility. The caller must be the learner recorded
+        for the relationship. completedSessionCount includes only sessions in COMPLETED state, which
+        Scheduling enters after both participants confirm completion. Returns 404 when no sessions
+        establish the relationship and 409 if stored sessions disagree about its participant pair.
+      parameters:
+        - name: learningRelationshipId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Relationship completion evidence
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReviewEligibilityEvidence' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
   /api/v1/sessions/{sessionId}:
     get:
       operationId: getSession
@@ -162,6 +187,14 @@ components:
         cancellationReason: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    ReviewEligibilityEvidence:
+      type: object
+      required: [learningRelationshipId, learnerUserId, tutorUserId, completedSessionCount]
+      properties:
+        learningRelationshipId: { type: string, format: uuid }
+        learnerUserId: { type: string, format: uuid }
+        tutorUserId: { type: string, format: uuid }
+        completedSessionCount: { type: integer, format: int64, minimum: 0 }
     PublishAvailabilityRequest:
       type: object
       required: [startsAt, endsAt, timeZone]

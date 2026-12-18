@@ -11,7 +11,7 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-@Configuration(proxyBeanMethods = false)
+@Configuration(value = "schedulingBusinessConfiguration", proxyBeanMethods = false)
 public class SchedulingConfiguration {
     @Bean
     SchedulingOperations schedulingOperations(
