@@ -8,3 +8,14 @@ provisioner: rancher.io/local-path
 volumeBindingMode: WaitForFirstConsumer
 reclaimPolicy: Retain
 allowVolumeExpansion: true
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: elasticsearch-local-retain
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+    tutornet.io/activation: elasticsearch-image-volume-node-and-recovery-proof-required
+provisioner: rancher.io/local-path
+volumeBindingMode: WaitForFirstConsumer
+reclaimPolicy: Retain

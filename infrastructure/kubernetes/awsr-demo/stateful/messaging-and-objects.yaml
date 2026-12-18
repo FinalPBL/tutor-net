@@ -126,14 +126,14 @@ data:
     ssl.truststore.type=PKCS12
     ssl.endpoint.identification.algorithm=HTTPS
     EOF
-    for entry in identity-service:IDENTITY_PASSWORD profile-service:PROFILE_PASSWORD skill-service:SKILL_PASSWORD marketplace-service:MARKETPLACE_PASSWORD social-content-service:SOCIAL_CONTENT_PASSWORD feed-service:FEED_PASSWORD notification-service:NOTIFICATION_PASSWORD search-service:SEARCH_PASSWORD review-service:REVIEW_PASSWORD; do
+    for entry in identity-service:IDENTITY_PASSWORD profile-service:PROFILE_PASSWORD skill-service:SKILL_PASSWORD marketplace-service:MARKETPLACE_PASSWORD social-content-service:SOCIAL_CONTENT_PASSWORD feed-service:FEED_PASSWORD notification-service:NOTIFICATION_PASSWORD search-service:SEARCH_PASSWORD review-service:REVIEW_PASSWORD scheduling-service:SCHEDULING_PASSWORD social-graph-service:SOCIAL_GRAPH_PASSWORD; do
       user="${entry%%:*}"
       variable="${entry##*:}"
       password="${!variable:-}"
       test -n "${password}" || { echo "missing SCRAM password for ${user}" >&2; exit 1; }
       kafka-configs.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --alter --add-config "SCRAM-SHA-256=[password=${password}]" --entity-type users --entity-name "${user}"
     done
-    topics="identity.user-events.v1 profile.events.v1 skill.events marketplace.events.v1 social-content.events social-graph.events.v1 search.profile.v1 search.skills.v1 search.availability.v1 search.reputation.v1 search.opportunity.v1 review.events.v1"
+    topics="identity.user-events.v1 profile.events.v1 skill.events marketplace.events.v1 social-content.events social-graph.events.v1 search.profile.v1 search.skills.v1 search.availability.v1 search.reputation.v1 search.opportunity.v1 review.events.v1 scheduling.events.v1"
     for topic in ${topics}; do
       kafka-topics.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --create --if-not-exists --topic "${topic}" --partitions 3 --replication-factor 1
     done
@@ -151,6 +151,8 @@ data:
     kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:search-service --operation READ --topic search.profile.v1 --group search-projection-v1
     kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:review-service --operation WRITE --topic review.events.v1
     kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:feed-service --operation READ --topic profile.events.v1 --group feed-service-projection
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:scheduling-service --operation WRITE --topic scheduling.events.v1
+    kafka-acls.sh --bootstrap-server "${bootstrap}" --command-config "${client_properties}" --add --allow-principal User:social-graph-service --operation WRITE --topic social-graph.events.v1
     rm -f "${client_properties}"
 ---
 apiVersion: batch/v1
@@ -158,7 +160,9 @@ kind: Job
 metadata:
   name: kafka-acl-provisioner
   namespace: tutornet-infra
-  annotations: {tutornet.io/activation: owner-created-kafka-provisioning-secret-required}
+  annotations:
+    tutornet.io/activation: owner-created-kafka-provisioning-secret-required
+    tutornet.io/required-provisioning-keys: admin-user,admin-password,truststore-password,IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD
 spec:
   suspend: true
   backoffLimit: 2

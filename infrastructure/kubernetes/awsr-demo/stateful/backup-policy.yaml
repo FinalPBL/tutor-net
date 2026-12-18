@@ -13,6 +13,9 @@ data:
     kafka: preserve KRaft metadata, node identity, partition logs and group-offset evidence; no generic volume copy
     redis: RDB/AOF and ACL/config only after limiter durability decision; stale counters are never imported automatically
     minio: object/version/checksum inventory plus bucket policy and lifecycle metadata
+    elasticsearch: execution-disabled-until-approved-image-volume-node-and-recovery-target
+    elasticsearch_storage: use elasticsearch-local-retain only; Retain protects against PVC deletion, not worker loss
+    elasticsearch_backup: take a native version-compatible snapshot to a separate approved encrypted off-node target; verify snapshot state and target checksum, then complete an isolated version-compatible restore before Search indexing is enabled
     k3s: preserve server token and datastore backup separately from application PVC snapshots
     restore: isolated target, no overwrite of source, validate schema/grants/sequences/offsets/object checksums before cutover
 ---
