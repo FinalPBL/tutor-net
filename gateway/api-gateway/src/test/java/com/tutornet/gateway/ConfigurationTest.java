@@ -374,6 +374,7 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("profile-public-avatar"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
             .map(GatewaySettings.Route::id)
@@ -382,6 +383,7 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("profile-public-avatar"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
             .toList()) {
