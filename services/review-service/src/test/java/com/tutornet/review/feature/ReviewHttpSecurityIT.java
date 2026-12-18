@@ -93,6 +93,11 @@ class ReviewHttpSecurityIT {
     }
 
     String token(UUID sub, String audience, String issuer, Instant expiration, List<String> roles) throws Exception {
+        return token(sub, audience, issuer, expiration, roles, "at+jwt");
+    }
+
+    String token(UUID sub, String audience, String issuer, Instant expiration, List<String> roles, String type)
+            throws Exception {
         var claims = new JWTClaimsSet.Builder()
                 .subject(sub.toString())
                 .issuer(issuer)
@@ -101,8 +106,9 @@ class ReviewHttpSecurityIT {
                 .expirationTime(Date.from(expiration))
                 .claim("roles", roles)
                 .build();
-        var jwt = new SignedJWT(
-                new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID()).build(), claims);
+        var header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(KEY.getKeyID());
+        if (type != null) header.type(new JOSEObjectType(type));
+        var jwt = new SignedJWT(header.build(), claims);
         jwt.sign(new RSASSASigner(KEY));
         return jwt.serialize();
     }
@@ -141,6 +147,25 @@ class ReviewHttpSecurityIT {
                 token(LEARNER, "tutornet-api", "wrong", Instant.now().plusSeconds(300), List.of()),
                 token(LEARNER, "tutornet-api", ISSUER_URL, Instant.now().minusSeconds(300), List.of())))
             assertThat(request("GET", path, invalid, null).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void acceptsAtJwtAccessTokensAndRejectsOtherOrMissingTypes() throws Exception {
+        String path = "/api/v1/tutors/" + TUTOR + "/reputation";
+        String validAccessToken = token(LEARNER, false);
+        assertThat(request("GET", path, validAccessToken, null).statusCode()).isEqualTo(200);
+
+        for (String invalidType : List.of(
+                token(LEARNER, "tutornet-api", ISSUER_URL, Instant.now().plusSeconds(300), List.of(), "JWT"),
+                token(LEARNER, "tutornet-api", ISSUER_URL, Instant.now().plusSeconds(300), List.of(), null)))
+            assertThat(request("GET", path, invalidType, null).statusCode()).isEqualTo(401);
+
+        int signatureStart = validAccessToken.lastIndexOf('.') + 1;
+        char signatureCharacter = validAccessToken.charAt(signatureStart);
+        String invalidSignature = validAccessToken.substring(0, signatureStart)
+                + (signatureCharacter == 'A' ? 'B' : 'A')
+                + validAccessToken.substring(signatureStart + 1);
+        assertThat(request("GET", path, invalidSignature, null).statusCode()).isEqualTo(401);
     }
 
     @Test

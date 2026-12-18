@@ -2,6 +2,7 @@ package com.tutornet.review.infrastructure;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -21,14 +22,14 @@ public class ReviewJwtConfiguration {
             @Value("${platform.security.jwt-issuer-uri}") String issuer,
             @Value("${review.security.jwk-set-uri}") String jwks,
             @Value("${review.security.audience:tutornet-api}") String audience) {
-        var decoder = NimbusJwtDecoder.withJwkSetUri(jwks).build();
+        var decoder = NimbusJwtDecoder.withJwkSetUri(jwks).validateType(false).build();
         OAuth2TokenValidator<Jwt> audienceValidator = jwt -> jwt.getExpiresAt() != null
                         && jwt.getSubject() != null
                         && jwt.getAudience().contains(audience)
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token"));
-        decoder.setJwtValidator(
-                new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer), audienceValidator));
+        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(
+                List.of(new JwtIssuerValidator(issuer), audienceValidator, new JwtTypeValidator("at+jwt"))));
         return decoder;
     }
 
