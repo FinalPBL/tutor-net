@@ -110,8 +110,7 @@ class ConfigurationTest {
   }
 
   @Test
-  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled()
-      throws Exception {
+  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled() throws Exception {
     var packaged =
         settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
     var manifest =
@@ -341,7 +340,7 @@ class ConfigurationTest {
   }
 
   @Test
-  void sixSchedulingAndSocialGraphReadRoutesUseApprovedProtectedPolicy() throws Exception {
+  void sevenProfileSchedulingAndSocialGraphReadRoutesUseApprovedProtectedPolicy() throws Exception {
     var environment = new StandardEnvironment();
     var yaml = new YamlPropertiesFactoryBean();
     yaml.setResources(new FileSystemResource("src/main/resources/application.yaml"));
@@ -367,7 +366,9 @@ class ConfigurationTest {
             "social-graph-following",
             List.of("/api/v1/me/following", "social-graph-service"),
             "social-graph-connections",
-            List.of("/api/v1/me/connections", "social-graph-service"));
+            List.of("/api/v1/me/connections", "social-graph-service"),
+            "profile-public-avatar",
+            List.of("/api/v1/profiles/{userId}/avatar", "profile-service"));
 
     assertEquals(
         expected.keySet(),
