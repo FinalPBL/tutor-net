@@ -19,6 +19,7 @@ public class FlywayCapabilityConfiguration {
         return configuration -> {
             List<String> locations = new ArrayList<>();
             locations.add("classpath:db/migration/core");
+            locations.add("classpath:db/migration/search");
             if (idempotencyEnabled) {
                 locations.add("classpath:db/migration/optional/idempotency");
             }

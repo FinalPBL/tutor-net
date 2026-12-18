@@ -13,15 +13,12 @@ import com.tutornet.search.platform.id.IdGenerator;
 import java.time.Clock;
 import java.util.*;
 import javax.sql.DataSource;
-import org.flywaydb.core.api.Location;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.flyway.autoconfigure.FlywayConfigurationCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.annotation.Order;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClient;
@@ -36,18 +33,6 @@ public class SearchConfiguration {
         return () -> index.healthy()
                 ? org.springframework.boot.health.contributor.Health.up().build()
                 : org.springframework.boot.health.contributor.Health.down().build();
-    }
-
-    @Bean
-    @Order(1)
-    FlywayConfigurationCustomizer searchMigrations() {
-        return config -> {
-            var locations = new ArrayList<>(Arrays.stream(config.getLocations())
-                    .map(Location::getDescriptor)
-                    .toList());
-            locations.add("classpath:db/migration/search");
-            config.locations(locations.toArray(String[]::new));
-        };
     }
 
     @Bean
