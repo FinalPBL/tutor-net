@@ -50,7 +50,7 @@ metadata:
   namespace: tutornet-staging
   labels: {app.kubernetes.io/name: subscription-service, app.kubernetes.io/part-of: tutornet}
   annotations:
-    tutornet.io/required-runtime-keys: DB_PASSWORD,JWT_ISSUER_URI
+    tutornet.io/required-runtime-keys: DB_PASSWORD
 data:
   SERVICE_NAME: subscription-service
   APP_PORT: "8080"
