@@ -1,0 +1,23 @@
+name: Staging deployment source gates
+
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/kubernetes/deployment/**'
+      - '.github/workflows/staging-deploy.yml'
+      - '.github/workflows/staging-deploy-source.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  offline-source-checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Run offline workflow and preflight tests
+        run: python3 -m unittest discover -s infrastructure/kubernetes/deployment/tests -p 'test_*.py' -v
+      - name: Check shell syntax and patch whitespace
+        run: |
+          bash -n infrastructure/kubernetes/deployment/deploy-staging.sh
+          git diff --check

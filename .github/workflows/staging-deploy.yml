@@ -1,0 +1,171 @@
+name: AWS staging deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Reviewed staging service to update
+        required: true
+        type: choice
+        options:
+          - scheduling-service
+          - subscription-service
+          - social-graph-service
+          - identity-service
+          - feed-service
+          - social-content-service
+          - profile-service
+          - skill-service
+          - api-gateway
+          - web
+      image_digest:
+        description: Approved immutable sha256 digest for the selected ECR image
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tutornet-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy one approved staging service
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: staging-deploy
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      STAGING_SERVICE: ${{ inputs.service }}
+      STAGING_IMAGE_DIGEST: ${{ inputs.image_digest }}
+      STAGING_AWS_ROLE_ARN: ${{ vars.STAGING_AWS_ROLE_ARN }}
+      STAGING_AWS_REGION: ${{ vars.STAGING_AWS_REGION }}
+      STAGING_AWS_ACCOUNT_ID: ${{ vars.STAGING_AWS_ACCOUNT_ID }}
+      STAGING_SSM_TARGET: ${{ vars.STAGING_SSM_TARGET }}
+      STAGING_APPROVED_SCHEDULING_DIGEST: ${{ vars.STAGING_APPROVED_SCHEDULING_DIGEST }}
+      STAGING_APPROVED_SUBSCRIPTION_DIGEST: ${{ vars.STAGING_APPROVED_SUBSCRIPTION_DIGEST }}
+      STAGING_APPROVED_SOCIAL_GRAPH_DIGEST: ${{ vars.STAGING_APPROVED_SOCIAL_GRAPH_DIGEST }}
+      STAGING_APPROVED_IDENTITY_DIGEST: ${{ vars.STAGING_APPROVED_IDENTITY_DIGEST }}
+      STAGING_APPROVED_FEED_DIGEST: ${{ vars.STAGING_APPROVED_FEED_DIGEST }}
+      STAGING_APPROVED_SOCIAL_CONTENT_DIGEST: ${{ vars.STAGING_APPROVED_SOCIAL_CONTENT_DIGEST }}
+      STAGING_APPROVED_PROFILE_DIGEST: ${{ vars.STAGING_APPROVED_PROFILE_DIGEST }}
+      STAGING_APPROVED_SKILL_DIGEST: ${{ vars.STAGING_APPROVED_SKILL_DIGEST }}
+      STAGING_APPROVED_API_GATEWAY_DIGEST: ${{ vars.STAGING_APPROVED_API_GATEWAY_DIGEST }}
+      STAGING_APPROVED_WEB_DIGEST: ${{ vars.STAGING_APPROVED_WEB_DIGEST }}
+
+    steps:
+      - name: Checkout reviewed deployment source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install verified deployment clients
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          kubectl_version='v1.35.10'
+          kubectl_sha256='c49a28f1f4efc4d475ed05f47f2ce8e563bf7bef69ed77fe1b924ea6d83b6327'
+          kubectl_path="$RUNNER_TEMP/kubectl"
+          curl --fail --silent --show-error --location \
+            "https://dl.k8s.io/release/${kubectl_version}/bin/linux/amd64/kubectl" \
+            --output "$kubectl_path"
+          printf '%s  %s\n' "$kubectl_sha256" "$kubectl_path" | sha256sum --check --status
+          chmod 0755 "$kubectl_path"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+          ssm_dir="$RUNNER_TEMP/ssm-plugin"
+          mkdir -m 0700 "$ssm_dir"
+          mkdir -m 0700 "$ssm_dir/gnupg"
+          curl --fail --silent --show-error --location \
+            https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb \
+            --output "$ssm_dir/session-manager-plugin.deb"
+          curl --fail --silent --show-error --location \
+            https://s3.amazonaws.com/session-manager-downloads/plugin/latest/ubuntu_64bit/session-manager-plugin.deb.sig \
+            --output "$ssm_dir/session-manager-plugin.deb.sig"
+          gpg --batch --homedir "$ssm_dir/gnupg" --import <<'AWS_SSM_SIGNING_KEY'
+          -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+          mFIEZ5ERQxMIKoZIzj0DAQcCAwQjuZy+IjFoYg57sLTGhF3aZLBaGpzB+gY6j7Ix
+          P7NqbpXyjVj8a+dy79gSd64OEaMxUb7vw/jug+CfRXwVGRMNtIBBV1MgU1NNIFNl
+          c3Npb24gTWFuYWdlciA8c2Vzc2lvbi1tYW5hZ2VyLXBsdWdpbi1zaWduZXJAYW1h
+          em9uLmNvbT4gKEFXUyBTeXN0ZW1zIE1hbmFnZXIgU2Vzc2lvbiBNYW5hZ2VyIFBs
+          dWdpbiBMaW51eCBTaWduZXIgS2V5KYkBAAQQEwgAqAUCZ5ERQ4EcQVdTIFNTTSBT
+          ZXNzaW9uIE1hbmFnZXIgPHNlc3Npb24tbWFuYWdlci1wbHVnaW4tc2lnbmVyQGFt
+          YXpvbi5jb20+IChBV1MgU3lzdGVtcyBNYW5hZ2VyIFNlc3Npb24gTWFuYWdlciBQ
+          bHVnaW4gTGludXggU2lnbmVyIEtleSkWIQR5WWNxJM4JOtUB1HosTUr/b2dX7gIe
+          AwIbAwIVCAAKCRAsTUr/b2dX7rO1AQCa1kig3lQ78W/QHGU76uHx3XAyv0tfpE9U
+          oQBCIwFLSgEA3PDHt3lZ+s6m9JLGJsy+Cp5ZFzpiF6RgluR/2gA861M=
+          =2DQm
+          -----END PGP PUBLIC KEY BLOCK-----
+          AWS_SSM_SIGNING_KEY
+          fingerprint="$(gpg --batch --homedir "$ssm_dir/gnupg" --with-colons --fingerprint 2C4D4AFF6F6757EE | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$fingerprint" = '7959637124CE093AD501D47A2C4D4AFF6F6757EE'
+          gpg --batch --homedir "$ssm_dir/gnupg" --verify \
+            "$ssm_dir/session-manager-plugin.deb.sig" "$ssm_dir/session-manager-plugin.deb"
+          sudo dpkg --install "$ssm_dir/session-manager-plugin.deb"
+          session-manager-plugin --version
+
+      - name: Check dispatch, Environment settings, service and digest
+        id: preflight
+        shell: bash
+        env:
+          STAGING_DEPLOYMENT_ENABLED: ${{ secrets.STAGING_DEPLOYMENT_ENABLED }}
+          STAGING_KUBECONFIG_B64: ${{ secrets.STAGING_KUBECONFIG_B64 }}
+        run: bash infrastructure/kubernetes/deployment/deploy-staging.sh preflight
+
+      - name: Configure temporary AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ env.STAGING_AWS_ROLE_ARN }}
+          aws-region: ${{ env.STAGING_AWS_REGION }}
+          allowed-account-ids: ${{ env.STAGING_AWS_ACCOUNT_ID }}
+          role-session-name: staging-${{ github.run_id }}
+          role-duration-seconds: 1800
+
+      - name: Verify approved ECR image is available by digest
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.preflight.outputs.image_ref }}
+          STAGING_IMAGE_DIGEST: ${{ inputs.image_digest }}
+        run: |
+          set -euo pipefail
+          registry='316658061951.dkr.ecr.ap-southeast-2.amazonaws.com'
+          aws ecr get-login-password --region "$STAGING_AWS_REGION" \
+            | docker login "$registry" --username AWS --password-stdin
+          docker pull "$IMAGE_REF" 2>&1 | tee "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
+          grep -Fx "Digest: $STAGING_IMAGE_DIGEST" "$RUNNER_TEMP/staging-deploy-evidence/image-pull.log"
+          docker image inspect "$IMAGE_REF" --format='{{json .RepoDigests}}' > "$RUNNER_TEMP/staging-deploy-evidence/image-digests.json"
+
+      - name: Deploy over the private SSM tunnel and verify rollout
+        shell: bash
+        env:
+          STAGING_DEPLOYMENT_ENABLED: ${{ secrets.STAGING_DEPLOYMENT_ENABLED }}
+          STAGING_KUBECONFIG_B64: ${{ secrets.STAGING_KUBECONFIG_B64 }}
+        run: bash infrastructure/kubernetes/deployment/deploy-staging.sh deploy
+
+      - name: Upload deployment and rollback evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: staging-deploy-${{ github.run_id }}
+          path: ${{ runner.temp }}/staging-deploy-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Remove runner credentials and temporary files
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [ -f "$RUNNER_TEMP/staging-ssm.pid" ]; then
+            ssm_pid="$(cat "$RUNNER_TEMP/staging-ssm.pid")"
+            if [[ "$ssm_pid" =~ ^[0-9]+$ ]]; then
+              kill "$ssm_pid" 2>/dev/null
+            fi
+          fi
+          rm -f "$RUNNER_TEMP/staging-ssm.pid"
+          rm -f "$RUNNER_TEMP/staging-kubeconfig"
+          rm -rf "$RUNNER_TEMP/ssm-plugin"
