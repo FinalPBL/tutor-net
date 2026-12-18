@@ -14,7 +14,7 @@ class KafkaRuntimeContractTest(unittest.TestCase):
     def test_scoped_provisioner_has_correct_secret_provenance_and_never_rotates_existing_principals(self):
         manifest = MESSAGING.read_text(encoding="utf-8")
         self.assertIn(
-            'tutornet.io/required-provisioning-keys: "kafka-provisioning:{admin-user,admin-password,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD};kafka-runtime:{truststore-password}"',
+            'tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"',
             manifest,
         )
         self.assertIn("kafka-scoped-principal-provisioner", manifest)
@@ -23,8 +23,8 @@ class KafkaRuntimeContractTest(unittest.TestCase):
         self.assertIn("refusing to create or alter credentials", manifest)
         self.assertIn("if grep -q 'SCRAM-SHA-' <<<\"${existing_config}\"; then", manifest)
         self.assertIn(': "${KAFKA_ADMIN_PASSWORD:?missing Kafka admin password}"', manifest)
-        self.assertIn("name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-user, optional: false}}", manifest)
-        self.assertIn("name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-password, optional: false}}", manifest)
+        self.assertIn("name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user, optional: false}}", manifest)
+        self.assertIn("name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password, optional: false}}", manifest)
         self.assertIn("--describe --entity-type users --entity-name \"${username}\"", manifest)
         self.assertIn(
             "for entry in scheduling-service:SCHEDULING_PASSWORD social-graph-service:SOCIAL_GRAPH_PASSWORD; do",
@@ -64,7 +64,7 @@ class KafkaRuntimeContractTest(unittest.TestCase):
         )
         self.assertIn("scheduling.events.v1", script)
         self.assertIn(
-            'tutornet.io/required-provisioning-keys: "kafka-provisioning:{admin-user,admin-password,IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD};kafka-runtime:{truststore-password}"',
+            'tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"',
             manifest,
         )
         for principal in ("scheduling-service", "social-graph-service"):

@@ -162,7 +162,7 @@ metadata:
   namespace: tutornet-infra
   annotations:
     tutornet.io/activation: owner-created-kafka-provisioning-secret-required
-    tutornet.io/required-provisioning-keys: "kafka-provisioning:{admin-user,admin-password,IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD};kafka-runtime:{truststore-password}"
+    tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{IDENTITY_PASSWORD,PROFILE_PASSWORD,SKILL_PASSWORD,MARKETPLACE_PASSWORD,SOCIAL_CONTENT_PASSWORD,FEED_PASSWORD,NOTIFICATION_PASSWORD,SEARCH_PASSWORD,REVIEW_PASSWORD,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"
 spec:
   suspend: true
   backoffLimit: 2
@@ -177,8 +177,8 @@ spec:
           image: bitnami/kafka:3.9.0
           command: [/bin/bash, /scripts/provision.sh]
           env:
-            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-user, optional: false}}}
-            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-password, optional: false}}}
+            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user, optional: false}}}
+            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password, optional: false}}}
             - {name: KAFKA_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password}}}
           envFrom: [{secretRef: {name: kafka-provisioning}}]
           volumeMounts:
@@ -241,7 +241,7 @@ metadata:
   namespace: tutornet-infra
   annotations:
     tutornet.io/activation: owner-approved-kafka-admin-auth-and-rollback-required
-    tutornet.io/required-provisioning-keys: "kafka-provisioning:{admin-user,admin-password,SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD};kafka-runtime:{truststore-password}"
+    tutornet.io/required-provisioning-keys: "kafka-runtime:{client-user,client-password,truststore-password};kafka-provisioning:{SCHEDULING_PASSWORD,SOCIAL_GRAPH_PASSWORD}"
 spec:
   suspend: true
   backoffLimit: 0
@@ -256,8 +256,8 @@ spec:
           image: bitnami/kafka:3.9.0
           command: [/bin/bash, /scripts/provision-new-principals.sh]
           env:
-            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-user, optional: false}}}
-            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: admin-password, optional: false}}}
+            - {name: KAFKA_ADMIN_USER, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-user, optional: false}}}
+            - {name: KAFKA_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: client-password, optional: false}}}
             - {name: KAFKA_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-runtime, key: truststore-password, optional: false}}}
             - {name: SCHEDULING_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: SCHEDULING_PASSWORD, optional: false}}}
             - {name: SOCIAL_GRAPH_PASSWORD, valueFrom: {secretKeyRef: {name: kafka-provisioning, key: SOCIAL_GRAPH_PASSWORD, optional: false}}}
