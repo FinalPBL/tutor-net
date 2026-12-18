@@ -31,7 +31,14 @@ class SubscriptionJwksContractTest(unittest.TestCase):
         )
         self.assertIsNotNone(policy)
         rule = policy.group(1)
-        for peer in ("skill-service", "marketplace-service", "review-service", "notification-service", "subscription-service"):
+        for peer in (
+            "skill-service",
+            "marketplace-service",
+            "review-service",
+            "notification-service",
+            "feed-service",
+            "subscription-service",
+        ):
             self.assertIn(peer, rule)
         self.assertIn("cidr: 13.237.32.207/32", rule)
         self.assertIn("port: 443", rule)
