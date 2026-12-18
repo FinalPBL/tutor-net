@@ -50,6 +50,22 @@ spec:
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
+metadata:
+  name: tutornet-staging-awsr-identity-profile-grpc-ingress
+  namespace: tutornet-staging
+  annotations:
+    tutornet.io/approval: OC06B-PROFILE-GRPC-2026-12-18
+spec:
+  podSelector:
+    matchLabels: {app.kubernetes.io/name: identity-service}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - {podSelector: {matchLabels: {app.kubernetes.io/name: profile-service}}}
+      ports: [{protocol: TCP, port: 9090}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
 metadata: {name: tutornet-infra-awsr-default-deny, namespace: tutornet-infra}
 spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
 ---
@@ -92,7 +108,7 @@ spec:
   egress:
     - to:
         - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: tutornet-staging}}, podSelector: {matchLabels: {app.kubernetes.io/name: identity-service}}}
-      ports: [{protocol: TCP, port: 8080}]
+      ports: [{protocol: TCP, port: 8080}, {protocol: TCP, port: 9090}]
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
