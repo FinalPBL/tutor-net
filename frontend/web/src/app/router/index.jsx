@@ -58,8 +58,10 @@ export const routeConfig = [
   // state: links are opened from email in a fresh tab, browser or cleared session.
   { path: ROUTES.verify, element: <VerifyPage /> },
   { path: ROUTES.verificationResult, element: <VerifyPage result /> },
-  // Approved local config sends verification links to /verify-email (same result page).
+  // Staging/local Identity configs send verification and email-change links here.
   { path: '/verify-email', element: <VerifyPage result /> },
+  { path: '/auth/verify-email', element: <VerifyPage result /> },
+  { path: '/auth/confirm-email-change', element: <VerifyPage result /> },
   { path: '/onboarding/role', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: '/onboarding/profile', element: <OnboardingGuard><Navigate to={ROUTES.home} replace /></OnboardingGuard> },
   { path: ROUTES.learnerCompletion, element: protectedPage(<LearnerCompletionPage />) },
@@ -82,6 +84,7 @@ export const routeConfig = [
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
   { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
+  { path: '/auth/reset-password', element: <ResetPasswordPage /> },
   { path: ROUTES.terms, element: <TermsOfServicePage /> },
   { path: ROUTES.privacy, element: <PrivacyPolicyPage /> },
   { path: '*', element: <NotFoundPage /> },
