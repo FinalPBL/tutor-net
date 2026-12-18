@@ -7,3 +7,5 @@ resources:
   - services.yaml
   - service-accounts.yaml
   - web.yaml
+  - scheduling-subscription-delivery.yaml
+  - social-graph-delivery.yaml
