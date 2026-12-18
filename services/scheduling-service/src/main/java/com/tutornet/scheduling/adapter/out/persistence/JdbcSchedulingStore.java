@@ -19,6 +19,20 @@ public class JdbcSchedulingStore implements SchedulingStore {
         this.jdbc = jdbc;
     }
 
+    @Override
+    public List<SchedulingStore.RelationshipSessionSummary> summarizeRelationship(UUID relationshipId) {
+        return jdbc.query(
+                "SELECT learner_user_id, tutor_user_id, "
+                        + "COUNT(*) FILTER (WHERE status='COMPLETED') AS completed_session_count "
+                        + "FROM scheduling_sessions WHERE relationship_id=? "
+                        + "GROUP BY learner_user_id,tutor_user_id ORDER BY learner_user_id,tutor_user_id",
+                (r, n) -> new SchedulingStore.RelationshipSessionSummary(
+                        r.getObject("learner_user_id", UUID.class),
+                        r.getObject("tutor_user_id", UUID.class),
+                        r.getLong("completed_session_count")),
+                relationshipId);
+    }
+
     private static final RowMapper<Availability> AVAILABILITY = (r, n) -> new Availability(
             r.getObject("id", UUID.class),
             r.getObject("tutor_user_id", UUID.class),

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.tutornet.scheduling.adapter.out.persistence.JdbcSchedulingStore;
+import com.tutornet.scheduling.application.port.out.SchedulingStore;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -15,6 +17,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -26,6 +30,62 @@ class DatabaseMigrationIT {
             .withDatabaseName("service_db")
             .withUsername("test")
             .withPassword("test");
+
+    @Test
+    void relationshipEvidenceCountsOnlyCompletedSessionsAndKeepsParticipantPairsDistinct() throws Exception {
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .cleanDisabled(false)
+                .load()
+                .clean();
+        Flyway.configure()
+                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration/core")
+                .load()
+                .migrate();
+
+        UUID relationship = UUID.randomUUID();
+        UUID learner = UUID.randomUUID();
+        UUID tutor = UUID.randomUUID();
+        try (Connection connection =
+                DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())) {
+            List<String> statuses = List.of("COMPLETED", "CONFIRMED", "REQUESTED", "DISPUTED");
+            for (int index = 0; index < statuses.size(); index++) {
+                String status = statuses.get(index);
+                UUID availability = UUID.randomUUID();
+                String startsAt = "2026-12-03T" + String.format("%02d", 10 + index) + ":00:00Z";
+                String endsAt = "2026-12-03T" + String.format("%02d", 11 + index) + ":00:00Z";
+                insertAvailability(connection, availability, tutor, startsAt, endsAt);
+                insertSession(connection, UUID.randomUUID(), relationship, availability, learner, tutor, status);
+            }
+            UUID otherAvailability = UUID.randomUUID();
+            insertAvailability(connection, otherAvailability, tutor, "2026-12-04T10:00:00Z", "2026-12-04T11:00:00Z");
+            insertSession(
+                    connection,
+                    UUID.randomUUID(),
+                    relationship,
+                    otherAvailability,
+                    UUID.randomUUID(),
+                    tutor,
+                    "COMPLETED");
+        }
+
+        var dataSource =
+                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        var evidenceGroups = new JdbcSchedulingStore(new JdbcTemplate(dataSource)).summarizeRelationship(relationship);
+
+        assertThat(evidenceGroups).hasSize(2);
+        assertThat(evidenceGroups).anySatisfy(group -> {
+            assertThat(group.learnerUserId()).isEqualTo(learner);
+            assertThat(group.tutorUserId()).isEqualTo(tutor);
+            assertThat(group.completedSessionCount()).isEqualTo(1);
+        });
+        assertThat(evidenceGroups.stream()
+                        .mapToLong(SchedulingStore.RelationshipSessionSummary::completedSessionCount)
+                        .sum())
+                .isEqualTo(2);
+    }
 
     @Test
     void coreMigrationAppliesOnCleanDatabaseAndNoCapabilityTablesExist() {

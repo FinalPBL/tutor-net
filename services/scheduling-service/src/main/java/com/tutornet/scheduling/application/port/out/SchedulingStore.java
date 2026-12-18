@@ -7,6 +7,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface SchedulingStore {
+    List<RelationshipSessionSummary> summarizeRelationship(UUID relationshipId);
+
+    record RelationshipSessionSummary(UUID learnerUserId, UUID tutorUserId, long completedSessionCount) {}
+
     void insertAvailability(Availability availability);
 
     Optional<Availability> findAvailability(UUID id);
