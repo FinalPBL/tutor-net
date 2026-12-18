@@ -2,6 +2,12 @@
 
 This checklist is mandatory before enabling any AWSR workload or AWS resource. It is a source-safety gate, not runtime or deployment approval.
 
+## Local Compose gate before new AWS writes
+
+Complete and accept the reproducible local Docker Compose demo before making any **new ECR publication or AWS write/deployment**. This is an additional sequencing gate; it does not waive or replace any requirement below, grant cloud authorization, or require modifying existing AWS resources. Preserve existing AWS deployments and state. After local acceptance, all applicable IAM/SCP, cost, backup, rollback, provenance, security and live-verification approvals below still apply.
+
+The current local receipt reports 26/26 container health checks passing, which is only partial evidence. Full authenticated Gateway/API/FE journeys, actual E5/Qwen and embedding/vector behavior, Firebase delivery and cross-service flows remain pending acceptance. Only 1 of 3 local test accounts is verified. The reported Compose run is not source-reconciled to current `dev`; current `dev` has no Compose manifest. Do not claim the local gate passed or start new AWS writes from the health count alone. Require a reproducible, revision-identified Compose candidate and recorded results for the operator checklist in [`infrastructure/compose/README.md`](../../infrastructure/compose/README.md).
+
 ## Do not activate
 
 - Keep all AWSR application and stateful workload replicas at `0` until image provenance, UID contracts, TLS/SASL/mTLS, Secret delivery, probes and runtime integration are independently tested.
