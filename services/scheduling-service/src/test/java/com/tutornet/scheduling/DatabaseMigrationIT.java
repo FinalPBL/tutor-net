@@ -73,16 +73,14 @@ class DatabaseMigrationIT {
 
         var dataSource =
                 new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-        var evidenceGroups =
-                new JdbcSchedulingStore(new JdbcTemplate(dataSource)).summarizeRelationship(relationship);
+        var evidenceGroups = new JdbcSchedulingStore(new JdbcTemplate(dataSource)).summarizeRelationship(relationship);
 
         assertThat(evidenceGroups).hasSize(2);
-        assertThat(evidenceGroups)
-                .anySatisfy(group -> {
-                    assertThat(group.learnerUserId()).isEqualTo(learner);
-                    assertThat(group.tutorUserId()).isEqualTo(tutor);
-                    assertThat(group.completedSessionCount()).isEqualTo(1);
-                });
+        assertThat(evidenceGroups).anySatisfy(group -> {
+            assertThat(group.learnerUserId()).isEqualTo(learner);
+            assertThat(group.tutorUserId()).isEqualTo(tutor);
+            assertThat(group.completedSessionCount()).isEqualTo(1);
+        });
         assertThat(evidenceGroups.stream()
                         .mapToLong(SchedulingStore.RelationshipSessionSummary::completedSessionCount)
                         .sum())

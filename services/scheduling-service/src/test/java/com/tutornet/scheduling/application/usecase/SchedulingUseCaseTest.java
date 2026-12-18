@@ -206,7 +206,9 @@ class SchedulingUseCaseTest {
                     .map(entry -> new RelationshipSessionSummary(
                             entry.getKey().get(0),
                             entry.getKey().get(1),
-                            entry.getValue().stream().filter(Session::reviewEligible).count()))
+                            entry.getValue().stream()
+                                    .filter(Session::reviewEligible)
+                                    .count()))
                     .toList();
         }
 
