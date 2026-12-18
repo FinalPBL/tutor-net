@@ -70,7 +70,12 @@ spec:
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef: {name: social-graph-service-config}
-            - secretRef: {name: social-graph-service-runtime}
+          env:
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: social-graph-service-runtime, key: DB_PASSWORD, optional: false}}}
+            - {name: JWT_ISSUER_URI, valueFrom: {secretKeyRef: {name: social-graph-service-runtime, key: JWT_ISSUER_URI, optional: false}}}
+            - {name: JWT_JWK_SET_URI, valueFrom: {secretKeyRef: {name: social-graph-service-runtime, key: JWT_JWK_SET_URI, optional: false}}}
+            - {name: SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG, valueFrom: {secretKeyRef: {name: social-graph-service-runtime, key: SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG, optional: false}}}
+            - {name: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: social-graph-service-runtime, key: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD, optional: false}}}
           ports: [{name: http, containerPort: 8080}]
           startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
           readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
