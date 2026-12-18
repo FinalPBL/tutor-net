@@ -30,6 +30,19 @@ describe('application routes', () => {
     expect(resolve('/does-not-exist').path).toBe('*')
   })
 
+  test.each([
+    ROUTES.verificationResult,
+    '/verify-email',
+    '/auth/verify-email',
+    '/auth/confirm-email-change',
+    ROUTES.resetPassword,
+    '/auth/reset-password',
+  ])('email action link %s resolves to its route instead of not-found', path => {
+    const matched = resolve(path)
+    expect(matched.path).toBe(path)
+    expect(matched.element).toBeTruthy()
+  })
+
   test('unknown opportunity ids still resolve to the detail page route', () => {
     expect(resolve(ROUTES.opportunityDetail('missing-id')).path).toBe(ROUTES.opportunityDetailPattern)
   })
