@@ -16,8 +16,7 @@ class FlywayCapabilityConfigurationTest {
                 .flywayCapabilityCustomizer(false, false, false)
                 .customize(configuration);
 
-        assertThat(Arrays.stream(configuration.getLocations())
-                        .map(Location::getDescriptor))
+        assertThat(Arrays.stream(configuration.getLocations()).map(Location::getDescriptor))
                 .containsExactly("classpath:db/migration/core", "classpath:db/migration/search");
     }
 }

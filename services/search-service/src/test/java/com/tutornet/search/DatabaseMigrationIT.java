@@ -43,8 +43,8 @@ class DatabaseMigrationIT {
 
     @Test
     void normalMigrationAppliesSearchV10AfterCoreAndRetainsItsChecksum() {
-        var configuration = Flyway.configure()
-                .dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        var configuration =
+                Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         new FlywayCapabilityConfiguration()
                 .flywayCapabilityCustomizer(false, false, false)
                 .customize(configuration);
