@@ -22,6 +22,7 @@ metadata:
   labels: {app.kubernetes.io/name: scheduling-service, app.kubernetes.io/part-of: tutornet}
   annotations:
     tutornet.io/required-runtime-keys: DB_PASSWORD,JWT_ISSUER_URI,RELATIONSHIP_VERIFIER_URL,RELATIONSHIP_VERIFIER_TOKEN,SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG,SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD
+    tutornet.io/kafka-secret-contract: "JAAS principal User:scheduling-service password must match kafka-provisioning:SCHEDULING_PASSWORD; truststore password must match kafka-runtime:truststore-password"
 data:
   SERVICE_NAME: scheduling-service
   APP_PORT: "8080"
@@ -112,6 +113,13 @@ spec:
           envFrom:
             - configMapRef: {name: scheduling-service-config}
             - secretRef: {name: scheduling-service-runtime}
+          env:
+            - {name: DB_PASSWORD, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: DB_PASSWORD, optional: false}}}
+            - {name: JWT_ISSUER_URI, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: JWT_ISSUER_URI, optional: false}}}
+            - {name: RELATIONSHIP_VERIFIER_URL, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: RELATIONSHIP_VERIFIER_URL, optional: false}}}
+            - {name: RELATIONSHIP_VERIFIER_TOKEN, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: RELATIONSHIP_VERIFIER_TOKEN, optional: false}}}
+            - {name: SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG, optional: false}}}
+            - {name: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD, valueFrom: {secretKeyRef: {name: scheduling-service-runtime, key: SPRING_KAFKA_PROPERTIES_SSL_TRUSTSTORE_PASSWORD, optional: false}}}
           ports: [{name: http, containerPort: 8080}]
           startupProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 5, failureThreshold: 30}
           readinessProbe: {httpGet: {path: /actuator/health/readiness, port: http}, periodSeconds: 10, failureThreshold: 6}
