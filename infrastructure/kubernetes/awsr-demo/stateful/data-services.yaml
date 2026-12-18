@@ -5,7 +5,7 @@ data:
   00-create-service-databases.sh: |
     set -eu
     psql=(psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres)
-    for item in identity_db:identity_user profile_db:profile_user skill_db:skill_user marketplace_db:marketplace_user social_content_db:social_content_user feed_db:feed_user messaging_db:messaging_user notification_db:notification_user search_db:search_user review_db:review_user; do
+    for item in identity_db:identity_user profile_db:profile_user skill_db:skill_user marketplace_db:marketplace_user social_content_db:social_content_user feed_db:feed_user messaging_db:messaging_user notification_db:notification_user search_db:search_user review_db:review_user social_graph_db:social_graph_user; do
       IFS=: read -r db role <<<$item; password_var="${role^^}_PASSWORD"; password="${!password_var:?missing $password_var}"
       "${psql[@]}" --set=db="$db" --set=role="$role" --set=pw="$password" <<'SQL'
     SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'pw') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
@@ -57,6 +57,7 @@ spec:
             - {name: NOTIFICATION_USER_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: notification-password}}}
             - {name: SEARCH_USER_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: search-password}}}
             - {name: REVIEW_USER_PASSWORD, valueFrom: {secretKeyRef: {name: postgres-service-credentials, key: review-password}}}
+            - {name: SOCIAL_GRAPH_USER_PASSWORD, valueFrom: {secretKeyRef: {name: pgbouncer-runtime, key: SOCIAL_GRAPH_PASSWORD}}}
           args: ["-c", "ssl=on", "-c", "ssl_cert_file=/etc/postgres/tls/tls.crt", "-c", "ssl_key_file=/etc/postgres/tls/tls.key", "-c", "ssl_ca_file=/etc/postgres/tls/ca.crt"]
           startupProbe: {exec: {command: [sh, -c, 'pg_isready -U postgres_admin -d postgres']}, periodSeconds: 10, failureThreshold: 30}
           readinessProbe: {exec: {command: [sh, -c, 'pg_isready -U postgres_admin -d postgres']}, periodSeconds: 10, failureThreshold: 6}
