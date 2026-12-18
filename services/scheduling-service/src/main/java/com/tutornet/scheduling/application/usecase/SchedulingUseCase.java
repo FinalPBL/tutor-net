@@ -2,8 +2,8 @@ package com.tutornet.scheduling.application.usecase;
 
 import static com.tutornet.scheduling.domain.SchedulingFailure.Kind.*;
 
-import com.tutornet.scheduling.application.port.in.SchedulingOperations;
 import com.tutornet.scheduling.application.port.in.ReviewEligibilityEvidence;
+import com.tutornet.scheduling.application.port.in.SchedulingOperations;
 import com.tutornet.scheduling.application.port.out.LearningRelationshipVerifier;
 import com.tutornet.scheduling.application.port.out.SchedulingActor;
 import com.tutornet.scheduling.application.port.out.SchedulingEvents;

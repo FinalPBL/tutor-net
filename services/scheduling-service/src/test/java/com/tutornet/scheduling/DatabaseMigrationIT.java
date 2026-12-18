@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.tutornet.scheduling.adapter.out.persistence.JdbcSchedulingStore;
+import com.tutornet.scheduling.application.port.out.SchedulingStore;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -13,12 +15,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import com.tutornet.scheduling.adapter.out.persistence.JdbcSchedulingStore;
-import com.tutornet.scheduling.application.port.out.SchedulingStore;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -71,8 +71,10 @@ class DatabaseMigrationIT {
                     "COMPLETED");
         }
 
-        var dataSource = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
-        var evidenceGroups = new JdbcSchedulingStore(new JdbcTemplate(dataSource)).summarizeRelationship(relationship);
+        var dataSource =
+                new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        var evidenceGroups =
+                new JdbcSchedulingStore(new JdbcTemplate(dataSource)).summarizeRelationship(relationship);
 
         assertThat(evidenceGroups).hasSize(2);
         assertThat(evidenceGroups)
@@ -81,7 +83,8 @@ class DatabaseMigrationIT {
                     assertThat(group.tutorUserId()).isEqualTo(tutor);
                     assertThat(group.completedSessionCount()).isEqualTo(1);
                 });
-        assertThat(evidenceGroups.stream().mapToLong(SchedulingStore.RelationshipSessionSummary::completedSessionCount)
+        assertThat(evidenceGroups.stream()
+                        .mapToLong(SchedulingStore.RelationshipSessionSummary::completedSessionCount)
                         .sum())
                 .isEqualTo(2);
     }

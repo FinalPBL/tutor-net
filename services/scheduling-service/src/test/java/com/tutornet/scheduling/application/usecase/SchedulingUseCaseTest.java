@@ -15,10 +15,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
@@ -140,10 +140,22 @@ class SchedulingUseCaseTest {
 
     private static Session session(UUID relationship, UUID learner, UUID tutor, Session.Status status) {
         return new Session(
-                UUID.randomUUID(), relationship, UUID.randomUUID(), learner, tutor,
-                NOW, NOW.plusSeconds(3600), ZoneId.of("UTC"), status,
-                status == Session.Status.COMPLETED, status == Session.Status.COMPLETED,
-                null, null, null, NOW, NOW);
+                UUID.randomUUID(),
+                relationship,
+                UUID.randomUUID(),
+                learner,
+                tutor,
+                NOW,
+                NOW.plusSeconds(3600),
+                ZoneId.of("UTC"),
+                status,
+                status == Session.Status.COMPLETED,
+                status == Session.Status.COMPLETED,
+                null,
+                null,
+                null,
+                NOW,
+                NOW);
     }
 
     @Test
