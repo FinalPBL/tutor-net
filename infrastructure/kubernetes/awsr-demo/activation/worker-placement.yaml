@@ -1,0 +1,464 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: identity-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: identity-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: profile-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: profile-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: skill-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: skill-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: marketplace-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: marketplace-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: subscription-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: subscription-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: scheduling-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: scheduling-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: review-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: review-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: feed-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: feed-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: social-content-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: social-content-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: social-graph-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: social-graph-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: messaging-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: messaging-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: notification-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: notification-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: search-service, namespace: tutornet-staging}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: search-service}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api-gateway, namespace: tutornet-gateway}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: api-gateway}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: tutornet-gateway}
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: In
+                    values: [tutornet-k3s-worker-1, tutornet-k3s-worker-2]
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values: [identity-service, profile-service, skill-service, marketplace-service, subscription-service, scheduling-service, review-service, feed-service, social-content-service, social-graph-service, messaging-service, notification-service, search-service, api-gateway, web]
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: {app.kubernetes.io/name: web}

@@ -184,7 +184,7 @@ spec:
 ---
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: messaging-service, namespace: tutornet-staging, annotations: {tutornet.io/activation: image-secret-firebase-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}}
+metadata: {name: messaging-service, namespace: tutornet-staging, annotations: {tutornet.io/activation: image-secret-firebase-owner-review-required, tutornet.io/status: IMAGE_PUBLISHED_CONFIG_PENDING}}
 spec:
   replicas: 0
   selector: {matchLabels: {app.kubernetes.io/name: messaging-service}}
@@ -196,7 +196,7 @@ spec:
       securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: messaging-service
-          image: ghcr.io/finalpbl/tutor-net/messaging-service:IMAGE_NOT_BUILT
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/messaging@sha256:b53020e4304bddca72f61510166b84303ba5a001dd8265541ba08c05ec3455e6
           imagePullPolicy: IfNotPresent
           envFrom: [{configMapRef: {name: messaging-service-config}}, {secretRef: {name: messaging-service-runtime}}]
           ports: [{name: http, containerPort: 8080}]
@@ -266,13 +266,16 @@ kind: Deployment
 metadata: {name: review-service, namespace: tutornet-staging, annotations: {tutornet.io/activation: image-secret-owner-review-required, tutornet.io/status: IMAGE_NOT_BUILT}}
 spec:
   replicas: 0
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxSurge: 1, maxUnavailable: 0}
   selector: {matchLabels: {app.kubernetes.io/name: review-service}}
   template:
     metadata: {labels: {app.kubernetes.io/name: review-service, app.kubernetes.io/component: microservice}}
     spec:
       serviceAccountName: review-service
       automountServiceAccountToken: false
-      securityContext: {runAsNonRoot: true, seccompProfile: {type: RuntimeDefault}}
+      securityContext: {runAsNonRoot: true, fsGroup: 65532, fsGroupChangePolicy: OnRootMismatch, seccompProfile: {type: RuntimeDefault}}
       containers:
         - name: review-service
           image: ghcr.io/finalpbl/tutor-net/review-service:IMAGE_NOT_BUILT
@@ -284,5 +287,11 @@ spec:
           livenessProbe: {httpGet: {path: /actuator/health/liveness, port: http}, periodSeconds: 10, failureThreshold: 6}
           resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {cpu: 750m, memory: 768Mi}}
           securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-          volumeMounts: [{name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: tmp, mountPath: /tmp}]
-      volumes: [{name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]
+          env:
+            - {name: LOG_FILE, value: /app/logs/application.log}
+            - {name: LOG_FILE_PATTERN, value: "/app/logs/application-%d{yyyy-MM-dd}.%i.log.gz"}
+            - {name: LOG_MAX_FILE_SIZE, value: 8MB}
+            - {name: LOG_MAX_HISTORY, value: "3"}
+            - {name: LOG_TOTAL_SIZE_CAP, value: 32MB}
+          volumeMounts: [{name: kafka-client-tls, mountPath: /etc/tutornet/kafka-tls, readOnly: true}, {name: app-logs, mountPath: /app/logs}, {name: tmp, mountPath: /tmp}]
+      volumes: [{name: kafka-client-tls, secret: {secretName: kafka-client-tls, optional: false}}, {name: app-logs, emptyDir: {sizeLimit: 64Mi}}, {name: tmp, emptyDir: {sizeLimit: 64Mi}}]

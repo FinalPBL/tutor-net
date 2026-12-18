@@ -12,3 +12,4 @@ resources:
   - ../gitops/observability-applications.yaml
 patches:
   - path: patches.yaml
+  - path: worker-placement.yaml

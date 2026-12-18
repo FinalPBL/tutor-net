@@ -166,7 +166,7 @@ spec:
     spec:
       containers:
         - name: notification-service
-          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/notification@sha256:ff1134406621e90b0a0481982c97a118949633d9b2f4751e1182df3aaeedbc60
+          image: 316658061951.dkr.ecr.ap-southeast-2.amazonaws.com/tutornet/aws-demo/notification@sha256:154b4697081bd4f13a742a28d85bed13bc2dccf3e59cfa90bad08a5ad4a018bb
       imagePullSecrets: [{name: ecr-registry}]
 ---
 apiVersion: apps/v1
