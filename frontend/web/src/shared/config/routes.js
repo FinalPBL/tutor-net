@@ -19,6 +19,7 @@ export const ROUTES = Object.freeze({
   messaging: '/messaging',
   network: '/network',
   notifications: '/notifications',
+  sessions: '/sessions',
   me: '/me',
   upgrade: '/upgrade',
   forgotPassword: '/forgot-password',

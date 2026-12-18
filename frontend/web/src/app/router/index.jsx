@@ -21,6 +21,7 @@ import { NotificationsPage } from '@/pages/notifications'
 import { AssistantPage } from '@/pages/assistant'
 import { MessagingPage } from '@/pages/messaging'
 import { MyNetworkPage } from '@/pages/my-network'
+import { MySessionsPage } from '@/pages/scheduling'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
 import { getOpportunity } from '@/entities/opportunity'
@@ -77,6 +78,7 @@ export const routeConfig = [
   { path: ROUTES.messaging, element: protectedPage(<MessagingPage />) },
   { path: ROUTES.network, element: protectedPage(<MyNetworkPage />) },
   { path: ROUTES.notifications, element: protectedPage(<NotificationsPage />) },
+  { path: ROUTES.sessions, element: protectedPage(<MySessionsPage />) },
   { path: ROUTES.assistant, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><AssistantPage /></RequestRoleGuard>) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
   { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },

@@ -1,4 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
+const { isLoggedIn } = vi.hoisted(() => ({ isLoggedIn: vi.fn(() => true) }))
+vi.mock('@/entities/session', async importOriginal => ({ ...(await importOriginal()), isLoggedIn }))
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return { ...actual, createBrowserRouter: () => null }
