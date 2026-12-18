@@ -24,6 +24,7 @@ import { MyNetworkPage } from '@/pages/my-network'
 import { MySessionsPage } from '@/pages/scheduling'
 import { MyApplicationsPage } from '@/pages/my-applications'
 import { MyRequestsPage } from '@/pages/my-requests'
+import { SubscriptionPage } from '@/pages/subscription'
 import { getOpportunity } from '@/entities/opportunity'
 import { isLoggedIn } from '@/entities/session'
 import { toRemoteOpportunityDetail } from '@/features/feed/model/feedItemMapper'
@@ -81,7 +82,7 @@ export const routeConfig = [
   { path: ROUTES.sessions, element: protectedPage(<MySessionsPage />) },
   { path: ROUTES.assistant, element: protectedPage(<RequestRoleGuard role={ROLES.LEARNER}><AssistantPage /></RequestRoleGuard>) },
   { path: ROUTES.me, element: protectedPage(<MyProfilePage />) },
-  { path: ROUTES.upgrade, element: protectedPage(<PlaceholderPage title="Upgrade subscription" />) },
+  { path: ROUTES.upgrade, element: protectedPage(<SubscriptionPage />) },
   { path: ROUTES.forgotPassword, element: <ForgotPasswordPage /> },
   { path: ROUTES.resetPassword, element: <ResetPasswordPage /> },
   { path: '/auth/reset-password', element: <ResetPasswordPage /> },
