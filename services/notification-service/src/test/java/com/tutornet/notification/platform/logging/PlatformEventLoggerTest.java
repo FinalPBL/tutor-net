@@ -49,15 +49,29 @@ class PlatformEventLoggerTest {
 
         PlatformLogEvent original = event("req-123");
         PlatformLogEvent withContext = new PlatformLogEvent(
-                original.timestamp(), original.receivedAt(), original.source(), original.level(),
-                original.eventType(), original.action(), original.message(), original.requestId(),
-                "corr-123", "trace-123", "span-123", original.actorId(), original.className(),
-                original.methodName(), original.durationMs(), original.errorCode(),
-                original.exceptionType(), original.metadata());
+                original.timestamp(),
+                original.receivedAt(),
+                original.source(),
+                original.level(),
+                original.eventType(),
+                original.action(),
+                original.message(),
+                original.requestId(),
+                "corr-123",
+                "trace-123",
+                "span-123",
+                original.actorId(),
+                original.className(),
+                original.methodName(),
+                original.durationMs(),
+                original.errorCode(),
+                original.exceptionType(),
+                original.metadata());
         new PlatformEventLogger().log(withContext);
 
         List<String> structuredKeys = appender.list.getFirst().getKeyValuePairs().stream()
-                .map(pair -> pair.key).toList();
+                .map(pair -> pair.key)
+                .toList();
         assertThat(structuredKeys).doesNotContain("correlationId", "traceId", "spanId");
     }
 
