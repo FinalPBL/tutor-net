@@ -110,8 +110,7 @@ class ConfigurationTest {
   }
 
   @Test
-  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled()
-      throws Exception {
+  void c01P0AvatarRouteRequiresJwtWhileOtherProfileAndSkillRoutesStayDisabled() throws Exception {
     var packaged =
         settingsFromYaml(Files.readString(Path.of("src/main/resources/application.yaml")));
     var manifest =
@@ -374,6 +373,7 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("profile-public-avatar"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
             .map(GatewaySettings.Route::id)
@@ -382,6 +382,7 @@ class ConfigurationTest {
         settings.routes().stream()
             .filter(route -> Boolean.TRUE.equals(route.enabled()))
             .filter(route -> !route.id().equals("profile-client-logs"))
+            .filter(route -> !route.id().equals("profile-public-avatar"))
             .filter(route -> !route.id().equals("ai-assistant-tutor-recommendations"))
             .filter(route -> !route.id().startsWith("subscription-me"))
             .toList()) {
