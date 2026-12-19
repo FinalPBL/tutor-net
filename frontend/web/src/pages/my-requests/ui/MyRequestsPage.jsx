@@ -4,6 +4,7 @@ import { CreateTutorRequestModal } from '@/features/create-tutor-request'
 import { useAccountMode } from '@/features/account-mode/model/accountMode'
 import { useFeedPosts } from '@/features/feed'
 import { closeOpportunity } from '@/entities/opportunity'
+import { ApplicantOffersPanel } from '@/features/request-applicants'
 import { getCurrentUser } from '@/entities/user'
 import { OPPORTUNITY_STATUS } from '@/shared/constants'
 import { formatPreferredTimes, formatPriceRange, formatTeachingMode } from '@/shared/utils'
@@ -58,6 +59,7 @@ export function MyRequestsPage() {
   const [modalRequest, setModalRequest] = useState(null)
   const [closeRequest, setCloseRequest] = useState(null)
   const [detailRequest, setDetailRequest] = useState(null)
+  const [applicantsRequestId, setApplicantsRequestId] = useState(null)
   const [notice, setNotice] = useState('')
   const activeStatus = searchParams.get('status') ?? 'all'
   const search = searchParams.get('search') ?? ''
@@ -141,10 +143,20 @@ export function MyRequestsPage() {
                     canApply={false}
                     onOpen={() => openDetail(request)}
                     extraActions={
-                      <div className="mt-3 flex flex-wrap justify-end gap-2">
-                        <PillButton onClick={() => openDetail(request)}>View Details</PillButton>
-                        {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setModalRequest(request)}>Edit Request</PillButton>}
-                        {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setCloseRequest(request)}>Close Request</PillButton>}
+                      <div className="mt-3 space-y-3">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <PillButton
+                            aria-expanded={applicantsRequestId === request.id}
+                            aria-controls={`applicants-${request.id}`}
+                            onClick={() => setApplicantsRequestId(current => current === request.id ? null : request.id)}
+                          >{applicantsRequestId === request.id ? 'Hide applicants' : 'View applicants'}</PillButton>
+                          <PillButton onClick={() => openDetail(request)}>View Details</PillButton>
+                          {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setModalRequest(request)}>Edit Request</PillButton>}
+                          {request.status === OPPORTUNITY_STATUS.OPEN && <PillButton onClick={() => setCloseRequest(request)}>Close Request</PillButton>}
+                        </div>
+                        {applicantsRequestId === request.id && <div id={`applicants-${request.id}`}>
+                          <ApplicantOffersPanel opportunityId={request.id} opportunityTitle={request.title} />
+                        </div>}
                       </div>
                     }
                   />

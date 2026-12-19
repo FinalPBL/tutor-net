@@ -894,3 +894,7 @@ The purpose of these rules is not to create more folders.
 
 The purpose is to preserve responsibility boundaries as TutorNET grows.
 
+## Feature integration notes
+
+- [Learner applicant Save/Star](marketplace-applicant-stars.md) documents the request-scoped Marketplace contract, Web behavior, and Gateway route dependency.
+
