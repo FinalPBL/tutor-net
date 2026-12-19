@@ -1,9 +1,13 @@
 package com.tutornet.marketplace.adapter.in.web;
 
+import com.tutornet.marketplace.adapter.in.web.dto.MarketplaceDto.ApplicantOfferResponse;
 import com.tutornet.marketplace.adapter.in.web.dto.MarketplaceDto.OfferResponse;
 import com.tutornet.marketplace.adapter.in.web.dto.MarketplaceDto.RelationshipResponse;
+import com.tutornet.marketplace.adapter.in.web.dto.MarketplaceDto.SavedApplicantResponse;
 import com.tutornet.marketplace.adapter.in.web.dto.MarketplaceDto.SubmitOfferRequest;
 import com.tutornet.marketplace.application.port.in.OfferServicePort;
+import com.tutornet.marketplace.application.port.in.SavedApplicantServicePort;
+import com.tutornet.marketplace.domain.TutorOffer;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -15,10 +19,13 @@ import org.springframework.web.bind.annotation.*;
 public class OfferController {
 
     private final OfferServicePort service;
+    private final SavedApplicantServicePort savedApplicants;
     private final CurrentUser currentUser;
 
-    public OfferController(OfferServicePort service, CurrentUser currentUser) {
+    public OfferController(
+            OfferServicePort service, SavedApplicantServicePort savedApplicants, CurrentUser currentUser) {
         this.service = service;
+        this.savedApplicants = savedApplicants;
         this.currentUser = currentUser;
     }
 
@@ -34,13 +41,40 @@ public class OfferController {
 
     /** The learner who posted the request sees its offers. */
     @GetMapping("/opportunities/{opportunityId}/offers")
-    public List<OfferResponse> listForOpportunity(
+    public List<ApplicantOfferResponse> listForOpportunity(
             @PathVariable UUID opportunityId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return service.listForOpportunity(currentUser.requireRole("LEARNER"), opportunityId, page, size).stream()
-                .map(OfferResponse::from)
+        UUID learnerUserId = currentUser.requireRole("LEARNER");
+        List<TutorOffer> offers = service.listForOpportunity(learnerUserId, opportunityId, page, size);
+        var savedOfferIds = savedApplicants.savedOfferIds(
+                learnerUserId, opportunityId, offers.stream().map(TutorOffer::id).toList());
+        return offers.stream()
+                .map(offer -> ApplicantOfferResponse.from(offer, savedOfferIds.contains(offer.id())))
                 .toList();
+    }
+
+    /** Saved tutor applications for a request owned by the authenticated learner. */
+    @GetMapping("/opportunities/{opportunityId}/saved-offers")
+    public List<SavedApplicantResponse> listSavedForOpportunity(
+            @PathVariable UUID opportunityId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return savedApplicants.list(currentUser.requireRole("LEARNER"), opportunityId, page, size).stream()
+                .map(SavedApplicantResponse::from)
+                .toList();
+    }
+
+    @PutMapping("/opportunities/{opportunityId}/offers/{offerId}/save")
+    public ResponseEntity<Void> saveApplicant(@PathVariable UUID opportunityId, @PathVariable UUID offerId) {
+        savedApplicants.save(currentUser.requireRole("LEARNER"), opportunityId, offerId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/opportunities/{opportunityId}/offers/{offerId}/save")
+    public ResponseEntity<Void> unsaveApplicant(@PathVariable UUID opportunityId, @PathVariable UUID offerId) {
+        savedApplicants.unsave(currentUser.requireRole("LEARNER"), opportunityId, offerId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/offers/mine")

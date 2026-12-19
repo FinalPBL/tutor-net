@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -336,6 +337,132 @@ class MarketplaceFlowIT {
         assertThat(ids(call(get("/api/v1/learning-relationships/mine"), stranger)
                         .andExpect(status().isOk())))
                 .containsExactly(unrelatedRelationship);
+    }
+
+    @Test
+    void learnerCanSaveApplicantsOnlyForOwnRequestWithoutChangingOfferState() throws Exception {
+        String opportunity = createOpportunity();
+        String firstOffer = offer(opportunity, tutorA);
+        String secondOffer = offer(opportunity, tutorB);
+        String otherOpportunity = createOpportunity();
+        String unrelatedOffer = offer(otherOpportunity, stranger);
+        String savePath = "/api/v1/opportunities/" + opportunity + "/offers/" + firstOffer + "/save";
+
+        call(put(savePath), learner).andExpect(status().isNoContent());
+        Instant firstSavedAt = jdbc.queryForObject(
+                "SELECT saved_at FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id = ?",
+                (rs, row) -> rs.getTimestamp(1).toInstant(),
+                learner,
+                UUID.fromString(firstOffer));
+        call(put(savePath), learner).andExpect(status().isNoContent());
+        Instant repeatedSavedAt = jdbc.queryForObject(
+                        "SELECT saved_at FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id = ?",
+                        (rs, row) -> rs.getTimestamp(1).toInstant(),
+                        learner,
+                        UUID.fromString(firstOffer));
+        assertThat(repeatedSavedAt).isEqualTo(firstSavedAt);
+        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].offerId").value(firstOffer))
+                .andExpect(jsonPath("$[0].opportunityId").value(opportunity))
+                .andExpect(jsonPath("$[0].tutorUserId").value(tutorA.toString()))
+                .andExpect(jsonPath("$[0].status").value("PENDING"))
+                .andExpect(jsonPath("$[0].savedAt").isNotEmpty())
+                .andExpect(jsonPath("$[1]").doesNotExist());
+        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers"), tutorA)
+                .andExpect(status().isForbidden());
+
+        UUID otherLearner = UUID.randomUUID();
+        learners.add(otherLearner);
+        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers"), otherLearner)
+                .andExpect(status().isForbidden());
+        call(put("/api/v1/opportunities/" + opportunity + "/offers/" + secondOffer + "/save"), otherLearner)
+                .andExpect(status().isForbidden());
+        call(put("/api/v1/opportunities/" + opportunity + "/offers/" + unrelatedOffer + "/save"), learner)
+                .andExpect(status().isNotFound());
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT status FROM tutor_offers WHERE id = ?", String.class, UUID.fromString(firstOffer)))
+                .isEqualTo("PENDING");
+        call(delete(savePath), learner).andExpect(status().isNoContent());
+        call(delete(savePath), learner).andExpect(status().isNoContent());
+        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0]").doesNotExist());
+        call(put("/api/v1/opportunities/" + opportunity + "/offers/" + UUID.randomUUID() + "/save"), learner)
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/opportunities/" + opportunity + "/saved-offers"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void savedApplicantsUseStableBoundedPagination() throws Exception {
+        String opportunity = createOpportunity();
+        Instant tiedAt = Instant.parse("2026-01-01T00:00:00Z");
+        List<String> offerIds =
+                List.of(offer(opportunity, tutorA), offer(opportunity, tutorB), offer(opportunity, stranger));
+        for (String offerId : offerIds) {
+            call(put("/api/v1/opportunities/" + opportunity + "/offers/" + offerId + "/save"), learner)
+                    .andExpect(status().isNoContent());
+            jdbc.update(
+                    "UPDATE learner_saved_offers SET saved_at = ? WHERE learner_user_id = ? AND offer_id = ?",
+                    java.sql.Timestamp.from(tiedAt), learner, UUID.fromString(offerId));
+        }
+        List<String> expected = jdbc.queryForList(
+                "SELECT offer_id::text FROM learner_saved_offers WHERE learner_user_id = ? "
+                        + "ORDER BY saved_at DESC, offer_id DESC",
+                String.class,
+                learner);
+
+        assertThat(JsonPath.<List<String>>read(
+                        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers?page=0&size=2"), learner)
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString(),
+                        "$[*].offerId"))
+                .containsExactlyElementsOf(expected.subList(0, 2));
+        assertThat(JsonPath.<List<String>>read(
+                        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers?page=1&size=2"), learner)
+                                .andExpect(status().isOk())
+                                .andReturn()
+                                .getResponse()
+                                .getContentAsString(),
+                        "$[*].offerId"))
+                .containsExactly(expected.get(2));
+        call(get("/api/v1/opportunities/" + opportunity + "/saved-offers?size=51"), learner)
+                .andExpect(status().is(422));
+    }
+
+    @Test
+    void applicantPagesIncludeSavedStateOnlyForTheirPersistedOfferIds() throws Exception {
+        String opportunity = createOpportunity();
+        String firstOffer = offer(opportunity, tutorA);
+        String secondOffer = offer(opportunity, tutorB);
+        Instant tiedAt = Instant.parse("2026-01-01T00:00:00Z");
+        forceOfferTime(firstOffer, tiedAt);
+        forceOfferTime(secondOffer, tiedAt);
+        List<String> expected = jdbc.queryForList(
+                "SELECT id::text FROM tutor_offers WHERE opportunity_id = ? ORDER BY created_at, id",
+                String.class,
+                UUID.fromString(opportunity));
+        String laterPageOffer = expected.get(1);
+        call(put("/api/v1/opportunities/" + opportunity + "/offers/" + laterPageOffer + "/save"), learner)
+                .andExpect(status().isNoContent());
+
+        call(get("/api/v1/opportunities/" + opportunity + "/offers?page=0&size=1"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(expected.get(0)))
+                .andExpect(jsonPath("$[0].savedByLearner").value(false));
+        call(get("/api/v1/opportunities/" + opportunity + "/offers?page=1&size=1"), learner)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(laterPageOffer))
+                .andExpect(jsonPath("$[0].savedByLearner").value(true));
+
+        UUID otherLearner = UUID.randomUUID();
+        learners.add(otherLearner);
+        call(get("/api/v1/opportunities/" + opportunity + "/offers?page=1&size=1"), otherLearner)
+                .andExpect(status().isForbidden());
     }
 
     @Test
