@@ -4,6 +4,7 @@ import com.tutornet.marketplace.domain.LearningRelationship;
 import com.tutornet.marketplace.domain.OpportunityDetails;
 import com.tutornet.marketplace.domain.OpportunityDetails.FeeUnit;
 import com.tutornet.marketplace.domain.OpportunityDetails.TeachingMode;
+import com.tutornet.marketplace.domain.SavedApplicant;
 import com.tutornet.marketplace.domain.TimePreference;
 import com.tutornet.marketplace.domain.TutorOffer;
 import com.tutornet.marketplace.domain.TutoringOpportunity;
@@ -137,6 +138,53 @@ public final class MarketplaceDto {
         public static OfferResponse from(TutorOffer o) {
             return new OfferResponse(
                     o.id(), o.opportunityId(), o.tutorUserId(), o.message(), o.status(), o.createdAt(), o.updatedAt());
+        }
+    }
+
+    public record ApplicantOfferResponse(
+            UUID id,
+            UUID opportunityId,
+            UUID tutorUserId,
+            String message,
+            TutorOffer.Status status,
+            Instant createdAt,
+            Instant updatedAt,
+            boolean savedByLearner) {
+
+        public static ApplicantOfferResponse from(TutorOffer offer, boolean savedByLearner) {
+            return new ApplicantOfferResponse(
+                    offer.id(),
+                    offer.opportunityId(),
+                    offer.tutorUserId(),
+                    offer.message(),
+                    offer.status(),
+                    offer.createdAt(),
+                    offer.updatedAt(),
+                    savedByLearner);
+        }
+    }
+
+    public record SavedApplicantResponse(
+            UUID offerId,
+            UUID opportunityId,
+            UUID tutorUserId,
+            String message,
+            TutorOffer.Status status,
+            Instant createdAt,
+            Instant updatedAt,
+            Instant savedAt) {
+
+        public static SavedApplicantResponse from(SavedApplicant saved) {
+            TutorOffer offer = saved.offer();
+            return new SavedApplicantResponse(
+                    offer.id(),
+                    offer.opportunityId(),
+                    offer.tutorUserId(),
+                    offer.message(),
+                    offer.status(),
+                    offer.createdAt(),
+                    offer.updatedAt(),
+                    saved.savedAt());
         }
     }
 

@@ -17,7 +17,10 @@ to `ROLE_LEARNER` and `ROLE_TUTOR` after RS256, issuer, audience, expiry, and JW
 | PUT | `/api/v1/opportunities/{id}` | owning LEARNER | Replace details while `OPEN` |
 | POST | `/api/v1/opportunities/{id}/cancel` | owning LEARNER | Cancel while `OPEN` |
 | POST | `/api/v1/opportunities/{id}/offers` | TUTOR | Submit one offer |
-| GET | `/api/v1/opportunities/{id}/offers` | owning LEARNER | List offers |
+| GET | `/api/v1/opportunities/{id}/offers` | owning LEARNER | List offers with per-row `savedByLearner` state |
+| GET | `/api/v1/opportunities/{id}/saved-offers` | owning LEARNER | List saved tutor applicants for that request |
+| PUT | `/api/v1/opportunities/{id}/offers/{offerId}/save` | owning LEARNER | Save an applicant without changing offer state |
+| DELETE | `/api/v1/opportunities/{id}/offers/{offerId}/save` | owning LEARNER | Unsave an applicant without changing offer state |
 | POST | `/api/v1/offers/{id}/accept` | owning LEARNER | Accept one offer and create a relationship |
 | POST | `/api/v1/offers/{id}/reject` | owning LEARNER | Reject a pending offer |
 
@@ -31,6 +34,13 @@ The database also enforces one accepted offer per opportunity and one offer per 
 Acceptance saves the accepted offer, rejects other pending offers, closes the opportunity, creates
 the learning relationship, and appends outbox events in one transaction. A rollback publishes none
 of those events.
+
+Learners save applicants against their own request using the stable offer/application ID. A unique
+`(learner_user_id, offer_id)` key makes save and unsave retries safe; the request owner and request-to-offer
+relationship are checked on every operation. Saved applicants are listed by `savedAt DESC, offerId DESC`
+with the standard bounded page parameters. Saving an applicant does not accept, reject, or otherwise mutate
+the offer lifecycle. The owner-only applicant list includes each row's persisted `savedByLearner` flag so the
+client can render stars for the current page without fetching unrelated saved pages.
 
 ## Controlled contract gap
 

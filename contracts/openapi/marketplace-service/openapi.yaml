@@ -125,6 +125,100 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/opportunities/{opportunityId}/offers:
+    parameters:
+      - name: opportunityId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listApplicantsForOpportunity
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Requires the LEARNER who owns the request. Offers are ordered by createdAt ascending, then id ascending.
+        The array has no total/hasNext metadata; clients may fetch until a page is shorter than requested.
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, maximum: 10000, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Applicant offers for the owned request.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ApplicantOffer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/opportunities/{opportunityId}/saved-offers:
+    parameters:
+      - name: opportunityId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listSavedApplicantsForOpportunity
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Requires the LEARNER who owns the request. Results are ordered by savedAt descending, then offerId
+        descending. `offerId` is the same stable ID as `Offer.id`. The array has no total/hasNext metadata;
+        clients may fetch until a page is shorter than requested. Pages are bounded to 1–50 entries and page
+        indexes to 0–10000.
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Saved applicant offers for the owned request.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SavedOffer' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/InvalidRequest' }
+  /api/v1/opportunities/{opportunityId}/offers/{offerId}/save:
+    parameters:
+      - name: opportunityId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: offerId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: saveApplicant
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Requires the LEARNER who owns the request. Saves the offer on this request, is idempotent, and leaves
+        the offer lifecycle unchanged. An offer from another request is treated as not found.
+      responses:
+        '204': { description: Offer saved, or it was already saved. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: unsaveApplicant
+      security: [{ bearerAuth: [] }]
+      description: >-
+        Requires the LEARNER who owns the request. Removes the saved marker; repeating the operation is safe and
+        does not change the offer lifecycle. An offer from another request is treated as not found.
+      responses:
+        '204': { description: Offer is no longer saved, or it was already absent. }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     bearerAuth:
@@ -173,6 +267,38 @@ components:
             status: { $ref: '#/components/schemas/OpportunityStatus' }
             createdAt: { type: string, format: date-time }
             updatedAt: { type: string, format: date-time }
+    Offer:
+      type: object
+      required: [id, opportunityId, tutorUserId, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        tutorUserId: { type: string, format: uuid }
+        message: { type: string, nullable: true }
+        status: { type: string, enum: [PENDING, ACCEPTED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ApplicantOffer:
+      allOf:
+        - $ref: '#/components/schemas/Offer'
+        - type: object
+          required: [savedByLearner]
+          properties:
+            savedByLearner:
+              type: boolean
+              description: Persisted saved state for this offer and the authenticated request-owning learner.
+    SavedOffer:
+      type: object
+      required: [offerId, opportunityId, tutorUserId, status, createdAt, updatedAt, savedAt]
+      properties:
+        offerId: { type: string, format: uuid }
+        opportunityId: { type: string, format: uuid }
+        tutorUserId: { type: string, format: uuid }
+        message: { type: string, nullable: true }
+        status: { type: string, enum: [PENDING, ACCEPTED, REJECTED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        savedAt: { type: string, format: date-time }
     TeachingMode: { type: string, enum: [ONLINE, OFFLINE, BOTH] }
     FeeUnit: { type: string, enum: [HOUR, SESSION, MONTH] }
     OpportunityStatus: { type: string, enum: [OPEN, CANCELLED, CLOSED] }
