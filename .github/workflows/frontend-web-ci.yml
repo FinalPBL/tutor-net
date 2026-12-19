@@ -1,0 +1,56 @@
+name: Frontend Web CI
+
+on:
+  pull_request:
+    paths:
+      - "frontend/web/**"
+      - ".github/workflows/frontend-web-ci.yml"
+  push:
+    branches:
+      - main
+      - dev
+    paths:
+      - "frontend/web/**"
+      - ".github/workflows/frontend-web-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify frontend/web
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend/web
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Run applicant Save/Star tests
+        if: >-
+          hashFiles('frontend/web/src/entities/opportunity/api/marketplaceApplicantsApi.test.js') != '' &&
+          hashFiles('frontend/web/tests/request-applicants.test.jsx') != ''
+        run: >-
+          npm run test -- --maxWorkers=1
+          src/entities/opportunity/api/marketplaceApplicantsApi.test.js
+          tests/request-applicants.test.jsx
+
+      - name: Build production bundle
+        run: npm run build
