@@ -545,8 +545,7 @@ class ConfigurationTest {
             .orElseThrow(AssertionError::new);
     var data = (Map<?, ?>) configMap.get("data");
     var deployed = settingsFromYaml((String) data.get("application.yaml"));
-    var savePath =
-        "/api/v1/opportunities/{opportunityId}/offers/{offerId}/save";
+    var savePath = "/api/v1/opportunities/{opportunityId}/offers/{offerId}/save";
     var saveRoutes =
         deployed.routes().stream().filter(route -> route.path().equals(savePath)).toList();
 
