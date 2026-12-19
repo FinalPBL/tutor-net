@@ -11,9 +11,9 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import com.sun.net.httpserver.HttpServer;
 import com.tutornet.scheduling.platform.configuration.SecurityProperties;
 import com.tutornet.scheduling.platform.web.error.ConfigurationException;
-import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -69,8 +69,7 @@ class JwtDecoderConfigurationTest {
         assertThat(decoded.getAudience()).contains(AUDIENCE);
         assertThatThrownBy(() -> decoder.decode(token("http://other-issuer.example.test", AUDIENCE)))
                 .isInstanceOf(JwtException.class);
-        assertThatThrownBy(() -> decoder.decode(token(ISSUER, "another-api")))
-                .isInstanceOf(JwtException.class);
+        assertThatThrownBy(() -> decoder.decode(token(ISSUER, "another-api"))).isInstanceOf(JwtException.class);
     }
 
     @Test
@@ -108,11 +107,12 @@ class JwtDecoderConfigurationTest {
                 .issueTime(Date.from(now))
                 .expirationTime(Date.from(now.plusSeconds(60)))
                 .build();
-        SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256)
-                .keyID(signingKey.getKeyID())
-                .build(), claims);
+        SignedJWT jwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.RS256)
+                        .keyID(signingKey.getKeyID())
+                        .build(),
+                claims);
         jwt.sign(new RSASSASigner(signingKey));
         return jwt.serialize();
     }
-
 }
