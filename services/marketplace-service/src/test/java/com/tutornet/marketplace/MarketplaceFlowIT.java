@@ -356,10 +356,10 @@ class MarketplaceFlowIT {
                 UUID.fromString(firstOffer));
         call(put(savePath), learner).andExpect(status().isNoContent());
         Instant repeatedSavedAt = jdbc.queryForObject(
-                        "SELECT saved_at FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id = ?",
-                        (rs, row) -> rs.getTimestamp(1).toInstant(),
-                        learner,
-                        UUID.fromString(firstOffer));
+                "SELECT saved_at FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id = ?",
+                (rs, row) -> rs.getTimestamp(1).toInstant(),
+                learner,
+                UUID.fromString(firstOffer));
         assertThat(repeatedSavedAt).isEqualTo(firstSavedAt);
         call(get("/api/v1/opportunities/" + opportunity + "/saved-offers"), learner)
                 .andExpect(status().isOk())
@@ -406,7 +406,9 @@ class MarketplaceFlowIT {
                     .andExpect(status().isNoContent());
             jdbc.update(
                     "UPDATE learner_saved_offers SET saved_at = ? WHERE learner_user_id = ? AND offer_id = ?",
-                    java.sql.Timestamp.from(tiedAt), learner, UUID.fromString(offerId));
+                    java.sql.Timestamp.from(tiedAt),
+                    learner,
+                    UUID.fromString(offerId));
         }
         List<String> expected = jdbc.queryForList(
                 "SELECT offer_id::text FROM learner_saved_offers WHERE learner_user_id = ? "

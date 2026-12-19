@@ -2,9 +2,9 @@ package com.tutornet.marketplace.adapter.in.web.dto;
 
 import com.tutornet.marketplace.domain.LearningRelationship;
 import com.tutornet.marketplace.domain.OpportunityDetails;
-import com.tutornet.marketplace.domain.SavedApplicant;
 import com.tutornet.marketplace.domain.OpportunityDetails.FeeUnit;
 import com.tutornet.marketplace.domain.OpportunityDetails.TeachingMode;
+import com.tutornet.marketplace.domain.SavedApplicant;
 import com.tutornet.marketplace.domain.TimePreference;
 import com.tutornet.marketplace.domain.TutorOffer;
 import com.tutornet.marketplace.domain.TutoringOpportunity;

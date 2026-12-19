@@ -55,8 +55,8 @@ public class SavedApplicantPersistenceAdapter implements SavedApplicantRepositor
         parameters.add(learnerUserId);
         parameters.addAll(offerIds);
         return Set.copyOf(jdbc.queryForList(
-                "SELECT offer_id FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id IN ("
-                        + placeholders + ")",
+                "SELECT offer_id FROM learner_saved_offers WHERE learner_user_id = ? AND offer_id IN (" + placeholders
+                        + ")",
                 UUID.class,
                 parameters.toArray()));
     }

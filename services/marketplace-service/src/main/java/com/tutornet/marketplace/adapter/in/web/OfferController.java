@@ -48,7 +48,9 @@ public class OfferController {
         UUID learnerUserId = currentUser.requireRole("LEARNER");
         List<TutorOffer> offers = service.listForOpportunity(learnerUserId, opportunityId, page, size);
         var savedOfferIds = savedApplicants.savedOfferIds(
-                learnerUserId, opportunityId, offers.stream().map(TutorOffer::id).toList());
+                learnerUserId,
+                opportunityId,
+                offers.stream().map(TutorOffer::id).toList());
         return offers.stream()
                 .map(offer -> ApplicantOfferResponse.from(offer, savedOfferIds.contains(offer.id())))
                 .toList();

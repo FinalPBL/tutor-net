@@ -66,14 +66,15 @@ public class SavedApplicantService implements SavedApplicantServicePort {
     }
 
     private void requireOwnedOpportunity(UUID learnerUserId, UUID opportunityId) {
-        opportunities.findById(opportunityId)
+        opportunities
+                .findById(opportunityId)
                 .orElseThrow(() -> DomainException.missing("Tutoring request not found"))
                 .requireOwner(learnerUserId);
     }
 
     private void requireOfferOnOpportunity(UUID opportunityId, UUID offerId) {
-        UUID actualOpportunityId = offers.findOpportunityIdOf(offerId)
-                .orElseThrow(() -> DomainException.missing("Offer not found"));
+        UUID actualOpportunityId =
+                offers.findOpportunityIdOf(offerId).orElseThrow(() -> DomainException.missing("Offer not found"));
         if (!opportunityId.equals(actualOpportunityId)) throw DomainException.missing("Offer not found");
     }
 }
