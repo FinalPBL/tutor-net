@@ -10,8 +10,14 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -58,10 +64,26 @@ public class SecurityConfiguration {
     @Bean
     @ConditionalOnProperty(prefix = "platform.security", name = "mode", havingValue = "JWT")
     JwtDecoder jwtDecoder(SecurityProperties properties) {
+        if (properties.jwtJwkSetUri() == null || properties.jwtJwkSetUri().isBlank()) {
+            throw new ConfigurationException("platform.security.jwt-jwk-set-uri is required when SECURITY_MODE=JWT");
+        }
         if (properties.jwtIssuerUri() == null || properties.jwtIssuerUri().isBlank()) {
             throw new ConfigurationException("platform.security.jwt-issuer-uri is required when SECURITY_MODE=JWT");
         }
-        return JwtDecoders.fromIssuerLocation(properties.jwtIssuerUri());
+        if (properties.jwtAudience() == null || properties.jwtAudience().isBlank()) {
+            throw new ConfigurationException("platform.security.jwt-audience is required when SECURITY_MODE=JWT");
+        }
+
+        NimbusJwtDecoder decoder =
+                NimbusJwtDecoder.withJwkSetUri(properties.jwtJwkSetUri()).build();
+        OAuth2TokenValidator<Jwt> issuerValidator = JwtValidators.createDefaultWithIssuer(properties.jwtIssuerUri());
+        OAuth2TokenValidator<Jwt> audienceValidator = jwt -> {
+            if (jwt.getAudience().contains(properties.jwtAudience())) return OAuth2TokenValidatorResult.success();
+            return OAuth2TokenValidatorResult.failure(
+                    new OAuth2Error("invalid_token", "Required audience is missing", null));
+        };
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(issuerValidator, audienceValidator));
+        return decoder;
     }
 
     @Bean
