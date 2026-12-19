@@ -102,6 +102,8 @@ platform:
     cors-enabled: ${CORS_ENABLED:false}
     cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:}
     jwt-issuer-uri: ${JWT_ISSUER_URI:}
+    jwt-jwk-set-uri: ${JWT_JWK_SET_URI:}
+    jwt-audience: ${JWT_AUDIENCE:}
   observability:
     slow-request-threshold: ${SLOW_REQUEST_THRESHOLD:1s}
     slow-method-threshold: ${SLOW_METHOD_THRESHOLD:500ms}
