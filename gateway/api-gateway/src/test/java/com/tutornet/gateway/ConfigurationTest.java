@@ -530,6 +530,81 @@ class ConfigurationTest {
   }
 
   @Test
+  void preparedConfigMapExposesOnlyLearnerSaveAndUnsaveOfferRoutes() throws Exception {
+    var manifest =
+        new Yaml()
+            .loadAll(
+                Files.readString(
+                    Path.of("../../infrastructure/kubernetes/ops2/gateway/workload.yaml")));
+    var configMap =
+        StreamSupport.stream(manifest.spliterator(), false)
+            .filter(Map.class::isInstance)
+            .map(Map.class::cast)
+            .filter(document -> "ConfigMap".equals(document.get("kind")))
+            .findFirst()
+            .orElseThrow(AssertionError::new);
+    var data = (Map<?, ?>) configMap.get("data");
+    var deployed = settingsFromYaml((String) data.get("application.yaml"));
+    var savePath = "/api/v1/opportunities/{opportunityId}/offers/{offerId}/save";
+    var saveRoutes =
+        deployed.routes().stream().filter(route -> route.path().equals(savePath)).toList();
+
+    assertEquals(2, saveRoutes.size());
+    var byId =
+        saveRoutes.stream()
+            .collect(java.util.stream.Collectors.toMap(GatewaySettings.Route::id, route -> route));
+    for (var entry :
+        Map.of(
+                "marketplace-offer-save", List.of("PUT"),
+                "marketplace-offer-unsave", List.of("DELETE"))
+            .entrySet()) {
+      var route = byId.get(entry.getKey());
+      assertNotNull(route, entry.getKey());
+      assertEquals(entry.getValue(), route.methods());
+      assertEquals(
+          "http://marketplace-service.tutornet-staging.svc.cluster.local:8080",
+          route.target().toString());
+      assertEquals("LEARNER", route.role());
+      assertFalse(route.publicRoute());
+      assertTrue(route.relayToken());
+      assertTrue(route.enabled());
+    }
+
+    var jwt = Jwt.withTokenValue("test-token").header("alg", "RS256").subject("learner-1").build();
+    var learner =
+        new JwtAuthenticationToken(
+            jwt,
+            List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "ROLE_LEARNER")));
+    var tutor =
+        new JwtAuthenticationToken(
+            jwt,
+            List.of(
+                new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                    "ROLE_TUTOR")));
+    assertTrue(GatewayConfiguration.isAuthorized(learner, byId.get("marketplace-offer-save")));
+    assertTrue(GatewayConfiguration.isAuthorized(learner, byId.get("marketplace-offer-unsave")));
+    assertFalse(GatewayConfiguration.isAuthorized(tutor, byId.get("marketplace-offer-save")));
+    assertFalse(GatewayConfiguration.isAuthorized(tutor, byId.get("marketplace-offer-unsave")));
+    assertFalse(GatewayConfiguration.isAuthorized(null, byId.get("marketplace-offer-save")));
+
+    var offersList =
+        deployed.routes().stream()
+            .filter(
+                route ->
+                    route.path().equals("/api/v1/opportunities/{opportunityId}/offers")
+                        && route.methods().contains("GET"))
+            .toList();
+    assertEquals(1, offersList.size());
+    assertEquals("marketplace-offers-list", offersList.getFirst().id());
+    assertEquals(List.of("GET"), offersList.getFirst().methods());
+    assertEquals("LEARNER", offersList.getFirst().role());
+    assertTrue(offersList.getFirst().relayToken());
+    assertFalse(offersList.getFirst().publicRoute());
+  }
+
+  @Test
   void aiAssistantRouteRequiresLearnerScopeAndRemainsDisabled() throws Exception {
     var environment = new StandardEnvironment();
     var yaml = new YamlPropertiesFactoryBean();
