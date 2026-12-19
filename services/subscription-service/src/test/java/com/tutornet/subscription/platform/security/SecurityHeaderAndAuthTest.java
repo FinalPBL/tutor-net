@@ -37,7 +37,12 @@ import org.springframework.web.context.WebApplicationContext;
             SecurityHeaderAndAuthTest.TestConfig.class,
             SecurityHeaderAndAuthTest.ProtectedTestEndpoint.class
         },
-        properties = {"platform.security.mode=JWT", "platform.security.jwt-issuer-uri=http://localhost/issuer"})
+        properties = {
+            "platform.security.mode=JWT",
+            "platform.security.jwt-issuer-uri=http://localhost/issuer",
+            "platform.security.jwt-jwk-set-uri=http://localhost/jwks",
+            "platform.security.jwt-audience=tutornet-api"
+        })
 class SecurityHeaderAndAuthTest {
 
     @MockitoBean
